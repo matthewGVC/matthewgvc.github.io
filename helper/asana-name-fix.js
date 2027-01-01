@@ -22,7 +22,7 @@
          newest list-side deal, plus " (Rental)" for a rental, when that answer is sure and every
          deal's own name is the same place; otherwise each deal's own answer stands.
      await fixNames({ db, cfg, fetch, now }) → { done, failed, skipped }
-         at most 20 a run. Each task is read first: a name already the rule (a fix the sync hasn't
+         at most 20 a run, each counted before it is sent (notices.js); while automatic changes wait for Matt it does nothing. Each task is read first: a name already the rule (a fix the sync hasn't
          read yet) or changed since the snapshot is skipped. A failure is logged and not tried
          again until the next day.
      await dryRun({ db, cfg, outDir, date }) → { reportFile }   reads only, writes the report
@@ -42,6 +42,7 @@ const A = require('../assets/js/address-aliases.js');
 const GP = require('../assets/js/places.js');
 const { asanaCall, valueFor } = require('./asana-write.js');
 const { findField } = require('./asana/allow.js');
+const NT = require('./notices.js');
 
 const HOOD = '📍 City/Hood';
 const PER_RUN = 20;
@@ -142,8 +143,8 @@ async function fixNames(o) {
   const out = { done: 0, failed: 0, skipped: 0 };
   if (cfg.asanaNameFix !== true || !cfg.asanaToken) return out;
   const now = o.now ? new Date(o.now) : new Date(), today = dayOf(now);
-  if (now.getTime() < quietUntil) return out;
-  const call = asanaCall({ token: cfg.asanaToken, fetch: o.fetch });
+  if (now.getTime() < quietUntil || await NT.holding(db)) return out;
+  const call = asanaCall({ token: cfg.asanaToken, fetch: o.fetch, tells: NT.app(db, 'the name fix', { times: cfg.asanaNameFixComment === true ? 2 : 1 }) });
   const props = (await db.select('properties', null, SLIM_COLS, { keep: true })).map(slim);
   const rowOf = new Map(props.filter(p => p && p.asana_gid).map(p => [String(p.asana_gid), p]));
   const plan = planFixes(props, { skip: cfg.nameFixSkip });
@@ -200,6 +201,7 @@ async function fixNames(o) {
       }
       await log(f, f.to, note);
     } catch (e) {
+      if (e && e.held) return out;   // stopped at 50 in an hour: it isn't marked failed, and is planned again once Matt starts them
       out.failed++;
       failedOn.set(f.gid, today);
       // written down once: the same reason for the same name is not repeated each day, or each time the app starts

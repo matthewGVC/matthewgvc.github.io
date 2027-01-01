@@ -309,13 +309,17 @@ function newsletterLine(home, now) {
 
 // every market in one email for now; per-market editions are stage 13
 async function sendWeekly(o) {
-  const to = [].concat(o.cfg.weeklyTo || MATT);
+  const { addresses, SENDER } = require('./mail/gmail.js'), NT = require('./notices.js');
+  const to = [].concat(o.cfg.weeklyTo || MATT), many = addresses(to);
   const now = o.now || new Date();
+  // to Matt alone it always goes; with anybody else on it, it is counted like the rest and may have to wait (notices.js)
+  const got = many.every(a => a === SENDER) ? {} : await NT.chunk(o.client, 'the Sunday email', { emails: many.length }, true);
+  if (got.held) return { ok: true, held: true, to, subject: '' };
   const rows = await readRows(o.client, now);
   rows.newsletter = newsletterLine(o.cfg.home, now);
   const photos = await PH.load(rows.properties, { driveRoot: DRIVE });
   const r = build(rows, { now, today: o.today || W.today(), nyToday: o.nyToday || L.nyDay(new Date()), photos });
-  const id = await o.mail.send({ to, subject: r.subject, html: r.html, images: r.images });
+  const id = await o.mail.send({ to, subject: r.subject, html: r.html, images: r.images, tells: got.tells });
   require('fs').writeFileSync(sentFile(o.cfg), JSON.stringify({ at: new Date().toISOString(), to, subject: r.subject }));
   return { to, subject: r.subject, id };
 }
@@ -329,6 +333,7 @@ async function main(argv) {
     const mail = require('./mail/gmail.js').createMail(cfg);
     if (!mail.ready()) { console.log('No Gmail sign-in yet: run node helper/mail/sign-in.js'); return; }
     const s = await sendWeekly({ cfg, client: db, mail });
+    if (s.held) { console.log('Not sent: automatic emails and changes are stopped at 50 people in an hour. Matt starts them again on the Errors page.'); return; }
     console.log('Sent "' + s.subject + '" to ' + s.to.join(', '));
     return;
   }

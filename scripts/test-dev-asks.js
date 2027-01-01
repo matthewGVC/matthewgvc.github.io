@@ -72,6 +72,14 @@ function fakeDb(tables) {
   return db;
 }
 /* a made-up Asana: tasks by gid. `sent` is every write; `answer(kind, body)` may throw in place of an answer, before or after the write lands */
+/* like the real caller (asana-write.js asanaCall): a write nobody has labelled stops the test, and the count is asked before it goes. fans: followers a task has */
+function strict(A) {
+  A.fans = 1;
+  const read = async p => (/dependents/.test(p) ? [] : { followers: Array.from({ length: A.fans }, (_, i) => ({ gid: 'f' + i })) });
+  const wrap = f => { const made = t => { const c = async (m, at, body) => { if (m !== 'GET') { if (!t) { unlabelled.push(at); throw new Error('unlabelled write'); } try { await t({ method: m, path: at, body }, read); } catch (e) { e.notSent = true; throw e; } } return f(m, at, body); }; c.telling = made; return c; }; return made(); };
+  A.call = wrap(A.call); A.post = wrap(A.post);
+}
+const unlabelled = [];
 function fakeAsana(tasks, sections) {
   const A = { tasks, sent: [], reads: 0, onWrite: null, n: 900, down: false };
   const view = t => Object.assign({ start_on: null, due_on: null, due_at: null, completed: false, parent: null, memberships: [], num_subtasks: 0, resource_subtype: 'default_task', created_at: '2026-01-01T00:00:00.000Z' }, t);
@@ -96,6 +104,7 @@ function fakeAsana(tasks, sections) {
     if (how !== 'ok') throw err(0, 'no answer');
     return { gid, name: d.name };
   };
+  strict(A);
   A.list = async at => { A.reads++; if (A.down) throw err(0, 'Asana couldn\'t be reached'); let m;
     if ((m = /^\/projects\/(\w+)\/sections$/.exec(at))) return sections;
     if ((m = /^\/sections\/(\w+)\/tasks$/.exec(at))) { if (A.long) throw new Error('Asana sent more than 3 pages'); return Object.values(tasks).filter(t => t.inSection === m[1]).map(view); }
@@ -211,7 +220,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
       if ((m = /^\/projects\/(\w+)\/custom_field_settings$/.exec(at))) return Object.keys(FIELDS).filter(g => drop.indexOf(g) === -1).map(g => ({ custom_field: { gid: g, name: FIELDS[g][0], resource_subtype: FIELDS[g][1], enum_options: FIELDS[g][2] } }));
       if ((m = /^\/sections\/(\w+)\/tasks$/.exec(at))) return Object.values(T).filter(t => Object.values(t.in).indexOf(m[1]) !== -1).map(view);
       throw new Error('unknown list ' + at); };
-    return X;
+    strict(X); return X;
   }
   function world(tasks, asks, o) {
     o = o || {}; const X = two(tasks, o), home = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-dev-asks-')); homes.push(home);
@@ -332,6 +341,12 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = world([], [NW()]); s.X.how = () => { s.X.down = true; return 'landed'; }; await s.w.run(); s.X.down = false; s.X.how = null; s.put(NW({ section: 'Active', units: 99 })); await s.w.run();
   check('found with other details asked for: the board and the answer have what Asana has', [[s.row(1).result.section, s.row(1).result.units], s.db.tables.dev_pipeline.map(l => [l.section, l.units])], [['Imminent', 8], [['Imminent', 8]]]);
   s = world([], [NW()]); fs.writeFileSync(path.join(s.home, 'dev-asks-new.json'), JSON.stringify({ day: '2026-12-31', n: CAPS.new })); await s.w.run(); check('five new tasks a day', [s.X.sent, s.row().error], [[], D.SAY.cap]);
+  {   // never more than 50 told at once (helper/notices.js): a line's units are one request; its units and its section are two
+    const fans = async (n, v, seen) => { const s = world([LN()], [A1(Object.assign({ units: 12 }, v), Object.assign({ units: 10 }, seen))]); s.X.fans = n; await s.w.run(); return [s.row().status, s.row().error, s.X.sent.length, count(s, 'edit')]; };
+    check('a line 50 people follow goes', (await fans(50)).slice(0, 3), ['done', null, 1]);
+    check('units and section, 26 people: refused in words, nothing sent, the day\'s count handed back', (await fans(26, { section: 'Active' }, { section: 'Imminent' })).slice(0, 3), ['failed', 'That would tell 52 people at once, and the limit is 50. Nothing was sent.', 0]);
+    check('every write in these tests said who was asking', unlabelled, []);
+  }
   homes.forEach(h => fs.rmSync(h, { recursive: true, force: true }));
 
   if (failures.length) { console.log('FAILED ' + failures.length + '\n  ' + failures.join('\n  ')); process.exit(1); }

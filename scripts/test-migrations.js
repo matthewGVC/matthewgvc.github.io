@@ -135,7 +135,7 @@ const UNCONFIRMED = ['tvfake'];
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
   check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0057' ? ['deal_address_fixes'] : [], UPTO >= '0048' ? ['deal_closings'] : [], UPTO >= '0040' ? ['deal_parties'] : [], UPTO >= '0056' ? ['deal_points'] : [], UPTO >= '0040' ? ['deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0048' ? ['deal_sold_list'] : [], UPTO >= '0073' ? ['dev_asks'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects'], UPTO >= '0054' ? ['dev_requests'] : [], ['developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
-    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0061' ? ['source_findings'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos'], UPTO >= '0047' ? ['typed_showings'] : []));
+    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members'], UPTO >= '0076' ? ['notices'] : [], ['photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0061' ? ['source_findings'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos'], UPTO >= '0047' ? ['typed_showings'] : []));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
   check('properties columns', ['kind', 'market', 'stage', 'stage_source', 'units', 'extras', 'de_listing_id', 'de_status', 'de', 'mls_id',
@@ -4142,6 +4142,42 @@ const UNCONFIRMED = ['tvfake'];
       [null, [{ value: 'finished', status: 'failed', error: 'that change is switched off right now. Change it in Asana' }, { value: 'offer-in', status: 'failed', error: 'the desktop app restarted mid-change. Check Asana' }], 'off', false, false, null, null, true]);
     await clear(); await db.query(`delete from public.properties where slug like '75-test-%'`); await db.query(`delete from public.sync_state where kind like 'stage-%'`);
     for (const k of ['ops75', 'admin75', 'agent75']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
+  }
+
+  /* ---------- 0077: never more than 50 emails or notices at once ---------- */
+  if (UPTO >= '0077') {
+    const at = (dir, n) => { const d = path.join(__dirname, '..', 'supabase', dir); return fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => f.startsWith(n))), 'utf8'); };
+    const SQL = at('migrations', '0077'), undo = at('undo', '0077');
+    const take = (n, who, job) => as(who || 'helper', 'select public.take_notices($1, $2) r', [job || 'a job', n]).then(r => r.rows[0].r, e => e.message);
+    const call = (who, fn, n) => as(who, `select public.${fn}($1) r`, [n]).then(r => r.rows[0].r, e => e.message);
+    const stop = async () => (await db.query('select id, job, n, told_at is not null told, cleared_by by from public.notices where stop order by id desc limit 1')).rows[0];
+    const wipe = () => db.query('delete from public.notices'), YES = { ok: true, stopped: false }, NO = { ok: false, stopped: true };
+    await wipe();
+    check('0077: 50 goes; nothing to tell takes nothing; one more stops', [await take(50), await take(0), await take(1)], [YES, YES, NO]);
+    let s = await stop();
+    check('0077: while it is stopped everything waits, even nothing to tell, and there is only the one stop', [await take(1), await take(0), (await db.query('select count(*)::int n from public.notices where stop')).rows[0].n, s.n], [NO, NO, 1, 1]);
+    check('0077: only the owner starts it again, and only the desktop app says it was told', [await call('helper', 'clear_stop', s.id), await call('matt', 'told_stop', s.id), await call('helper', 'told_stop', s.id), await call('helper', 'told_stop', s.id)], ['not allowed', 'not allowed', true, false]);
+    check('0077: cleared once, by name; the hour starts again', [await call('matt', 'clear_stop', s.id), await call('matt', 'clear_stop', s.id), (await stop()).by, await take(50)], [true, false, (await db.query(`select name from public.members where role = 'owner'`)).rows[0].name, YES]);
+    check('0077: an old page never clears a newer stop', [await take(7), await call('matt', 'clear_stop', s.id), await take(1)], [NO, false, NO]);
+    await wipe();
+    check('0077: 51 at once is a stop', await take(51), NO); await wipe();
+    check('0077: 49 and then 7 is a stop', [await take(49), await take(7)], [YES, NO]); await wipe();
+    await take(50); await db.query(`update public.notices set at = at - interval '61 minutes'`);
+    check('0077: what went over an hour ago no longer counts', await take(50), YES); await wipe();
+    await take(51); await db.query(`update public.notices set at = at - interval '90 days'`);
+    check('0077: a stop nobody cleared still stands after 90 days', await take(1), NO); await wipe();
+    await take(5); await db.query(`update public.notices set at = at - interval '31 days'`); await take(3);
+    check('0077: takes go after 30 days', (await db.query('select n from public.notices')).rows, [{ n: 3 }]);
+    check('0077: a count that is not one', [await take(-1), await take(null), await take(3, 'helper', 'x')], Array(3).fill('not a count'));
+    check('0077: nobody else takes', [await take(1, 'matt'), /denied|not allowed/.test(await take(1, 'stranger')), /denied/.test(await take(1, 'anon'))], ['not allowed', true, true]);
+    const reads = who => as(who, 'select count(*)::int n from public.notices').then(r => r.rows[0].n, () => 'refused'), writes = (who, sql) => as(who, sql).then(r => r.affectedRows || 0, () => 'refused');
+    check('0077: the owner and the desktop app read it; nobody writes it by hand', [await reads('matt'), await reads('helper'), await reads('team'), await reads('stranger'), await reads('anon'),
+      await writes('helper', `insert into public.notices (job, n) values ('a job', 1)`), await writes('matt', `update public.notices set n = 1`), await writes('helper', 'delete from public.notices'), await writes('matt', 'truncate public.notices')],
+      [1, 1, 0, 0, 'refused', 'refused', 'refused', 'refused', 'refused']);
+    await db.exec(SQL); check('0077: run again, what it holds stays', await reads('matt'), 1);
+    await db.exec(undo); await db.exec(undo);
+    check('0077: the undo takes the functions off and keeps the record; then it goes on again', [/does not exist/.test(await take(1)), await reads('matt'), (await db.exec(SQL), await take(1))], [true, 1, YES]);
+    await wipe();
   }
 
   /* ---------- the switch: the shared account stops ---------- */

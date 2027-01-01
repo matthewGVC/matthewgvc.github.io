@@ -44,11 +44,12 @@ function createRunner(o) {
 
   // one job, recorded as run for its slot (a failure is recorded, never thrown)
   async function runJob(k, at) {
-    const before = results[k];
+    const before = results[k], prior = last[k];
     last[k] = at;
     if (k === 'asanaFull') last.asana = at;
     try {
       const r = await o.jobs[k]();
+      if (r && r.held) { last[k] = prior; return; }   // it waits for Matt to start automatic changes again (notices.js): not run, and not failed
       if (r && r.ok && /^(Already|Not before)/.test(r.skipped || '')) return;   // its day is done or not yet begun: that says nothing new, good or bad
       // a job can finish without throwing yet say it did not finish: an abort (a DE run its checks stopped), or ok
       // false (an Asana read that was partial, a budget read where every sheet failed)
@@ -168,10 +169,10 @@ function asanaJobs(cfg, client, syncNow, opts) {
    look): while it is off the read leaves stage rows out, so they never start the writer. */
 function asanaWritePoll(cfg, client) {
   if (!cfg.asanaToken) return null;
-  const AW = require('./asana-write.js');
+  const AW = require('./asana-write.js'), NT = require('./notices.js');
   return async () => {
     const sw = AW.readStageSwitch(AW.stageSwitchFile(cfg.home));
-    return (await client.select('asana_writes', { status: 'waiting' }, 'id', { limit: 1, where: [AW.queueFilter(sw, AW.readFixSwitch(AW.fixSwitchFile(cfg.home)), AW.readStepSwitch(AW.fixSwitchFile(cfg.home)))] })).length > 0;
+    return (await client.select('asana_writes', { status: 'waiting' }, 'id', { limit: 1, where: [AW.queueFilter(sw, AW.readFixSwitch(AW.fixSwitchFile(cfg.home)), AW.readStepSwitch(AW.fixSwitchFile(cfg.home)))].concat(await NT.holding(client) ? [AW.NT_PEOPLE] : []) })).length > 0;
   };
 }
 
@@ -266,7 +267,7 @@ function teamWeeklyJobs(cfg, client, mailer) {
   const mail = mailer || require('./mail/gmail.js').createMail(cfg);
   return mail.ready() ? { teamWeekly: async () => {
     const r = await T.sendTeam({ cfg, client, mail });
-    console.log('The team\'s weekly emails: ' + r.sent + ' sent, ' + r.quiet + ' with nothing to say, ' + r.failed + ' failed.');
+    if (!r.held) console.log('The team\'s weekly emails: ' + r.sent + ' sent, ' + r.quiet + ' with nothing to say, ' + r.failed + ' failed.');
     return r;
   } } : {};
 }
@@ -354,7 +355,7 @@ async function startRunner(cfg, look) {
       ...teamWeeklyJobs(cfg, client),
       ...driveFollowJobs(cfg, client, look),
       factsBackup: () => require('./facts-backup.js').run({ client, outRoot: path.join(exportsDir, 'facts-backup') }),
-      scan: () => require('./scan.js').scanAll({ client, driveRoot: 'G:\\Shared drives', ask: usage.guard(require('./folder-ai.js').makeAsk(cfg), 'folders') }),
+      scan: () => require('./scan.js').scanAll({ client, driveRoot: 'G:\\Shared drives', read: require('./notices.js').reader(cfg), links: gid => { const s = require('./folder-make.js').readSwitch(path.join(cfg.home || require('./config.js').home(), 'folder-asana.json')); return s.on || s.only.indexOf(String(gid)) !== -1; }, ask: usage.guard(require('./folder-ai.js').makeAsk(cfg), 'folders') }),
       // the copy off this PC is made only once Matt has run helper/backup-key.js (backup-copy.js)
       backup: () => require('./backup.js').nightly({ client, home: cfg.home, outDir: nightlyDir(exportsDir), copyTo: 'G:\\My Drive\\GVC Workspace Backups' })
     }

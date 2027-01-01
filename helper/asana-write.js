@@ -137,6 +137,7 @@ const BASE = 'https://app.asana.com/api/1.0';
 const FIELDS = ['ℹ️ Acreage', '📍 Zip', '📍 County', 'Google Maps Link', '🛜 Elliman Link', '🧑‍💼 Point Person'];
 const BATCH = 20;
 const fs = require('fs'), path = require('path');
+const NT = require('./notices.js'), NT_PEOPLE = 'or=(field.neq.step,asked_by.not.is.null)';   // never more than 50 told at once
 const MAP = require('../assets/js/asana-map.js');
 const MOVES = require('../assets/js/stage-moves.js');
 const FR = require('../assets/js/folder-request.js');
@@ -177,7 +178,8 @@ function valueFor(field, value) {
 }
 
 /* the one Asana request both writers make (this file and asana-name-fix.js), with plain errors:
-   asanaCall({ token, fetch, sleep?, tries?, maxWait?, clock? }) → (method, path, body, until?, again?) → the answer's data (again: awaited before each new try)
+   asanaCall({ token, fetch, sleep?, tries?, maxWait?, clock?, tells? }) → (method, path, body, until?, again?) → the answer's data (again: awaited before each new try)
+   Without `tells` it can only read; call.telling(t) gives the same call with one. A write it refuses carries `notSent`: nothing was sent.
    Every error carries `status` when Asana answered (401 and 403, 404, any other not-ok answer, 429 when it stayed busy) and has
    none when Asana could not be reached: the listing's creator tells a refusal (4xx) from "nobody knows" by it. `tries` is the number
    of asks in all (4 by default) and `maxWait` the longest a 429 wait may be in seconds (30 by default); the creator uses 2 and 10, so one
@@ -188,7 +190,12 @@ function asanaCall(o) {
   const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   const attempts = o.tries > 0 ? o.tries : 4, maxWait = o.maxWait >= 0 ? o.maxWait : 30, clock = o.clock || Date.now;
   const err = (message, status, extra) => Object.assign(new Error(message), status === undefined ? {} : { status }, extra || {});
-  return async (method, path, body, until, again) => {
+  const made = tells => { const call = async (method, path, body, until, again) => {
+    // never more than 50 told at once (notices.js): every write says who is asking, and is counted before anything is sent
+    if (method !== 'GET') {
+      if (!tells) throw NT.NOBODY();
+      try { await tells({ method, path, body }, p => call('GET', p, undefined, until)); } catch (e) { e.notSent = true; throw e; }   // whatever stopped it, nothing was sent
+    }
     let r;
     const left = () => (until === undefined ? Infinity : until - clock());
     // a 429 (Asana's rate limit) waits the Retry-After seconds (2 when Asana doesn't say, never more than maxWait) and asks again, up to
@@ -212,7 +219,8 @@ function asanaCall(o) {
     if (r.status === 404) throw err('The Asana task is gone', 404);
     if (!r.ok) throw err('Asana answered ' + r.status, r.status);
     return (await r.json()).data;
-  };
+  }; call.telling = made; return call; };
+  return made(o.tells);
 }
 
 /* ---------- the folder step (stage 9, helper/folder-make.js) ----------
@@ -374,7 +382,7 @@ function isSectionMove(method, path, sectionGid) { return method === 'POST' && !
 /* a stage row's stored reason: always one of STAGE_SAY, whatever was thrown */
 function plainReason(e) {
   const S = STAGE_SAY, said = e && e.said, t = String((e && e.message) || e || '').trim();
-  if (said && Object.keys(S).some(k => S[k] === said)) return said;
+  if (said && (e.notSent || Object.keys(S).some(k => S[k] === said))) return said;
   if (/refused the helper/i.test(t)) return S.refused;
   if (/^Asana answered \d+/.test(t)) return S.no;
   if (/^Asana couldn.t be reached/.test(t)) return S.away;
@@ -451,7 +459,7 @@ async function writeStage(taskGid, projectGid, target, opts) {
   let late = null;   // what the look before a second POST found: nothing was sent after it
   const again = o.again ? async () => { try { if (await look()) late = { there: true }; } catch (e) { late = { e }; } if (late) throw late.e || new Error('The task is there already'); } : undefined;
   try { await call('POST', sectionAddPath(section.gid), { data: { task: String(taskGid) } }, undefined, again); }
-  catch (e) { if (late && late.there) return { before, wrote }; if (!late) { e.wrote = wrote; e.before = before; } throw e; }
+  catch (e) { if (e && e.notSent) throw e; if (late && late.there) return { before, wrote }; if (!late) { e.wrote = wrote; e.before = before; } throw e; }
   wrote.section = true;
   return { before, wrote };
 }
@@ -615,7 +623,7 @@ function moveDate(w, move, x, taskGid) {
       if (late) throw late.e || new Error('The date is there already');
     };
     try { answer = await x.call('PUT', at, { data: { custom_fields: { [field.gid]: valueFor(field, on) } } }, undefined, again); }
-    catch (e) { if (late && late.there) { d.landed = true; return; } if (late || (e.status >= 400 && e.status < 500)) throw e; }   // refused: nothing was written. Anything else may have landed
+    catch (e) { if (late && late.there) { d.landed = true; return; } if (late || e.notSent || (e.status >= 400 && e.status < 500)) throw e; }   // refused: nothing was written. Anything else may have landed
     if (!has(answer)) {
       let again;
       try { again = await x.call('GET', at); } catch (e) { throw stop('Asana did not answer after the date was sent', STAGE_SAY.dateMaybe); }
@@ -841,8 +849,28 @@ async function writeWaiting(o) {
   if (!idle) try { failed += await failOldStepRows(db, clock()); } catch (e) { /* as above */ }
   const stepSw = readStepSwitch(fixFile);
   await sayStepSwitch(db, stepSw, clock(), o.stepState || STEP_STATE);
-  const rows = idle ? [] : await db.select('asana_writes', { status: 'waiting' }, '*', { order: 'asked_at.asc', limit: BATCH, where: [queueFilter(sw, fixSw, stepSw)] });
+  const rows = idle ? [] : await db.select('asana_writes', { status: 'waiting' }, '*', { order: 'asked_at.asc', limit: BATCH, where: [queueFilter(sw, fixSw, stepSw)].concat(await NT.holding(db) ? [NT_PEOPLE] : []) });
+  // who is asking (notices.js): the fields a person saved in one go are one press; the app's own row may have to wait
+  const same = (a, b) => a.task_gid === b.task_gid && a.asked_at === b.asked_at && a.asked_by === b.asked_by && a.field !== 'stage' && b.field !== 'stage', presses = [];
+  const ours = w => w.field === STEP.FIELD && !w.asked_by;   // the one row nobody asks for: the folder step's tick (0070). Every other comes from a person's save
+  const askingFor = async w => {
+    if (w.field === 'stage') return NT.press('a move', { times: w.stage_on ? 2 : 1, extra: (MOVES.of(w.value) || {}).section === 'graveyard' ? 0 : NT.STEPS });   // Asana adds nothing in the Graveyard
+    let p = presses.find(x => same(x.w, w));
+    if (!p) {
+      const more = rows.length < BATCH ? rows : (await db.select('asana_writes', { task_gid: w.task_gid, status: 'waiting' }, '*', { limit: 50 }).catch(() => [])).concat(w);   // the batch may have cut it in two
+      presses.push(p = { w, tells: NT.press('a change', { times: new Set(more.filter(x => same(x, w)).map(x => x.id)).size || 1 }) });
+    }
+    return p.tells;
+  };
+  // the app's own row is counted before it is touched: while it has to wait it stays 'waiting', and costs none of the day's ticks
+  const mayGo = async w => {
+    if (!readStepSwitch(fixFile).on || await NT.holding(db)) return false;
+    const n = await NT.people(p => fixCall('GET', p), w.task_gid);
+    return n !== null && await NT.take(db, 'a change the app makes itself', n);
+  };
   for (const w of rows) {
+    if (ours(w) && !(await mayGo(w))) continue;
+    const tells = await askingFor(w);
     const isStage = w.field === 'stage', isFix = w.field === FIX.FIELD;
     if (isFix) {
       const now_ = readFixSwitch(fixFile);   // read again before each row
@@ -851,7 +879,7 @@ async function writeWaiting(o) {
       if (!got || !got.length) continue;
       let res = null;
       try {
-        res = await writeFixRow(w, { db, call: fixCall, at: clock(), sw: now_, listings: listingsOf(o.cfg), countFile: path.join(home || require('./config.js').home(), 'fix-write-count.json') });
+        res = await writeFixRow(w, { db, call: NT.telling(fixCall, tells), at: clock(), sw: now_, listings: listingsOf(o.cfg), countFile: path.join(home || require('./config.js').home(), 'fix-write-count.json') });
         sent(w);
         await fixDone(db, w, res.kind, clock(), res.wrote);
         done++;
@@ -872,7 +900,7 @@ async function writeWaiting(o) {
       if (!got || !got.length) continue;
       let patch;
       try {
-        const res = await writeStepRow(w, { db, call: fixCall, at: clock(), clock, sw: now_, countFile: path.join(home || require('./config.js').home(), 'step-write-count.json') });
+        const res = await writeStepRow(w, { db, call: NT.telling(fixCall, tells), at: clock(), clock, sw: now_, countFile: path.join(home || require('./config.js').home(), 'step-write-count.json') });
         sent(w);
         patch = Object.assign({ status: 'done', done_at: now(), error: null }, w.value.done ? { seen: res.completedAt ? { completedAt: res.completedAt } : null } : {});
         done++;
@@ -896,7 +924,7 @@ async function writeWaiting(o) {
     let landed = false;   // true once a section move's POST has returned: any later failure of this row is "Check Asana", never a plain one
     try {
       if (isStage) {
-        const res = await writeStageRow(w, { db, call, at: clock(), sections: o.sections, keepWhy: o.keepWhy, log: o.log, countFile: path.join(home || require('./config.js').home(), 'fix-write-count.json'), back: swNow.back === true, sw: swNow, listings: listingsOf(o.cfg) });
+        const res = await writeStageRow(w, { db, call: NT.telling(call, tells), at: clock(), sections: o.sections, keepWhy: o.keepWhy, log: o.log, countFile: path.join(home || require('./config.js').home(), 'fix-write-count.json'), back: swNow.back === true, sw: swNow, listings: listingsOf(o.cfg) });
         landed = !!(res && res.wrote && res.wrote.section === true);
         sent(w);
         await db.update('asana_writes', { id: w.id }, { status: 'done', done_at: now(), error: null });
@@ -933,11 +961,13 @@ async function writeWaiting(o) {
       }
       const body = { data: { custom_fields: { [field.gid]: valueFor(field, value) } } };
       put = true;
-      await call('PUT', '/tasks/' + encodeURIComponent(w.task_gid), body);
+      await NT.telling(call, tells)('PUT', '/tasks/' + encodeURIComponent(w.task_gid), body);
       sent(w);
       await db.update('asana_writes', { id: w.id }, { status: 'done', done_at: now(), error: null });
       done++;
     } catch (e) {
+      if (e && e.held) { await back(w); continue; }
+      if (e && e.notSent) put = false;
       // if this status write fails too the row would stay 'working' until the helper restarts: try it once more
       const patch = { status: 'failed', done_at: now(), error: w.field === 'stage' ? (landed ? STAGE_SAY.awayMaybe : plainReason(e)) : fixReason(e, put) };
       if (w.field === 'stage' && !landed && e && e.seen) patch.seen = e.seen;   // the date Asana has
@@ -978,7 +1008,7 @@ async function sayFixSwitch(db, sw, at, state) {
 /* a failed row's stored reason, for a fix row and the six older fields: always one of FIX_SAY. `put`: the write had been sent */
 function fixReason(e, put) {
   const said = e && e.said, s = e && e.status, t = String((e && e.message) || '');
-  if (said && Object.keys(FIX_SAY).some(k => FIX_SAY[k] === said)) return said;
+  if (said && (e.notSent || Object.keys(FIX_SAY).some(k => FIX_SAY[k] === said))) return said;
   if (s === 401 || s === 403) return FIX_SAY.refused;
   if (s === 404) return FIX_SAY.gone;
   if (s === 429) return FIX_SAY.busy;
@@ -1136,7 +1166,7 @@ async function writeFixRow(w, x) {
   try { writeCount(x.countFile, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop('The day\'s count of changes could not be saved', FIX_SAY.count); }
   let answer = null;
   try { answer = await x.call('PUT', at, { data: { custom_fields: set } }); }
-  catch (e) { if (e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
+  catch (e) { if (e.notSent || e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
   const has = t => { try { return fixLandedIn(w, t); } catch (e) { return false; } };
   if (has(answer)) return { wrote: true, kind: p.kind };
   let again;
@@ -1174,8 +1204,8 @@ async function sayStepSwitch(db, sw, at, state) {
 async function failOldStepRows(db, at) {
   let n = 0;
   for (const status of ['waiting', 'working']) {
-    for (const w of (await db.select('asana_writes', { field: STEP.FIELD, status }, 'id,asked_at', { order: 'asked_at.asc', limit: FIX_OLD_READ })) || []) {
-      if (!fixTooOld(w, at)) continue;
+    for (const w of (await db.select('asana_writes', { field: STEP.FIELD, status }, 'id,asked_at,asked_by', { order: 'asked_at.asc', limit: FIX_OLD_READ })) || []) {
+      if (!fixTooOld(w, at) || (status === 'waiting' && !w.asked_by)) continue;   // the app's own may be waiting for Matt (notices.js)
       const hit = await db.update('asana_writes', { id: w.id, status }, { status: 'failed', done_at: at.toISOString(), error: status === 'waiting' ? STEP.SAY.old : STEP.SAY.maybe });
       if (hit && hit.length) n++;
     }
@@ -1184,7 +1214,7 @@ async function failOldStepRows(db, at) {
 }
 function stepReason(e) {
   const s = e && e.status, S = STEP.SAY;
-  if (e && e.said && Object.keys(S).some(k => S[k] === e.said)) return e.said;
+  if (e && e.said && (e.notSent || Object.keys(S).some(k => S[k] === e.said))) return e.said;
   return s === 401 || s === 403 ? S.refused : s === 404 ? S.gone : s === 429 ? S.busy : s >= 400 && s < 500 ? S.no : S.away;   // after the write nothing reaches here without its own words
 }
 /* one step row, already claimed → { wrote, completedAt } (completedAt only for a tick that is surely ours), or throws a stop */
@@ -1192,7 +1222,7 @@ function stepReason(e) {
 const isStepTick = method => method === 'PUT';
 async function writeStepRow(w, x) {
   const S = STEP.SAY, want = w.value && w.value.done, gid = String(w.task_gid || '');
-  if (fixTooOld(w, x.at)) throw stop('Waited too long', S.old);
+  if (w.asked_by && fixTooOld(w, x.at)) throw stop('Waited too long', S.old);
   if (typeof want !== 'boolean' || !/^\d+$/.test(gid) || !w.property_id === !w.dev_project_id) throw stop('The workspace does not know that change', S.wrong);
   const owner = w.dev_project_id ? (await x.db.select('dev_projects', { id: w.dev_project_id }, 'id,market,archived_at,asana_project_gid,schedule', { limit: 1 }))[0]
     : (await x.db.select('properties', { id: w.property_id }, 'id,market,asana_gid', { limit: 1 }))[0];
@@ -1222,7 +1252,7 @@ async function writeStepRow(w, x) {
   const from = +x.clock();
   let answer = null;
   try { answer = await x.call('PUT', at, { data: { completed: want } }); }
-  catch (e) { if (e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
+  catch (e) { if (e.notSent || e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
   if (answer && answer.completed === want) return { wrote: true, completedAt: want ? answer.completed_at || null : null };
   const to = +x.clock();
   let again;
@@ -1301,7 +1331,7 @@ function creatorCaller(cfg, fetch) {
 function projectMaker(cfg, fetch) {
   const token = cfg && cfg.asanaToken;
   if (!token) return null;
-  const call = asanaCall({ token, fetch, tries: 1 });
+  const call = asanaCall({ token, fetch, tries: 1, tells: NT.press('start a development') });
   return async (templateGid, data) => {
     if (!/^\d{1,30}$/.test(String(templateGid))) throw new Error('That template has no number');
     return call('POST', '/project_templates/' + templateGid + '/instantiateProject?opt_fields=status,new_project.gid,new_project.name', { data });
@@ -1540,6 +1570,7 @@ async function createListingTask(call, o) {
   const req = o.req, clock = typeof o.now === 'function' ? () => +o.now() : Date.now;
   const log = o.log || (() => {}), cap = o.dailyCap > 0 ? o.dailyCap : START_DAILY;
   const b = makeBudget(o.budgetMs || READ_MS, clock);
+  call = NT.telling(call, NT.press('a new listing', { extra: NT.STEPS }));
   if (!o.project) throw stop(START_SAY.noProject);
   const read = await readProject(call, o.project, b.until);
   const built = buildCreate(req, o.project, read, o);
@@ -1568,11 +1599,11 @@ async function createListingTask(call, o) {
   };
   try { data = await post(); }
   catch (e) {
-    if (e && RESETS.indexOf(e.status) !== -1) {
+    if (e && (e.notSent || RESETS.indexOf(e.status) !== -1)) {
       // Asana answered and plainly refused: nothing was made, so the request may post again (any other answer, 408 and 418 too, stays 'sending')
       try { await o.onReset(); } catch (x) { log('start a listing: could not put the request back before the post: ' + x.message); }
       giveBack();
-      throw stop(e.status === 429 ? START_SAY.busy : START_SAY.refused);
+      throw stop(e.notSent ? e.message : e.status === 429 ? START_SAY.busy : START_SAY.refused);
     }
     // a server error, or no answer at all: nobody knows, so it stays 'sending' and never posts again
     throw stop(START_SAY.maybe);
@@ -1603,7 +1634,7 @@ async function syncOneTask(o) {
   return { res: fin.v };
 }
 
-module.exports = { accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep, findFolderStep, folderCaller, FIELDS, writeStepRow, isStepTick, readStepSwitch, sayStepSwitch, STEP_DAILY,
+module.exports = { NT_PEOPLE, accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep, findFolderStep, folderCaller, FIELDS, writeStepRow, isStepTick, readStepSwitch, sayStepSwitch, STEP_DAILY,
   writeStage, prepOptions, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch, sayPitchSwitch, pitchOn, forwardWord, sayForwardSwitch,
   readFixSwitch, fixSwitchFile, fixReason, writeFixRow, proofStatus, FIX_SAY, FIX_DAILY, readCount, writeCount,

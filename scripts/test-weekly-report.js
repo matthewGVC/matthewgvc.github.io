@@ -121,7 +121,7 @@ check('Sunday 18:00: the email is due once, and not before, nor on Monday', [
 (async () => {
   const fs = require('fs'), os = require('os'), path = require('path');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'weekly-')), sent = [];
-  const db = { select: async t => t === 'properties' ? [prop()] : [] };
+  const db = { rpc: async () => ({ ok: true, stopped: false }), select: async t => t === 'properties' ? [prop()] : [] };
   const r = await R.sendWeekly({ cfg: { home }, client: db, mail: { send: async m => { sent.push(m); return 'id1'; } }, today: '2026-11-02' });
   check('sendWeekly: one email, to Matt alone, and the time kept', [sent.length, sent[0].to, /1 Test St/.test(sent[0].html), r.id, !!R.lastSent({ home })], [1, ['matthew@gvcrealestateteam.com'], true, 'id1', true]);
   await R.sendWeekly({ cfg: { home, weeklyTo: ['a@x.com', 'b@x.com'] }, client: db, mail: { send: async m => { sent.push(m); return 'id2'; } }, today: '2026-11-02' });

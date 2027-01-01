@@ -1367,7 +1367,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     r = await go({ put: ({ res }) => res(null, 500) }); check('an error and it is not there: not saved', said(r), ['failed', S.unsaved, 1]);
     r = await go({ deaf: true, put: () => { throw new Error('cut off'); } }); check('no answer at all: Check Asana', said(r), ['failed', S.maybe, 1]);
     r = await go({ put: ({ res }) => res(null, 403) }); check('refused outright', said(r), ['failed', S.refused, 1]);
-    check('every reason starts small, ends without a full stop and names nothing of the insides', Object.values(S).filter(s => !/^([a-z]|Asana)/.test(s) || /\.$/.test(s) || /helper|\bDE\b|row|task gid/i.test(s)), []);
+    check('every reason starts small, ends without a full stop and names nothing of the insides', Object.values(S).filter(s => !/^([a-z]|Asana)/.test(s) || /\.$/.test(s) || /helper|\bDE\b|\brow\b|task gid/i.test(s)), []);
 
     // the folder step looked for (it only reads)
     const L = id => 'https://drive.google.com/drive/folders/' + id, look = async (subs, link) => { const seen = []; const a = await AW.findFolderStep(async (m, p) => { seen.push(m); return /subtasks/.test(p) ? subs : { custom_fields: [{ gid: 'f', name: '🛜 Google Drive Link', text_value: link }] }; }, { taskGid: '900', url: L('new1234567890') }); return [Object.keys(a)[0], a.step || null, seen.every(m => m === 'GET')]; };

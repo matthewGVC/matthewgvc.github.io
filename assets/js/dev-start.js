@@ -86,9 +86,11 @@
   function day(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !isNaN(Date.parse(s)) && new Date(Date.parse(s)).toISOString().slice(0, 10) === s; }
   /* a start day no more than two years back or five ahead */
   function sensible(s, now) {
-    var t = new Date(now == null ? Date.now() : now).toISOString().slice(0, 10), y = +t.slice(0, 4), rest = t.slice(4);
+    var t = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now == null ? Date.now() : now)), y = +t.slice(0, 4), rest = t.slice(4);
     return s >= (y - 2) + rest && s <= (y + 5) + rest;
   }
+  /* "12 Sample St 4B": a unit straight after the street's ending */
+  var UNIT_AFTER = /^\S+\s+\S.*\s(?:street|st|avenue|ave|road|rd|lane|ln|drive|dr|court|ct|place|pl|terrace|ter|boulevard|blvd|way|circle|cir|parkway|pkwy)\.?\s+(?:\d+[a-z]?|[a-z]\d+|ph[a-z\d]*)$/i;
   function problem(f, now) {
     f = f || {};
     var address = clean(f.address);
@@ -97,11 +99,11 @@
     if (!address) return 'Type its street address.';
     if (!hasNumber(address) || !/\s\S/.test(address)) return 'Start the address with its number, like 12 Main St.';
     var a = A().splitName(address);
-    if (a.unit || a.house || a.town || /[#,]|\b(apt|unit|suite)\b/i.test(address)) return 'Type the street address alone, like 12 Main St.';
+    if (a.unit || a.house || a.town || /[#,]|\b(apt|unit|suite)\b/i.test(address) || UNIT_AFTER.test(address) && !/\b(county|state|old)\s+(road|rd|route|highway)\s+\d+$/i.test(address)) return 'Type the street address alone, like 12 Main St.';
     if (badFolder(address) || badFolder(nameOf(f))) return 'That name can’t be used for a folder on Drive. Leave out signs like / : ? and words like contract or offer.';
     if (!tidy(f.town)) return 'Type its town.';
     if (address.length > 200 || nameOf(f).length > 200 || tidy(f.town).length > 80) return 'That is too long.';
-    if (f.kind === 'building' && tidy(f.units) && !(/^\d{1,4}$/.test(tidy(f.units)) && +f.units > 0)) return 'Type the number of units as a number, or leave it empty.';
+    if (f.kind === 'building' && tidy(f.units) && !(/^\d{1,9}$/.test(tidy(f.units)) && +f.units > 0)) return 'Type the number of units as a number, or leave it empty.';
     if (f.kind === 'building' && +tidy(f.units) > 5000) return 'Type a number of units up to 5,000, or leave it empty.';   // the database's own limit (0054)
     if (f.startOn && !day(f.startOn)) return 'Pick the day construction starts, or choose Not yet.';
     return f.startOn ? startProblem(f.startOn, now) : null;

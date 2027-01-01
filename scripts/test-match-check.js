@@ -421,6 +421,13 @@ check('M13: ticked ahead of its date on a batch day', has(M.check(Object.assign(
     '1 step is in no section, so agents don\'t see it. If they should, move it to a usual one in Asana (Planning / Zoning / Design, Construction, Post-Construction, Advisory, Asset Generation, Ongoing). If it is about buying the land, call it Purchase / Acquisition.']);
 }
 
+/* ---------- M48: a listing's section renamed in Asana ---------- */
+{
+  const at = (section, stageFromSection, more) => has(M.check(job(Object.assign({ stage: 'Prep', market: 'NJ', dev_project_id: 'd1', asana_gid: '9000000000001', asana: { status: 'TJ New Dev', section, stageFromStatus: 'Prep', stageFromSection } }, more)), ctx()), 'M48').map(m => [m.key, m.values.section, m.fixAt]);
+  check('M48: the usual names raise nothing, nor a listing with no section', [at('🏗️TJ New Dev', 'Prep'), at('🟡  In Prep to List', 'Prep'), at(null, null), at('🏗️TJ New Dev', undefined)], [[], [], [], []]);
+  check('M48: a name nobody knows, and TJ New Dev written another way', [at('New Dev (TJ)', null), at('🏗️TJ  New Dev', 'Prep')], [[['M48', 'New Dev (TJ)', 'Asana']], [['M48', '🏗️TJ  New Dev', 'Asana']]]);
+}
+
 /* ---------- M14: section vs Listing Status ---------- */
 const totm = { stage: 'Off market', de_stage: null, de_listing_id: null, de: null,
   asana: { status: 'TOTM', section: '🪦 Graveyard', stageFromStatus: 'Off market', stageFromSection: 'Off market' } };
@@ -995,8 +1002,8 @@ check('deZip: the listing\'s own zip, else its link\'s, else none', [M.deZip({ z
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});
 const want = []; for (let n = 1; n <= 35; n++) if (n !== 25) want.push('M' + n);
-want.push('M43', 'M44', 'M45', 'M46');
-check('key: one plain line for every code M1 to M35 except the retired M25, and M43 to M46', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 38, false]);
+want.push('M43', 'M44', 'M45', 'M46', 'M48');
+check('key: one plain line for every code M1 to M35 except the retired M25, M43 to M46, and M48', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 39, false]);
 check('key: plain sentences, no em or en dashes', keyCodes.some(c => /[–—]/.test(M.KEY[c])), false);
 
 Promise.all(pending).catch(e => failures.push('threw: ' + (e && e.stack || e))).then(() => {

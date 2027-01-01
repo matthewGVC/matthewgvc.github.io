@@ -34,6 +34,8 @@ Every line's own words say what is wrong, what to do and where ("... Change the 
 check, one for a listing's field: what Asana held then (`had`), what the paper says, what to put. The line shows only while Asana still holds `had`, so it goes by itself once Asana is changed, and it emails nobody.
 Asana is never written. Wrong closing dates are kept off it.
 
+**Sections renamed in Asana.** A development's schedule section with no usual name is hidden from agents and is one line, M46. A listing whose section the workspace doesn't know is M48; above all TJ New Dev, which is matched by those words (`/TJ New Dev/i`) in the pages, the desktop app and the database, so a house being built would otherwise show as a listing of its own. The fix for both is the usual name in Asana.
+
 ## What is not an error, and what the red number counts (2026-12-28)
 The red number beside Errors, and the phone's "To fix in Errors", count only what that person can put right (`errorToFix` in `assets/js/who-sees.js`): a line that is Matt's own counts for Matt alone, and a
 development's own line never counts for an ops manager. The owner's counts everything. The page still lists every line a person may see and says whose the rest are. Our test listing (1 Test St - 1A) counts for nobody and has a card of its own.

@@ -281,6 +281,8 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     check('no note on another', await q.$$eval('#dfNote', l => l.length), 0);
     await q.fill('#dfIn', '2027-02-31'); await q.click('#dfSave');
     check('a day that doesn\'t exist is refused here', [await said(o), o.facts.length], ['That day doesn’t exist. Check it and try again.', 0]);
+    for (const s of ['31 February 2027', 'February 31, 2027', 'Sept 31 2027', '2/31/2027']) { await q.fill('#dfIn', s); await q.click('#dfSave'); check('...written another way: ' + s, [await said(o), o.facts.length], ['That day doesn’t exist. Check it and try again.', 0]); }
+    check('a real day, a season or a quarter is fine', await q.evaluate(() => ['28 February 2027', 'March 3rd, 2027', 'Spring 2027', 'Q4 2027', 'December 2027', '12/1/2027', 'Phase 2 2027'].map(s => GVC_JP.devFacts.noSuchDay(s))), Array(7).fill(false));
     await q.fill('#dfIn', '2028-02-29'); await q.click('#dfSave'); await q.waitForFunction(() => window.__reloads > 0);
     check('a real one is saved', o.facts.map(f => f.p_value), ['2028-02-29']); await o.ctx.close();
 

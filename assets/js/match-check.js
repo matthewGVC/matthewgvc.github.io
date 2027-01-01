@@ -170,6 +170,8 @@
           change it there. One row of source_findings (migration 0061) each: { field, asana_field, had, says, fix }. The line stands on an open listing while
           Asana still holds what it held then (had, null for blank), so it goes by itself at the sync after somebody changes it, to anything.
           With sources not known, a line already stored stays and none is made. Values { field, had }. fixAt Asana. Key M45:<field>.
+     M48  A section of a listings project renamed (2027-01-01): the listing's Asana section isn't a name the workspace knows. "TJ New Dev" above all: a home
+          being built would show as a listing of its own. Values { section }. (M47 is a linked Asana project that is gone.)
      M46  A section agents don't see (2027-01-01): a development's schedule has a section who-sees.js doesn't know (renamed, new, or none), so its steps are
           hidden from agents until it has one of the usual names. One line a section, never for Purchase / Acquisition. Values { section, steps }. Key M46:<section>.
      M34  Contract closing passed (stage 6, decision 45): a sale at Accepted offer or In
@@ -865,6 +867,11 @@
           { want: rule.want || null, have: haveFolder, renames: rens }, 'Drive', null, toMatt(true));
       }
 
+      /* M48: a section renamed in Asana: the workspace goes by the usual names */
+      if (!a.gone && !empty(a.section) && (a.stageFromSection === null || /TJ\s+New\s+Dev/i.test(a.section) && !/TJ New Dev/i.test(a.section))) {
+        add('M48', 'M48', 'Its Asana section, ' + a.section + ', isn\'t a name the workspace knows, so the listing may show in the wrong place. Give the section its usual name in Asana' + (job.market === 'NJ' && job.dev_project_id ? ' (TJ New Dev while the house is being built).' : '.'), { section: a.section }, 'Asana');
+      }
+
       /* M14: section vs Listing Status (D69) */
       if (sectionDisagrees(a.status, a.section, a.stageFromStatus, a.stageFromSection)) {
         add('M14', 'M14', 'Asana\'s section is ' + a.section + ' but its Listing Status is ' + a.status + '. Correct whichever is wrong.', { section: a.section, status: a.status }, 'Asana');
@@ -1065,6 +1072,7 @@
     M44: 'An open listing that was on Elliman has not been there for more than 3 days. Put it back on Elliman, or change its stage in Asana.',
     M45: 'Asana doesn\'t match the listing\'s own papers or the public record. The line says which, and what to put; it goes once Asana is changed.',
     M46: 'A development\'s schedule in Asana has a section with a name the workspace doesn\'t know. Its steps are hidden from agents, in case it is about buying the land, until it has one of the usual names.',
+    M48: 'The Asana section a listing sits in has a name the workspace doesn\'t know, so the listing may show in the wrong place. Give the section its usual name.',
     M33: 'Asana\'s Closing Date is in the future. It is filled only on the day the deal closes.',
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
     M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this listing can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner, admins and ops managers).',

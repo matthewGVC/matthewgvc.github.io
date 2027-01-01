@@ -532,6 +532,9 @@
         found.forEach(function (j) { (j.homes || []).forEach(function (h) {
           if (!h.gone && (!j.house || j.house.id !== h.id)) out.push({ href: h.href, market: h.market, town: (j.facts && j.facts.town) || '', name: h.name, meta: [h.market, 'Part of ' + j.name], names: h.name.toLowerCase(), hay: [h.name, h.market].join(' ').toLowerCase() });
         }); });
+        // two places with one number and street name say which town each is in
+        var byStreet = {}; out.forEach(function (x) { var k = x.town && /^\d/.test(x.name) && x.name.toLowerCase().split(/\s+/).slice(0, 2).join(' '); if (k) (byStreet[k] = byStreet[k] || []).push(x); });
+        Object.keys(byStreet).forEach(function (k) { var l = byStreet[k]; if (l.some(function (x) { return x.town.toLowerCase() !== l[0].town.toLowerCase(); })) l.forEach(function (x) { x.meta = [x.town].concat(x.meta); }); });
         var asRows = function (list) { return list.filter(function (b) { return b && b.id; }).map(function (b) { var nm = b.label || b.key || 'Building'; return { building: true, href: 'building/?id=' + encodeURIComponent(b.id), name: nm, meta: ['Building'], hay: nm.toLowerCase() }; }); };
         out = asRows(bs).concat(out); out.withBuildings = withB;
         // what is coming to market near a place (nearby.js): the states this person's New Dev board shows, and the developments they were just offered

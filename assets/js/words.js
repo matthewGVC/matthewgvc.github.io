@@ -97,7 +97,7 @@
     M40: 'Unlinked showing',
     /* M41 and M42 (stage 11d): leads gone quiet, and leads from a place nobody has named; drawn by the Errors page itself, as M40 is */
     M41: 'Leads gone quiet', M42: 'Leads from somewhere new',
-    M43: 'No zip code', M44: 'Gone from Elliman', M45: 'Doesn\'t match its source', M46: 'Section agents don\'t see'
+    M43: 'No zip code', M44: 'Gone from Elliman', M45: 'Doesn\'t match its source', M46: 'Section agents don\'t see', M48: 'Asana section renamed'
   };
 
   // why the daily read of the lead counts failed (stage 11d); the codes are fixed, never the service's own text
@@ -129,7 +129,7 @@
     M23: 'When did it happen?', M5: 'Which closing date is right?', M24: 'Did the deal fall through?', M7: 'Is this the right link?', M35: 'Should it have a folder?',
     M1: 'Which stage is right?', M3: 'Which price is right?', M22: 'Which first price is right?', M28: 'Is the deal finished?', M21: 'Where does the deal stand?', M44: 'Should it be back on Elliman?',
     M2: 'Where did it go?', M10: 'What is missing in Asana?', M8: 'Is the piece done?', M15: 'When will it be listed?', M16: 'Who is the new Point Person?', M11: 'Who are the agents?',
-    M4: 'Which size is right?', M17: 'Which value is right?', M45: 'Is Asana right?', M46: 'May agents see these steps?', M31: 'What type of property is it?', M14: 'Which Asana section is right?', M13: 'Are the steps done?', M12: 'Is this step done?',
+    M4: 'Which size is right?', M17: 'Which value is right?', M45: 'Is Asana right?', M46: 'May agents see these steps?', M48: 'What is the section called?', M31: 'What type of property is it?', M14: 'Which Asana section is right?', M13: 'Are the steps done?', M12: 'Is this step done?',
     M6: 'Where is its folder?', M18: 'Is this the right folder?', M32: 'Is the folder name right?', M30: 'Is the name right?', M19: 'Is it the same listing?', M29: 'Is it one home or two?', M20: 'Is this an old record?'
   };
   function ask(code) { return ASK[code] || check(code); }

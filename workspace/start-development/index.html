@@ -131,7 +131,7 @@
       '<div class="ds-say" id="dsSay" role="status"></div>' +
       (b ? field('dsName', 'Name', f.name, 'maxlength="120" aria-describedby="dsNameH"') + '<p class="ds-hint" id="dsNameH" style="margin-top:-14px">Leave it empty to use the address.</p>' : '') +
       field('dsTown', 'Town', f.town, 'maxlength="80"') +
-      (b ? '<div class="ds-short">' + field('dsUnits', 'Number of units', f.units, 'inputmode="numeric" maxlength="4" placeholder="If known"') + '</div>' : '') +
+      (b ? '<div class="ds-short">' + field('dsUnits', 'Number of units', f.units, 'inputmode="numeric" maxlength="9" placeholder="If known"') + '</div>' : '') +
       seg('dsStart', 'Construction start', [{ id: 'no', label: 'Not yet' }, { id: 'yes', label: 'On a date' }], f.dated ? 'yes' : 'no') +
       (f.dated ? '<div class="ds-short">' + field('dsDate', 'The day it starts', f.startOn, 'type="date"') + '</div>' : '') +
       '<div class="ds-end"><div id="dsPromise"></div><button class="b primary" type="button" id="dsGo" aria-describedby="dsWhy dsPromise">Start the development</button><p class="ds-hint" id="dsWhy"></p>' +

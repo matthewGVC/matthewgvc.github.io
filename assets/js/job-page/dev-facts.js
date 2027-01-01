@@ -52,6 +52,16 @@
     return null;
   }
   function realDay(s) { var x = new Date(s + 'T12:00:00Z'); return !isNaN(x) && x.toISOString().slice(0, 10) === s; }
+  /* "31 February 2027", "February 31, 2027", "2/31/2027": a whole date that doesn't exist. Words ("Spring 2027", "Q4 2027") are fine */
+  var MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  function noSuchDay(s) {
+    var m, y, mo, d;
+    if ((m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s))) { y = m[1]; mo = m[2]; d = m[3]; }
+    else if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s))) { y = m[3]; mo = m[1]; d = m[2]; }
+    else if ((m = /^(?:([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?|(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?),?\s+(\d{4})$/i.exec(s))) { y = m[5]; mo = MONTHS.indexOf((m[1] || m[4]).slice(0, 3).toLowerCase()) + 1; d = m[2] || m[3]; if (!mo) return false; }
+    else return false;
+    return !realDay(y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2));
+  }
   function stale(facts, today) {
     facts = facts || {};
     var end = completionEnd(facts.completion);
@@ -171,7 +181,7 @@
           v = +raw;
         }
         if (k === 'website' && v !== null && !/^https:\/\/[^\s"'<>]+$/.test(v)) { msg.textContent = 'A website starts with https://'; return; }
-        if (k === 'completion' && /^\d{4}-\d\d-\d\d$/.test(raw) && !realDay(raw)) { msg.textContent = 'That day doesn’t exist. Check it and try again.'; return; }
+        if (k === 'completion' && noSuchDay(raw)) { msg.textContent = 'That day doesn’t exist. Check it and try again.'; return; }
         lock(true); msg.textContent = 'Saving…';
         var mine = editing, timer = null;
         var wait = new Promise(function (_, no) { timer = setTimeout(function () { no(new Error(UNHEARD)); }, JP.devFacts.WAIT_MS); });
@@ -261,5 +271,5 @@
     return '<div class="card" id="devCard" data-open><div class="card-h"><div><h2>Facts</h2></div></div>' + sum + X.ways({ want: !!editing, all: 'All facts and milestones', missing: X.blanksIn(all) }) + X.panel(all, !!editing, editing ? 'both' : '') + '</div>';
   }
 
-  JP.devFacts = { card: card, inner: inner, projectOf: projectOf, html: html, wire: wire, stale: stale, completionEnd: completionEnd, WAIT_MS: WAIT_MS, FIELDS: FIELDS, STATUS: STATUS };
+  JP.devFacts = { card: card, inner: inner, projectOf: projectOf, html: html, wire: wire, stale: stale, noSuchDay: noSuchDay, completionEnd: completionEnd, WAIT_MS: WAIT_MS, FIELDS: FIELDS, STATUS: STATUS };
 })(window);

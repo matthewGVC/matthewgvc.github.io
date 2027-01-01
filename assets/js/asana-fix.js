@@ -92,7 +92,7 @@
     old: 'it waited too long', dark: 'this is switched off right now. Change it in Asana', gone: 'the step is gone from Asana',
     wrong: 'this step isn\'t where it was. Change it in Asana', approval: 'this step needs an approval. Answer it in Asana',
     open: 'a smaller step under it is still open', hand: 'someone has changed it in Asana since. Change it there',
-    cap: 'that is all the changes for today. Change it in Asana', count: 'today\'s count of changes could not be read. Tell Matt',
+    cap: 'that is all the changes for today. Try tomorrow, or change it in Asana', count: 'today\'s count of changes could not be read. Tell Matt',
     refused: 'Asana refused the change. Tell Matt', no: 'Asana did not accept the change', busy: 'Asana is busy. Try again in a few minutes',
     away: 'Asana couldn\'t be reached. Try again', unsaved: 'Asana did not save it. Try again', maybe: 'Asana did not answer. Check Asana'
   }, SAID: {   // the database's refusals (ask_step, undo_step)

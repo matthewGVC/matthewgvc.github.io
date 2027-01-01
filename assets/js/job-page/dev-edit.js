@@ -116,7 +116,7 @@
     if (!ctx.row.schedule || !known(ctx)) return '';
     if (st.open !== 'add') return standing(ctx, 'add') + older(ctx);
     var d = st.draft.add = st.draft.add || {}, esc = ctx.esc;
-    return '<form class="dv-form" id="dvAddForm" aria-label="Add a step">' + field('dvName', 'Step', 'text', esc(d.name || ''), ' maxlength="' + D().NAME_MAX + '" autocomplete="off"') +
+    return '<form class="dv-form" id="dvAddForm" aria-label="Add a step">' + field('dvName', 'Step', 'text', esc(d.name || ''), ' autocomplete="off"') +
       '<label class="dv-f"><span class="lbl">Under</span><select class="inp" id="dvPlace"' + shutIn() + '><option value="">Choose</option>' + places(ctx).map(function (p) { return '<option value="' + esc(p.key) + '"' + (p.key === d.place ? ' selected' : '') + '>' + esc(p.label) + '</option>'; }).join('') + '</select></label>' +
       field('dvStart', 'Start, if known', 'date', esc(D().dateOut(d.start))) + field('dvDue', 'Due, if known', 'date', esc(D().dateOut(d.due))) + acts(ctx, 'Add it', 'dvAddGo') +
       '<p class="soft">' + esc(D().question('step')) + '</p>' + standing(ctx, 'add') + '</form>';

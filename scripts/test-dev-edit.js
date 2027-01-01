@@ -383,6 +383,16 @@ const dateBtns = p => p.$$eval('#schedCard [data-date]', l => l.map(b => b.datas
       check('View as ' + key + ' (' + role + '): nothing goes out', [t.asks.length, t.errs, role === 'team' || role === 'marketing' ? !!b : false], [0, [], false]); await t.ctx.close();
     }
 
+    /* ---------- a project with no steps yet, and a name too long ---------- */
+    for (const phone of [false, true]) {
+      t = await open(browser, JOB, world({ dev: { schedule: { tasks: [] } } }), { phone }); p = t.page; await p.waitForSelector('#schedCard'); await p.waitForTimeout(400);
+      check('no steps yet: says so' + (phone ? ', on a phone' : ''), [await t.see('#schedCard .card-n', 'No steps yet'), await t.see('#schedCard .soft', 'Its Asana project has no steps yet.'), /0 of 0|No step matches/.test(await t.text('#schedCard')), t.errs], [true, true, false, []]); await t.ctx.close();
+    }
+    t = await open(browser, JOB, world()); p = t.page; await jobReady(t); await p.click('#dvAdd'); await p.fill('#dvName', 'x'.repeat(201)); await p.selectOption('#dvPlace', 'p:10'); await p.click('#dvAddGo');
+    check('a name too long is refused, never cut', [await t.see('#dvAddForm [role="alert"]', 'That name is too long.'), (await p.inputValue('#dvName')).length, t.asks.length], [true, 201, 0]); await t.ctx.close();
+    t = await open(browser, JOB, world({ dev: { schedule: { tasks: [st('10', 'House', null, null), st('11', 'Framing', -30, -20, { parentGid: '10' }), st('12', 'Roofing', 7, 12, { parentGid: '10' })] } } }), { phone: true }); p = t.page; await jobReady(t); await openAll(p);
+    check('phone: a late step says late in words, the rest don\'t', await p.$$eval('#schedCard .g-row', l => l.filter(r => /Framing|Roofing/.test(r.textContent)).map(r => { const d = r.querySelector('.g-due').cloneNode(true); d.querySelectorAll('.sr').forEach(x => x.remove()); return /, late/.test(d.textContent); })), [true, false]); await t.ctx.close();
+
     /* ---------- a phone ---------- */
     t = await open(browser, JOB, world(), { phone: true }); p = t.page; await jobReady(t); await openAll(p);
     await p.click('[data-date="11"]'); check('phone: the dates form fits, a finger\'s width, no zoom', [await t.fits(), await t.small('.dv-form')], [true, []]); await t.snap('phone-dates', '#schedCard');
@@ -395,6 +405,7 @@ const dateBtns = p => p.$$eval('#schedCard [data-date]', l => l.map(b => b.datas
     check('board: one Edit a line, two houses named, none on a line with no state', [await p.$$eval('[data-pe]', l => l.map(b => [b.dataset.pe, b.firstChild.textContent])), t.errs], [[['90003', 'Edit pipeline, House 1'], ['90004', 'Edit pipeline, House 2'], ['90001', 'Edit'], ['90002', 'Edit']], []]);
     await t.snap('board', '#board');
     await p.click('[data-pe="90001"]'); check('board: the form opens filled in', [await p.inputValue('#peSection'), await p.inputValue('#peUnits'), await t.alone('#peSection')], ['Imminent', '4', true]); await t.snap('board-edit', '#board');
+    await p.click('#peGo'); check('board: Save with nothing changed says so, and the form stays', [await t.see('#board [role="alert"]', 'Nothing has changed.'), await p.isVisible('#peUnits'), t.asks.length], [true, true, 0]);
     await p.fill('#peUnits', '0'); await p.click('#peGo').catch(() => {}); check('board: 0 homes is stopped by the box itself', t.asks.length, 0);
     await p.fill('#peUnits', '6'); await p.click('#peGo'); await t.see('.pe-say', 'Going to Asana');
     check('board: only what changed is sent', t.asks, [{ p_kind: 'line', p_dev: null, p_gid: '90001', p_value: { units: 6 }, p_seen: { units: 4 } }]);

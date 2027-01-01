@@ -111,7 +111,7 @@ let dir = fs.mkdtempSync(path.join(process.env.GVC_HELPER_HOME, 'state-'));
 let k = 0;
 const stateAt = tokens => { const f = path.join(dir, 'asana-events-' + (++k) + '.json'); if (tokens) fs.writeFileSync(f, JSON.stringify(Object.assign({ heard: { [NYC]: NOW.toISOString(), [NJ]: NOW.toISOString() } }, tokens))); return f; };
 const stateIn = f => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null);
-const tokensIn = f => { const j = stateIn(f); if (j) { delete j.failures; delete j.firstFailedAt; delete j.lastFailedAt; delete j.plainWaiting; delete j.lastPlainAt; ['looked', 'unheard', 'heard', 'restarted', 'named', 'old', 'again'].forEach(x => { delete j[x]; }); } return j; };
+const tokensIn = f => { const j = stateIn(f); if (j) { delete j.failures; delete j.firstFailedAt; delete j.lastFailedAt; delete j.plainWaiting; delete j.lastPlainAt; ['looked', 'unheard', 'heard', 'restarted', 'named', 'old', 'again', 'day'].forEach(x => { delete j[x]; }); } return j; };
 const LINKED = [{ gid: 'g1', project_gid: NYC, kind: 'listing', property_id: 'p1' }, { gid: 'g2', project_gid: NJ, kind: 'listing', property_id: 'p2' },
   { gid: 'g7', project_gid: NJ, kind: 'listing', pitch_id: 'pi7' }, { gid: 'g8', project_gid: NYC, kind: 'listing', ignored: true }, { gid: 'g6', project_gid: NYC, kind: 'listing', property_id: 'p6', ignored: true },
   { gid: 'g9', project_gid: NYC, kind: 'listing', property_id: null, pitch_id: null }];
@@ -126,7 +126,7 @@ async function check1(o) {
   const fetch = fakeFetch(o);
   const sync = o.sync || fakeSync();
   const stateFile = o.stateFile || stateAt(o.tokens === undefined ? { [NYC]: 'tN', [NJ]: 'tJ' } : o.tokens);
-  const r = await checkEvents({ cfg, client: db, asana: createAsana(cfg, { fetch, sleep: async () => {} }), sync, stateFile, now: o.now || NOW });
+  const r = await checkEvents({ cfg, client: db, asana: createAsana(cfg, { fetch, sleep: async () => {} }), sync, stateFile, now: o.now || NOW, log: o.log });
   return { r, db, fetch, sync, stateFile, state: db.T.sync_state.find(s => s.kind === 'asana-events') || null };
 }
 
@@ -216,6 +216,20 @@ async function check1(o) {
   t = await check1({ tokens: base({ named: { [NYC]: { g1: ago(2), g6: ago(11) } } }), modified: { [NYC]: [mod('g1', 0.5), mod('g6', 0.4)] } });
   check('a change the feed named a check earlier is not unheard; one named long ago is', [stateIn(t.stateFile).unheard[NYC], stateIn(t.stateFile).named[NYC], t.sync.calls], [{ g6: NOW.toISOString() }, { g1: ago(2) }, [{ kind: 'events', gids: { g1: 'NYC', g6: 'NYC' } }]]);
   t = await check1({ tokens: base(), modified: { [NYC]: [mod('g6', 0.5)] }, events: { [NYC]: [{ data: [ev('g1')], sync: 'tN2' }], [NJ]: [{ expired: true, sync: 'tJ2' }] } });
+  {
+    const f = stateAt(base({ unheard: { [NYC]: { g1: ago(5) } } })), on = NOW.toISOString().slice(0, 10), said = [];
+    const go = o => check1(Object.assign({ stateFile: f, log: m => said.push(m) }, o));
+    await go({ modified: { [NJ]: [mod('g6', 0.5)] }, events: { [NYC]: [{ data: [ev('g6')], sync: 'tN2' }] } });
+    check('the day is counted as it goes, and nothing is said yet', [stateIn(f).day, said.filter(x => /on \d{4}-/.test(x))], [{ on, checks: 1, restarts: 1, plains: 1, named: 1, own: 0, again: 0 }, []]);
+    await go({ modified: { [NYC]: [mod('g1', 0.2)] } });
+    check('one found only by looking is counted apart', stateIn(f).day, { on, checks: 2, restarts: 1, plains: 1, named: 1, own: 1, again: 0 });
+    await go({ modified: { [NYC]: [mod('g1', 0.1)] }, events: { [NJ]: [{ expired: true, sync: 'tJ3' }] } });
+    check('and on a check with a catch-up read too', stateIn(f).day, { on, checks: 3, restarts: 1, plains: 2, named: 1, own: 2, again: 0 });
+    await go({ now: new Date(NOW.getTime() + 864e5) });
+    check('once the day is over, one line says it', said.filter(x => /on \d{4}-/.test(x)), ["Asana's change feed on " + on + ' (UTC): 3 checks, started again 1 time, 2 catch-up reads; 1 changed task the feed named, 2 found only by looking, 0 asked for again']);
+    await go({ now: new Date(NOW.getTime() + 864e5 + 60000) });
+    check('and only once', said.filter(x => /on \d{4}-/.test(x)).length, 1);
+  }
   check('beside a plain read only what the feed named is read again', t.sync.calls, [{ kind: 'plain' }, { kind: 'events', gids: { g1: 'NYC' } }]);
   t = await check1({ tokens: base({ looked: { [NYC]: ago(3000), [NJ]: ago(3000) }, unheard: { [NYC]: { g6: ago(3000) } } }), modified: { [NYC]: [mod('g1', 20), mod('g6', 10)] }, events: { [NYC]: [{ expired: true, sync: 'tN2' }], [NJ]: [{ expired: true, sync: 'tJ2' }] } });
   check('after a long time off: one plain read, nothing read twice, nothing called unheard, no restart', [t.sync.calls, stateIn(t.stateFile).unheard, stateIn(t.stateFile).restarted, tokensIn(t.stateFile)], [[{ kind: 'plain' }], { [NYC]: {}, [NJ]: {} }, {}, { [NYC]: 'tN2', [NJ]: 'tJ2' }]);

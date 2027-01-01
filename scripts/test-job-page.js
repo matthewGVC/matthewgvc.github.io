@@ -2592,6 +2592,13 @@ function part(n) {
     check('showings, ' + what + ': no page errors', t.errors, []);
     await t.ctx.close();
   }
+  for (const phone of [false, true]) {
+    const R = E0({ calendar_events: [pastEv()], typed_showings: [typed('w1', etDay(-5))] }); Object.assign(R.properties[0].core, { agentIds: [], suggestedAgentIds: ['katie-cook'] }); R.calendar_events[0].agent_ids = [];
+    t = await open(browser, Object.assign({ path: LISTING, phone, rows: R }, agentK)); p = t.page; await settle(p); await p.click('#shwAdd');
+    check('showings, a suggested agent' + (phone ? ', 375 px' : '') + ': the form opens, with no sideways scroll', [await p.isVisible('#shwForm'), await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)], [true, true]);
+    if (process.env.SHOTS) await (await p.$('#showingsCard')).screenshot({ path: process.env.SHOTS + '/suggested-' + (phone ? 'phone' : 'wide') + '.png' });
+    await t.ctx.close();
+  }
   t = await open(browser, Object.assign({ path: LISTING, rows: mineRows({ typed_showings: [typed('w2', etDay(-5), { by_user: 'u1' })] }), rpcFail: { remove_showing: 'Someone else has added feedback to this showing.', add_showing: 'Not allowed.' } }, agentK)); p = t.page;
   await p.click('[data-shrm]'); await p.click('[data-shrm]'); await settle(p);
   check('showings: a refused Remove says why, and the row stays', [await card(p, '.shw-rmsay'), await card(p, '[data-shrm]')], ['Someone else has added feedback to this showing.', 'Remove']);

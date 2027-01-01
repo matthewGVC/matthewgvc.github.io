@@ -989,7 +989,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   /* a pitch's own few lines */
   function pitchCard() {
     var r = state.row;
-    return '<div class="card" id="pitchCard" data-collapse="off"><div class="card-h"><div><h2>Pitch</h2></div></div><div class="ln-2 fk-2"><div>' + ln(W.day(r.pitched_on) > today ? 'Pitch' : 'Pitched', W.fmtDayYear(r.pitched_on)) +
+    return '<div class="card" id="pitchCard" data-collapse="off"><div class="card-h"><div><h2>Pitch</h2></div></div><div class="ln-2 fk-2"><div>' + ln(W.day(r.pitched_on) >= today ? 'Pitch' : 'Pitched', W.fmtDayYear(r.pitched_on)) +
       ln('Outcome', r.outcome === 'won' ? 'Won' : r.outcome === 'not won' ? 'Not won' : 'Open') + '</div><div>' + ln('Market', GVC_MARKETS.name(r.market)) + '</div></div>' +
       (state.won ? '<p class="won">Became the listing <a class="link" href="?listing=' + encodeURIComponent(state.won.slug) + '">' + esc(state.won.label) + '</a>.</p>' : '') + '</div>';
   }

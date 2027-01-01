@@ -83,7 +83,7 @@ check('no answer holds ten minutes', [!!F.unread([w('failed', 5, { error: F.SAY.
 check('refused', F.lineOf([w('failed', 1, { error: F.SAY.taken })], row(nm), now).text, 'Not changed to 7 Made Up Rd - 2: we already have that address (it may be an old deal or an open request). Ask Matt.');
 check('another kind of row is no ask', F.newest([{ field: 'fix', asked_at: ago(1) }]), null);
 check('the database\'s words', F.said(new Error('another deal')), F.NO.shared);
-check('no answer: it may have been sent; an answer we don\'t know: it was not', [F.said(new TypeError('Failed to fetch')), F.said(Object.assign(new Error('odd'), { status: 500 }))], ['We couldn\'t tell if that was sent. Reload the page before you try again.', require('../assets/js/asana-fix.js').NOT_SENT]);
+check('no answer: it may have been sent; a refusal we don\'t know: it was not', [F.said(new TypeError('Failed to fetch')), F.said(Object.assign(new Error('odd'), { status: 500 })), F.said(Object.assign(new Error('odd'), { status: 400 }))], [require('../assets/js/asana-fix.js').LOST, require('../assets/js/asana-fix.js').LOST, require('../assets/js/asana-fix.js').NOT_SENT]);
 check('a New York building with no unit: its folder may hold other homes', [fol(ny + '99 W99', '97 W99'), fol(ny + '99 W99', '99 W99')], [F.FOLDER.building, '']);
 check('landed but not here after ten minutes: says so', [1, 20].map(m => F.lineOf([w('done', m)], row(nm), now).text), ['Asana has the new address. This page catches up in a minute or two.', 'Asana has the new address, but it hasn\'t reached this page yet. Look at it in Asana.']);
 check('too late, by the page or by the app: one sentence', F.lineOf([w('failed', 1, { error: F.SAY.old })], row(nm), now).text, F.lineOf([w('waiting', 20)], row(nm), now).text);

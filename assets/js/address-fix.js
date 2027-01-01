@@ -124,8 +124,7 @@
     'bad value': NO.unit
   });
   /* no answer at all: it may have been sent */
-  var LOST = 'We couldn\'t tell if that was sent. Reload the page before you try again.';
-  function said(e) { var t = lib('FX').said(e, SAID); return t === lib('FX').NOT_SENT && !(e && e.status) ? LOST : t; }
+  function said(e) { return lib('FX').said(e, SAID); }
 
   function age(iso, now) { var t = Date.parse(iso); return isNaN(t) ? Infinity : now - t; }
   function newest(rows) { return (rows || []).filter(function (w) { return w && w.field === FIELD; }).sort(function (a, b) { return Date.parse(b.asked_at) - Date.parse(a.asked_at); })[0] || null; }

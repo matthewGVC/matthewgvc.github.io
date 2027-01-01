@@ -325,7 +325,7 @@
     'bad date': 'One of the dates can\'t be right. Check them and save again.',
     'bad value': 'That can\'t be saved here. Change it in Asana.'
   };
-  var NOT_SENT = 'The change did not go through. Try again.';
+  var NOT_SENT = 'The change did not go through. Try again.', LOST = 'No answer came back, so it may have been sent. Load the page again to see.';
   var WHERE = 'Saved in Asana, on this listing\'s task.';   // every form says it
   var HINTS = { ccOn: 'The day you expect to close.', closedOn: 'Only once it has closed.' };
   var CLOSED_WORDS = { waited: 'Asana\'s new date has not reached this page yet. Look at it in Asana.', reading: 'Reading Asana\'s new date…' };
@@ -336,13 +336,18 @@
     var m = /busy with the (stage|fix|name)/.exec(String((e && e.message) || ''));
     return m ? 'A change to this listing\'s ' + OTHER[m[1]] + ' is on its way to Asana. Try again in a few minutes.' : '';
   }
+  /* none of our own refusals: not sent at all (property-library.js says why), refused, or sent with its answer lost on the way, when it may be saved all the same */
+  function unsaid(e) {
+    if (e && e.unsent) return e.reach || e.signIn ? e.message : NOT_SENT;
+    return e && e.status && e.status < 500 ? NOT_SENT : LOST;
+  }
   function stepSaid(e) { return said(e, STEP.SAID); }
   function said(e, list) {
     var m = String((e && e.message) || ''), other = onItsWay(e);
     if (other) return other;
     list = list || SAID;
     for (var k in list) if (own(list, k) && m.indexOf(k) !== -1) return list[k];
-    return WORDS && WORDS.refused(e) ? WORDS.REFUSED : NOT_SENT;
+    return WORDS && WORDS.refused(e) ? WORDS.REFUSED : unsaid(e);
   }
   function shown(k, v) { return T[k].date ? words(v) : String(v); }
 
@@ -434,5 +439,5 @@
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
     has: has, asanaField: asanaField, label: label, formKeys: formKeys, formParts: formParts, words: words, show: shown, nyDay: nyDay, realDay: realDay, FAR: FAR, yearWrong: yearWrong, yearOdd: yearOdd, yearAsk: yearAsk, clearAsk: clearAsk, listedAsk: listedAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, isAway: isAway, awaySays: awaySays, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
-    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, onItsWay: onItsWay, stepSaid: stepSaid, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
+    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, LOST: LOST, unsaid: unsaid, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, onItsWay: onItsWay, stepSaid: stepSaid, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

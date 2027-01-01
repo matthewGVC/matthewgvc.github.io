@@ -228,7 +228,9 @@ check('another change on its way: the page says which, and plain busy as before'
   ['stage', 'dates', 'address'].map(w => 'A change to this listing\'s ' + w + ' is on its way to Asana. Try again in a few minutes.').concat(true, ''));
 check('the database\'s refusals in plain words', ['switched off', 'busy', 'too many', 'changed', 'no field', 'not this listing', 'not your market', 'bad date', 'bad value'].map(m => told({ message: m })).filter(t => !t || t === FX.NOT_SENT), []);
 check('a refused role says who may', told({ message: 'not allowed', code: '42501' }), WORDS.REFUSED);
-check('anything else says it did not go through', told({ message: 'fetch failed' }), FX.NOT_SENT);
+check('any other refusal says it did not go through', told({ message: 'odd', status: 400 }), FX.NOT_SENT);
+check('a lost answer says it may have been sent, whatever the change', [told({ message: 'fetch failed' }), told({ message: 'x', status: 500 }), told({ message: 'You\'re offline.', reach: true }), FX.stepSaid({ message: 'x', status: 503 })], Array(4).fill(FX.LOST));
+check('one stopped before it was sent says why, and never that it may have been sent', [told({ message: 'You\'re offline.', reach: true, unsent: true }), told({ message: 'Sign in again.', signIn: true, unsent: true }), told({ message: 'x is not a function', unsent: true })], ['You\'re offline.', 'Sign in again.', FX.NOT_SENT]);
 check('a zip that is not on Asana\'s list: what is wrong and what to do', FX.failedText(FX.SAY.zipList), 'Asana could not be updated: Asana\'s list of zips does not have this one. Ask Matt to add it there, then choose it on the Asana task.');
 const texts = [];
 (function walk(v) { if (typeof v === 'string') texts.push(v); else if (v && typeof v === 'object') Object.keys(v).forEach(k => walk(v[k])); })([FX.SAY, FX.SAID, FX.NOT_SENT, FX.HINTS, FX.WHERE, FX.CLOSED_WORDS]);

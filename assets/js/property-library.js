@@ -520,11 +520,12 @@
       if (!r.ok) throw apiError(r.status, data);
       return data;
     }, function (e) {
-      if (e && e.signIn) throw e;
-      if (navigator.onLine === false) throw reachError('You\'re offline. Connect to the internet, then try again.');
+      var unsent = function (x) { if (!opts.sent) x.unsent = true; return x; };   // a form then says it wasn't sent, never that it may have been
+      if (e && e.signIn) throw unsent(e);
+      if (navigator.onLine === false) throw unsent(reachError('You\'re offline. Connect to the internet, then try again.'));
       var dropped = e instanceof TypeError;   // the browser's own "Failed to fetch", never shown
       if ((dropped || (e && e.reach && !e.slow)) && canRetry()) return retry();
-      throw dropped ? reachError(CANT_REACH) : e;
+      throw unsent(dropped ? reachError(CANT_REACH) : e);
     });
   }
 

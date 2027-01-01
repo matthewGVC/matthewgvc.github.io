@@ -246,6 +246,9 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
     o = await open({ nobody: true, devs: [BARE1] });
     await fixture(o);
     check('an account not on the list: says so, offers another, reads no builds', [await o.page.textContent('#notListed b'), await o.page.textContent('#notListed button'), o.asked.includes('site_board')], ['This Google account isn\'t on the list', 'Use another account', false]);
+    // the button waits for the server, and says so when it couldn't be told
+    await o.page.evaluate(() => { GVC_PROPS.leave = () => { window.left = (window.left || 0) + 1; return new Promise(() => {}); }; });
+    await o.page.dblclick('#notListed button'); check('Use another account: pressed once, it waits', await o.page.evaluate(() => [window.left, document.querySelector('#notListed button').disabled, document.querySelector('#notListed button').textContent]), [1, true, 'Signing out…']);
     await o.ctx.close();
 
     // the phone: 390 wide, nothing past the edge

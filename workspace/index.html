@@ -607,7 +607,7 @@ a.ov-more{display:flex;align-items:center}
       var asana = {}; data.properties.forEach(function (p) { asana[p.id] = p.asana; });
       ls = SN.lines({ jobs: js, asana: asana, changes: data.changes, from: from, now: now, stageWord: W.stageWord,
         dateKeys: Object.keys(W.DATE_LABEL), factNames: ((window.GVC_FACTS || {}).FIELDS || []).map(function (x) { return x.name; }) })
-        .concat(SN.devLines({ devs: theirDevs(), changes: data.changes, from: from, now: now, phaseOf: function (r) { var D = window.GVC_DEVMS; return D && D.currentPhase(r) >= 0 ? D.stageWord(r) : null; }, labels: W.DEV_LABEL,
+        .concat(SN.devLines({ devs: theirDevs(), changes: data.changes, from: from, now: now, phaseOf: function (r) { var D = window.GVC_DEVMS; return D && D.currentPhase(r) >= 0 ? D.stageWord(r) : null; }, labels: W.DEV_LABEL, sees: S.seesMilestone,
           dateKeys: Object.keys(W.DATE_LABEL), factNames: ((window.GVC_FACTS || {}).FIELDS || []).map(function (x) { return x.name; }) })).sort(SN.byTime);
     }
     sinceSig = { d: data, m: f.market, v: S.view, has: false };

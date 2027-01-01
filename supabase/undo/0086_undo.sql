@@ -1,14 +1,7 @@
 -- ============================================================
--- 0084: THE LISTED DATE, CHANGED FROM THE LISTING'S PAGE (2027-01-01)
---
---   ask_fix() is 0083's, and takes one more key: listedOn (Asana's Listing Date). It is never cleared (it is not in v_clear) and may be a day
---   ahead. One press may now hold all twelve dates. It is loud: Asana may add Just Listed steps, which the page asks about first and the desktop
---   app counts under the 50 stop. 0082's trigger one_ask_at_a_time holds as it did: this inserts the same 'fix' row.
---   ask_forward() is 0075's, and knows a Listed date we saved and haven't read back yet, as it does an offer, signed or closed date.
---
--- Needs 0083 and 0075 (and 0051). Safe to run more than once; run it again after running 0051, 0068, 0075 or 0083 again. Back up first
--- (node helper/backup.js). The way back is supabase/undo/0084_undo.sql: until the pages are back on the older code, a Listed change then says
--- "That can't be saved here."
+-- 0086 UNDO: ask_fix() as 0085 made it and ask_forward() as 0075 made it, word for word: the Listed date can no longer be changed from the workspace.
+--   A change of it already waiting is still sent by a desktop app that knows it.
+--   Owner SQL, in the Supabase SQL editor. Safe to run more than once. Back up first (node helper/backup.js).
 -- ============================================================
 create or replace function public.ask_fix(p_id uuid, p_set jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -19,7 +12,6 @@ declare
     'exclusiveOn',        '🗓️ Exclusive Date',
     'exclusiveExpiresOn', '🗓️ Exclusive Expires',
     'estListingOn',       '🗓️ Est. Listing Date',
-    'listedOn',           '🗓️ Listing Date',
     'acceptedOfferOn',    '🗓️ AO Date',
     'contractOn',         '🗓️ CS Date',
     'boardPackageOn',     '🗓️ BPS Date',
@@ -59,8 +51,8 @@ begin
   if not found then raise exception 'not this listing'; end if;
   if v_role = 'ops' and (v_p.market = any (v_markets)) is not true then raise exception 'not your market'; end if;
 
-  -- 2. the keys: one to twelve (every date) of the fifteen, each { from, to } and nothing else, each a word or null
-  if p_set is null or jsonb_typeof(p_set) <> 'object' or p_set = '{}'::jsonb or (select count(*) from jsonb_object_keys(p_set)) > 12 then
+  -- 2. the keys: one to eleven (every date) of the fourteen, each { from, to } and nothing else, each a word or null
+  if p_set is null or jsonb_typeof(p_set) <> 'object' or p_set = '{}'::jsonb or (select count(*) from jsonb_object_keys(p_set)) > 11 then
     raise exception 'bad value';
   end if;
   for v_key, v_chg in select * from jsonb_each(p_set) loop
@@ -261,8 +253,7 @@ begin
     if v_has is distinct from p_from and v_has is distinct from p_on
        and not exists (select 1 from public.asana_writes where property_id = p_id and coalesce(done_at, asked_at) > now() - interval '10 minutes'
              and ((field = 'fix' and status = 'done' and p_from is not null and (
-                     (p_move = 'go-active' and value -> 'listedOn' ->> 'to' = p_from::text)
-                  or (p_move = 'offer-in' and value -> 'acceptedOfferOn' ->> 'to' = p_from::text)
+                     (p_move = 'offer-in' and value -> 'acceptedOfferOn' ->> 'to' = p_from::text)
                   or (p_move = 'signed' and value -> 'contractOn' ->> 'to' = p_from::text)
                   or (p_move in ('closed-open', 'closed-done') and value -> 'closedOn' ->> 'to' = p_from::text)))
                or (field = 'stage' and value = to_jsonb(p_move) and stage_on = p_from

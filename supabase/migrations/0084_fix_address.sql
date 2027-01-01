@@ -1,5 +1,5 @@
 -- ============================================================
--- 0082: FIX THE ADDRESS from a listing's page (the number is taken again just before it goes live)
+-- 0084: FIX THE ADDRESS from a listing's page (the number is taken again just before it goes live)
 --
 --   ask_name(listing, from, address, unit, to): one asana_writes row, field 'name', for the desktop app to rename the task by
 --   (helper/address-write.js). The rules and the sentences are assets/js/address-fix.js; this holds the name's shape and everything only the
@@ -11,7 +11,7 @@
 --   replaces one still waiting, and so on) stay where they are, and no other kind of row is looked at: a step's tick, the folder's tick, and
 --   a zip or a link saved from Facts go on as before. Each ask function takes its own lock first and this one after it, always in that order.
 --
--- Needs 0051, 0072 to 0075. Safe to run more than once. Back up first (node helper/backup.js). The way back: supabase/undo/0082_undo.sql.
+-- Needs 0051, 0072 to 0075. Safe to run more than once. Back up first (node helper/backup.js). The way back: supabase/undo/0084_undo.sql.
 -- ============================================================
 create or replace function public.one_ask_at_a_time() returns trigger
 language plpgsql security definer set search_path = public as $$

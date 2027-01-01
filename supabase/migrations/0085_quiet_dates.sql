@@ -1,12 +1,12 @@
 -- ============================================================
--- 0083: THE FIVE QUIET DATES, CHANGED FROM THE LISTING'S PAGE (2027-01-01)
+-- 0085: THE FIVE QUIET DATES, CHANGED FROM THE LISTING'S PAGE (2027-01-01)
 --
 --   ask_fix() is 0068's, and takes five more keys: pitchedOn, estListingOn, boardPackageOn, boardInterviewOn and boardApprovedOn. Each may be
 --   cleared, and none is refused for being ahead or back (the weekly email lists planned board dates). One press may now hold all eleven
---   dates (it was six). Nothing else changed. 0082's trigger one_ask_at_a_time holds as it did: this inserts the same 'fix' row.
+--   dates (it was six). Nothing else changed. 0084's trigger one_ask_at_a_time holds as it did: this inserts the same 'fix' row.
 --
 -- Needs 0068 (and 0051). Safe to run more than once; run it again after running 0051 or 0068 again. Back up first (node helper/backup.js).
--- The way back is supabase/undo/0083_undo.sql: until the pages are back on the older code, a new date then says "That can't be saved here."
+-- The way back is supabase/undo/0085_undo.sql: until the pages are back on the older code, a new date then says "That can't be saved here."
 -- ============================================================
 create or replace function public.ask_fix(p_id uuid, p_set jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$

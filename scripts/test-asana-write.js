@@ -1109,7 +1109,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     a = fake({ held: { ccOn: '2027-02-02' } });
     r = await go(a, [fr(Object.assign(END('2026-12-20', NEW), { ccOn: { from: null, to: '2027-02-02' } }))]);
     check('one of two already there: only the other is written', [r.row.status, a.bodies[0].data.custom_fields], ['done', { 'g-exclusiveExpiresOn': { date: NEW } }]);
-    // the pitch, est. listing and board dates (0083): dates like the rest, set or cleared
+    // the pitch, est. listing and board dates (0085): dates like the rest, set or cleared
     { const Q = ['pitchedOn', 'estListingOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'], SET = Object.fromEntries(Q.map((k, i) => [k, { from: null, to: '2026-12-0' + (i + 1) }]));
       let b = fake(), s = await go(b, [fr(SET)]);
       check('the five quiet dates: one write, each to its own field', [s.row.status, b.bodies.map(x => x.data.custom_fields)], ['done', [Object.fromEntries(Q.map((k, i) => ['g-' + k, { date: '2026-12-0' + (i + 1) }]))]]);
@@ -1119,7 +1119,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('...and each is cleared', [s.row.status, s.row.error || null, b.bodies.map(x => x.data.custom_fields)], ['done', null, [Object.fromEntries(Q.map(k => ['g-' + k, null]))]]);
       const lost = []; for (const k of Q) { const x = fake({ missing: k }), y = await go(x, [fr({ [k]: { from: null, to: '2026-12-01' } })]); lost.push([y.row.error, x.bodies.length]); }
       check('...a task without the field: refused, nothing written', lost, Array(5).fill([S.field, 0])); }
-    // the Listed date (0084): loud, so Asana's Just Listed steps are counted under the 50 stop on top of the task's followers
+    // the Listed date (0086): loud, so Asana's Just Listed steps are counted under the 50 stop on top of the task's followers
     { const L = (from, to) => ({ listedOn: { from, to } }), NEWDEV = { fields: { 'ℹ️ Property Type': ['🏗️ New Development'] } };
       const most = async (followers, market, asana, value) => {
         const x = fake({ project: LISTINGS[market], held: { listedOn: '2026-12-01' } }); FOLLOW = followers;

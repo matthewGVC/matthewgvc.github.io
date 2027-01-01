@@ -2590,6 +2590,15 @@ function part(n) {
         check('since, developments, ' + who, [got.length ? got : null, t.errors], [want, []]);
         await t.ctx.close();
       }
+      // the land purchase, ticked the same week: news to ops, never to an agent
+      for (const [who, member, land] of [['an agent', AG('NJ'), false], ['the owner', null, true]]) {
+        const R = DR(), e = E(3); R.dev_projects[0].milestones.landClosed = e;
+        R.changes.push(ch('x', 'milestones', 1, { id: 'drland', property_id: null, dev_project_id: 'dj', old_value: null, new_value: e }));
+        t = await open(browser, member ? { rows: R, members: [member] } : { rows: R });
+        const got = (await lines(t.page)).filter(x => x.indexOf('Towers') !== -1);
+        check('since, developments: the land purchase, ' + who, [got.length, /Land closed/.test(got[0]), /Renders/.test(got[0])], [1, land, true]);
+        await t.ctx.close();
+      }
       t = await open(browser, { rows: DR(), block: ['dev-milestones.js'] });
       check('since, developments: without the phase script the board still draws', [await visible(t.page, '#board'), await t.page.$$eval('#jobs a.pj', e => e.length) > 0], [true, true]);
       await t.ctx.close(); }

@@ -1,4 +1,4 @@
-/* A blank Listing Status filled in from the Errors page: ask_fix() as supabase/migrations/0068_blank_listing_status.sql made it (0083 keeps it), its undo, in a
+/* A blank Listing Status filled in from the Errors page: ask_fix() as supabase/migrations/0068_blank_listing_status.sql made it (0085 keeps it), its undo, in a
    local Postgres with every migration on it. The page's half is test-asana-fix.js, the desktop app's test-asana-write.js. Nothing live is read.
      node scripts/test-blank-status-db.js */
 'use strict';

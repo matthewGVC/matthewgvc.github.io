@@ -413,12 +413,14 @@
       return h;
     });
     var has = function (rows, stages) { return rows.some(function (r) { return !r.fold && stages.indexOf(r.stage) !== -1; }); };
-    dj.homeRows = []; dj.homesListed = live;
+    dj.homeRows = []; dj.homesListed = live; var over = live && total > 0;
     for (var k = 1; k <= total; k++) {
       var rows = rowsOf[k] || [];
       dj.homeRows.push(rows.map(function (r) { return r.id; }));
       if (!has(rows, ON_SALE) && (rows.some(function (r) { return r.fold; }) || !has(rows, LISTED))) dj.homesListed = false;
+      if (has(rows, ON_SALE.concat('Prep')) || !has(rows, ['Sold', 'Rented'])) over = false;
     }
+    dj.homesOver = over && dj.homesListed;   // sold or rented, all of them: nothing is being built, whoever looks
     var takeAgents = function (h) {
       h.agents.forEach(function (a) { if (dj.agents.indexOf(a) === -1) dj.agents.push(a); });
       dj.agentIds = (dj.agentIds || []).concat(h.agentIds.filter(function (a) { return (dj.agentIds || []).indexOf(a) === -1; }));
@@ -449,11 +451,11 @@
     });
   }
   /* `list` without the developments whose every home is a listing among `all`, the jobs this person may see (a person who may not list
-     one of them keeps the development) */
+     one of them keeps the development, until every home is sold or rented: then there is nothing being built to show) */
   function onceEach(all, list) {
     var seen = {}; (all || []).forEach(function (j) { seen[j.id] = true; });
     return (list || []).filter(function (j) {
-      return !(j.type === 'development' && j.homesListed && j.homeRows.every(function (ids) { return ids.some(function (id) { return seen[id]; }); }));
+      return !(j.type === 'development' && j.homesListed && (j.homesOver || j.homeRows.every(function (ids) { return ids.some(function (id) { return seen[id]; }); })));
     });
   }
 
@@ -477,9 +479,11 @@
     var done = function (k) { return !!(ms[k] && ms[k].done && !ms[k].off); };
     var dated = DEV_KEYS.filter(function (k) { return done(k) && ms[k].on; }).map(function (k) { return { d: day(ms[k].on), label: DEV_LABEL[k] }; });
     // an optional step ("Demo/Launch Video (if applicable)") is never what's next
-    var open = (ov.open || []).filter(function (x) { return x && x.on && x.label && !/\(if applicable\)/i.test(x.label); });
-    var next = null;
-    if (open.length) next = { key: null, label: String(open[0].label).trim(), on: day(open[0].on) };
+    var open = (ov.open || []).filter(function (x) { return x && x.on && x.label && !/\bif applicable\b/i.test(x.label); });
+    var next = null, still = !!d.archived_at || status !== 'active', ahead = open.filter(function (x) { return day(x.on) >= today; })[0];
+    // paused, finished or archived: nothing is late there, and a day that has gone isn't what's next
+    if (still && open.length) next = ahead ? { key: null, label: String(ahead.label).trim(), on: day(ahead.on) } : null;
+    else if (open.length) next = { key: null, label: String(open[0].label).trim(), on: day(open[0].on) };
     else if (nm && nm.key && DEV_LABEL[nm.key] && !done(nm.key)) next = { key: nm.key, label: DEV_LABEL[nm.key], on: nm.dueOn ? day(nm.dueOn) : null };
     else {
       // an entry in progress (no `on`) or turned down is no planned date
@@ -487,6 +491,7 @@
         .sort(function (a, b) { return ms[a].on < ms[b].on ? -1 : ms[a].on > ms[b].on ? 1 : 0; })[0];
       if (first) next = { key: first, label: DEV_LABEL[first], on: day(ms[first].on) };
     }
+    if (still && next && next.on && next.on < today) next = null;
     if (next) next.overdue = !!(next.on && next.on < today);
     var slips = 0;
     Object.keys((nm && nm.slips) || {}).forEach(function (g) { slips += +(nm.slips[g] && nm.slips[g].count) || 0; });
@@ -508,7 +513,7 @@
       steps: phases, stageIdx: cur, done: {}, milestones: ms, bars: [], ticks: dated, activity: {}, flags: flags,
       dates: [], match: match, mismatches: match.length, stale: [], stalePieces: [],
       asanaUrl: d.asana_project_gid && /^\d+$/.test(String(d.asana_project_gid)) ? 'https://app.asana.com/0/' + d.asana_project_gid : null, agents: [],
-      next: next, slips: slips, progress: { done: cur + 1, total: phases.length || 6 },
+      next: next, upcoming: ahead ? { label: String(ahead.label).trim(), on: day(ahead.on) } : null, slips: slips, progress: { done: cur + 1, total: phases.length || 6 },
       work: work, hints: (d.milestone_hints || []).length, units: M && M.unitsNow ? M.unitsNow(d) : ov.units || null, facts: facts, completion: facts.completion || fmtDayYear(tco), completionOn: facts.completion || tco || null, completionFrom: tco ? 'Asana' : null,
       last: dated.length ? dated.map(function (x) { return x.d; }).sort().pop() : null, href: 'job/?dev=' + encodeURIComponent(d.slug), version: d.version
     };
@@ -1118,7 +1123,8 @@
     (jobs || []).forEach(function (j) {
       var k = keyDate(j, today);
       if (k && k.kind === 'late') { if (j.type !== 'development') out.late.push(Object.assign({ job: j, label: k.label, on: k.on }, k.ended ? { ended: true } : {})); }
-      if (j.type === 'development') { if (k && k.kind === 'next' && k.on && k.on >= today && k.on <= end) out.soon.push({ job: j, label: k.label, on: k.on }); return; }
+      // a step left unticked months ago doesn't hide the one that is due next
+      if (j.type === 'development') { var s = k && k.kind === 'next' ? k : k && j.upcoming; if (s && s.on && s.on >= today && s.on <= end) out.soon.push({ job: j, label: s.label, on: s.on }); return; }
       aheadDates(j, today).forEach(function (d) { if (d.on <= end) out.soon.push({ job: j, label: d.label, on: d.on }); });
     });
     out.late.sort(byOn); out.soon.sort(byOn);

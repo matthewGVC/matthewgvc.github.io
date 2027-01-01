@@ -4,7 +4,7 @@
      GVC_JP.addressAsk.html(ctx)  → the link's place and the status line's, for the page's head
      GVC_JP.addressAsk.wire(ctx)  → reads the listing's last five name changes and the switch (once per page load), draws, wires
 
-   Asana stays the master. The form asks the database (ask_name, migration 0082), the desktop app renames the task once, and the normal
+   Asana stays the master. The form asks the database (ask_name, migration 0084), the desktop app renames the task once, and the normal
    read brings the new name back. What a name may be and what every refusal and status says are assets/js/address-fix.js.
 
    The link is drawn only when the listing fits (GVC_ADDRESS_FIX.fits), the person may change it (GVC_SEES 'fixInAsana' and mayEdit) and the

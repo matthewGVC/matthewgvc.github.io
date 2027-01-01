@@ -9,7 +9,7 @@
      (o.others: more photos, tried in turn when the first has no copy: a development's other homes)
      GVC_PHOTO.src(cover, w)       → the copy's address, or '' when the photo isn't one of Elliman's
      GVC_PHOTO.file(cover, w)      → its file name
-     GVC_PHOTO.tile(name)          → { big, small }: '120 E75 - 1C' → 120, E75
+     GVC_PHOTO.tile(name)          → { big, small }: '120 E75 - 1C' → 120, E75; '405 Old Bridge Rd (House 2)' → 405, Old Bridge (the title beside it says which house)
 
    A copy that isn't there (or doesn't load) leaves the tile, never a broken picture. The picture says nothing to a screen reader: the name is beside it.
    ============================================================ */
@@ -42,7 +42,7 @@
   function tile(name) {
     var n = String(name || '').trim(), d = /^\d+[A-Za-z]?(?=[\s-]|$)/.exec(n);
     if (!d) return { big: (/^\S{1,3}\s+\S+/.exec(n) || /^\S*/.exec(n))[0].slice(0, 14), small: '', word: true };
-    var st = n.slice(d[0].length).trim().split(/ - |,/)[0].replace(/^[ENSW] (?=[A-Za-z]{3,} )/, '');
+    var st = n.slice(d[0].length).replace(/\([^)]*\)/g, '').trim().split(/ - |,/)[0].trim().replace(/^[ENSW] (?=[A-Za-z]{3,} )/, '');
     var short = st.replace(/ (St|Ln|Rd|Ave|Ct|Dr|Way|Street|Drive|Plaza|Road|Lane|Avenue|Court)\.?$/i, '');
     return { big: d[0], small: short.length > 1 ? short : st };
   }

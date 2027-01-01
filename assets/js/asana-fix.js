@@ -4,7 +4,7 @@
    One table and one set of sentences, read by everything that needs them, so the pages, the database and the desktop app
    cannot drift:
      - the listing page's "Change the dates" (assets/js/job-page/dates-ask.js) and the Errors page's "Fix it here";
-     - ask_fix() (migrations 0051 and 0068) holds an SQL copy of the keys and the date rules; scripts/test-migrations.js holds it to this file;
+     - ask_fix() (migrations 0051, 0068, 0085 and 0086) holds an SQL copy of the keys and the date rules; scripts/test-migrations.js holds it to this file;
      - the desktop app's writer (helper/asana-write.js) sends one edit as ONE write to one Asana task, after comparing Asana with
        what the person saw. Asana stays the master of every one of these fields.
 
@@ -13,7 +13,11 @@
    a date that must still be there (Contract closing, while Closed is cleared): it is checked and never written.
 
      nyDay(ms) New York's day; clearAsk(keys, kind) the question before a date is cleared
+     listedAsk(words) the question before a Listed date is saved: Asana may add steps and tell people (words: GVC_MARKETS.listedWords)
      KEYS, DATES, has(key), asanaField(key), label(key, kind), formKeys(kind)
+     formParts(stage, kind, held) → { main, more }: the form's boxes at that stage. held: { key: value or null } as the person sees it (a key the task
+                            has no field for is absent, and has no box). main: the stage's own, and any date held; more: the rest, behind "More dates".
+                            Listed has no box before Active (Pitch, In prep) unless Asana holds one, and is never behind "More dates"
      underDev(row)          a development's home that is not listed yet
      fitsStatus(row)        may its blank Listing Status be filled in: only while its task sits in Asana's TJ New Dev, a home still under its development too
      fits(row)              may this listing be edited at all (not who may: that is GVC_SEES 'fixInAsana' and the market)
@@ -38,6 +42,8 @@
          form opens with what Asana holds and what was asked for
      asFix(row, now)        a zip or Elliman link saved from Facts (an asana_writes row of that field) as one of these rows, while it is on its way or
                             just landed; null once it can't be told, and any of these rows as it is
+     asOf(rows, readAt, now) → the moment to judge rows by: while one of them is open, the moment they were last read. A computer that slept finds a
+                            row ten minutes old that the app sent long ago, and must read it again before saying it never went
      overlay(rows, stored, now) → { key: value } the asked dates to show in place of the stored ones
      caughtUp(row, stored)  the workspace holds everything a refused row's `seen` names: "Look again" may open the form
      stale(row, now)        asked more than a day ago: a failure that old is not shown any more
@@ -57,12 +63,20 @@
   var FIELD = 'fix', ASANA_FIELD = 'Dates and links', KIND = 'fix-write';
   var MIN = 60000, FRESH_MS = 15 * MIN, WAIT_MS = 10 * MIN, DAY_MS = 24 * 60 * MIN;
   var LINK = 'https://www.elliman.com/';
-  /* past: today or earlier; clear: a deal can fall through; sale: never on a rental */
+  /* past: today or earlier; clear: may be cleared (a deal can fall through; the quiet five are plans); sale: never on a rental;
+     quiet: pitch, est. listing and the board, which the form offers no "An earlier task had" for. The order is the form's.
+     listedOn (0086) is never cleared, may be a day ahead, and is loud: the form asks before it is saved (listedAsk) */
   var T = {
+    pitchedOn:          { asana: '🗓️ Pitch', name: 'Pitch', date: true, clear: true, quiet: true },
     exclusiveOn:        { asana: '🗓️ Exclusive Date', name: 'Exclusive starts', date: true },
     exclusiveExpiresOn: { asana: '🗓️ Exclusive Expires', name: 'Exclusive ends', date: true },
+    estListingOn:       { asana: '🗓️ Est. Listing Date', name: 'Est. listing', date: true, clear: true, quiet: true },
+    listedOn:           { asana: '🗓️ Listing Date', name: 'Listed', date: true },
     acceptedOfferOn:    { asana: '🗓️ AO Date', name: 'Offer accepted', rental: 'Application accepted', date: true, past: true, clear: true },
     contractOn:         { asana: '🗓️ CS Date', name: 'Contract signed', rental: 'Lease signed', date: true, past: true, clear: true },
+    boardPackageOn:     { asana: '🗓️ BPS Date', name: 'Board package', date: true, clear: true, quiet: true },
+    boardInterviewOn:   { asana: '🗓️ BI Date', name: 'Board interview', date: true, clear: true, quiet: true },
+    boardApprovedOn:    { asana: '🗓️ BA Date', name: 'Board approved', date: true, clear: true, quiet: true },
     ccOn:               { asana: '🗓️ CC Date', name: 'Contract closing', date: true, clear: true, sale: true },
     closedOn:           { asana: '🗓️ Closing Date', name: 'Closed', date: true, past: true, clear: true },
     zip:                { asana: '📍 Zip', name: 'Zip' },
@@ -85,21 +99,32 @@
     'switched off': 'This is switched off right now. Change it in Asana instead.', 'busy': 'This step is on its way to Asana already.',
     'done already': 'It is done already. Reload the page to see it.', 'too many': 'That is a lot of steps in an hour. Try again later, or tick it in Asana.',
     'too late': 'This can\'t be undone from here any more. Change it in Asana.', 'not your market': 'You can mark steps done in your own market.',
-    'not this step': 'This step can\'t be marked done here. Change it in Asana.', 'not allowed': 'You can\'t change this from here.'
+    'not this step': 'This step can\'t be marked done here. Change it in Asana.', 'not this listing': 'Nothing was sent. In Asana, this listing\'s task isn\'t marked as ours. Check its Deal Side there.', 'not allowed': 'You can\'t change this from here.'
   } };
   var KEYS = Object.keys(T), DATES = KEYS.filter(function (k) { return T[k].date; });
-  var FIRST_DAY = '2010-01-01', YEARS_AHEAD = 10, MAX_KEYS = 6;
-  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var FIRST_DAY = '2010-01-01', YEARS_AHEAD = 10, MAX_KEYS = DATES.length;   // one press may change every date (ask_fix says the same)
+  /* the boxes a stage shows before "More dates"; a stage not here (a deal, or closed) shows every date but the two of before it was listed */
+  var FIRST_BOXES = { 'Pitch': ['pitchedOn', 'estListingOn'], 'Prep': ['exclusiveOn', 'exclusiveExpiresOn', 'estListingOn'],
+    'Live': ['exclusiveOn', 'exclusiveExpiresOn', 'listedOn', 'acceptedOfferOn'], 'Off market': ['exclusiveOn', 'exclusiveExpiresOn', 'listedOn', 'closedOn'] };
+  var BEFORE_LISTED = ['Pitch', 'Prep'];
 
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function has(k) { return own(T, k); }
   function asanaField(k) { return has(k) ? T[k].asana : null; }
   function label(k, kind) { return !has(k) ? '' : kind === 'rental' && T[k].rental ? T[k].rental : T[k].name; }
   function formKeys(kind) { return DATES.filter(function (k) { return !(T[k].sale && kind === 'rental'); }); }
-  /* "14 Mar 2027", as the date list on a listing's page writes it */
-  function words(d) { var x = String(d).slice(0, 10).split('-'); return +x[2] + ' ' + MON[+x[1] - 1] + ' ' + x[0]; }
+  function formParts(stage, kind, held) {
+    var first = own(FIRST_BOXES, stage) ? FIRST_BOXES[stage] : DATES.filter(function (k) { return k !== 'pitchedOn' && k !== 'estListingOn'; });
+    // a pitch has no deal yet: its own two and the exclusive's, and a deal date only if Asana already holds one
+    var all = formKeys(kind).filter(function (k) { return held[k] !== undefined && (stage !== 'Pitch' || first.indexOf(k) !== -1 || /^exclusive/.test(k) || !!held[k]) &&
+      (k !== 'listedOn' || BEFORE_LISTED.indexOf(stage) === -1 || !!held[k]); });
+    var main = all.filter(function (k) { return !!held[k] || first.indexOf(k) !== -1; }), more = all.filter(function (k) { return main.indexOf(k) === -1; });
+    return main.length ? { main: main, more: more } : { main: more, more: [] };
+  }
+  /* "Mar 14, 2027", for reading only: what goes to Asana or is compared with it is the day itself, '2027-03-14' */
+  function words(d) { return WORDS.date(d, { year: true }); }
   /* the same without its year, when that is this year */
-  function day(d, today) { var w = words(d); return today && String(d).slice(0, 4) === String(today).slice(0, 4) ? w.replace(/ \d{4}$/, '') : w; }
+  function day(d, today) { return WORDS.date(d, { year: !today || String(d).slice(0, 4) !== String(today).slice(0, 4) }); }
   /* New York's day, whatever clock the page runs on */
   function nyDay(ms) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)); }
   /* the one question before a date is cleared */
@@ -107,6 +132,7 @@
     var n = keys.map(function (k) { return label(k, kind).toLowerCase(); });
     return 'Clear the ' + (n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' : '') + n[n.length - 1] + ' date' + (n.length > 1 ? 's' : '') + ' in Asana?';
   }
+  function listedAsk(words) { return 'Save the new Listed date? ' + words; }
   function realDay(s) {
     if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
     var d = new Date(s + 'T12:00:00Z');
@@ -115,7 +141,8 @@
 
   /* the year. FAR: how many days back and ahead need no question. A day still to come, typed with last year's year, is nearly a year back, and one typed
      with next year's is more than a year ahead: both fall outside. A day late in December, typed in January, never does */
-  var FAR = { pitchOn: [60, 180], listedOn: [180, 180], exclusiveOn: [180, 180], exclusiveExpiresOn: [60, 366], acceptedOfferOn: [180, 0], contractOn: [180, 0], ccOn: [60, 366], closedOn: [180, 0],
+  var FAR = { pitchedOn: [60, 180], listedOn: [180, 180], exclusiveOn: [180, 180], exclusiveExpiresOn: [60, 366], estListingOn: [60, 366], acceptedOfferOn: [180, 0], contractOn: [180, 0], ccOn: [60, 366], closedOn: [180, 0],
+    boardPackageOn: [180, 60], boardInterviewOn: [180, 60], boardApprovedOn: [180, 60],
     devStep: [180, 550], devStart: [180, 550], devEst: [60, 1100] };   // a development's steps, the day its construction starts and its est. listing date run years ahead
   function yearWrong(d, today) {
     if (!realDay(d)) return 'Pick a real day.';
@@ -216,6 +243,7 @@
     var one = function (o, more) { var x = { options: [].concat(o), pick: false, off: false }; Object.keys(more || {}).forEach(function (k) { x[k] = more[k]; }); return x; };
     switch (line.code) {
       case 'M9': case 'M27': return one({ id: 'end', label: 'New end date', input: 'exclusiveExpiresOn' }, { off: true });
+      case 'M15': return now.estListingOn === undefined ? null : one({ id: 'est', label: 'New est. listing date', input: 'estListingOn' });
       case 'M34': return kind === 'rental' ? null : one([{ id: 'closed', label: 'It closed on', input: 'closedOn' }, { id: 'expect', label: 'New expected closing', input: 'ccOn' }],
         { pick: true, note: 'This fills in the date only. Once it has closed, change its stage too, on its page or in Asana.' });
       case 'M33': {
@@ -247,6 +275,7 @@
   function brief(line, today) {
     var v = (line && line.values) || {}, words = function (d) { return day(d, today); };
     switch (line && line.code) {
+      case 'M15': return realDay(v.estListingOn) ? 'Est. listing date was ' + words(v.estListingOn) : null;
       case 'M34': return realDay(v.ccOn) ? 'Closing was due ' + words(v.ccOn) + '. Did it close?' : null;
       case 'M9': return realDay(v.exclusiveExpiresOn) ? 'Exclusive ended ' + words(v.exclusiveExpiresOn) : null;
       case 'M27': return realDay(v.exclusiveExpiresOn) ? 'Exclusive ends ' + words(v.exclusiveExpiresOn) : null;
@@ -297,17 +326,29 @@
     'bad date': 'One of the dates can\'t be right. Check them and save again.',
     'bad value': 'That can\'t be saved here. Change it in Asana.'
   };
-  var NOT_SENT = 'The change did not go through. Try again.';
+  var NOT_SENT = 'The change did not go through. Try again.', LOST = 'No answer came back, so it may have been sent. Load the page again to see.';
   var WHERE = 'Saved in Asana, on this listing\'s task.';   // every form says it
   var HINTS = { ccOn: 'The day you expect to close.', closedOn: 'Only once it has closed.' };
   var CLOSED_WORDS = { waited: 'Asana\'s new date has not reached this page yet. Look at it in Asana.', reading: 'Reading Asana\'s new date…' };
 
+  /* a change of another kind is on its way for the same listing (the trigger one_ask_at_a_time): which one, or '' */
+  var OTHER = { stage: 'stage', fix: 'dates', name: 'address', price: 'price', contract: 'contract price' };
+  function onItsWay(e) {
+    var m = /busy with the (stage|fix|name|price|contract)/.exec(String((e && e.message) || ''));
+    return m ? 'A change to this listing\'s ' + OTHER[m[1]] + ' is on its way to Asana. Try again in a few minutes.' : '';
+  }
+  /* none of our own refusals: not sent at all (property-library.js says why), refused, or sent with its answer lost on the way, when it may be saved all the same */
+  function unsaid(e) {
+    if (e && e.unsent) return e.reach || e.signIn ? e.message : NOT_SENT;
+    return e && e.status && e.status < 500 ? NOT_SENT : LOST;
+  }
   function stepSaid(e) { return said(e, STEP.SAID); }
   function said(e, list) {
-    var m = String((e && e.message) || '');
+    var m = String((e && e.message) || ''), other = onItsWay(e);
+    if (other) return other;
     list = list || SAID;
     for (var k in list) if (own(list, k) && m.indexOf(k) !== -1) return list[k];
-    return WORDS && WORDS.refused(e) ? WORDS.REFUSED : NOT_SENT;
+    return WORDS && WORDS.refused(e) ? WORDS.REFUSED : unsaid(e);
   }
   function shown(k, v) { return T[k].date ? words(v) : String(v); }
 
@@ -352,6 +393,7 @@
       (none.length ? ' Asana has nothing for ' + none.map(function (k) { return label(k, kind); }).join(' or ') + ' now.' : '');
   }
   var OLD = 'It waited too long, so nothing was sent.', UNSURE = 'We can\'t tell if Asana took it. Check Asana before trying again.';
+  function asOf(rows, readAt, now) { return readAt && (rows || []).some(function (w) { return w && open(w); }) ? Math.min(readAt, now) : now; }
   function lineOf(rows, held, kind, now) {
     var w = (rows || [])[0];
     if (!w || w.field !== FIELD) return null;
@@ -398,6 +440,6 @@
   }
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
-    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, realDay: realDay, FAR: FAR, yearWrong: yearWrong, yearOdd: yearOdd, yearAsk: yearAsk, clearAsk: clearAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, isAway: isAway, awaySays: awaySays, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
-    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, stepSaid: stepSaid, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
+    has: has, asanaField: asanaField, label: label, formKeys: formKeys, formParts: formParts, words: words, show: shown, nyDay: nyDay, realDay: realDay, FAR: FAR, yearWrong: yearWrong, yearOdd: yearOdd, yearAsk: yearAsk, clearAsk: clearAsk, listedAsk: listedAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, isAway: isAway, awaySays: awaySays, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
+    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, LOST: LOST, unsaid: unsaid, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, onItsWay: onItsWay, stepSaid: stepSaid, asOf: asOf, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

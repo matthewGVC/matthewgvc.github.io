@@ -333,9 +333,12 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`insert into public.streeteasy (property_id, url) values ($1, 'https://streeteasy.com/seed')`, [ap.nyc]);
   await sup(`insert into public.sync_state (kind, checked_at, ok) values ('seed', now(), true)`);
   await sup(`insert into public.todos (body) values ('seed')`);
+  await sup(`insert into public.asana_users (gid, name, seen_at) values ('seed-user', 'Made Up Person', now())`);   // 0089: the team's Asana accounts
   await sup(`insert into public.dev_pipeline (asana_gid, name, section, state) values ('seed-pipe', 'Made Up Line', 'Pause', 'FL')`);
   await sup(`insert into public.dev_requests (ask, market, kind, name, address, town) values ('new', 'NJ', 'house', '1 Seed St', '1 Seed St', 'Seedtown')`);
   await sup(`insert into public.dev_asks (kind, market, label, value, asked_by) values ('newline', 'NJ', 'Seed Court', '{"name": "Seed Court"}', 'Seed')`);   // 0073: read by whoever may ask in that market
+  await sup(`insert into public.job_video (property_id, footage, by_initials, by_user) values ($1, 'seed', 'XX', gen_random_uuid())`, [ap.live]);   // 0087: with its listing
+  await sup(`insert into public.job_video_changes (property_id, was, by_user) values ($1, '{}', gen_random_uuid())`, [ap.live]);   // 0087: the owner and the helper
   await sup(`insert into public.lead_days (door_id, day, n) select id, '2026-11-01', 1 from public.lead_doors where unnamed`);
   const dealId = (await sup(`insert into public.deal_records (source, source_tab, address, sale_price) values ('nyc-closed', 'Seed Tab', '1 Seed St', 1000000) returning id`)).rows[0].id;
   await sup(`insert into public.deal_parties (deal_id, role, position, name) values ($1, 'purchaser', 1, 'Seed Buyer')`, [dealId]);
@@ -343,6 +346,8 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`insert into public.deal_closings (market, state, kind, side, address, closed_on, price, price_from) values ('NYC', 'closed', 'sale', 'list', '1 Seed St', '2020-01-02', 1000000, 'list'), ('NJ', 'closed', 'sale', 'buy', '2 Seed St', '2021-01-02', 1000000, 'list'), ('FL', 'closed', 'rental', 'buy', '3 Seed St', '2022-01-02', null, null)`);
   await sup(`insert into public.deal_sold_list (market, address, price, closed_on) values ('NYC', '1 Seed St', 1000000, '2020-01-02')`);
   await sup(`insert into public.deal_points (key, market, status, lat, lng, source) values ('NYC|1 seed st|', 'NYC', 'placed', 40.7, -73.9, 'geosearch')`);   // 0056: where it is on the map
+  await sup(`insert into public.client_deal_agents (market, kind, address, asana_gids, agents, chosen_by) values ('NJ', 'sale', '1 Seed St', '{1}', '{katie-cook}', 'x')`);   // 0083: read by the owner and the helper; the pages ask client_deals()
+  await sup(`insert into public.buy_side_answers (task_gid, ours, answered_by) values ('1', true, 'x')`);   // 0091: read by the owner, admins, ops and the helper
   await sup(`insert into public.deal_address_fixes (market, was, zip, lat, lng, found_in) values ('NYC', '1 Seed St', '10001', 40.7, -73.9, 'one; two')`);   // 0057: read by the helper only
   await sup(`insert into public.source_findings (property_id, field, asana_field, says, fix) values ($1, 'propertyType', 'Property Type', 'the building is a co-op', 'Change it to Co-op')`, [ap.nyc]);   // 0061: read by the helper only
   await sup(`insert into public.notices (job, n) values ('a seed job', 1)`);   // 0077: read by the owner and the helper only
@@ -444,7 +449,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   const MS_KEYS = ['pitchedOn', 'listedOn', 'acceptedOfferOn', 'contractOn', 'ccOn', 'closedOn'];
   const DEV_MS = ['agreement', 'landClosed', 'architecturals', 'permits', 'renders', 'finishes', 'floorplans', 'branding', 'listingAgreement', 'websiteLive', 'groundbreaking', 'launchEvent', 'showingAssets', 'listedUnits', 'construction', 'tco', 'contractsSales', 'closedOut'];
   const PITCH_KEYS = ['id', 'slug', 'label', 'market', 'outcome', 'pitched_on', 'version', 'folder_state', 'drive_folder'];
-  const DEVP_KEYS = ['id', 'slug', 'label', 'market', 'archived_at', 'size_band', 'milestones', 'status', 'facts', 'overview'];   // 0036: status, kind, unit counts
+  const DEVP_KEYS = ['id', 'slug', 'label', 'market', 'archived_at', 'size_band', 'milestones', 'status', 'facts', 'overview', 'house_listing_id'];   // 0036: status, kind, unit counts; 0080: which listing is its house
   const EV_KEYS = ['starts_at', 'all_day', 'place'];
   // every key at every depth, against its own list; anything else is a violation, named by its path
   function violations(b) {
@@ -456,14 +461,17 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
       keysIn(r, PROP_KEYS, p); keysIn(r.core, CORE_KEYS, p + '.core'); keysIn(r.de, DE_KEYS, p + '.de'); keysIn(r.milestones, MS_KEYS, p + '.milestones');
       Object.keys(r.milestones || {}).forEach(k => { const v = r.milestones[k]; if (typeof v !== 'string' && !keysIn(v, ['on', 'planned'], p + '.milestones.' + k)) bad.push(p + '.milestones.' + k + ' type'); });
       ['agentIds', 'suggestedAgentIds'].forEach(k => { if (r.core && r.core[k] !== undefined && !(Array.isArray(r.core[k]) && r.core[k].every(x => typeof x === 'string'))) bad.push(p + '.core.' + k + ' shape'); });
-      ['match', 'scan', 'drive_folder', 'folder_state', 'asana', 'de_listing_id'].forEach(k => { if (r[k] !== null) bad.push(p + '.' + k + ' not null'); });
+      ['match', 'scan', 'drive_folder', 'folder_state', 'de_listing_id'].forEach(k => { if (r[k] !== null) bad.push(p + '.' + k + ' not null'); });
+      // 0080: a house development's home carries the name of its Asana section, and nothing else of its task
+      if (r.asana !== null && !(keysIn(r.asana, ['section'], p + '.asana') && (r.asana.section === null || typeof r.asana.section === 'string'))) bad.push(p + '.asana shape');
     });
     (b.pitches || []).forEach((r, i) => { keysIn(r, PITCH_KEYS, 'pitches[' + i + ']'); ['version', 'folder_state', 'drive_folder'].forEach(k => { if (r[k] !== null) bad.push('pitches[' + i + '].' + k + ' not null'); }); });
     (b.devProjects || []).forEach((r, i) => {
       const p = 'devProjects[' + i + ']';
       keysIn(r, DEVP_KEYS, p); keysIn(r.milestones, DEV_MS, p + '.milestones');
       Object.keys(r.milestones || {}).forEach(k => keysIn(r.milestones[k], ['done', 'off', 'inProgress'], p + '.milestones.' + k));
-      if (r.facts !== undefined) keysIn(r.facts, ['kind'], p + '.facts');
+      if (r.facts !== undefined) { keysIn(r.facts, ['kind', 'homes'], p + '.facts'); if (r.facts.homes !== undefined && r.facts.homes !== 1 && r.facts.homes !== 2) bad.push(p + '.facts.homes type'); }
+      if (r.house_listing_id !== null && typeof r.house_listing_id !== 'string') bad.push(p + '.house_listing_id type');
       if (r.overview !== undefined) { keysIn(r.overview, ['units'], p + '.overview'); keysIn(r.overview.units, ['total', 'seen', 'contract', 'sold'], p + '.overview.units'); Object.keys((r.overview || {}).units || {}).forEach(k => { if (typeof r.overview.units[k] !== 'number') bad.push(p + '.overview.units.' + k + ' type'); }); }
       if (r.status !== undefined && typeof r.status !== 'string') bad.push(p + '.status type');
     });
@@ -681,7 +689,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
       has_function_privilege('authenticated', p.oid, 'execute') auth_x, has_function_privilege('anon', p.oid, 'execute') anon_x
     from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.prokind = 'f' order by 1, 2`)).rows;
   const callable = fns.filter(f => f.sd && f.auth_x && f.ret !== 'trigger');
-  check('audit: no security definer function can be run by anon but helper_pulse(), which says ok or quiet (0060; is_member() aside: it returns false)', fns.filter(f => f.sd && f.anon_x && f.ret !== 'trigger' && f.proname !== 'is_member').map(f => f.proname + '(' + f.args + ')'), ['helper_pulse()']);   // is_member() (0004) is the one left open to anon: it returns false for them
+  check('audit: no security definer function can be run by anon but helper_pulse(), which says ok or quiet (0060), and end_sign_in(), which ends the one sign-in whose id the caller holds and answers nothing (0081; is_member() aside: it returns false)', fns.filter(f => f.sd && f.anon_x && f.ret !== 'trigger' && f.proname !== 'is_member').map(f => f.proname + '(' + f.args + ')'), ['end_sign_in(p_session uuid)', 'helper_pulse()']);   // is_member() (0004) is the one left open to anon: it returns false for them
   check('audit: no function a person or a stranger can run uses the database\'s web caller (0063)', (await sup('select watch.opened() o')).rows[0].o, false);
   check('audit: tv_board is security definer, run by authenticated, not by anon', callable.filter(f => f.proname === 'tv_board').length === 1 && !fns.filter(f => f.proname === 'tv_board')[0].anon_x, true);
   // the people-facing writers each refuse a non-member and the shared sign-in when called

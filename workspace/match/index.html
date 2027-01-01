@@ -263,7 +263,9 @@
       // folder requests (stage 9, M35's Make it): the newest per job decides what its line says; null before migration 0033, and the page carries on without it
       rest('/folder_requests?select=id,property_id,status,message,result,asked_at&property_id=not.is.null&order=asked_at.desc&limit=500').catch(function () { return null; }),
       // "Fix it here" (R9): the last day's changes on their way to Asana, and the switch; neither can stop the page
-      EF ? EF.read() : null, EF ? EF.readSwitch() : null
+      EF ? EF.read() : null, EF ? EF.readSwitch() : null,
+      // what was answered about Buy Side tasks that could be our own purchase (0091); only the owner, admins and ops read it
+      rest('/buy_side_answers?select=task_gid,ours').catch(function () { return []; })
     ]).then(function (r) {
       var people = r[2] || [], latest = people.reduce(function (m, p) { return p.seen_at && p.seen_at > m ? p.seen_at : m; }, '');
       // the newest good Asana run's unlinked tasks: a failed run's list is never trusted (tune-up B8)
@@ -271,8 +273,10 @@
         .sort(function (a, b) { return a.started_at < b.started_at ? 1 : -1; })[0] || null;
       var props = r[0] || [];
       // a DE listing a job's M19 ("probably the same listing") names: its line says which job
-      var claims = {};
+      var claims = {}, names = {}, sees = window.GVC_SEES ? GVC_SEES.of(r[8] || {}) : GVC_SEES_NONE, answers = {};
+      (r[13] || []).forEach(function (a) { answers[a.task_gid] = a.ours; });
       W.buildJobs({ properties: props, pitches: [], devProjects: [], changes: [] }, today).forEach(function (j) {
+        names[j.id] = j.name;
         (j.match || []).forEach(function (m) { if (m.code === 'M19' && m.values && m.values.deListingId) claims[m.values.deListingId] = j.name; });
       });
       data = { properties: props, devProjects: r[1] || [], people: people.filter(function (p) { return (p.seen_at || '') === latest; }),
@@ -282,13 +286,14 @@
           linkedDeIds: props.map(function (p) { return p.de_listing_id; }).filter(Boolean), claims: claims,
           // a development's units on DE (Casa Avenida, Le Reve, Westwood …) are never "On DE, not in Asana"
           devStreets: window.GVC_DEV_ADDRESSES ? GVC_DEV_ADDRESSES.streets(r[1] || []) : [],
-          sameStreet: window.GVC_ADDR && GVC_ADDR.sameStreet, sameTown: window.GVC_PLACES && GVC_PLACES.sameTown }, M) };
+          sameStreet: window.GVC_ADDR && GVC_ADDR.sameStreet, sameTown: window.GVC_PLACES && GVC_PLACES.sameTown,
+          listings: props, nameOf: function (p) { return names[p.id] || p.label || 'Untitled listing'; }, canAsk: sees.can('linkErrors'), answers: answers }, M) };
       data.claims = null;
       if (r[6]) { data.claims = {}; r[6].forEach(function (c) { data.claims[c.owner_table + '|' + c.owner_id + '|' + c.key] = c; }); }
       data.lastSync = (r[7] || []).reduce(function (m, x) { return x && x.started_at && Date.parse(x.started_at) > Date.parse(m || 0) ? x.started_at : m; }, '');
       // the marketing team and admins claim and fix any line (Matt, 10-23); an ops manager the lines on listings in their own markets (R3, migration 0043: mayFix below); the database says the same
       // what this person sees (stage 8): the owner, admins and marketing everything, ops their states' lines; an agent has no Errors page
-      data.sees = window.GVC_SEES ? GVC_SEES.of(r[8] || {}) : GVC_SEES_NONE;
+      data.sees = sees;
       data.canFix = data.sees.can('fixErrors');
       // only the owner, admins and ops managers write a job's links (decision 43, migration 0028); the database says the same
       data.canLink = data.sees.can('linkErrors');
@@ -382,8 +387,14 @@
     if (data.sees.view !== 'owner') itText = itText.replace(/ Matt fixes it in Asana\./, '');   // Jonathan and ops fix it themselves: the button beside the line says where
     // a line that belongs to no job: tie it to one, or set it aside (tune-up A)
     if (it.link && L) {
-      if (data.canLink) { if (main) menu.unshift(main.replace('b sm quiet ', 'link ')); main = '<button class="b sm primary" type="button" data-link>Link to a listing</button>'; }
+      if (data.canLink && !it.link.theirs) { if (main) menu.unshift(main.replace('b sm quiet ', 'link ')); main = '<button class="b sm primary" type="button" data-link>Link to a listing</button>'; }
       menu.push('<button class="lnk" type="button" data-aside>' + (it.link.type === 'de' ? 'Not ours' : 'Ignore') + '</button>');
+    }
+    // a Buy Side task at a development of ours: somebody who may say so says whose it is (answer_buy_side, 0091)
+    if (it.own) {
+      if (main) menu.unshift(main.replace('b sm quiet ', 'link '));
+      if (it.own.said === null) main = '<button class="b sm primary" type="button" data-own="1">It\'s ours</button><button class="b sm" type="button" data-own="0">A client\'s</button>';
+      else { main = ''; st.push('<span class="claim">' + (it.own.said ? 'Ours. It becomes a listing at the next sync' : 'A client\'s. This line goes at the next sync') + '</span><button class="lnk" type="button" data-own="">Undo</button>'); }
     }
     // a link to paste somewhere else is copied from the line itself, before the button that goes there
     if (it.paste) main = '<button class="b sm quiet" type="button" data-copy="' + esc(it.paste) + '" title="' + esc(it.paste) + '">Copy link</button>' + main;
@@ -704,7 +715,7 @@
     jobs = jobs.filter(function (j) { return !GVC_SEES.isTest(j); });
     var drift = M && window.GVC_ROSTER ? M.rosterDrift(window.GVC_ROSTER, data.people, window.GVC_ROSTER_INACTIVE) : [];
     // lines with no job: loose Elliman and Asana lines carry their market; roster notes are drift (every-state views only)
-    var loose = (data.loose || []).filter(function (l) { return S.errorInScope({ market: l.item.link && l.item.link.market }, null); });
+    var loose = (data.loose || []).filter(function (l) { return S.errorInScope({ market: l.item.link ? l.item.link.market : l.item.market }, null); });
     drift = drift.filter(function (d) { return S.errorInScope({ drift: true }, null); });
     // the jobs' errors first, the same count as the overview's; then what belongs to no job yet
     var groups = W.matchByJob(jobs, drift, loose), n = W.overviewStats(jobs).mismatches;
@@ -915,11 +926,23 @@
     if (!it || busy) return;
     busy = true; msg.textContent = 'Saving…';
     li.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
-    L.setAside(P, it.link).then(function () { busy = false; return load(); }, function (e) {
+    L.setAside(P, it.link, !data.canLink).then(function () { busy = false; return load(); }, function (e) {
       busy = false;
       // set aside already; only the log failed: reload, then say so (as Dismiss does)
       if (e.linked) return load().then(function () { $('lead').textContent = e.message; });
       msg.textContent = e.message;
+      li.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+    });
+  }
+
+  function ownLine(li, v) {
+    var gid = li.dataset.key.replace(/^own:/, ''), msg = li.querySelector('.msg');
+    if (busy) return;
+    busy = true; msg.textContent = 'Saving…';
+    li.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    P.call('/rest/v1/rpc/answer_buy_side', { method: 'POST', body: JSON.stringify({ p_gid: gid, p_ours: v === '' ? null : v === '1' }) }).then(function () { busy = false; return load(); }, function (e) {
+      busy = false;
+      msg.textContent = GVC_WORDS.refused(e) ? GVC_WORDS.REFUSED : e.reach ? e.message : e.message || 'Couldn\'t save. Try again.';
       li.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
     });
   }
@@ -940,6 +963,16 @@
     if (b.hasAttribute('data-ans')) { b.closest('.mline').querySelector('[data-here]').click(); pick(b.closest('.mline'), 1); return; }
     if (b.hasAttribute('data-link')) { linkLine(b.closest('.mline')); return; }
     if (b.hasAttribute('data-relink')) { relinkLine(b.closest('.mline')); return; }
+    // ours makes it a listing the whole team sees, under its name in Asana: the first click says so, the second does it
+    if (b.hasAttribute('data-own')) {
+      var ol = b.closest('.mline');
+      if (b.dataset.own === '1' && !b.dataset.sure) {
+        b.dataset.sure = '1'; b.textContent = 'Yes, it\'s ours';
+        ol.querySelector('.msg').textContent = 'It becomes a listing the whole team can see, with the name it has in Asana. If that name has a client in it, change it in Asana first. Click again to confirm.';
+        return;
+      }
+      ownLine(ol, b.dataset.own); return;
+    }
     // Not ours / Ignore can't be undone here: the first click asks, the second does it (overhaul 1a)
     if (b.hasAttribute('data-aside')) {
       if (!b.dataset.sure) {

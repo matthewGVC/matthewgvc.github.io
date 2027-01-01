@@ -5,10 +5,12 @@
      GVC_JP.devEdit.under(ctx, t)       → under that step: its form, or where its change stands
      GVC_JP.devEdit.addBtn(ctx), addForm(ctx)   "Add a step", and its form
      GVC_JP.devEdit.house(ctx)          → "Make its Asana task", for each house that has no listing
+     (Add a step's form also carries the one line that says why nothing here can be pressed while the desktop app is quiet)
      GVC_JP.devEdit.said(ctx)           → the line at the top of the card once Asana has a change, with what else moved or now overlaps
      GVC_JP.devEdit.wire(card, ctx, redraw, show)   their controls, and the first read; redraw draws the card again, show(gid, clear) opens a step's phase
 
-   Drawn for whoever may start a development in that market, while the desktop app's switch names it (dev-asks.js switchHas). The page asks the database
+   Drawn for whoever may start a development in that market, while the desktop app's switch names it (dev-asks.js switchHas). While the desktop app is
+   quiet (switchAway) the buttons stay, shut, a step's date reads as plain words, and one line says why. The page asks the database
    (ask_dev), the desktop app writes to Asana, and nothing is called saved before Asana has it. The schedule is read back about every half hour, so what
    was done here is laid over it until then. What is half typed is kept here, outside what is drawn. Under View as nothing is sent.
    ============================================================ */
@@ -22,6 +24,7 @@
   function preview(ctx) { return !!(ctx.me && ctx.me.preview); }
   function able(ctx) { return !!D() && ctx.table === 'dev_projects' && !!ctx.see && !ctx.row.archived_at && ctx.see.can('startDev', ctx.row.market || null); }
   function may(ctx, kind) { return able(ctx) && st.row === ctx.row && st.read && D().switchHas(st.sw, kind, ctx.row.market, st.at); }   // as it stood when the page read it: a page left open keeps its controls and what is typed, and the database refuses an ask once it is off
+  function quiet(ctx, kind) { return able(ctx) && !!global.GVC_ASANA_FIX && st.row === ctx.row && st.read && D().switchAway(st.sw, kind, ctx.row.market, st.at); }   // switched on, and the desktop app had gone quiet when the page read it
   function known(ctx) { return able(ctx) && st.row === ctx.row && st.read; }   // what became of an ask is said with the switch off too
   function tasks(ctx) { return (ctx.row.schedule || {}).tasks || []; }
   function task(ctx, gid) { return tasks(ctx).filter(function (t) { return String(t.gid) === String(gid); })[0] || null; }
@@ -48,6 +51,14 @@
     if (a && failed(a)) return line('<span class="st-bad">' + pre + (a.kind === 'step' ? ctx.esc(a.label) + '. ' : '') + ctx.esc(D().failed(a.kind, a.error)) + '</span>' + found(ctx, a), 'status', ctx.esc(key));
     return '';
   }
+  /* a new step that failed after another was asked for: still said, until that one is asked for again */
+  function olderRows() {
+    var l = st.rows.filter(function (a) { return a.kind === 'step'; }), same = function (a, b) { return D().sameName(a.label, b.label) && String(a.value.parentGid || '') === String(b.value.parentGid || '') && String(a.value.section || '') === String(b.value.section || ''); };
+    return l.filter(function (a, i) { return i > 0 && failed(a) && !l.slice(0, i).some(function (b) { return same(a, b); }); });
+  }
+  function older(ctx) {
+    return olderRows().map(function (a) { return '<div class="st-line"><span class="st-bad">' + ctx.esc(a.label) + '. ' + ctx.esc(D().failed(a.kind, a.error)) + '</span></div>'; }).join('');
+  }
   /* a house that Asana may have already: what stopped it, by name, with a way to it: its page here, its line on New Dev, or Asana when it has neither */
   function found(ctx, a) {
     var x = a.result && a.result.like;
@@ -56,9 +67,11 @@
     return ' <a class="linkq" href="' + ctx.esc(here || D().taskLink(x.gid)) + '"' + (here ? '' : ' target="_blank" rel="noopener"') + '>Open ' + ctx.esc(x.name) + (here ? '' : ' in Asana') + '</a>';
   }
   function acts(ctx, go, id) {
-    return '<div class="dv-acts"><button class="b sm primary" type="submit" id="' + id + '"' + (st.busy || preview(ctx) ? ' disabled' : '') + '>' + go + '</button><button class="b sm" type="button" data-dv-no>Cancel</button>' +
+    if (shutFor(ctx)) unasked(st.open);   // no "press Save again" beside a Save that can't be pressed
+    return '<div class="dv-acts"><button class="b sm primary" type="submit" id="' + id + '"' + (st.busy || preview(ctx) || shutFor(ctx) ? ' disabled' + (preview(ctx) || st.busy ? '' : ' aria-describedby="dvAway"') : '') + '>' + go + '</button><button class="b sm" type="button" data-dv-no>Cancel</button>' +
       (preview(ctx) ? '<span class="sa-pre">Preview only</span>' : '') + '</div>';
   }
+  function shutFor(ctx) { return !!st.open && quiet(ctx, st.open === 'add' ? 'step' : /^house/.test(st.open) ? 'house' : 'dates'); }
   function field(id, label, type, value, more) { return '<label class="dv-f"><span class="lbl">' + label + '</span><input class="inp" type="' + type + '" id="' + id + '" value="' + value + '"' + (more || '') + shutIn() + '></label>'; }
   function shutIn() { return st.busy && st.busy === st.open ? ' disabled' : ''; }   // while it is being sent, what is typed is what was sent
 
@@ -82,11 +95,26 @@
     });
   }
   function addBtn(ctx) {
-    return !ctx.row.schedule || !may(ctx, 'step') || !places(ctx).length ? '' : '<button class="linkq" type="button" id="dvAdd" aria-expanded="' + (st.open === 'add') + '"' + (locked('add') ? ' disabled' : '') + '>Add a step</button>';
+    var shut = quiet(ctx, 'step');
+    return !ctx.row.schedule || !shut && !may(ctx, 'step') || !places(ctx).length ? '' : '<button class="linkq" type="button" id="dvAdd" aria-expanded="' + (st.open === 'add') + '"' + (shut ? ' disabled aria-describedby="dvAway"' : locked('add') ? ' disabled' : '') + '>Add a step</button>';
   }
-  function addForm(ctx) {
+  /* why nothing can be pressed while the desktop app is quiet: once on the card, beside the house's button where there is one */
+  function shutLots(ctx) { return quiet(ctx, 'house') ? lots(ctx).filter(function (lot) { var a = newest('house' + (lot || '')); return !(a && a.status === 'done'); }) : []; }
+  function houseShut(ctx) { return shutLots(ctx).length > 0; }
+  function away(ctx, at) {
+    var T = JP.stepAsk, some = !!ctx.row.schedule, house = houseShut(ctx), ticks = some && !!T && T.quiet(ctx),
+      ours = some && (quiet(ctx, 'step') && places(ctx).length > 0 || quiet(ctx, 'dates') && tasks(ctx).some(function (t) { return !t.completed && !parent(ctx, t); }));
+    if (at !== (house ? 'house' : 'add') || !house && !ticks && !ours) return '';
+    // the two switches are stamped minutes apart: while one is still good, only what is shut is said to be
+    var what = ticks && !ours && (may(ctx, 'dates') || may(ctx, 'step')) ? 'which steps are done' : ours && !ticks && !!T && T.live(ctx) ? 'the dates and steps' : ticks || ours ? 'the schedule' : '';
+    var which = shutLots(ctx).map(function (l) { return l ? 'House ' + l : 'this house'; }).join(' and ');
+    if (house) what = which + (what === 'the schedule' ? ' and ' + (which === 'this house' ? 'its' : 'the') + ' schedule' : what ? ' and ' + what : '');
+    return '<div class="st-line" id="dvAway" tabindex="-1">' + ctx.esc(global.GVC_ASANA_FIX.awaySays(what)) + '</div>';
+  }
+  function addForm(ctx) { return away(ctx, 'add') + addBody(ctx); }
+  function addBody(ctx) {
     if (!ctx.row.schedule || !known(ctx)) return '';
-    if (st.open !== 'add') return standing(ctx, 'add');
+    if (st.open !== 'add') return standing(ctx, 'add') + older(ctx);
     var d = st.draft.add = st.draft.add || {}, esc = ctx.esc;
     return '<form class="dv-form" id="dvAddForm" aria-label="Add a step">' + field('dvName', 'Step', 'text', esc(d.name || ''), ' maxlength="' + D().NAME_MAX + '" autocomplete="off"') +
       '<label class="dv-f"><span class="lbl">Under</span><select class="inp" id="dvPlace"' + shutIn() + '><option value="">Choose</option>' + places(ctx).map(function (p) { return '<option value="' + esc(p.key) + '"' + (p.key === d.place ? ' selected' : '') + '>' + esc(p.label) + '</option>'; }).join('') + '</select></label>' +
@@ -109,11 +137,11 @@
           (/^\d+$/.test(String(r.gid || '')) ? ' <a class="linkq" href="' + esc(D().taskLink(r.gid)) + '" target="_blank" rel="noopener">Open in Asana</a>' : ''), 'status', key);
       }
       var used = (st.lines || []).some(function (l) { return !l.gone_at && (lot === null || String(l.lot) === String(lot)); });
-      var on = may(ctx, 'house'), how = standing(ctx, key);
+      var shut = quiet(ctx, 'house'), on = shut || may(ctx, 'house'), how = standing(ctx, key);
       if (st.open !== key && !on && !how) return '';
-      if (st.open !== key) return '<div class="dv-house"><span>' + name + ' has no listing here yet.</span>' + (locked(key) || !on ? '' : '<button class="linkq" type="button" data-house="' + (lot || '') + '" id="dvHouse' + (lot || '') + '">' + (used ? 'Add it to TJ New Dev' : 'Make its Asana task') + '</button>') + how + '</div>';
+      if (st.open !== key) return '<div class="dv-house"><span>' + name + ' has no listing here yet.</span>' + (locked(key) || !on ? '' : '<button class="linkq" type="button" data-house="' + (lot || '') + '" id="dvHouse' + (lot || '') + '"' + (shut ? ' disabled aria-describedby="dvAway"' : '') + '>' + (used ? 'Add it to TJ New Dev' : 'Make its Asana task') + '</button>') + how + '</div>';
       return '<form class="dv-form" data-house-form="' + (lot || '') + '" aria-label="' + name + ' in Asana"><p class="dv-q">' + (lot ? 'House ' + lot + '. ' : '') + esc(D().question('house', { line: used, name: D().houseName((ctx.row.facts || {}).address || ctx.row.label, lot) })) + '</p>' + acts(ctx, used ? 'Add it' : 'Make the task', 'dvHouseGo') + standing(ctx, key) + '</form>';
-    }).join('');
+    }).join('') + away(ctx, 'house');
   }
   function said(ctx) {
     if (!able(ctx) || st.row !== ctx.row) return '';
@@ -129,7 +157,7 @@
   /* in the card's heading, which shows while the card is folded (a phone starts that way) */
   // never "not saved": one Asana didn't answer may have gone through, and the line under the step says which it was
   function refusal() { return st.refused && st.msg[st.refused.key] || ''; }
-  function headNote(ctx) { return known(ctx) && (refusal() || st.rows.some(function (a) { return newest(keyOf(a)) === a && failed(a) && (a.kind !== 'house' || lots(ctx).some(function (l) { return 'house' + (l || '') === keyOf(a); })); })) ? 'A change to check. ' : ''; }
+  function headNote(ctx) { return known(ctx) && (refusal() || olderRows().length || st.rows.some(function (a) { return newest(keyOf(a)) === a && failed(a) && (a.kind !== 'house' || lots(ctx).some(function (l) { return 'house' + (l || '') === keyOf(a); })); })) ? 'A change to check. ' : ''; }
   /* what an answer has to say about other steps, as they stand now: one put right since is left out (the overlap rule is the desktop app's, dev-asks.js there) */
   function news(ctx, a) {
     var r = a.result || {}, mine = task(ctx, a.task_gid), due = mine ? mine.dueOn : r.due;
@@ -152,7 +180,7 @@
       var t = task(ctx, x.gid), text = esc(x.name) + (x.due ? ', ' + esc(days(ctx, x)) : '');
       return t && !t.completed && !parent(ctx, t) && may(ctx, 'dates') ? '<button class="linkq" type="button" data-date-go="' + esc(x.gid) + '">' + text + '</button>' : '<span>' + text + '</span>'; }).join(' '); };
     if (a.kind === 'house') return '';
-    if (a.kind === 'step') return '<div class="st-said" role="status" tabindex="-1">' + esc((r.found ? 'It was in Asana already, from the last try: ' : 'Added in Asana: ') + a.label) + '</div>';
+    if (a.kind === 'step') return '<div class="st-said" role="status" tabindex="-1">' + esc((r.found ? 'It was in Asana already, from the last try: ' : 'Added in Asana: ') + a.label + (r.otherDates ? '. Its dates in Asana aren\'t the ones you typed. Change them there, or on the step once it shows here.' : '')) + '</div>';
     // changed again since, here or in Asana: these are not its dates any more, and only what still stands about other steps is said
     var t = task(ctx, a.task_gid), same = !t || (t.startOn || null) === (r.start || null) && (t.dueOn || null) === (r.due || null);
     if (!same && !n.moved.length && !n.overlap.length && !r.unread) return '';
@@ -178,9 +206,12 @@
   }
   function isNewer(b) { return b.kind === 'dates' && b.status === 'failed' && !!b.result && b.error === D().SAY.changed; }
 
+  /* a change that wasn't saved, or may have been, with the dates Asana had when it ended */
+  function hasNow(b) { return b.kind === 'dates' && b.status === 'failed' && !!b.result; }
+
   function begin(ctx, redraw, tries) {
     var d = ctx.row, kept = st.row && st.row.id === d.id ? st : {}, id = encodeURIComponent(d.id), nj = d.market === 'NJ' && (d.facts || {}).kind === 'sfh', none = function () { return null; }, since = encodeURIComponent(new Date(Date.now() - 2 * DAY).toISOString());   // by when it ended too: one that waited for days while the app was off is said when it fails
-    var mine = st = { row: d, sw: null, rows: kept.rows || [], read: false, open: kept.open || null, draft: kept.draft || {}, seen: kept.seen || {}, msg: kept.msg || {}, told: kept.told || [], at: 0, busy: kept.busy || false, refused: kept.refused || null, houses: null, lines: null };
+    var mine = st = { row: d, sw: null, rows: kept.rows || [], read: false, open: kept.open || null, draft: kept.draft || {}, seen: kept.seen || {}, msg: kept.msg || {}, told: kept.told || [], at: 0, busy: kept.busy || false, year: kept.year || {}, refused: kept.refused || null, houses: null, lines: null };
     Promise.all([client().sw(), call('/rest/v1/dev_asks?dev_project_id=eq.' + id + '&kind=in.(dates,step,house)&or=(asked_at.gte.' + since + ',done_at.gte.' + since + ',status.in.(waiting,working))&select=*&order=asked_at.desc&limit=100'),
       call('/rest/v1/sync_runs?kind=eq.asana&ok=is.true&select=started_at&order=started_at.desc&limit=1'),
       nj ? call('/rest/v1/properties?or=(dev_project_id.eq.' + id + (d.house_listing_id ? ',id.eq.' + encodeURIComponent(d.house_listing_id) : '') + ')&select=id,side,stage,core,dev_project_id').then(null, none) : null,
@@ -189,13 +220,13 @@
       var from = Date.parse(((r[2] || [])[0] || {}).started_at);
       mine.sw = r[0]; mine.rows = r[1] || []; mine.houses = r[3]; mine.lines = r[4]; mine.at = Date.now(); mine.read = true;
       if (mine.open && mine.open !== 'add' && !/^house/.test(mine.open)) { var t = task(ctx, mine.open); if (!t || t.completed) mine.open = null; }
-      var fresh = mine.rows.filter(function (a) { return (a.status === 'done' || isNewer(a)) && !(from > Date.parse(a.done_at)); }).reverse();
+      var fresh = mine.rows.filter(function (a) { return (a.status === 'done' || hasNow(a)) && !(from > Date.parse(a.done_at)); }).reverse();
       var waited = function (a) { return (kept.rows || []).some(function (x) { return x.id === a.id && going(x); }); };   // it came back while the page was being read again
       // every answer is laid on the schedule first: only then is it known which warnings still stand
       fresh.forEach(function (a) {
         var key = keyOf(a);
         if (a.status === 'done') { lay(ctx, a); if (waited(a) && mine.open !== key) delete mine.draft[key]; }
-        else if (waited(a) && newest(key) === a) newer(ctx, a); else setDates(ctx, key, a.result);
+        else if (isNewer(a) && waited(a) && newest(key) === a) newer(ctx, a); else setDates(ctx, key, a.result);
       });
       var done = fresh.filter(function (a) { return a.status === 'done'; });
       if (done.some(waited)) hush(ctx);
@@ -228,8 +259,9 @@
       if (mine.rows.some(function (x) { return x !== b && key !== 'add' && keyOf(x) === key && x.status === 'done' && Date.parse(x.done_at) > Date.parse(b.done_at); })) return redraw();   // a later save of the same step came back first: its dates stand
       if (b.status === 'done') { if (mine.open !== key) delete mine.draft[key]; delete mine.msg[key]; lay(ctx, b); hush(ctx); tell(ctx, b); if (mine.open !== key) unread(ctx, mine.open); return draw(redraw, true), land(b.kind === 'house' ? key : null, ok); }
       if (isNewer(b)) { newer(ctx, b); return draw(redraw, true), land(key, ok); }
+      if (hasNow(b)) { setDates(ctx, key, b.result); if (mine.open) unread(ctx, mine.open); }
       if (b.kind === 'dates') unfold(b);
-      redraw(); land(key, ok);
+      draw(redraw, hasNow(b)); land(key, ok);   // Asana's dates are on the other cards too
     });
   }
   /* a step's form that was only looked at has the dates as they are now; one that was typed in keeps what was typed */
@@ -246,9 +278,12 @@
     var x = global.document.querySelector(key ? '#schedCard [data-dv="' + CSS.escape(key) + '"]' : '#schedCard .st-said');
     if (x && ok) x.focus({ preventScroll: true });
   }
+  function asked(key) { var y = st.year = st.year || {}; return y[key] = y[key] || {}; }   // "Is the year right?", for this step
+  function unasked(key) { if (key && asked(key).key) { asked(key).key = null; delete st.msg[key]; } }   // cancelled, or another form opened: the question goes with its buttons, and is asked again
   function send(ctx, redraw, key, kind, gid, value, seen) {
     if (st.busy || preview(ctx)) return;
     var bad = D().problem(kind, value, ctx.W.today());
+    if (!bad) bad = global.GVC_DEV_START.yearFirst(asked(key), 'devStep', [['Start', value.start], ['Due', value.due]].filter(function (x, i) { return !seen || x[1] !== seen[i ? 'due' : 'start']; }), ctx.W.today(), kind === 'step' ? 'Add it' : 'Save');
     hush(ctx); delete st.msg[key]; st.refused = null;
     if (bad && st.draft[key]) ['start', 'due'].forEach(function (k) { if (st.draft[key][k] === D().PART) st.draft[key][k] = (st.seen[key] || {})[k] || null; });   // drawn with the date it had, never blank
     if (bad) { st.msg[key] = bad; redraw(); return land(key, true); }
@@ -272,6 +307,7 @@
       var el = $(x[0]), key = st.open; if (!el) return;
       var keep = function () {
         var old = $('.dv-form [role="alert"]'); if (old) { delete st.msg[key]; old.remove(); }   // it was about what stood there before
+        asked(key).key = null;   // the question has just gone, whichever box was typed in: its yes goes with it
         if (st.draft[key]) st.draft[key][x[1]] = el.type === 'date' ? D().dateIn(el) : el.value;
       };
       el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', keep);
@@ -279,22 +315,22 @@
     });
     // read again under an open form: what is typed meanwhile is kept, and Enter doesn't send the browser's own form
     if (st.row !== ctx.row || st.again) { card.querySelectorAll('.dv-form').forEach(function (f) { f.addEventListener('submit', function (e) { e.preventDefault(); }); }); return begin(ctx, redraw); }
-    var to = function (s) { var x = $(s); if (x) x.focus(); };
+    var to = function (s) { var x = $(s); if (!x || x.disabled) x = $('#dvAway') || x; if (x) x.focus(); };   // shut meanwhile, or gone: on from why
     var each = function (s, fn) { card.querySelectorAll(s).forEach(fn); };
     var opener = function (key) { return key === 'add' ? '#dvAdd' : /^house/.test(key) ? '#dvHouse' + key.slice(5) : '[data-date="' + CSS.escape(key) + '"]'; };
-    var shut = function () { var key = st.open; st.open = null; delete st.draft[key]; delete st.msg[key]; redraw(); to(opener(key)); };
+    var shut = function () { var key = st.open; unasked(key); st.open = null; delete st.draft[key]; delete st.msg[key]; redraw(); to(opener(key)); };
     var openDates = function (gid, clear) {
       var t = task(ctx, gid); if (!t || locked(gid)) return;
       if (st.open === gid) return shut();
-      st.open = gid; hush(ctx); delete st.msg[gid];
+      unasked(st.open); st.open = gid; hush(ctx); delete st.msg[gid];
       unread(ctx, gid);
       show(gid, clear); redraw(); to(t.milestone ? '#dvDue' : '#dvStart');
     };
     each('[data-date]', function (b) { b.addEventListener('click', function () { openDates(b.dataset.date); }); });
-    each('[data-date-go]', function (b) { b.addEventListener('click', function () { if (locked(b.dataset.dateGo)) return; st.open = null; openDates(b.dataset.dateGo, true); }); });
+    each('[data-date-go]', function (b) { b.addEventListener('click', function () { if (locked(b.dataset.dateGo)) return; unasked(st.open); st.open = null; openDates(b.dataset.dateGo, true); }); });
     each('[data-dv-no]', function (b) { b.addEventListener('click', shut); });
-    if ($('#dvAdd')) $('#dvAdd').addEventListener('click', function () { if (st.open === 'add') return shut(); st.open = 'add'; hush(ctx); st.draft.add = st.draft.add || {}; delete st.msg.add; redraw(); to('#dvName'); });
-    each('[data-house]', function (b) { b.addEventListener('click', function () { st.open = 'house' + b.dataset.house; delete st.msg[st.open]; redraw(); to('[data-dv-no]'); }); });
+    if ($('#dvAdd')) $('#dvAdd').addEventListener('click', function () { if (st.open === 'add') return shut(); unasked(st.open); st.open = 'add'; hush(ctx); st.draft.add = st.draft.add || {}; delete st.msg.add; redraw(); to('#dvName'); });
+    each('[data-house]', function (b) { b.addEventListener('click', function () { unasked(st.open); st.open = 'house' + b.dataset.house; delete st.msg[st.open]; redraw(); to('[data-dv-no]'); }); });
     each('.dv-form', function (f) {
       f.addEventListener('submit', function (e) {
         e.preventDefault();

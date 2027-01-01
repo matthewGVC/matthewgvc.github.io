@@ -3,15 +3,18 @@
    to one listing, an invited person's first time, two tabs at once, an answer that opens in another tab, a tool, the password box,
    the office TV, the site page, a phone that forgets while at Google, and out again. A person who belongs must never be left at a closed door.
 
+   Signing out is heard by a real server of the test's own, so a page that closes at once is a real one closing.
+
    BASE=http://localhost:8080 node scripts/test-sign-in-ways.js
    (the rules one by one, with no browser: test-sign-in-return.js)
    ============================================================ */
 'use strict';
-const { chromium, webkit, devices } = require('playwright');
+const { chromium, webkit, devices } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const BASE = process.env.BASE || 'http://localhost:8080';
 let pass = 0; const failures = [];
 const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) pass++; else failures.push(name + '\n      expected ' + w + '\n      got      ' + g); };
 
+const KARL = ['/auth/v1/logout?scope=local', 'karl@gvcrealestateteam.com'];
 const PEOPLE = {
   'karl@gvcrealestateteam.com': { name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' },
   'katie@gvcrealestateteam.com': { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' },
@@ -24,7 +27,7 @@ async function person(browser, o) {
   const s = Object.assign({ google: 'karl@gvcrealestateteam.com', invited: false, hold: false }, o), ctx = await browser.newContext(s.device), out = [], stored = [];
   const json = (r, body, status) => r.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(body) });
   const who = r => decodeURIComponent(((r.request().headers().authorization || '').split('pass-')[1] || '').split('|')[0]);
-  const session = email => ({ access_token: 'pass-' + encodeURIComponent(email) + '|' + (++s.n), refresh_token: 'r' + s.n, expires_in: 3600 });
+  const session = email => ({ access_token: 'h.' + Buffer.from(JSON.stringify({ sub: 'u-' + email.split('@')[0], session_id: '00000000-aaaa-4bbb-8ccc-' + String(s.n + 1).padStart(12, '0') })).toString('base64url') + '.pass-' + encodeURIComponent(email) + '|' + (++s.n), refresh_token: 'r' + s.n, expires_in: 3600 });
   s.n = 0;
   await ctx.route('http://localhost:47610/**', r => r.abort());
   await ctx.route('**/rest/v1/**', r => {
@@ -56,7 +59,30 @@ async function person(browser, o) {
   const tab = async path => { const p = await ctx.newPage(); await p.goto(BASE + path, { waitUntil: 'load' }); return p; };
   return { ctx, s, out, stored, tab };
 }
+/* which sign-in a pass is for: the session_id inside it */
+const idIn = pass => { try { return JSON.parse(Buffer.from(String(pass).split('.')[1], 'base64url').toString()).session_id || null; } catch (e) { return null; } };
+const idOn = async p => idIn(await p.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const t = JSON.parse(localStorage.getItem(k)).access_token; if (t) return t; } catch (e) { /* not it */ } } return ''; }));
+/* the browser can lose the sign-out of a page that closes at that instant; the next page then ends it by its id. Each run says which it was, and keeps it, so that the lost ones can be counted */
+const ROUTES = path.join(__dirname, '..', 'exports', 'test-runs', 'sign-out-routes.log');
+const tellRoute = route => { console.log('the sign-out was ended by: ' + route);
+  try { fs.mkdirSync(path.dirname(ROUTES), { recursive: true }); fs.appendFileSync(ROUTES, new Date().toISOString() + '  ' + route + '\n'); } catch (e) { console.log('(not written to ' + ROUTES + ': ' + e.message + ')'); } };
+/* the database's own sign-out address, as a server on this PC (every address of the database comes here; only a sign-out is counted): the browser asks leave first (OPTIONS), each answer takes `wait`, and `heard` is what arrived */
+async function outServer() {
+  const o = { heard: [], ids: [], wait: 200, status: 204 };
+  const srv = http.createServer((q, r) => setTimeout(() => {
+    if (q.method === 'POST' && q.url.indexOf('/auth/v1/logout') === 0) o.ids.push(idIn((q.headers.authorization || '').replace(/^Bearer /, ''))), o.heard.push([q.url, decodeURIComponent((q.headers.authorization || '').split('pass-')[1] || '').split('|')[0]]);
+    r.writeHead(q.method === 'OPTIONS' ? 200 : o.status, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey', 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Max-Age': '0' }); r.end();
+  }, o.wait));
+  await new Promise(r => srv.listen(0, 'localhost', r));
+  const CFG = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'supabase-config.js'), 'utf8').replace(/url: '[^']+'/, "url: 'http://localhost:" + srv.address().port + "'");
+  o.take = async ctx => { await ctx.unroute('**/auth/v1/logout**'); await ctx.route('**/supabase-config.js*', r => r.fulfill({ contentType: 'text/javascript', body: CFG })); };
+  o.hears = async n => { for (let i = 0; i < 100 && o.heard.length < n; i++) await new Promise(r => setTimeout(r, 50)); await new Promise(r => setTimeout(r, 300)); return o.heard.splice(0); };
+  o.close = () => srv.close();
+  return o;
+}
 const box = p => p.locator('dialog.gvc-signin').waitFor({ state: 'visible', timeout: 8000 });
+const type = async (pg, mail) => { if (await pg.locator('dialog.gvc-signin .gvc-signin-usepw').isVisible()) await pg.click('dialog.gvc-signin .gvc-signin-usepw');
+  await pg.fill('dialog.gvc-signin input[type=email]', mail); await pg.fill('dialog.gvc-signin input[type=password]', 'right'); await pg.click('dialog.gvc-signin button[type=submit]'); };
 const google = async p => { await p.locator('#gateBtn:visible, dialog.gvc-signin[open]').first().waitFor({ timeout: 8000 });
   if (!await p.locator('dialog.gvc-signin[open]').count()) await p.click('#gateBtn');
   await box(p); await p.click('dialog.gvc-signin .gvc-signin-google'); };
@@ -124,8 +150,6 @@ const marks = p => p.evaluate(() => Object.keys(localStorage).filter(k => /signi
     },
     async 'the password box and the office TV'() {
       const me = await person(browser), p = await me.tab('/tools/todo/');
-      const type = async (pg, mail) => { if (await pg.locator('dialog.gvc-signin .gvc-signin-usepw').isVisible()) await pg.click('dialog.gvc-signin .gvc-signin-usepw');
-        await pg.fill('dialog.gvc-signin input[type=email]', mail); await pg.fill('dialog.gvc-signin input[type=password]', 'right'); await pg.click('dialog.gvc-signin button[type=submit]'); };
       await p.click('#btnSignIn'); await box(p); await type(p, 'karl@gvcrealestateteam.com');
       check('the password box: in', [await isIn(p), await as(p)], [true, ['Karl Brisard', 'ops']]);
       await me.ctx.close();
@@ -142,14 +166,55 @@ const marks = p => p.evaluate(() => Object.keys(localStorage).filter(k => /signi
       await me.ctx.close();
     },
     async 'out, and in again'() {
-      const me = await person(browser), a = await me.tab('/workspace/'); await google(a); await isIn(a);
+      const me = await person(browser), srv = await outServer(), byId = []; await srv.take(me.ctx);
+      await me.ctx.route('**/rest/v1/rpc/end_sign_in', r => { byId.push(JSON.parse(r.request().postData()).p_session); return r.fulfill({ status: 204, body: '' }); });
+      const a = await me.tab('/workspace/'); await google(a); await isIn(a);
+      const mine = await idOn(a);
       const b = await me.tab('/workspace/calendar/'); check('a second tab: already in', await isIn(b), true);
       await Promise.all([b.waitForEvent('load', { timeout: 8000 }).catch(() => {}), a.evaluate(() => { GVC_PROPS.signOut(); location.reload(); })]);
       await b.locator('#gateBtn').waitFor({ state: 'visible', timeout: 8000 }); await a.locator('#gateBtn').waitFor({ state: 'visible', timeout: 8000 });
-      check('out in one tab: out in both, and that sign-in ended on the server, once', [await a.evaluate(() => GVC_PROPS.signedIn()), await b.evaluate(() => GVC_PROPS.signedIn()), me.out], [false, false, [['?scope=local', 'karl@gvcrealestateteam.com']]]);
+      for (let i = 0; i < 100 && !srv.ids.length; i++) await a.waitForTimeout(50);   // the sign-out itself has its 5 seconds even when the next page was first: a slow one isn't a lost one
+      const heard = await srv.hears(0), first = srv.ids.splice(0), next = byId.splice(0);
+      tellRoute(first.length && next.length ? 'the sign-out itself, and the next page too' : first.length ? 'the sign-out itself' : next.length ? 'the next page, by its id (the sign-out itself was never heard)' : 'NOTHING: it was never ended');
+      check('out in one tab: out in both', [await a.evaluate(() => GVC_PROPS.signedIn()), await b.evaluate(() => GVC_PROPS.signedIn())], [false, false]);
+      check('...and that very sign-in ended on the server, by the sign-out or by the next page, and no other', [/^[0-9a-f-]{36}$/.test(mine), first.length + next.length > 0, first.concat(next).filter(x => x !== mine), first.length <= 1, heard], [true, true, [], true, first.length ? [KARL] : []]);
       check('nothing of Google\'s left in either', [await a.evaluate(() => sessionStorage.getItem('gvc.drive.web.token')), await b.evaluate(() => sessionStorage.getItem('gvc.drive.web.token'))], [null, null]);
       await google(b); check('in again', [await isIn(b), await as(b)], [true, ['Karl Brisard', 'ops']]);
-      await me.ctx.close();
+      const then = await idOn(b); await b.evaluate(() => { GVC_PROPS.signOut(); }); await b.close(); check('the page closed straight after signing out: still ended on the server, and it is that one', [await srv.hears(1), srv.ids.splice(0), then !== mine], [[KARL], [then], true]);
+      srv.close(); await me.ctx.close();
+    },
+    async 'out with no connection, and the next page finishes it'() {
+      const me = await person(browser), srv = await outServer(), ended = []; let up = false; await srv.take(me.ctx);
+      await me.ctx.route('**/rest/v1/rpc/end_sign_in', r => { ended.push([up, JSON.parse(r.request().postData()).p_session, !!r.request().headers().authorization]); return up ? r.fulfill({ status: 204, body: '' }) : r.abort(); });
+      const a = await me.tab('/workspace/'); await google(a); await isIn(a); srv.close();
+      const id = await a.evaluate(() => { for (const k of Object.keys(localStorage)) { try { return JSON.parse(atob(JSON.parse(localStorage.getItem(k)).access_token.split('.')[1])).session_id; } catch (e) { /* not it */ } } return null; });
+      const gone = async f => { await Promise.all([a.waitForEvent('load', { timeout: 9000 }), f()]); await a.locator('#gateBtn').waitFor({ state: 'visible', timeout: 8000 }); await a.waitForTimeout(300); return [await a.evaluate(() => GVC_PROPS.signedIn()), ended.splice(0), await a.evaluate(() => localStorage.getItem('gvc.signin.left'))]; };
+      check('no connection at all: out here, and only the id is kept', await gone(() => a.evaluate(() => { GVC_PROPS.signOut(); location.reload(); })), [false, [[false, id, false]], JSON.stringify([id])]);
+      up = true; check('the next page ends it, and keeps nothing', await gone(() => a.reload()), [false, [[true, id, false]], null]);
+      check('...once', await gone(() => a.reload()), [false, [], null]); await me.ctx.close();
+    },
+    async 'the Sign out button'() {
+      const me = await person(browser), srv = await outServer(); await srv.take(me.ctx); srv.wait = 800;   // slow, so a button that didn't wait is back long before it is heard
+      const a = await me.tab('/workspace/'), said = []; let then = d => d.dismiss();
+      a.on('dialog', d => { const ours = /^You're signed out/.test(d.message()); said.push(ours ? d.message() : '?'); return ours ? then(d) : d.accept(); });
+      const out = async () => { await google(a); await isIn(a); said.length = 0; await a.click('#wsMe'); await Promise.all([a.waitForEvent('load', { timeout: 9000 }), a.locator('#wsMenu button', { hasText: 'Sign out' }).click()]);
+        await a.locator('#gateBtn').waitFor({ state: 'visible', timeout: 8000 }); return [said.slice(), await a.evaluate(() => GVC_PROPS.signedIn()), srv.heard.splice(0)]; };   // what was heard by the time the page is back, so a button that didn't wait is caught
+      check('the Sign out button: asked once, out, the server told, and nothing more said', await out(), [['?'], false, [KARL]]);
+      const TRY = "You're signed out on this device, but we couldn't confirm it with the sign-in service. Check the internet connection, then press OK to try again.\n\nCancel leaves it for the next time the workspace is opened here. If this device isn't yours, tell Matt.";
+      srv.status = 500; check('the server in trouble: out here, it says so, and Cancel leaves it', await out(), [['?', TRY], false, [KARL]]);
+      then = d => { srv.status = 204; return d.accept(); }; check('OK tries again, and the server hears it', await out(), [['?', TRY], false, [KARL, KARL]]);
+      srv.close(); await me.ctx.close();
+    },
+    async 'the office screen, signed in as someone it refuses'() {
+      for (const status of [204, 500]) {
+        const me = await person(browser), srv = await outServer(); await srv.take(me.ctx); srv.status = status;
+        await me.ctx.route('**/rest/v1/rpc/**', r => r.fulfill({ status: 403, contentType: 'application/json', body: '{"code":"42501","message":"permission denied"}' }));
+        const s = await me.tab('/workspace/tv/?NYC'); await box(s); await type(s, 'karl@gvcrealestateteam.com');
+        const b = s.locator('#say:not([hidden]) button'); await b.waitFor({ timeout: 8000 }); await b.click();
+        if (status === 500) { await s.waitForFunction(() => document.getElementById('sayText').textContent === GVC_PROPS.UNHEARD + ' Sign in tries once more.', null, { timeout: 8000 }); await b.click(); }
+        await box(s); const by = srv.heard.splice(0); check('the office screen\'s Sign in, server answering ' + status + ': that sign-in ended first, or it says it wasn\'t', [by, await s.evaluate(() => GVC_PROPS.signedIn())], [status === 500 ? [KARL, KARL] : [KARL], false]);
+        srv.close(); await me.ctx.close();
+      }
     }
   };
   await Promise.all(Object.keys(ways).map(k => ways[k]().catch(e => failures.push(k + ': ' + String(e.message).split('\n')[0]))));

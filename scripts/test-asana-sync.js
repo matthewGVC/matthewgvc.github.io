@@ -29,7 +29,7 @@ function check(name, got, want) {
 }
 
 /* ---------- an in-memory database with the helper client's shape ---------- */
-const TABLES = ['properties', 'pitches', 'dev_projects', 'changes', 'sync_runs', 'asana_tasks', 'asana_people', 'de_listings', 'places', 'buildings'];
+const TABLES = ['properties', 'asana_writes', 'pitches', 'dev_projects', 'changes', 'sync_runs', 'asana_tasks', 'asana_people', 'de_listings', 'places', 'buildings'];
 function fakeDb(seed) {
   const T = {};
   TABLES.forEach(t => { T[t] = []; });
@@ -199,8 +199,14 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     ['NJ', { value: 'NJ', source: 'Asana', bySource: { Asana: 'NJ' } }]);
   const snap = P('9000000000023').asana || {};
   check('apply: the snapshot keeps both the status and the section stage (M14)', [P('9000000000023').stage, snap.status, snap.section, snap.stageFromStatus, snap.stageFromSection], ['Prep', 'In Prep to List', 'Active', 'Prep', 'Live']);
-  check('apply: the checklist is in the snapshot, names and ticks only', P('9000000000041').asana.checklist,
-    [{ block: 'prep', steps: [{ name: 'Create Show Sheet', done: true, doneOn: '2026-09-20', who: 'Agent B' }, { name: 'Order Photos', done: false, doneOn: null, who: null }] }]);
+  check('apply: the checklist is in the snapshot, each step with its id', P('9000000000041').asana.checklist,
+    [{ block: 'prep', steps: [{ name: 'Create Show Sheet', done: true, doneOn: '2026-09-20', who: 'Agent B', gid: 's1' }, { name: 'Order Photos', done: false, doneOn: null, who: null, whoGid: null, gid: 's2' }] }]);
+  check('apply: whoever has a step is kept by account only where the read said (none for Agent B, who came with a name alone; null for nobody)', P('9000000000041').asana.checklist[0].steps.map(s => ['whoGid' in s, s.whoGid]), [[false, undefined], [true, null]]);
+  {
+    const { snapshotOf } = require('../helper/asana/apply.js'), t = { gid: '9', name: 'x', fields: {}, section: 'Active' };
+    const of = more => snapshotOf(Object.assign({}, t, more), { gid: '9', assigneeGid: '5' }, 0);
+    check('snapshot: who has the task, by account, null for nobody, and left out when the read did not say (never carried over)', [of({ assigneeGid: '7' }).assigneeGid, of({ assigneeGid: null }).assigneeGid, 'assigneeGid' in of({})], ['7', null, false]);
+  }
   check('apply: the pitch is a pitches row', [db.T.pitches.length, db.T.pitches[0] && db.T.pitches[0].asana_gid, db.T.pitches[0] && db.T.pitches[0].outcome, db.T.pitches[0] && db.T.pitches[0].pitched_on, db.T.pitches[0] && db.T.pitches[0].market],
     [1, '9000000000901', 'open', '2026-09-10', 'NJ']);
   const cache = gid => db.T.asana_tasks.find(t => t.gid === gid) || {};
@@ -389,6 +395,9 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
 
   /* ================= development hints from the land row (D65) ================= */
   let db3 = fakeDb({ dev_projects: [Object.assign({}, DEVROW, { asana_project_gid: DEV })], asana_tasks: [{ gid: 'marker', project_gid: NYC, kind: 'listing', ignored: true }] });
+  { const o = await applyRun({ client: db3, run: await read(world()), now: NOW });   // nobody has said whose it is: no listing, one question, no name
+    check('30 Lot Rd: unanswered, the Active Buy Side makes no listing and is asked about by our own street', [db3.T.properties.some(p => p.asana_gid === '9000000000211'), o.unlinked.filter(u => u.gid === '9000000000211').map(u => [u.name, u.why, u.at])], [false, [[null, 'ours or a client', '30 Lot Rd']]]); }
+  db3.T.buy_side_answers = [{ task_gid: '9000000000211', ours: true }];
   await applyRun({ client: db3, run: await read(world()), now: NOW });
   const hints = db3.T.dev_projects[0].milestone_hints || [];
   // new developments (2026-12): the hint fills the milestone itself, from Asana, and is no longer a suggestion
@@ -445,6 +454,16 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     [rSF.devs.find(d => d.project.gid === DEV).schedule, rSF.warnings.some(x => /w2/.test(x))], [null, true]);
   await applyRun({ client: dbS, run: rSF, now: NOW });
   check('schedule: the last one is kept', dbS.T.dev_projects[0].schedule.tasks.length, 17);
+  {
+    // a date changed from the workspace while a read was under way (dev-asks.js stamps overview.askedAt): the older read leaves the dates alone, the next one writes them
+    const at = ms => new Date(new Date(NOW).getTime() + ms).toISOString(), ran = async askedAt => {
+      const row = dbS.T.dev_projects[0]; row.schedule = { tasks: [{ gid: 'w1', name: 'Newer', dueOn: '2027-03-09', completed: false }] }; row.next_milestone = { name: 'kept' }; row.overview = { open: [{ label: 'kept' }], asanaOpen: ['kept'], askedAt };
+      await applyRun({ client: dbS, run: await read(wS), now: NOW }); const r = dbS.T.dev_projects[0];
+      return [r.schedule.tasks.length, r.next_milestone.name === 'kept', r.overview.open.map(x => x.label).slice(0, 1), (r.overview.asanaOpen || [])[0] === 'kept', r.overview.askedAt === askedAt]; };
+    check('schedule: changed here since the read began: what it read is left out', await ran(at(20000)), [1, true, ['Newer'], true, true]);
+    const far = await ran(at(86400000)); check('schedule: a stamp a day ahead, from a PC whose clock was wrong: Asana\'s is written', [far[0], far[1], far[3]], [17, false, false]);
+    const then = await ran(at(-60000)); check('schedule: changed before it began: Asana\'s is written', [then[0], then[1], then[3], then[4]], [17, false, false, true]);
+  }
   check('land row: the hint is logged on the development', db3.T.changes.some(c => c.dev_project_id === 'dev1' && c.source === 'Asana'), true);
   // a hint Matt turned down on the job page (asana_map.dismissed) stays down
   let db3b = fakeDb({ dev_projects: [Object.assign({}, DEVROW, { asana_project_gid: DEV, asana_map: { dismissed: { landClosed: ['9000000000211'] } } })], asana_tasks: [{ gid: 'marker', project_gid: NYC, kind: 'listing', ignored: true }] });
@@ -990,6 +1009,7 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   const pdJob = (d, gid) => omJob(d, gid) || { core: {} };
   const NYCX = { projectGid: NYC, market: 'NYC' };
   const BUY = { fields: { 'Deal Side': 'Buy Side' } };
+  const OURS = gid => ({ task_gid: gid, ours: true });   // somebody said on Errors that it is our own purchase
   const RENT = { fields: { 'Sale/Rent': 'For Rent', '💵 Current Price': 9500 } };
   const placeRow = (id, core, market, extra) => Object.assign({ id, slug: id, key: keyOfCore(core, market), address: core.address, town: core.city || null,
     label: core.address, market, building_id: null, dev_project_id: null }, extra);
@@ -1155,7 +1175,7 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   // the house's own List-Side task sits in the TJ New Dev section, as 401 Brown St's does: that is how the purchase beside it is ours
   dPD = pdDb({ dev_projects: [brownDev({ house_listing_id: 'p-pd16' })], places: [placeRow('pl-16', BROWN, 'NJ', { dev_project_id: 'dev-brown' })],
     properties: [deal('p-pd16', 'g-pd16l', Object.assign({ beds: 5 }, BROWN), { stage: 'Prep', place_id: 'pl-16', dev_project_id: 'dev-brown', drive_folder: 'GVC - New Jersey/New Development/401 Brown St', folder_state: 'linked' })],
-    asana_tasks: [{ gid: 'g-pd16l', project_gid: NJ, kind: 'listing', name: '401 Brown St, Brielle', section: 'TJ New Dev', fields: { 'Deal Side': 'List Side' }, property_id: 'p-pd16' }] });
+    asana_tasks: [{ gid: 'g-pd16l', project_gid: NJ, kind: 'listing', name: '401 Brown St, Brielle', section: 'TJ New Dev', fields: { 'Deal Side': 'List Side' }, property_id: 'p-pd16' }], buy_side_answers: [OURS('g-pd16b')] });
   const oPD16 = await pdApply(dPD, [pdTask('g-pd16b', '401 Brown st, Brielle', 'Active', BUY)], { full: false });
   const buy16 = pdJob(dPD, 'g-pd16b') || { core: {} };
   check('PD our own purchase is a buy deal on the place', [dPD.T.properties.length, buy16.side, buy16.stage, buy16.place_id, buy16.dev_project_id, oPD16.unlinked.length],
@@ -1164,21 +1184,21 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   check('PD the list-side deal is untouched, and stays the development\'s house', [asanaNotes(dPD, 'p-pd16').length, pdJob(dPD, 'g-pd16l').stage, dPD.T.dev_projects[0].house_listing_id],
     [0, 'Prep', 'p-pd16']);
 
-  dPD = pdDb({ dev_projects: [brownDev()] });
+  dPD = pdDb({ dev_projects: [brownDev()], buy_side_answers: [OURS('g-pd17b')] });
   const oPD17 = await pdApply(dPD, [pdTask('g-pd17b', '401 Brown st, Brielle', 'Active', BUY), pdTask('g-pd17l', '401 Brown St, Brielle', 'TJ New Dev')]);
   const buy17 = pdJob(dPD, 'g-pd17b') || {}, list17 = pdJob(dPD, 'g-pd17l') || {};
   check('PD a listing arriving after the purchase is created, not refused, and becomes the development\'s house',
     [buy17.side, list17.side, list17.stage, !!buy17.place_id && buy17.place_id === list17.place_id, dPD.T.dev_projects[0].house_listing_id === list17.id, oPD17.unlinked.length],
     ['buy', 'list', 'Prep', true, true, 0]);
 
-  dPD = pdDb({ dev_projects: [brownDev()], places: [placeRow('pl-18', BROWN, 'NJ', { dev_project_id: 'dev-brown' })] });
+  dPD = pdDb({ dev_projects: [brownDev()], places: [placeRow('pl-18', BROWN, 'NJ', { dev_project_id: 'dev-brown' })], buy_side_answers: [OURS('g-pd18')] });
   await pdApply(dPD, [pdTask('g-pd18', '401 Brown St, Brielle', 'Accepted Offer', BUY)]);
   check('PD a purchase never becomes the development\'s house', [(pdJob(dPD, 'g-pd18') || {}).side, (pdJob(dPD, 'g-pd18') || {}).dev_project_id, dPD.T.dev_projects[0].house_listing_id || null],
     ['buy', 'dev-brown', null]);
   check('PD a purchase at a development\'s street is logged as ours, not as joining it', asanaNotes(dPD, pdJob(dPD, 'g-pd18').id).filter(c => c.field === 'dev_project_id').map(c => c.note),
     ['Our own purchase for the development 401 Brown St']);
 
-  dPD = pdDb({ dev_projects: [brownDev()], places: [placeRow('pl-19', BROWN, 'NJ', { dev_project_id: 'dev-brown' })] });
+  dPD = pdDb({ dev_projects: [brownDev()], places: [placeRow('pl-19', BROWN, 'NJ', { dev_project_id: 'dev-brown' })], buy_side_answers: [OURS('g-pd19')] });
   const oPD19 = await pdApply(dPD, [pdTask('g-pd19', '401 Brown St, Brielle', 'Complete', BUY)]);
   check('PD a closed Buy Side task stays out', [dPD.T.properties.length, oPD19.unlinked.length], [0, 0]);
 
@@ -1270,7 +1290,7 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     ((new25.match || {}).list || []).some(m => m.code === 'M29')], ['pl-25', 'dev-oak', true, false]);
 
   // run twice, nothing new; two new tasks at one new address share a place in one run
-  dPD = pdDb({ dev_projects: [brownDev()] });
+  dPD = pdDb({ dev_projects: [brownDev()], buy_side_answers: [OURS('g-pd22b')] });
   const twice = [pdTask('g-pd22s', '88 New Rd - 1A', 'Active', NYCX), pdTask('g-pd22r', '88 New Rd - 1A', 'Active', Object.assign({}, NYCX, RENT)),
     pdTask('g-pd22p', '90 New Rd, Rumson', 'Lead'), pdTask('g-pd22b', '401 Brown st, Brielle', 'Active', BUY), pdTask('g-pd22l', '401 Brown St, Brielle', 'TJ New Dev')];
   await pdApply(dPD, twice);
@@ -1391,6 +1411,34 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     const still = (omJob(d9, 'g-r9').asana.kept || {}).dates;
     await omApply(d9, [t9({ [EE]: '2027-06-20', [CCF]: '2027-03-01' })]);
     check('R9 a kept date stays a hint until its own field is filled, then goes', [still, omJob(d9, 'g-r9').asana.kept || null, omJob(d9, 'g-r9').milestones.ccOn.on], [{ ccOn: '2027-02-02' }, null, '2027-03-01']);
+  }
+
+  // a price saved from the listing's page, the app's half (helper/price-write.js) and then the sync's read of it: one line in the log, whoever writes it
+  {
+    const PW = require('../helper/price-write.js'), ORI = '💵 Original Price', CURR = '💵 Current Price';
+    const at = (cur, ori) => omTask('g-pr', '12 Sample Ln, Rumson', 'Active', omH(['2026-06-04T15:00:00.000Z', 'In Prep to List', 'Active']), { fields: { [CURR]: cur, [ORI]: ori } });
+    const both = async (field, from, to, before, after, elliman) => {
+      const d = omDb(); await omApply(d, [at(...before)]);
+      const p = omJob(d, 'g-pr');
+      if (elliman) { const F = require('../assets/js/job-facts.js'); p.de = { price: elliman }; p.core = Object.assign({}, p.core, { facts: F.applyFact(p.core.facts, 'price', 'DE', elliman).facts }); p.core.price = p.core.facts.price.value; }
+      const n = d.T.changes.length, w = { id: 'w', status: 'waiting', field: 'price', property_id: p.id, task_gid: 'g-pr', asked_by: 'Sam', asked_at: OM_NOW, value: { field, from, to, stage: field === 'original' ? 'Prep' : 'Live' } };
+      if (field === 'original') p.stage = 'Prep';
+      const raw = v => ({ gid: 'g-pr', name: '12 Sample Ln, Rumson', completed: false, memberships: [{ project: { gid: NJ }, section: { name: field === 'original' ? 'In Prep to List' : 'Active' } }], custom_fields: [{ gid: 's', name: 'Sale/Rent', type: 'enum', display_value: 'For Sale' }, { gid: 'd', name: 'Deal Side', type: 'enum', display_value: 'List Side' },
+        { gid: 'c', name: field === 'original' ? ORI : CURR, type: 'number', number_value: v }].concat(field === 'original' ? [{ gid: 'u', name: CURR, type: 'number', number_value: null }, { gid: 'l', name: 'Listing Status', type: 'enum', display_value: 'In Prep' }] : []) });
+      let now = from;
+      (d.T.asana_writes = d.T.asana_writes || []).push(w);
+      const file = require('path').join(require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'gvc-price-sync-')), 'c.json');
+      const got = await PW.runPriceRow(Object.assign({}, w), { db: d, call: async (m, u, b) => { if (m === 'PUT') now = b.data.custom_fields.c; return raw(now); }, clock: () => new Date(OM_NOW), sw: { on: true, markets: ['NJ'] }, listings: { NJ }, countFile: file, sent: () => {}, log: () => {} });
+      const first = d.T.changes.length;
+      await omApply(d, [at(...after)]); await omApply(d, [at(...after)]);
+      return { got, app: first - n, sync: d.T.changes.slice(first).filter(c => c.source !== 'match').length, ask: !!omJob(d, 'g-pr').asana.priceAsk, fields: field === 'original' ? d.T.changes.slice(first).map(c => c.field).filter(f => /rice/.test(f)).sort().join() : undefined };
+    };
+    check('price: Asana\'s own price on the page: the sync\'s line alone, and the note is still there', await both('current', 1250000, 1200000, [1250000, null], [1200000, null]), { got: 'done', app: 0, sync: 1, ask: true });
+    check('price: Elliman\'s price on the page: the app\'s line alone', await both('current', 1250000, 1200000, [1250000, null], [1200000, null], 1250000), { got: 'done', app: 1, sync: 0, ask: true });
+    check('price: Current filled with what Original already said: the app\'s line alone', await both('current', null, 1300000, [null, 1300000], [1300000, 1300000]), { got: 'done', app: 1, sync: 0, ask: true });
+    check('price: an Original Price, on Elliman or not: the sync says it, never the app (off Elliman the page\'s price moves with it)', [await both('original', 1300000, 1350000, [null, 1300000], [null, 1350000]), await both('original', 1300000, 1350000, [null, 1300000], [null, 1350000], 1250000)].map(x => [x.got, x.app, x.fields]), [['done', 0, 'originalPrice,price'], ['done', 0, 'originalPrice']]);
+    check('price: the note goes with the task', [snapshotKeeps('g-pr'), snapshotKeeps('other')], [true, false]);
+    function snapshotKeeps(gid) { return 'priceAsk' in require('../helper/asana/apply.js').snapshotOf(at(1, 1), { gid, priceAsk: { field: 'current' } }, Date.parse(OM_NOW)); }
   }
 
   if (failures.length) {

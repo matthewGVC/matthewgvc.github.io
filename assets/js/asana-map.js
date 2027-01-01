@@ -13,7 +13,9 @@
          keeps those in pitches, and only with a 🗓️ Pitch date, D54). A sold
          status on a rental → 'Rented'. Anything not in the table → { unknown }.
      isGvcListing(task)     → bool   Deal Side is List Side, List (Direct), Direct, Both Sides or Landlord (D51; Both Sides, decision 46)
-     ownPurchase(task, { places, tasks, deals }) → bool   our own purchase (places and deals, decision 5):
+     isClientSide(task)     → bool   Deal Side is filled in and is none of those: a buyer's or a tenant's task, whose name can be a client's
+     isBuySide(task)        → bool   Deal Side is Buy Side
+     maybeOurs(task, { places, tasks, deals }) → { at: our own street there } | null   could be our own purchase, so ops or an admin is asked (decision 5):
          Deal Side is Buy Side, the stage is Prep to In contract, and the street (and town, when
          both name one: GVC_PLACES.sameTown) is that of
            - a place with a dev_project_id that is a lot or house (no unit: its key ends in '|')
@@ -53,7 +55,7 @@
      pointPersonOf(ids, initials, roster, currentText?) → 'JG/KC' | { error }   stage 5: what the workspace writes to
          the Point Person (lead first; unmappable initials Asana holds are kept, past: ones dropped)
      samePointPerson(currentText, ids, initials, roster) → bool   the text already says these ids: same set, same lead
-     checklistOf(subtasks)  → [{ block, steps: [{ name, done, doneOn, who }] }]
+     checklistOf(subtasks)  → [{ block, steps: [{ name, done, doneOn, who, whoGid?, gid, fixed? }] }]
          blocks 'prep' | 'price change' | 'contract' | 'post-closing', by the
          rule-added subtask names (listings survey §3), in subtask order; a step
          that belongs to more than one block ("Update ReSource & SE") joins the
@@ -169,26 +171,30 @@
     return !!v && LIST_SIDES.indexOf(String(v).trim().toLowerCase()) !== -1;
   }
 
-  /* ---------- our own purchase (decision 5): a client's buy side stays out ---------- */
+  // a buyer's or a tenant's task: its Deal Side is filled in and is not one of ours. A blank one says nothing either way
+  function isClientSide(t) { return !!String(field(t, 'Deal Side') || '').trim() && !isGvcListing(t); }
+
+  /* ---------- what could be our own purchase (decision 5): a street alone never says so, a person does (buy_side_answers, 0091) ---------- */
   var inNode = typeof module === 'object' && module.exports && typeof require === 'function';
   function addr() { return inNode ? require('./address-aliases.js') : global.GVC_ADDR; }
   function places() { return inNode ? require('./places.js') : global.GVC_PLACES; }
   var OWN_STAGES = ['Prep', 'Live', 'Accepted offer', 'In contract'];
-  function ownPurchase(t, ctx) {
-    var side = field(t, 'Deal Side');
-    if (!side || String(side).trim().toLowerCase() !== 'buy side') return false;
-    if (OWN_STAGES.indexOf(stageOf(t).stage) === -1) return false;
+  function isBuySide(t) { return String(field(t, 'Deal Side') || '').trim().toLowerCase() === 'buy side'; }
+  function maybeOurs(t, ctx) {
+    if (!isBuySide(t) || OWN_STAGES.indexOf(stageOf(t).stage) === -1) return null;
     var A = addr(), town = A.splitName(t.name).town, c = ctx || {};
     var at = function (street, otherTown) { return A.sameStreet(t.name, street) && places().sameTown(town, otherTown); };
     var listed = function (p) {
       return (c.deals || []).some(function (d) { return d && d.place_id === p.id && d.side !== 'buy' && OWN_STAGES.indexOf(d.stage) !== -1; });
     };
-    return (c.places || []).some(function (p) {
+    var place = (c.places || []).filter(function (p) {
       return p && p.dev_project_id && /\|$/.test(p.key || '') && !listed(p) && at(p.address, p.town);
-    }) ||
-      (c.tasks || []).some(function (o) {
-        return o && o.gid !== t.gid && isGvcListing(o) && norm(o.section) === 'tj new dev' && at(o.name, A.splitName(o.name).town);
-      });
+    })[0];
+    if (place) return { at: place.address };
+    var task = (c.tasks || []).filter(function (o) {
+      return o && o.gid !== t.gid && isGvcListing(o) && norm(o.section) === 'tj new dev' && at(o.name, A.splitName(o.name).town);
+    })[0];
+    return task ? { at: A.splitName(task.name).street } : null;
   }
 
   /* ---------- facts (D52) ---------- */
@@ -418,7 +424,11 @@
       }
       if (!block) block = 'prep';
       if (!cur || cur.block !== block) { cur = { block: block, steps: [] }; out.push(cur); }
-      cur.steps.push({ name: s.name, done: !!s.completed, doneOn: s.completed ? localDay(s.completedAt, tz) : null, who: s.assignee || null });
+      var step = { name: s.name, done: !!s.completed, doneOn: s.completed ? localDay(s.completedAt, tz) : null, who: s.assignee || null };
+      if ('assigneeGid' in s) step.whoGid = s.assigneeGid;   // whose, by account; left out when the read didn't say
+      if (s.gid) step.gid = String(s.gid);   // which step is given to somebody from the listing's page (0089): a name can be there twice
+      if (s.fixed) step.fixed = s.fixed;
+      cur.steps.push(step);
     });
     return out;
   }
@@ -628,7 +638,7 @@
     return { family: family, hints: hints, early: early, next: next, slips: slipsOf(list, ex.history), mapped: mapped };
   }
 
-  return { stageOf: stageOf, isGvcListing: isGvcListing, ownPurchase: ownPurchase, factsOf: factsOf, datesOf: datesOf, DATE_FIELDS: DATE_FIELDS, agentsOf: agentsOf, pointPersonOf: pointPersonOf, samePointPerson: samePointPerson,
+  return { stageOf: stageOf, isGvcListing: isGvcListing, isClientSide: isClientSide, isBuySide: isBuySide, maybeOurs: maybeOurs, factsOf: factsOf, datesOf: datesOf, DATE_FIELDS: DATE_FIELDS, agentsOf: agentsOf, pointPersonOf: pointPersonOf, samePointPerson: samePointPerson,
     checklistOf: checklistOf, devHints: devHints, batchDays: batchDays, milestoneOf: milestoneOf, familyOf: familyOf,
     localDay: localDay, offMarketMove: offMarketMove, MILESTONES: MILESTONES, FAMILY_RULES: FAMILY_RULES,
     // R3: the stage table and its key maker, for stage-moves.js's readers (the move table holds no copy of either)

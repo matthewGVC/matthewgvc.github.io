@@ -11,7 +11,8 @@
      keepTask(raw, projectGid?)  → { gid, name, completed, completedAt, dueOn,
                                      modifiedAt, createdAt, assignee, section,
                                      projectGid, parentGid, permalink, fields }
-     keepSubtask(raw)            → the same without fields, section or project
+     keepSubtask(raw)            → the same without fields, section or project, and { fixed }: why it is changed in Asana only
+                                   ('approval', 'elsewhere'), or null
      keepScheduleTask(raw)       → { gid, name, section, parentGid, startOn, dueOn,
                                      completed, completedAt, milestone, deps, link }
                                    (a 🚧 task or work item on the schedule, D110)
@@ -61,7 +62,7 @@ const ALIASES = { '📍 Zip Code': '📍 Zip' };
 const CREATE_FIELDS = ['Listing Status', 'Deal Side', 'Sale/Rent', '📍 State', '📍 City/Hood', '🛜 Google Drive Link', '🧑‍💼 Point Person', '🗓️ Pitch'];
 
 const TASK_FIELDS = [
-  'name', 'completed', 'completed_at', 'due_on', 'modified_at', 'created_at', 'assignee.name',
+  'name', 'completed', 'completed_at', 'due_on', 'modified_at', 'created_at', 'assignee.name', 'assignee.gid',
   'memberships.section.name', 'memberships.project.gid', 'parent.gid',
   'custom_fields.name', 'custom_fields.display_value', 'custom_fields.number_value',
   'custom_fields.date_value', 'custom_fields.enum_value.name', 'custom_fields.multi_enum_values.name',
@@ -116,7 +117,7 @@ const SECRETS = [
   new RegExp(String.raw`\b(pins?(?: ?codes?)?|account ?(?:no\.?|num\.?|number|#)|acct\.?|pass ?(?:words?|codes?)|pwd?)(?![a-z])(?=(?:${STEP}*?\d){3})${STEP}*?${STEP_END}`, 'gi'),
   new RegExp(String.raw`\b(pass ?(?:words?|codes?)|pwd?)(?:\s+is\b|\s*[:=(#]|-(?=\S*\d)|\s+[-–—]\s|\s+(?=\S*\d))\s*\S*?${STEP}*?${STEP_END}`, 'gi')
 ];
-const nameOf = raw => typeof raw.name === 'string' ? SECRETS.reduce((s, re) => s.replace(re, '$1').replace(s.search(re) === -1 ? /$^/ : /^([^(]*)\)/, '$1'), raw.name) : raw.name;
+const nameOf = raw => typeof raw.name === 'string' && raw.name ? SECRETS.reduce((s, re) => s.replace(re, '$1').replace(s.search(re) === -1 ? /$^/ : /^([^(]*)\)/, '$1'), raw.name) : raw.name;
 const gidOf = o => (o && o.gid) || null;
 
 function membership(raw, projectGid) {
@@ -124,9 +125,16 @@ function membership(raw, projectGid) {
   return ms.find(m => projectGid && m.project && m.project.gid === projectGid) || ms[0] || {};
 }
 
+/* `assigneeGid`: the account that has it, null for nobody. Written only when the read carried the assignee: a missing key means not known */
+function keepWho(out, raw) {
+  const a = raw.assignee;
+  if (a === null || (a && a.gid)) out.assigneeGid = a ? String(a.gid) : null;
+  return out;
+}
+
 function keepTask(raw, projectGid) {
   const m = membership(raw, projectGid);
-  return {
+  return keepWho({
     gid: raw.gid,
     name: nameOf(raw),
     completed: !!raw.completed,
@@ -140,19 +148,20 @@ function keepTask(raw, projectGid) {
     parentGid: gidOf(raw.parent),
     permalink: raw.permalink_url || null,
     fields: keptFields(raw)
-  };
+  }, raw);
 }
 
 function keepSubtask(raw) {
-  return {
+  return keepWho({
     gid: raw.gid,
     name: nameOf(raw),
     completed: !!raw.completed,
     completedAt: raw.completed_at || null,
     dueOn: raw.due_on || null,
     assignee: nm(raw.assignee),
-    parentGid: gidOf(raw.parent)
-  };
+    parentGid: gidOf(raw.parent),
+    fixed: raw.resource_subtype === 'approval' ? 'approval' : (raw.memberships || []).some(m => m && m.project) ? 'elsewhere' : null   // given to somebody in Asana only (0089): an approval, or a step that is also in a project, whose own rules a change there starts
+  }, raw);
 }
 
 /* a schedule row: dates, the milestone flag and what it waits on; never assignee, notes or fields */

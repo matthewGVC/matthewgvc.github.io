@@ -17,13 +17,18 @@
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 
-const NAMES = ['deal_records', 'deal_parties', 'may_read_deals', 'deal_closings', 'deal_sold_list', 'may_read_deal_market', 'team_track_record', 'deal_points', 'deal_address_fixes'];
+const NAMES = ['deal_records', 'deal_parties', 'may_read_deals', 'deal_closings', 'deal_sold_list', 'may_read_deal_market', 'team_track_record', 'client_deals', 'client_deal_agents', 'deal_points', 'deal_address_fixes'];
 const ALLOWED = [
   'supabase/migrations/0040_deal_records.sql',
   'supabase/migrations/0048_deal_closings.sql',
   'supabase/migrations/0050_team_track_record.sql',   // the same deals for agents and marketing, with no price to give
   'supabase/migrations/0057_deal_address_fixes.sql',  // the addresses put right by hand: the table, not the addresses
   'supabase/migrations/0067_agents_from.sql',        // whether an agent's name came from the MLS, and the same rebuild with that column
+  'supabase/migrations/0083_client_deals.sql',       // deals under way for our buyers and tenants: who reads which, and whose each one is
+  'supabase/migrations/0090_chosen_agent_clash.sql',   // two people choosing one deal's agent: the second is told
+  'supabase/migrations/0091_buyer_tasks.sql',        // whose market an answer is in: the same people, and no deal table is read
+  'supabase/migrations/0088_prices.sql',             // who may read a contract price asked for: the same people, and no deal table is read
+  'assets/js/client-deals-card.js',                  // an agent's own, on their Overview: the one reader there
   'supabase/migrations/0069_mark_taken_off.sql',   // a mark taken off is remembered
   'supabase/migrations/0066_whole_deal_records.sql',   // the mark kept on a record set aside, and the import's one write
   'supabase/migrations/0065_deal_fell_through.sql',   // the mark on a deal that fell through, and its undo

@@ -60,7 +60,7 @@
 
 const allow = require('./allow.js');
 
-const SUBTASK_FIELDS = 'name,completed,completed_at,due_on,assignee.name,parent.gid';
+const SUBTASK_FIELDS = 'name,completed,completed_at,due_on,assignee.name,assignee.gid,parent.gid,resource_subtype,memberships.project.gid';
 const LOOSE_FIELDS = 'name,completed_at,due_on,assignee.name,memberships.project.gid,custom_fields.name,custom_fields.display_value,custom_fields.enum_value.name';
 const PEOPLE_FIELDS = 'name,memberships.section.name,custom_fields.name,custom_fields.display_value,custom_fields.enum_value.name,custom_fields.multi_enum_values.name';
 

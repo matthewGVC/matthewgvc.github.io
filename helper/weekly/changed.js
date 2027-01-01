@@ -8,6 +8,8 @@
                                 differ each says its home ("House 2: Expected to list 1 Apr 2027")
      cleanNames(jobs, rows)   → the jobs, a name Errors flags for the name rule cut to its address ("18 Clay Ct - Smith" → "18 Clay Ct"):
                                 what follows the dash there can be a seller's name
+     ownNames(jobs, rows)     → the jobs, where two places in different towns go by one street name each with its town ("12 Sample Ct, Rumson"), so that
+                                neither's news is ever read as the other's. baseName keeps the name without it
      outdated(job)            → "Showsheet out of date (flip tax changed)" for each stale piece, and [] for none
      noClosing(job, today)    → true for a sale in contract with no closing day, planned or passed
      day(d, today)            → '8 Sep', with the year when it isn't this one or is over half a year off (a step due last January isn't next month's)
@@ -17,18 +19,21 @@
 'use strict';
 const W = require('../../assets/js/workspace-data.js');
 const NAMING = require('../../assets/js/naming.js');
+const MK = require('../../assets/js/markets.js');
+const PL = require('../../assets/js/places.js');
 
 const and = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
 const on = v => { const x = v && typeof v === 'object' ? v.on : v; return x ? W.day(x) : ''; };
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WORDS = require('../../assets/js/words.js');
 function day(d, today) {
-  const [y, m, n] = String(d).slice(0, 10).split('-').map(Number), far = Math.abs(Date.parse(String(d).slice(0, 10)) - Date.parse(today)) > 180 * 864e5;
-  return n + ' ' + MON[m - 1] + (far || y !== +today.slice(0, 4) ? ' ' + y : '');
+  const y = +String(d).slice(0, 4), far = Math.abs(Date.parse(String(d).slice(0, 10)) - Date.parse(today)) > 180 * 864e5;
+  return WORDS.date(d, { year: far || y !== +today.slice(0, 4) });
 }
 /* the dates worth a line. Not here: when a pitch or an exclusive began, and what a stage move already says */
 const NAME = { estListingOn: 'Expected to list', listedOn: 'Listing date', exclusiveExpiresOn: 'Exclusive now ends', ccOn: 'Contract closing', contractOn: 'Contract signed',
   boardPackageOn: 'Board package', boardInterviewOn: 'Board interview', boardApprovedOn: 'Board approval' };
-const GONE = { estListingOn: 'Expected listing date taken out', exclusiveExpiresOn: 'Exclusive\'s end date taken out', ccOn: 'Contract closing date taken out' };
+const GONE = { estListingOn: 'Expected listing date taken out', exclusiveExpiresOn: 'Exclusive\'s end date taken out', ccOn: 'Contract closing date taken out',
+  boardPackageOn: 'Board package date taken out', boardInterviewOn: 'Board interview date taken out', boardApprovedOn: 'Board approval date taken out' };
 
 function dates(rows, milestones, today) {
   const first = {}, now = milestones || {};
@@ -73,7 +78,42 @@ function cleanNames(jobs, rows) {
   return jobs.map(j => leads[j.id] ? Object.assign({}, j, { name: leads[j.id] })
     : flagged[j.id] && / - /.test(j.name || '') ? Object.assign({}, j, { name: j.name.split(' - ')[0] }) : j);
 }
+/* one street name in two towns: each says its town. Where the town doesn't tell homes apart (New York) or only one is known, nothing is added.
+   A development, its house and its homes are one place, so they share its town; one town spelled two ways is written one way, the shortest.
+   What follows the address in a task's name is saved as its city when Asana's own field is empty, and that can be a person's name: it counts only when it is a town we
+   already hold, from that field, from Elliman (a home with no task) or on a development */
+const HOOD = '\ud83d\udccd City/Hood';
+/* a town without what follows it: a comma or a bracket and the rest, then NJ, NY or FL and a zip at its end. Never from inside a name: West New York and Florida City are
+   towns. '' for a state alone, or when nothing is left */
+function townName(t) {
+  const x = String(t == null ? '' : t).split(/[,(]/)[0].replace(/\s+/g, ' ').trim().replace(/[\s.]*\b\d{5}(?:-\d{4})?\W*$/, '').replace(/\s+(?:N\.?\s?J|N\.?\s?Y|F\.?\s?L|new jersey)\.?$/i, '').replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '');
+  return /^(?:n\.?\s?j|n\.?\s?y|f\.?\s?l|new jersey|new york|florida)$/i.test(x) ? '' : x;
+}
+const shouts = x => x === x.toUpperCase() || x === x.toLowerCase();
+/* one typed in capitals, or with none, as a town is written: "AVON-BY-THE-SEA" is Avon-by-the-Sea */
+const cased = x => !shouts(x) ? x : x.toLowerCase().replace(/(^|[\s-])([a-z]+)/g, (m, a, w) => a + (a && /^(by|the|in|of|on)$/.test(w) ? w : w[0].toUpperCase() + w.slice(1)));
+function ownNames(jobs, rows) {
+  const core = {}, kin = {}, devOf = {}, facts = {}, by = {}, key = n => String(n || '').trim().toLowerCase();
+  const known = [].concat((rows.properties || []).map(p => ((p.asana || {}).fields || {})[HOOD] || (p.asana_gid || (p.asana || {}).name ? '' : (p.core || {}).town || (p.core || {}).city)),
+    (rows.devProjects || []).map(d => (d.facts || {}).town), jobs.map(j => j.type === 'development' ? (j.facts || {}).town : '')).map(townName).filter(Boolean);
+  const held = t => { const x = townName(t); return x && known.some(k => PL.sameTown(k, x)) ? x : ''; };
+  const own = id => held((core[id] || {}).town) || held((core[id] || {}).city);
+  const ties = (dev, id) => { devOf[id] = dev; (kin[dev] = kin[dev] || []).push(id); };
+  jobs.forEach(j => { if (j.type === 'development') facts[j.id] = j.facts || {}; });
+  (rows.devProjects || []).forEach(d => { facts[d.id] = facts[d.id] || d.facts || {}; if (d.house_listing_id) ties(d.id, d.house_listing_id); });   // its own house speaks first
+  (rows.properties || []).forEach(p => { core[p.id] = p.core || {}; if (p.dev_project_id && devOf[p.id] !== p.dev_project_id) ties(p.dev_project_id, p.id); });
+  const devTown = id => townName((facts[id] || {}).town) || (kin[id] || []).map(own).filter(Boolean)[0] || '';
+  const townOf = (j, dev) => !MK.townMatters(j.market || (dev || {}).market) ? '' : dev ? devTown(dev.id) || own(j.id) : j.type === 'development' ? devTown(j.id) : (devOf[j.id] && devTown(devOf[j.id])) || own(j.id);
+  const note = (j, dev) => { const t = townOf(j, dev); if (t) (by[key(j.name)] = by[key(j.name)] || []).push(t); };
+  jobs.forEach(j => { note(j); (j.homes || []).forEach(h => note(h, j)); });
+  const plain = (a, b) => shouts(a) - shouts(b) || a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+  const named = (j, dev) => {
+    const t = townOf(j, dev), l = by[key(j.name)] || [];
+    return t && l.some(x => !PL.sameTown(x, l[0])) ? Object.assign({}, j, { name: j.name + ', ' + cased(l.filter(x => PL.sameTown(x, t)).sort(plain)[0]), baseName: j.name }) : j;
+  };
+  return jobs.map(j => { const n = named(j); return (j.homes || []).length ? Object.assign({}, n, { homes: j.homes.map(h => named(h, j)) }) : n; });
+}
 /* in contract with no day to close on, planned or passed: worth asking about. today: the reader's day */
 const noClosing = (j, today) => j.type === 'listing' && j.stage === 'In contract' && !(W.closingDate(j, today) || {}).on && !(j.dates || []).some(d => d.key === 'closedOn' && d.on);
 const outdated = j => (j.stalePieces || []).map(p => ({ tool: p.tool, text: (W.STALE_LABEL[p.tool] || p.label) + ' out of date (' + and(p.words) + ' changed)' }));
-module.exports = { dates, made, and, day, cleanNames, noClosing, outdated, homeDates };
+module.exports = { dates, made, and, day, cleanNames, ownNames, noClosing, outdated, homeDates };

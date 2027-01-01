@@ -159,6 +159,7 @@ const FAKE_DRIVE = `(function () {
     window.__deep = [pic('Terrace.jpg', '11'), f('Seller Report.pdf', '11')];
   })();
   if (cfg.html) tree.children.filter(function (c) { return c.name === 'Video'; })[0].children.push(f('Video page - 100 Example St 4A.html', '12'));
+  if (cfg.noSheet) (function cut(n) { n.children = (n.children || []).filter(function (c) { return c.name !== 'Showsheet'; }); n.children.forEach(cut); })(tree);
   // Drive through Google: every file and folder carries its real Drive link
   if (cfg.web) (function link(n) { n.url = 'https://drive.google.com/' + (n.kind === 'directory' ? 'drive/folders/' : 'file/d/') + encodeURIComponent(n.name) + (n.kind === 'directory' ? '' : '/view'); (n.children || []).forEach(link); })(tree);
   var log = window.__driveLog ={ tree: 0, list: [], read: [], fin: [], inflight: 0, max: 0 };
@@ -499,7 +500,7 @@ function part(n) {
   p = t.page;
   check('facts: no page errors', t.errors, []);
   check('facts: zip is the editable fact with a warning: Asana says', await text(p, 'tr[data-fact="zip"] .fw'), 'Asana says 10002. Change it in Asana');
-  check('facts: the third source on a quiet line (raw words)', await text(p, 'tr[data-fact="zip"] .fo'), 'doc says 10003');
+  check('facts: the third source on a quiet line (raw words)', await text(p, 'tr[data-fact="zip"] .fo'), 'A document says 10003');
   check('facts: badges', [await text(p, 'tr[data-fact="zip"] .chip'), await text(p, 'tr[data-fact="sqft"] .chip'), await text(p, 'tr[data-fact="price"] .chip')], ['Team', 'Asana', 'DE']);
   check('facts: the header shows the price the job now shows, with no says-warning', [(await text(p, '#price')).includes('$2,250,000'), (await text(p, '.hd')).includes(' says ')], [true, false]);
   check('facts: extras closed with a count', [await p.$eval('details.fx', d => d.open), (await text(p, 'details.fx summary'))], [false, 'Extras · 1 filled']);
@@ -508,8 +509,8 @@ function part(n) {
     [0, [['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank', 'noopener'], ['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank', 'noopener']]]);
   // the seven read-only facts: Elliman or Asana holds them, so nobody edits them here; each says where to change it
   check('read-only: no editor for any of the seven when Elliman or Asana holds a value', await p.$$eval('[data-edit="price"], [data-edit="sqft"], [data-edit="beds"], [data-edit="baths"], [data-edit="halfBaths"], [data-edit="originalPrice"], [data-edit="description"]', e => e.length), 0);
-  check('read-only: a linked deal says Change it in Elliman first for price, beds, baths, half baths and sq ft', await Promise.all(['price', 'beds', 'baths', 'halfBaths', 'sqft'].map(n => text(p, 'tr[data-fact="' + n + '"] [data-home]'))),
-    Array(5).fill('Change it in Elliman first'));
+  check('read-only: a linked deal says Change it in Elliman first for beds, baths, half baths and sq ft; for the price, where Asana says something else, which one may be wrong', await Promise.all(['price', 'beds', 'baths', 'halfBaths', 'sqft'].map(n => text(p, 'tr[data-fact="' + n + '"] [data-home]'))),
+    ['If Elliman is the wrong one, change it there first'].concat(Array(4).fill('Change it in Elliman first')));
   check('read-only: original price and description say Change it in Asana, with the task\'s link', await p.$$eval('tr[data-fact="originalPrice"] [data-home] a, tr[data-fact="description"] [data-home] a', as => as.map(x => [x.textContent.trim(), x.getAttribute('href'), x.target])),
     [['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank'], ['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank']]);
   check('facts: zip, lot size, rent and the others still edit', await p.$$eval('tr[data-fact="zip"] [data-edit], tr[data-fact="neighborhood"] [data-edit]', e => e.length), 2);
@@ -3350,8 +3351,8 @@ function part(n) {
     /* --- 9. a first visit: what is open, and that everything else is one click away, in place --- */
     {
       t = await open(browser, { path: LISTING, firstVisit: true }); p = t.page;
-      check('first visit: the stages, Marketing and Facts cards never fold; every other card starts folded', await p.evaluate(() => { const c = [...document.querySelectorAll('.jp .card')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length);
-        const shut = c.filter(e => e.classList.contains('cz-shut')).map(e => e.id); return [c.filter(e => !shut.includes(e.id)).map(e => e.id), shut.length > 2]; }), [['stagesCard', 'kitCard', 'factsCard'], true]);
+      check('first visit: the stages, Marketing, Asks and Facts cards never fold; every other card starts folded', await p.evaluate(() => { const c = [...document.querySelectorAll('.jp .card')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length);
+        const shut = c.filter(e => e.classList.contains('cz-shut')).map(e => e.id); return [c.filter(e => !shut.includes(e.id)).map(e => e.id), shut.length > 2]; }), [['stagesCard', 'kitCard', 'asksCard', 'factsCard'], true]);
       check('first visit: every row and "All" link starts shut', await p.$$eval('#page [data-fold]', e => [e.length > 5, e.filter(b => b.getAttribute('aria-expanded') !== 'false').map(b => b.dataset.fold)]), [true, []]);
       check('first visit: every folded card still says its one figure', await p.$$eval('.jp .card.cz-shut', e => e.filter(c => !(c.querySelector('.card-h .card-n') || {}).textContent).map(c => c.id)), ['folderCard']);   // the folder speaks up only when it is missing or moved
       const bodyOf = k => p.isVisible('#kitCard [data-kit="' + k + '"] .kt-in');
@@ -5656,13 +5657,14 @@ function part(n) {
     const ONE = files => ({ state: 'one', id: 'FOLDER' + LOW, name: 'Showsheet', url: 'https://drive.google.com/drive/folders/SS', files });
     const OPS = { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC', markets: ['NYC'] }, AGENT = { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }, MKT = { name: 'Sydney Manno', initials: 'SM', role: 'marketing' };
     const go = async (who, o, P) => {
-      const x = await open(browser, Object.assign({ path: LISTING, drive: { web: true }, members: who ? [who] : undefined }, o || {}));
+      const x = await open(browser, Object.assign({ path: LISTING, drive: { web: true, noSheet: !o || !o.sheet }, members: who ? [who] : undefined }, o || {}));
       x.local = 0; x.page.on('request', r => { if (/localhost:47610|127\.0\.0\.1:47610/.test(r.url())) x.local++; });
       await x.page.evaluate(P => { window.__piece = P; }, P || ONE([F('OLD', 'Old sheet.pdf'), F('ART', 'scan.ai'), F('DEAL', 'Signed contract Jane Client.pdf'), F('PASS', 'passport.jpg')]));
       x.sheet = () => text(x.page, '#makeSheet'); x.press = async () => { await x.page.click('[data-build="showsheet"]'); await settle(x.page); };
       return x;
     };
-    const none = more => { const r = rowsFor(); r.documents = (r.documents || []).filter(d => d.tool !== 'showsheet'); return Object.assign(r, more || {}); };
+    // no showsheet anywhere: no record, none in last night's scan, and none in Drive (noSheet)
+    const none = more => { const r = rowsFor(); r.documents = (r.documents || []).filter(d => d.tool !== 'showsheet'); delete r.properties[0].scan.pieces.showsheet; return Object.assign(r, more || {}); };
     const sends = x => x.writes.filter(w => /piece_requests/.test(w));
     const shot = async (x, name) => { if (process.env.SHOTS) await x.page.screenshot({ path: process.env.SHOTS + '/' + name + '.png', fullPage: true }); };
 
@@ -5685,6 +5687,7 @@ function part(n) {
     Object.assign(x.T.piece_requests[0], { status: 'failed', message: 'A file was added to the Showsheet folder after you looked. Look again, then press Make.', finished_at: new Date().toISOString() });
     await q.waitForSelector('[data-act-fail="showsheet"]'); await settle(q);
     check('ops: why it failed, with no link into the tool, and the way to ask', [/A file was added to the Showsheet folder after you looked/.test(await text(q, '[data-act-fail]')), await q.$$eval('[data-act-fail] a', e => e.length), await text(q, '[data-act-fail] [data-ask-for]')], [true, 0, 'Ask for a change']);
+    await q.setViewportSize({ width: 375, height: 812 }); check('ops: on a phone that button is a full tap high', await q.$eval('[data-act-fail] [data-ask-for]', b => b.getBoundingClientRect().height >= 44), true); await q.setViewportSize({ width: 1280, height: 900 });
     await q.click('[data-act-fail] [data-ask-for]');
     check('ops: that opens the ask, as a change to the showsheet', [await q.$eval('#askWhat', s => s.value), await q.$eval('[data-ask-new="1"]', b => b.getAttribute('aria-pressed')), await q.evaluate(() => document.activeElement.id)], ['showsheet', 'true', 'askNote']);
     check('ops: the app on this computer is never asked', [x.local, x.errors], [0, []]);
@@ -5705,6 +5708,17 @@ function part(n) {
     await x.page.evaluate(() => { window.__pieceFail = false; }); await x.page.click('[data-ms="look"]'); await settle(x.page);
     check('ops: look again', /These 2 move/.test(await x.sheet()), true); await x.ctx.close();
 
+    x = await go(OPS, { rows: none() }); await x.page.evaluate(() => { const r = GVC_DRIVE_WEB.fresh; window.__fresh = 0; GVC_DRIVE_WEB.fresh = function () { window.__fresh++; return r && r.apply(this, arguments); }; }); await x.press(); await x.page.waitForTimeout(50);
+    check('ops: one press reads Drive afresh, once, with the keyboard in the confirm', [await x.page.evaluate(() => [window.__fresh, window.__driveLog.piece, !!document.activeElement.closest('#makeSheet')])], [[1, 1, true]]); await x.ctx.close();
+    { const r = none(); r.properties[0].folder_state = 'broken'; x = await go(OPS, { rows: r }); await x.press(); check('ops: a broken folder link says so, with no Connect Drive', [/link to this listing's Drive folder is broken/.test(await x.sheet()), !!(await x.page.$('#makeSheet [data-connect-drive]'))], [true, false]); await x.ctx.close(); }
+    // one of ours at an address with a paperwork word in it: the app knows it by its size and date, the page only by its name
+    { const r = rowsFor(), SH = 'Showsheet - 510 Deal Lake Drive - 2026-10-01.pdf', d = r.documents.filter(y => y.tool === 'showsheet')[0];
+      r.properties[0].core = Object.assign({}, r.properties[0].core, { address: '510 Deal Lake Drive', unit: null });
+      d.output = { via: 'added', name: 'Flyer.pdf', files: [{ id: 'FLY' + LOW, name: 'Flyer.pdf' }] }; d.outputs = [{ via: 'helper', name: SH, path: 'Showsheet/' + SH }, d.output];
+      x = await go(OPS, { rows: r }, ONE([F('FLY', 'Flyer.pdf'), F('OURS', SH)])); await x.press();
+      check('ops: one that moves unless somebody changed it is said apart', /This moves to ArchiveFlyer\.pdfThis moves too, unless it was changed by hand since it was madeShowsheet - 510 Deal Lake Drive - 2026-10-01\.pdf/.test(await x.sheet()), true); await x.ctx.close(); }
+    x = await go(OPS, { rows: none(), sheet: true });
+    check('ops: one made by hand, never marked: no Make, and a way to ask', [await x.page.$$eval('[data-build]', e => e.length), await x.page.$$eval('#kitCard [data-kit="showsheet"] [data-ask-for]', e => e.map(b => b.textContent))], [0, ['Ask for a change']]); await x.ctx.close();
     const seen = [];
     for (const [who, rows] of [[OPS, r => { r.properties[0].market = 'NJ'; }], [OPS, r => { r.properties[0].stage = 'Sold'; }], [AGENT, null], [MKT, null], [OPS, r => { r.properties[0].drive_folder = 'South Street Development Docs/1. Projects/1 Sample Ave'; }]]) {
       const r = none(); if (rows) rows(r); const y = await go(who, { rows: r }); seen.push(await y.page.$$eval('[data-build]', e => e.length)); await y.ctx.close();
@@ -5716,7 +5730,7 @@ function part(n) {
     // one that came while it was being made
     { const r = rowsFor(), d = r.documents.filter(y => y.tool === 'showsheet')[0]; d.output = Object.assign({}, d.output, { left: [{ name: 'Came in.pdf', why: 'new' }] });
       x = await go(null, { rows: r }); const t = await x.page.$$eval('[data-piece-left="showsheet"]', e => e.map(n => n.textContent));
-      check('a file that came meanwhile: said, not called untidy', [t, /Old one not archived/.test(await text(x.page, '#kitCard'))], [['Added while it was being made, so it stayed: Came in.pdf.'], false]); await x.ctx.close(); }
+      check('a file that came meanwhile: said, not called untidy', [t, /Old one not archived/.test(await text(x.page, '#kitCard'))], [['Saved after it was asked for, so it stayed: Came in.pdf.'], false]); await x.ctx.close(); }
 
     /* ---------- asking ---------- */
     x = await go(AGENT); q = x.page;
@@ -5852,8 +5866,9 @@ function part(n) {
     // the Errors lines stay in the Asana card, each with its way out
     const M = [{ code: 'M1', key: 'M1', text: 'The stage differs.', fixAt: 'DE' }, { code: 'M3', key: 'M3', text: 'The price differs.', fixAt: 'Asana' }, { code: 'M6', key: 'M6', text: 'No folder is linked.' }];
     t = await go(ROWS(null, M)); p = t.page;
-    const ways = q => q.$$eval('#asanaCard .mm li', e => e.map(l => { const a = l.querySelector('a'); return a ? a.textContent + ' ' + a.href : ''; }));
-    check('to fix: each line opens where it is put right', await ways(p), ['See it on Elliman ' + EL, 'Open in Asana ' + AS, '']);
+    const ways = q => q.$$eval('#asanaCard .mm li', e => e.map(l => [...l.querySelectorAll('a')].map(a => a.textContent + ' ' + a.href).join(' | ')));
+    check('to fix: each line opens where it is put right', await ways(p), ['See it on Elliman ' + EL, 'Open in Asana ' + AS + ' | See it on Elliman ' + EL, '']);
+    check('disagree: the price has one instruction, the Errors line\'s own: Asana follows Elliman', [await text(p, 'tr[data-fact="price"] [data-home]'), await text(p, 'tr[data-fact="beds"] [data-home]')], ['If Elliman is the wrong one, change it there first. See it on Elliman', 'Change it in Elliman first. See it on Elliman']);
     check('to fix: the way there shows only with the facts that disagree', [await p.isVisible('#factsFix'), (await p.click('#factsAll'), await p.isVisible('#factsFix')), (await p.click('#factsCheck'), await p.isVisible('#factsFix')), await text(p, '#factsFix')], [false, false, true, '3 to fix under Asana tasks']);
     const shutIt = await p.$('#asanaCard .cz-btn[aria-expanded="true"]'); if (shutIt) await shutIt.click();
     const hid = await p.isVisible('#asanaCard .as-mm'); await p.click('#factsFix');
@@ -5865,10 +5880,15 @@ function part(n) {
     check('gone from Elliman: no link to a page that isn\'t there; the line opens Asana', [await ways(p), await p.$$eval('a[href*="elliman.com"]', e => e.filter(a => a.closest('.jp, .acts')).length)], [['Open in Asana ' + AS], 0]);
     await t.ctx.close();
     t = await go(ROWS(x => { x.asana.gone = true; }, M)); p = t.page;
-    check('the Asana task is gone: nothing opens it', [await ways(p), await p.$$eval('#factsCard a[href*="asana.com"]', e => e.length)], [['See it on Elliman ' + EL, '', ''], 0]);
+    check('the Asana task is gone: nothing opens it', [await ways(p), await p.$$eval('#factsCard a[href*="asana.com"]', e => e.length)], [['See it on Elliman ' + EL, 'See it on Elliman ' + EL, ''], 0]);
     await t.ctx.close();
     t = await go(ROWS(x => { delete x.asana; x.asana_gid = null; }, M)); p = t.page;
-    check('no Asana task: its lines still show', [await ways(p), t.errors], [['See it on Elliman ' + EL, '', ''], []]);
+    check('no Asana task: its lines still show', [await ways(p), t.errors], [['See it on Elliman ' + EL, 'See it on Elliman ' + EL, ''], []]);
+    await t.ctx.close();
+    // what Elliman says of the status, and a document by its name
+    t = await go(ROWS(x => { x.de_status = null; x.details_doc = { file: 'Listing details.docx', found: ['zip'] }; })); p = t.page;
+    check('on Elliman: a status we don\'t hold is left out, never called none', /^On Elliman(, listing \S+)?$/.test(await text(p, '#onElliman')), true);
+    check('the details doc is named, its file in the hover', await p.$eval('tr[data-fact="zip"] .fo [title]', e => [e.textContent, e.title, e.closest('.fo').textContent]), ['The details doc', 'Listing details.docx', 'The details doc says 10003']);
     await t.ctx.close();
 
     for (const [name, who] of [['marketing', WHO('marketing')], ['an agent', WHO('team')], ['the shared sign-in', WHO('shared')], ['ops of another state', WHO('ops', { market: 'FL', markets: ['FL'] })]]) {

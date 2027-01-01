@@ -62,6 +62,8 @@ function createBuilder(o) {
     const spec = Object.prototype.hasOwnProperty.call(PIECES, req.tool) ? PIECES[req.tool] : null;
     if (!spec || !spec.page) throw fail(400, 'The helper can\'t make a ' + req.tool + ' from a job.');
     if (await db.rpc('may_make_piece_for', { p_request: req.id }) !== true) throw fail(403, 'Whoever asked for this can\'t make it any more, so nothing was made.');
+    // when it was pressed, by this computer's clock: the database says how long ago that was, so the two clocks never have to agree
+    const asked = Date.now(), age = await db.rpc('piece_request_age', { p_request: req.id }), pressed = typeof age === 'number' && age >= 0 ? asked - age * 1000 : null;
     const table = req.pitch_id ? 'pitches' : 'properties', col = req.pitch_id ? 'pitch_id' : 'property_id';
     const noun = req.pitch_id ? 'pitch' : 'listing';
     if (spec.owners.indexOf(table) === -1) throw fail(400, 'A pitch doesn\'t have a ' + spec.words + '.');
@@ -72,7 +74,7 @@ function createBuilder(o) {
     const doc = docs.filter(d => d.tool === req.tool)[0] || null;
     const seen = Array.isArray(req.seen) ? req.seen : null;
     if (seen) {
-      const w = wouldMove({ jobAbs, spec, tool: req.tool, row, doc, seen, idOf: o.idOf });
+      const w = wouldMove({ jobAbs, spec, tool: req.tool, row, doc, seen, pressed, idOf: o.idOf });
       if (w.left.some(l => l.why === 'new')) throw fail(409, 'A file was added to the ' + path.basename(w.dir) + ' folder after you looked. Look again, then press Make.');
     }
     const tree = o.treeOf(jobAbs, 4);
@@ -83,7 +85,7 @@ function createBuilder(o) {
     const r = await capped(o.render({ tool: req.tool, state: lay.state, paper: lay.paper || null, siteBase: o.siteBase }), o.renderMs || RENDER_MS,
       'The ' + spec.words + ' took too long to draw. Nothing was saved; ask again.');
     // checked again: laying it out and drawing it take minutes, and the folder may lead elsewhere by now
-    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, tool: req.tool, row, file: r, doc, seen, idOf: o.idOf, today, sleep, driveLink: o.driveLink, linkMs: o.linkMs || LINK_MS });
+    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, tool: req.tool, row, file: r, doc, seen, pressed, idOf: o.idOf, today, sleep, driveLink: o.driveLink, linkMs: o.linkMs || LINK_MS });
     const output = { path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url || null, paper: lay.paper || null,
       madeAt: now().toISOString(), via: 'helper' };
     if (w.left.length) { output.left = w.left; if (w.leftMore) output.leftMore = w.leftMore; }   // the job's page says what stayed in the folder

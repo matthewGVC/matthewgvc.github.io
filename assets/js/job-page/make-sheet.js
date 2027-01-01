@@ -44,13 +44,14 @@
 
   /* ---------- what it says ---------- */
   function link(ctx, url) { var P = global.GVC_PROPS; return url ? '<a class="b" href="' + ctx.esc(P && P.asMe ? P.asMe(url) : url) + '" target="_blank" rel="noopener">' + ctx.I('arrow') + 'Open the folder in Drive</a>' : ''; }
-  function names(ctx, xs) { return '<ul class="af-names">' + xs.map(function (f) { return '<li>' + ctx.esc(f.name) + '</li>'; }).join('') + '</ul>'; }
+  function names(ctx, xs) { return '<ul class="af-names" data-raw>' + xs.map(function (f) { return '<li>' + ctx.esc(f.name) + '</li>'; }).join('') + '</ul>'; }
   function inner(ctx) {
     var S = st(ctx), esc = ctx.esc, mode = JP.drive.mode(ctx), f = S.seen;
     var p = function (t, bad) { return '<p class="fmk-state' + (bad ? ' bad" role="alert' : '') + '">' + esc(t) + '</p>'; };
-    var cancel = '<button class="b" type="button" data-ms="shut">Cancel</button>', again = '<button class="b" type="button" data-ms="look">Look again</button>';
+    var cancel = '<button class="b" type="button" data-ms="shut"' + (S.busy ? ' disabled' : '') + '>Cancel</button>', again = '<button class="b" type="button" data-ms="look">Look again</button>';
     var stop = function (html, btns) { return html + '<div class="fbtn">' + (btns || '') + cancel + '</div>'; };
     if (mode === 'checking') return stop('<p class="soft">Checking Drive…</p>');
+    if (mode === 'none') return stop(p('The link to this listing\'s Drive folder is broken, so it can\'t be made until that\'s put right.', true));
     if (mode !== 'live' || /needs one click/.test(S.bad)) return stop(p('Connect Drive first, to see which files would move.'), '<button class="b primary" type="button" data-connect-drive>Connect Drive</button>');
     if (S.bad) return stop(p(S.bad, true), again);
     if (!f) return stop('<p class="soft">Reading the folder…</p>');
@@ -101,12 +102,22 @@
 
   function toggle(ctx, go) {
     var S = st(ctx);
+    if (S.busy) return;   // on its way: what comes back is said here
     if (S.open && !go) return shut(ctx);
     S.open = true; now = ctx; JP.fold.set('kit-showsheet', true); JP.redraw();
-    var card = document.getElementById('kitCard'), fold = card && card.classList.contains('cz-shut') && card.querySelector(':scope > .cz-head .cz-btn'), box = document.getElementById('makeSheet');
-    if (fold) fold.click();
-    if (box) { if (go) box.scrollIntoView({ block: 'center', behavior: global.matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); }
-    look(now); paint(true);
+    if (!S.reading && !S.seen) look(now);   // the redraw may have begun it (wire)
+    paint(true); show(go);
+  }
+  /* the card unfolded, the confirm on the screen and the keyboard in it. After the page has drawn: a card is folded, and the kit drawn again, a moment later */
+  function show(go) {
+    setTimeout(function () {
+      var card = document.getElementById('kitCard'), fold = card && card.classList.contains('cz-shut') && card.querySelector(':scope > .cz-head .cz-btn');
+      if (fold) fold.click();
+      var box = document.getElementById('makeSheet'), a = document.activeElement;
+      if (!box) return;
+      if (go) box.scrollIntoView({ block: 'center', behavior: global.matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+      if (!a || a === document.body) paint(true);
+    }, 0);
   }
   function shut(ctx) {
     var S = st(ctx); S.open = false; S.n++; S.seen = null; S.bad = ''; S.msg = ''; S.reading = false;
@@ -122,7 +133,7 @@
       if (e && e.status === 409) return;   // already waiting: that one is followed
       throw e;
     }).then(function () { S.busy = false; S.open = false; S.seen = null; return JP.madeAsk(); }, function (e) {
-      S.busy = false; S.msg = SAY[e && e.message] || (e && (e.status === 401 || e.status === 403) ? 'You can\'t make the showsheet for this listing.' : (e && e.message) || 'It didn\'t go through. Try again.'); paint();
+      S.busy = false; S.msg = SAY[e && e.message] || (e && (e.status === 401 || e.status === 403) ? 'The showsheet can\'t be made from here. Another listing may use this same folder, or this one has just changed. Open the page again to see.' : (e && e.message) || 'It didn\'t go through. Try again.'); paint();
     });
   }
 

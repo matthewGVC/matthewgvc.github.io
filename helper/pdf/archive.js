@@ -12,6 +12,8 @@
 
    What stays:
      - system files, folders, and anything newer than keep
+     - a file saved after the press (pressed: when Make or Update was pressed, by this computer's clock), 'new'; it goes at the next make. The
+       workspace's own file, by its name ("Showsheet - … - 2026-10-29.pdf"), goes whenever it was made: an earlier try's, or the last press's
      - the other piece that shares the folder (Just Listed / Just Sold, the seller package / the map): it is that piece's
        current file
      - anything named like paperwork or something private ("passport.jpg", "W9.pdf": held in file-marks.js), never moved and never named. An address can hold such a word ("510 Deal Lake
@@ -65,16 +67,23 @@ function plan(o) {
   const added = new Set();
   (o.outputs || []).forEach(x => { if (x && x.via === 'added') (x.files || []).forEach(f => { if (f && f.id) added.add(f.id); }); });
   const move = [], left = [];
+  // the piece's own name is no private word: "Seller Package" reads as somebody's papers anywhere else. A word stays in its place, so "Seller Package
+  // letter" is still a letter; no other piece's name is touched ("For Sale Sign in sheet" is a sign-in sheet)
+  const own = held(o.spec.prefix, null, o.tool) === 'private' ? new RegExp('\\b' + o.spec.prefix + '\\b', 'i') : null;
+  const isPrivate = name => held(own ? name.replace(own, 'Package') : name, o.home, o.tool) === 'private';
+  // named as savePdf names them (pdf/name.js), with its " (2)" for the same day's second
+  const madeHere = low => low.indexOf(prefix) === 0 && path.extname(low) === ext && / - \d{4}-\d{2}-\d{2}( \(\d+\))?$/.test(low.slice(0, -ext.length));
+  const since = name => { if (!o.pressed) return false; try { return fs.statSync(path.join(o.dir, name)).mtimeMs > o.pressed; } catch (e) { return false; } };   // saved after the press
   fs.readdirSync(o.dir, { withFileTypes: true }).forEach(d => {
     const name = d.name, low = name.toLowerCase();
     if (!d.isFile() || isJunk(name) || same(name, path.basename(o.keep))) return;
     if (added.size && added.has((o.idOf || idOf)(path.join(o.dir, name)))) {
-      if (held(name, o.home, o.tool) === 'private') left.push({ name: null, why: 'private' }); else move.push(name);
+      if (isPrivate(name)) left.push({ name: null, why: 'private' }); else if (since(name)) left.push({ name, why: 'new' }); else move.push(name);
       return;
     }
     if (same(name, 'Archive') || others.some(x => low.indexOf(x) === 0)) return;
     // named like paperwork, or like something private ("passport.jpg"): only this piece's own, by its record, on an address that may carry the word
-    const paper = hasPaperworkWord(name) || held(name, o.home, o.tool) === 'private';
+    const paper = hasPaperworkWord(name) || isPrivate(name);
     const mine = !paper ? [] : low.indexOf(prefix) === 0 && path.extname(low) === ext && o.allowed && o.allowed(name) ? ours.filter(x => same(lastPart(x.path), name)) : [];
     if (paper && !mine.length) return;
     let st;
@@ -82,11 +91,12 @@ function plan(o) {
     if (paper) {
       if (mine.some(x => st.size === x.size && Math.abs(st.mtimeMs - ms(x.modified)) <= SAME_MS)) move.push(name);
       else left.push({ name, why: 'changed' });
-    } else if (st.mtimeMs < before) move.push(name);
+    } else if (st.mtimeMs < before) { if (since(name) && !madeHere(low)) left.push({ name, why: 'new' }); else move.push(name); }
   });
   if (!o.seen) return { move, left };
-  const ids = new Set(o.seen.map(f => f.id)), names = new Set(o.seen.map(f => String(f.name).toLowerCase()));
-  const shown = name => { const id = (o.idOf || idOf)(path.join(o.dir, name)); return id ? ids.has(id) : names.has(name.toLowerCase()); };
+  // by Drive's id alone: everything they were shown had one, so a file with none yet was saved since, whatever its name
+  // the app's own, made since the press, is an earlier try's (the PC restarted before it was recorded): no one else's to be asked about
+  const ids = new Set(o.seen.map(f => f.id)), shown = name => { if (madeHere(name.toLowerCase()) && since(name)) return true; const id = (o.idOf || idOf)(path.join(o.dir, name)); return !!id && ids.has(id); };
   return { move: move.filter(shown), left: left.concat(move.filter(n => !shown(n)).map(name => ({ name, why: 'new' }))) };
 }
 

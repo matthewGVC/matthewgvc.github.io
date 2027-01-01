@@ -20,6 +20,7 @@ drop trigger if exists piece_requests_ended on public.piece_requests;
 drop function if exists public.piece_requests_ended();
 alter table public.piece_requests drop column if exists seen;
 drop function if exists public.may_make_piece_for(uuid);
+drop function if exists public.piece_request_age(uuid);
 drop function if exists public.may_make_piece(uuid, uuid, text);
 drop function if exists public.may_make_piece_as(uuid, uuid, uuid, text);
 drop function if exists public.asks_of(uuid, uuid, uuid);

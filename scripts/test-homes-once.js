@@ -7,6 +7,7 @@
    405 Old Bridge Rd, House 1 sold and House 2 for sale. Real street names from HOMES, everything else made up; the database is faked.
    ============================================================ */
 'use strict';
+require('./pretend-clock.js').pin('2026-12-15T17:00:00Z');   // the words below hold fixed dates, so the day is fixed too
 
 const { chromium } = require('playwright');
 const BASE = process.env.BASE || 'http://localhost:8080';

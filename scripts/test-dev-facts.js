@@ -8,6 +8,7 @@
    fact and the status through save_job, a version conflict retried once, and the skeleton while loading.
    ============================================================ */
 'use strict';
+require('./pretend-clock.js').pin('2026-12-15T17:00:00Z');   // the words below hold fixed dates, so the day is fixed too
 
 const { chromium } = require('playwright');
 const BASE = process.env.BASE || 'http://localhost:8080';

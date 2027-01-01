@@ -55,9 +55,9 @@ function sameStreet(addr, street) {
   try { return !!addr && A.sameStreet(addr, street); } catch (e) { return false; }
 }
 
-/* one unit, however written: "PHC" = "phc", "6th Floor" = "6", "#204" = "204", and a
+/* one unit, however written: "PHC" = "phc" = "Penthouse C", "6th Floor" = "6", "#204" = "204", and a
    tag may leave off the line letter ("18/19" for "18/19E") */
-const unitKey = u => squash(u).replace(/^(unit|apt|residence)/, '').replace(/(\d)(st|nd|rd|th)?(floor|fl)$/, '$1');
+const unitKey = u => squash(u).replace(/^(unit|apt|residence)/, '').replace(/^penthouse/, 'ph').replace(/^townhouse/, 'th').replace(/(\d)(st|nd|rd|th)?(floor|fl)$/, '$1');
 function unitsAgree(a, b) {
   const x = unitKey(a), y = unitKey(b);
   if (!x || !y) return false;

@@ -18,7 +18,7 @@
 
    The form is one <dialog>: on a phone (640px and under) a sheet from the bottom, opened as a modal; wider, a panel under the link that
    the card grows around, so it covers nothing. A redraw of the page keeps an open form and what was typed. Its dates are Asana's own, never `milestones` (a milestone can be one kept from
-   an earlier task: that shows as a hint with Use it). Clearing a date asks once. A refusal is said in the form, which keeps what was typed.
+   an earlier task: that shows as a hint with Use it). Clearing a date asks once, and so does a date whose year may be a slip (GVC_ASANA_FIX.yearOdd). A refusal is said in the form, which keeps what was typed.
 
    While a change is on its way the page asks every 5 seconds for 2 minutes, then every 30, and stops at 10 minutes. "Look again" waits
    the same way until the workspace holds the newer date Asana gave, then opens the form with Asana's date and the person's own beside it.
@@ -31,7 +31,7 @@
   var again = null;   // "Look again" across the page's own reload: { id, row, since, late, ready }
   var out = null;     // a change on its way, across the page's own reload: { id, set, seen, mine, why }; why: it was refused, and the form that says so isn't open yet
   var st = fresh(null);
-  function fresh(row) { return { row: row, ctx: null, added: null, sw: null, at: 0, rows: [], read: false, seen: {}, mine: {}, draft: null, busy: false, timer: null, since: 0 }; }
+  function fresh(row) { return { row: row, ctx: null, added: null, sw: null, at: 0, rows: [], read: false, seen: {}, mine: {}, draft: null, sure: {}, asking: '', askedAt: 0, busy: false, timer: null, since: 0 }; }
 
   function $(id) { return document.getElementById(id); }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -47,7 +47,8 @@
   /* the dates as the person sees them now: Asana's, with their own change laid over it until it is read back */
   function seenNow(ctx) { return Object.assign(held(ctx), laid(ctx)); }
   /* the form's dates: the ones this kind of deal has and this task has a field for */
-  function keys(ctx) { var h = held(ctx); return FX().formKeys(kind(ctx)).filter(function (k) { return h[k] !== undefined; }); }
+  /* a pitch has no deal yet, so no deal dates: its exclusive's two only */
+  function keys(ctx) { var h = held(ctx), pitch = ctx.row.stage === 'Pitch'; return FX().formKeys(kind(ctx)).filter(function (k) { return h[k] !== undefined && (!pitch || /^exclusive/.test(k)); }); }
   function canAsk(ctx) { return free(ctx) && FX().isOn(st.sw, ctx.row.market, st.at); }
   function away(ctx) { return free(ctx) && FX().isAway(st.sw, ctx.row.market, st.at); }
   function free(ctx) { var l = line(ctx); return may(ctx) && keys(ctx).length > 0 && !(l && l.kind === 'waiting'); }
@@ -114,13 +115,14 @@
   function formHtml(ctx) {
     var F = FX(), esc = ctx.esc;
     return '<form id="datesForm" novalidate><h3 class="sa-h" id="datesH" tabindex="-1">' + esc($('datesBtn').textContent) + '</h3><p class="sa-note">' + esc(F.WHERE) + '</p>' +
-      (datesOf(ctx).some(function (d) { return d.key === 'listedOn'; }) ? '<p class="sa-note" id="datesListed">Is the Listed date wrong? ' + asanaLink(ctx, 'Change its Listing Date in Asana') + '.</p>' : '') + '<div class="da-grid">' +
+      (datesOf(ctx).some(function (d) { return d.key === 'listedOn'; }) ? '<p class="sa-note" id="datesListed">Is the Listed date wrong? ' + asanaLink(ctx, 'Change its Listing Date in Asana') + '.</p>' : '') +
+      (ctx.row.stage === 'Pitch' ? '<p class="sa-note" id="datesPitch">The pitch date: ' + asanaLink(ctx, 'change its Pitch field in Asana') + '.</p>' : '') + '<div class="da-grid">' +
       keys(ctx).map(function (k) {
         return '<div class="da-f"><label for="da-' + k + '">' + esc(F.label(k, kind(ctx))) + '</label><input class="inp" type="date" id="da-' + k + '" data-key="' + k + '" value="' + esc(st.seen[k] || '') + '"' +
           (F.HINTS[k] ? ' aria-describedby="dah-' + k + '"' : '') + '>' + hint(ctx, k) + '</div>';
       }).join('') + '</div><div class="da-foot"><p class="fmsg" id="datesErr" role="alert"></p><div class="sa-yn"><button class="b primary" type="submit" id="datesSave" disabled>Save to Asana</button>' +
       '<button class="b ghost" type="button" id="datesCancel">Cancel</button></div></div></form>' +
-      '<div id="datesSure" hidden><p class="sa-say" id="datesSureText" tabindex="-1"></p><div class="sa-yn"><button class="b primary" type="button" id="datesYes">Yes, clear it</button><button class="b ghost" type="button" id="datesBack">Back</button></div></div>';
+      '<div id="datesSure" hidden><p class="sa-say" id="datesSureText" tabindex="-1"></p><div class="sa-yn"><button class="b primary" type="button" id="datesYes"></button><button class="b ghost" type="button" id="datesBack">Back</button></div></div>';
   }
   /* { set } what differs from what the person saw, or { bad } a sentence about a half-typed date */
   function typed(ctx) {
@@ -134,8 +136,10 @@
   }
   function changed(ctx) { var t = typed(ctx); return !!t.bad || Object.keys(t.set).length > 0; }
   function err(text) { var e = $('datesErr'); if (e) e.textContent = text; }
-  function step(sure, focus) {
+  /* `sure`: a question, `yes`: its button's words. None: back to the form, where nothing has been answered yet */
+  function step(sure, yes, focus) {
     var d = sheet();
+    if (!sure) st.sure = {}; else $('datesYes').textContent = yes;
     $('datesForm').hidden = !!sure; $('datesSure').hidden = !sure;
     if (sure) { d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-labelledby', 'datesSureText'); $('datesSureText').textContent = sure; if (focus !== false) $('datesSureText').focus(); }
     else { d.removeAttribute('role'); d.setAttribute('aria-labelledby', 'datesH'); if (focus !== false) $('datesH').focus(); }
@@ -152,7 +156,7 @@
     $('datesSave').disabled = !changed(ctx);
     if (global.matchMedia(PHONE).matches && d.showModal) d.showModal(); else d.show();
     btn.setAttribute('aria-expanded', 'true');
-    step(null, draft ? false : undefined);
+    step(null, null, draft ? false : undefined);
     // opened again by itself: the person may be typing somewhere else, and show() takes the cursor to the form
     if (draft && at && at !== document.body && at.isConnected && !d.contains(at)) at.focus({ preventScroll: true });
   }
@@ -164,12 +168,14 @@
   }
   function isOpen() { return !!(sheet() && sheet().open); }
 
-  function save(ctx, sure) {
-    var t = typed(ctx), no = t.bad || FX().refuse(t.set, ctx.row, FX().nyDay(Date.now()), st.seen);
-    if (no) { step(null, false); err(no); return; }
+  function save(ctx) {
+    var today = FX().nyDay(Date.now()), t = typed(ctx), no = t.bad || FX().refuse(t.set, ctx.row, today, st.seen);
+    if (no) { step(null, null, false); err(no); return; }
     err('');
     var gone = Object.keys(t.set).filter(function (k) { return t.set[k] === null; });
-    if (gone.length && !sure) { step(FX().clearAsk(gone, kind(ctx))); return; }
+    if (gone.length && !st.sure.clear) { st.asking = 'clear'; step(FX().clearAsk(gone, kind(ctx)), 'Yes, clear it'); return; }
+    var odd = Object.keys(t.set).filter(function (k) { return t.set[k] !== null && FX().yearOdd(k, t.set[k], today); });
+    if (odd.length && !st.sure.year) { st.asking = 'year'; st.askedAt = Date.now(); step(FX().yearAsk(odd.map(function (k) { return [FX().label(k, kind(ctx)), t.set[k]]; })), 'Yes, save it'); return; }
     send(ctx, FX().ask(t.set, st.seen));
   }
   /* the one call. Never under View as: the buttons that reach it are disabled there, and this refuses as well. */
@@ -263,7 +269,10 @@
       if (!b || b.disabled) return;
       if (b.id === 'datesCancel') closeForm();
       else if (b.id === 'datesBack') step(null);
-      else if (b.id === 'datesYes') save(ctx, true);
+      else if (b.id === 'datesYes') {
+        if (st.asking === 'year' && Date.now() - st.askedAt < 600) return;   // the second half of a double press on the button that stood here before: never a yes
+        st.sure[st.asking] = true; save(ctx);
+      }
       else if (b.hasAttribute('data-use-date')) { var i = $('da-' + b.getAttribute('data-for')); i.value = b.getAttribute('data-use-date'); i.focus(); touched(); }
     });
     // Escape: from the question back to the form, which keeps what was typed; from the form, shut. One press can come as both events

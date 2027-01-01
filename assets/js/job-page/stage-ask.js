@@ -46,7 +46,7 @@
    alone). An archived pitch then offers "Bring the pitch back" (to Leads, loud), unless Matt archived it or its home is live again. With only the second offered the sheet still opens on its row, never straight on the
    confirm step, and the card's own "Moved on? Change the stage in Asana" stays; it is hidden only while "We won it" is offered here.
 
-   Is it ready to list? (0078, ask_house): a new house in New Jersey has one Asana task, in TJ New Dev until it is finished. This moves that task to In Prep to
+   Is it ready to list? (0079, ask_house): a new house in New Jersey has one Asana task, in TJ New Dev until it is finished. This moves that task to In Prep to
    List; no second one is made. It is the only move a house being built has, so the sheet opens on its confirm step. A house of a two-house lot has it in its
    Stages and dates card; a development that is one house has no such card yet, so its page draws a small box by the schedule (houseBox) with the same hosts.
    Afterwards the other moves come, with "It's still being built" last: the way back to TJ New Dev. Its stage is In Prep before and after, so the
@@ -131,7 +131,7 @@
     'pitch-lost': { label: 'We didn\'t get it', says: function (n) { return 'We didn\'t get ' + n + '. It is archived here.'; }, yes: 'Yes, we didn\'t get it', did: 'said we didn\'t get it', trigger: 'How did the pitch go?' },
     'pitch-mistake': { label: 'It was added by mistake', says: function (n) { return n + ' was added by mistake. It is archived here and nothing is deleted. In a few minutes the same home can be added again.'; }, yes: 'Yes, it was a mistake', did: 'said it was added by mistake', trigger: 'How did the pitch go?' },
     'pitch-back': { label: 'Bring the pitch back', says: function (n) { return n + ' is a pitch again. Its task goes back to Leads in Asana, and Asana may add teammates to it and email them.'; }, yes: 'Yes, bring it back', did: 'brought the pitch back', trigger: 'Bring the pitch back' },
-    /* a new house (0078): out of TJ New Dev once it is ready, and back there when that was too soon */
+    /* a new house (0079): out of TJ New Dev once it is ready, and back there when that was too soon */
     'ready-to-list':  { label: 'It\'s ready to list', small: 'It goes to In Prep to List.', says: function (n) { return n + ' is ready to list. Its task in Asana goes from TJ New Dev to In Prep to List.'; }, yes: 'Yes, it\'s ready', did: 'said it\'s ready to list', trigger: 'Is it ready to list?' },
     'still-building': { label: 'It\'s still being built', small: 'It goes back to TJ New Dev.', says: function (n) { return n + ' is still being built. Its task goes back to TJ New Dev in Asana. We don\'t know yet whether Asana emails anyone or changes its checklist when that happens.'; }, yes: 'Yes, put it back', did: 'put it back with the houses being built' },
     'deal-fell-through': { label: 'The deal fell through', small: 'It goes back to Active.', trigger: 'Did the deal fall through?', yes: 'Yes, the deal fell through', did: 'marked the deal as fallen through',
@@ -179,7 +179,7 @@
   var CHEVRON = '<svg class="sa-chev" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m 2.5 4.5 l 3.5 3.5 l 3.5 -3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   var st = fresh(null);
-  function fresh(row) { return { row: row, at: 0, sw: null, prep: null, released: null, write: null, read: false, open: false, asking: null, off: false, day: null, dayMsg: '', forward: null, msg: '', busy: false, timer: null, since: 0, grew: null }; }
+  function fresh(row) { return { row: row, at: 0, sw: null, prep: null, released: null, write: null, read: false, open: false, asking: null, off: false, day: null, dayMsg: '', dayYear: 0, forward: null, msg: '', busy: false, timer: null, since: 0, grew: null }; }
 
   function SM() { return global.GVC_STAGE_MOVES; }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -433,7 +433,7 @@
       var next = st.asking === 'to-prep' && JP.folder && JP.folder.freshNext && JP.folder.freshNext(ctx);
       return '<div id="stageConfirm"><p class="sa-say" id="stageConfirmText" tabindex="-1">' + esc(sayOf(ctx, st.asking)) + '</p>' + (isForward(st.asking) ? bothHtml(ctx, st.asking) + dayHtml(ctx, st.asking) : '') +
         (ofPitch(st.asking) ? '' : '<p class="sa-note" id="stageConfirmNote">' + esc(NOTE) + '</p>') + (next ? '<p class="sa-note" id="stageConfirmNext">' + esc(FRESH_NEXT) + '</p>' : '') +
-        '<div class="sa-yn"><button class="b primary" type="button" id="stageYes"' + off + '>' + esc(wordOf(st.asking, ctx).yes) + '</button>' +
+        '<div class="sa-yn"><button class="b primary" type="button" id="stageYes"' + off + '>' + esc(st.dayYear ? 'Yes, that\'s the day' : wordOf(st.asking, ctx).yes) + '</button>' +
         '<button class="b ghost" type="button" id="stageNo"' + off + '>Cancel</button></div></div>';
     }
     var list = listed(ctx), fwd = list.some(isForward), back = list.length && SM().of(list[0]).group === 'back';
@@ -532,7 +532,7 @@
     var over = d.getBoundingClientRect().bottom + 12 - card.getBoundingClientRect().bottom;
     if (over > 0) { st.grew = card.style.minHeight || ''; card.style.minHeight = Math.ceil(card.getBoundingClientRect().height + over) + 'px'; }
   }
-  function choose(ctx, move) { st.asking = move; st.dayMsg = ''; st.day = move && isForward(move) && SM().dateOf(move, ctx.row) ? firstDay(ctx, move) : null; }
+  function choose(ctx, move) { st.asking = move; st.dayMsg = ''; st.dayYear = 0; st.day = move && isForward(move) && SM().dateOf(move, ctx.row) ? firstDay(ctx, move) : null; }
   function openSheet(ctx, off) {
     var d = sheet(), btn = $('stageAskBtn');
     if (!d || d.open || st.busy) return;
@@ -592,6 +592,10 @@
       // Try again sends the same day and the same day seen: the date may be in Asana already, and is then left alone
       var name = SM().dateOf(move, ctx.row), old = again ? st.write || {} : null;
       if (!again && (st.dayMsg = dayWrong(ctx, move))) { fill(ctx, false); $('stageDay').focus(); return; }
+      // a year that may be a slip is asked about once: the same button then says yes. A double press is one press
+      if (!again && name && global.GVC_ASANA_FIX.yearOdd(SM().of(move).date, st.day, today()) && (!st.dayYear || Date.now() - st.dayYear < 600)) {
+        st.dayYear = st.dayYear || Date.now(); st.dayMsg = global.GVC_ASANA_FIX.yearAsk([[wordOf(move, ctx).day, st.day]]); fill(ctx, false); $('stageYes').focus(); return;
+      }
       body.p_on = !name ? null : again ? old.stage_on || null : st.day;
       body.p_from = !name ? null : again ? old.stage_from || null : heldDay(ctx, name);
     }
@@ -637,13 +641,13 @@
         if (b.id === 'stageSheetCancel' || b.id === 'stageNo') closeSheet();
         else if (b.id === 'stageYes') send(ctx, st.asking);
         else if (b.id === 'stageDates') { closeSheet(); JP.datesAsk.open(ctx, 'exclusiveOn'); }
-        else if (b.id === 'stageDayUse') { st.day = heldDay(ctx, SM().dateOf(st.asking, ctx.row)); st.dayMsg = ''; fill(ctx, false); $('stageDay').focus(); }
+        else if (b.id === 'stageDayUse') { st.day = heldDay(ctx, SM().dateOf(st.asking, ctx.row)); st.dayMsg = ''; st.dayYear = 0; fill(ctx, false); $('stageDay').focus(); }
         else if (b.hasAttribute('data-stage-move')) { choose(ctx, b.getAttribute('data-stage-move')); fill(ctx, true); }
       });
       // the day, as it is typed: only the words that depend on it are written again, never the box
       d.addEventListener('input', function (e) {
         if (e.target.id !== 'stageDay') return;
-        st.day = e.target.value; st.dayMsg = '';
+        st.day = e.target.value; st.dayMsg = ''; if (st.dayYear) { st.dayYear = 0; $('stageYes').textContent = wordOf(st.asking, ctx).yes; }
         $('stageDayMsg').textContent = ''; $('stageDayHint').innerHTML = hintHtml(ctx, st.asking); $('stageConfirmText').textContent = sayOf(ctx, st.asking); grow();
       });
       // Escape closes it (a modal's own Escape arrives as `cancel`); the arrow keys move between rows; Tab stays inside

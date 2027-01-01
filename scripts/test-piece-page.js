@@ -393,7 +393,7 @@ function part(n) {
   // a listing only the library holds: its price and beds are editable (the money and count kinds), the facts save as form entries
   o = await open(browser, { path: '/tools/brochure/?listing=5-library-ln' });
   check('library-only: price, beds, baths, sq ft and the description are editable, no lock line', await o.page.evaluate(() => [['price', 'beds', 'baths', 'sqft', 'blurb'].map(k => document.querySelector('[data-field="' + k + '"]').disabled), !!document.querySelector('[data-fact-lock]'), !!document.querySelector('[data-lock-line]')]), [[false, false, false, false, false], false, false]);
-  check('library-only: the chip says form', await text(o.page, '[data-jf="price"] .chip'), 'form');
+  check('library-only: the chip says Form', await text(o.page, '[data-jf="price"] .chip'), 'Form');
   await typeIn(o.page, '[data-field="price"]', '1,150,000');
   await typeIn(o.page, '[data-field="beds"]', '3');
   await o.page.click('#btnPieceSave');

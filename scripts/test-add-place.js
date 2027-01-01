@@ -89,6 +89,7 @@ function part(n) {
 (async () => {
   const browser = await chromium.launch();
   let t, p;
+  const DAYS = require('../assets/js/asana-fix.js'), SOON = DAYS.nyDay(Date.now() + 4 * 864e5);   // a pitch's day, always a few days ahead: a fixed one would be asked about in time
 
   if (part(0)) {
   /* ---------- the page loads its words and markets first ---------- */
@@ -247,7 +248,7 @@ function part(n) {
     if (o.market) await p.click('[data-mkt="' + o.market + '"]');
     if (o.type) await p.click('[data-type="' + o.type + '"]');
     await p.selectOption('#apLead', { index: 1 });   // first: an address already here takes the rest of the form away
-    await p.fill('#apAddress', o.address === undefined ? '1 Test St' : o.address); await p.fill('#apUnit', o.unit === undefined ? '4A' : o.unit);
+    await p.fill('#apAddress', o.address === undefined ? '1 Test St' : o.address); if (o.unit !== null) await p.fill('#apUnit', o.unit === undefined ? '4A' : o.unit); else await p.dispatchEvent('#apAddress', 'change');   // null: the unit is in the address, and the form moves it
     if (o.town !== undefined) await p.fill('#apTown', o.town);
     return p.inputValue('#apLead');
   };
@@ -297,7 +298,7 @@ function part(n) {
   check('on: no page errors', t.errors, []);
   check('on: the three reads are made once each, ordered and capped at 1,000; houses are asked for only where a market files by house; closed stages are left out',
     KNOWN.map(re => mine(t, re)), [['buildings?select=id,label,market&order=label.asc&limit=1000'], ['places?select=address,town,market&market=in.(NJ,FL)&order=address.asc&limit=1000'],
-      ['properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id&stage=not.in.(Sold,Rented,"Off market",Archived)&order=id.asc&limit=1000']]);
+      ['properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id,found:match->list&stage=not.in.(Sold,Rented,"Off market",Archived)&order=id.asc&limit=1000']]);
   await p.click('[data-mkt="NJ"]');
   check('on for NYC: New Jersey still gets today\'s page', [await text(p, 'h1'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), (await goState(p))[1], await p.$('select')], ['Add a property/building', ['Market', 'Sale or rental', 'Address', 'Unit', 'Town', 'Where it goes'], 'Make the folder', null]);
   await p.fill('#apAddress', '1 Test Ln'); await p.fill('#apTown', 'Testville'); await p.click('#apGo');
@@ -501,6 +502,11 @@ function part(n) {
     await x.ctx.close();
   }
   check('stop: a live listing of that kind at that address and unit: said, linked, and cannot go', await stopFor([deal({ id: 'live1' })]), ['This property already exists. 1 Test St - 4A \u00b7 Sale \u00b7 Live', true, ['Open 1 Test St - 4A', '../job/?listing=slug-live1']]);
+  { const unit = o => deal(Object.assign({ id: 'live1', dev_project_id: 'd1', found: [{ code: 'M44', values: { lastSeen: '2026-12-01' } }] }, o)), said = async (o, dev) => { const x = await open(browser, { sw: ON_ALL, props: [unit(o)], places: PLACES, devs: dev === null ? [] : [Object.assign({ id: 'd1', house_listing_id: null, homes: null }, dev)] }); await startForm(x.page, { market: 'NYC' }); const r = (await text(x.page, '#apStop')).split(' \u00b7 ').pop(); await x.ctx.close(); return r; };
+    check('stop: a unit Elliman has dropped is never said to be active; one still there, a house of its own, or one whose development can\'t be read, is', [await said({}), await said({ found: [] }), await said({ found: null }), await said({}, { homes: 2 }), await said({}, { house_listing_id: 'live1' }), await said({ dev_project_id: null }), await said({}, null)], ['Not on Elliman', 'Live', 'Live', 'Live', 'Live', 'Live', 'Live']); }
+  for (const u of ['Penthouse A', 'PH-A', 'PH A', 'Apt PHA', '#PHA', 'Unit PH A']) check('stop: a penthouse we have, typed as ' + u, (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { unit: u }))[2], ['Open 1 Test St - 4A', '../job/?listing=slug-live1']);
+  for (const a of ['1 Test St, Penthouse A', '1 Test St - PH A', '1 Test St #PHA']) check('stop: the same in the address box: ' + a, (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { address: a, unit: null }))[2], ['Open 1 Test St - 4A', '../job/?listing=slug-live1']);
+  check('no stop: another penthouse there', (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { unit: 'Penthouse B' }))[2], null);
   check('stop: the address and unit are compared as the sync compares them (spelling, "Apt")', await stopFor([deal({ id: 'live2', address: '1 Test Street', unit: 'Apt 4A', stage: 'In contract' })]).then(r => r[2]), ['Open 1 Test St - 4A', '../job/?listing=slug-live2']);
   check('stop: an older row that keeps its unit in the address line still counts', (await stopFor([deal({ id: 'live3', address: '1 Test St, Apt 4A', unit: null, stage: 'Prep' })]))[1], true);
   check('stop: another unit, the other kind, another market, our own purchase and a closed deal stop nothing',
@@ -868,18 +874,30 @@ function part(n) {
       [['Market', 'What to add', 'Sale or rental', 'Address', 'Unit', 'Point person', 'Pitch date'], null, 'No folder is made yet. Make it from the pitch\'s page.', [true, 'Add the pitch'], 'Adds a pitch: its Asana task, then its page here']);
     check('pitch: it says who Asana tells before it is pressed', await text(p, '#apMail'), 'Asana adds teammates to the task, and they may be emailed. No checklist is made. It takes a few minutes.');
     check('pitch: the button says what is missing', [await text(p, '#apNeed'), await (async () => { await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); return text(p, '#apNeed'); })()], ['Type the street address.', 'Choose the point person to start.']);
-    await p.selectOption('#apLead', { index: 1 }); const lead = await p.inputValue('#apLead'); await p.fill('#apPitchOn', '2027-01-05');
+    await p.selectOption('#apLead', { index: 1 }); const lead = await p.inputValue('#apLead'); await p.fill('#apPitchOn', SOON);
     if (process.env.SHOTS) for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/pitch-form-' + w + '.png', fullPage: true }); }
     await p.setViewportSize({ width: 390, height: 844 });
     check('pitch: 390 px: nothing sideways, every control 44 px', await p.evaluate(() => [document.documentElement.scrollWidth <= document.documentElement.clientWidth, [...document.querySelectorAll('#form button, #form input, #form select')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.5).map(e => e.id)]), [true, []]);
     await p.setViewportSize({ width: 1280, height: 900 });
     await p.click('[data-type="rental"]'); await p.click('[data-type="resale"]');
-    check('pitch: a redraw keeps the date', await p.inputValue('#apPitchOn'), '2027-01-05');
+    check('pitch: a redraw keeps the date', await p.inputValue('#apPitchOn'), SOON);
+    { const FX = require('../assets/js/asana-fix.js'), off = n => FX.nyDay(Date.now() + n * 864e5), btn = () => p.$eval('#apGo', b => b.textContent.trim()), said = () => text(p, '#apDayMsg');
+      await p.fill('#apPitchOn', '0027-01-05'); await p.click('#apGo');
+      check('pitch: a year that can\'t be right stops it, in place', [await said(), await btn(), t.writes.length, await p.evaluate(() => document.activeElement.id)], ['Check the year: 5 Jan 0027.', 'Add the pitch', 0, 'apPitchOn']);
+      const far = off(-364); await p.fill('#apPitchOn', far); const cleared = await said(); await p.dblclick('#apGo');
+      check('pitch: a year that may be a slip is asked about, with its year, and a double press is not a yes', [cleared, await said(), await btn(), t.writes.length], ['', 'Is the year right? Pitch date: ' + FX.words(far) + '.', 'Yes, add the pitch', 0]);
+      if (process.env.SHOTS) for (const w of [390, 1280]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/pitch-year-' + w + '.png', fullPage: true }); }
+      await p.fill('#apPitchOn', SOON);
+      check('pitch: another day takes the question away', [await said(), await btn()], ['', 'Add the pitch']);
+      const was = [t, p]; await go(); await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); await p.selectOption('#apLead', { index: 1 }); await p.fill('#apPitchOn', far);
+      await p.click('#apGo'); await p.waitForTimeout(700); const none = t.writes.length; await p.click('#apGo'); await p.waitForSelector('#apSteps');
+      check('pitch: a yes sends that very day, once', [none, t.writes.map(w => w.pitch_on), await text(p, '#apPitchDay'), t.errors], [0, [far], 'Pitch date: ' + FX.words(far) + '.', []]); await t.ctx.close(); t = was[0]; p = was[1]; }
     await p.dblclick('#apGo'); await p.waitForSelector('#apSteps');
-    check('pitch: one ask, pressed twice: a pitch, its day and its point person', t.writes, [{ market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, start_listing: true, point_person: lead, pitch: true, pitch_on: '2027-01-05' }]);
+    check('pitch: one ask, pressed twice: a pitch, its day and its point person', t.writes, [{ market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, start_listing: true, point_person: lead, pitch: true, pitch_on: SOON }]);
     const r = t.T.folder_requests[0], at = async x => { Object.assign(r, x); await p.waitForTimeout(250); return [(await text(p, '#apState')).split(':')[0], await lines(p), !!(await p.$('#apListing'))]; };
     check('pitch: two lines, and never "ready" before its page is there', [await at({}), await at({ status: 'working', step: 'sending' }), await at({ step: 'task', task_gid: 'g1' })],
       [['Adding the pitch', ['doing:Making the Asana task', 'wait:Add the pitch'], false], ['Adding the pitch', ['doing:Making the Asana task', 'wait:Add the pitch'], false], ['Adding the pitch', ['done:Asana task made', 'doing:Adding the pitch'], false]]);
+    check('pitch: its day is said with its year', await text(p, '#apPitchDay'), 'Pitch date: ' + DAYS.words(SOON) + '.');
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/pitch-progress.png', fullPage: true });
     check('pitch: ready, with the way to its page and no folder named', [await at({ status: 'done', step: 'listing', listing_id: 'N1', result: {} }), await p.$eval('#apListing', a => [a.textContent.trim(), a.getAttribute('href')]), await p.$('#form .ap-path'), t.errors],
       [['Pitch ready', ['done:Asana task made', 'done:Pitch added'], true], ['Open the pitch', '../job/?listing=N1'], null, []]);
@@ -893,6 +911,12 @@ function part(n) {
     Object.assign(t.T.folder_requests[0], { status: 'done', step: 'listing', listing_id: 'N1', result: { pointLeftOut: whoId } }); await p.waitForSelector('#apListing');
     check('pitch: Asana didn\'t take the point person: it is added, and says who to add and where', [(await text(p, '#apState')).split(':')[0], await text(p, '#apPointLeft'), await p.$eval('#apListing', a => a.getAttribute('href'))], ['Pitch ready', 'Asana didn\'t take the point person, so it was left blank. Add ' + whoName + ' on the pitch\'s page.', '../job/?listing=N1']);
     if (process.env.SHOTS) for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/pitch-no-person-' + w + '.png', fullPage: true }); }
+    await t.ctx.close();
+
+    // Asana had a task for the home already: that one is used, and the page never says the typed day is on it
+    await go(); await startForm(p); await p.fill('#apPitchOn', SOON); await p.click('#apGo'); await p.waitForSelector('#apSteps');
+    Object.assign(t.T.folder_requests[0], { status: 'done', step: 'listing', listing_id: 'N1', result: { usedTask: true } }); await p.waitForSelector('#apListing');
+    check('pitch: a task that was there is used: says so and what to check, and not that the day is set', [await text(p, '#apUsed'), await p.$('#apPitchDay')], ['Asana already had a task for this home, so that one was used. Nothing you typed was put on that task: check its agent and its pitch date on its page.', null]);
     await t.ctx.close();
 
     // no answer from Asana
@@ -1046,7 +1070,7 @@ function part(n) {
       check('pitch: a failed ask whose page came later is not called missing', await p.$$eval('#apAsked [data-ask]', b => b.map(x => x.dataset.ask)), ['c3']); await t.ctx.close(); }
 
     // asked for earlier and not there yet: seen again when the page is opened again
-    const ago = h => new Date(Date.now() - h * 3600000).toISOString(), was = x => Object.assign(openAsk({ pitch: true, point_person: 'katie-cook', pitch_on: '2027-01-05' })[0], x);
+    const ago = h => new Date(Date.now() - h * 3600000).toISOString(), was = x => Object.assign(openAsk({ pitch: true, point_person: 'katie-cook', pitch_on: SOON })[0], x);
     await go({ requests: [was({ id: 'a1', asked_at: ago(1), status: 'waiting', step: null }), was({ id: 'a2', asked_at: ago(2), unit: '5B', town: 'Brooklyn', status: 'failed', step: null, message: 'Asana is busy. Nothing was made. Try again in a few minutes.' }),
       was({ id: 'a3', asked_at: ago(3), unit: '6C', status: 'done' }), was({ id: 'a4', asked_at: ago(4), unit: '6C', status: 'failed' }), was({ id: 'a5', asked_at: ago(80), unit: '7D', status: 'failed' }), was({ id: 'a6', asked_at: ago(1), market: 'NJ', unit: '8E' }),
       was({ id: 'a7', asked_at: ago(5), unit: '9F', status: 'failed', message: 'This address is already a pitch.' }), was({ id: 'a8', asked_at: ago(6), unit: '10G', status: 'failed', step: 'sending', message: 'x' }), was({ id: 'a9', asked_at: ago(90), unit: '11H', status: 'waiting' })] });
@@ -1057,11 +1081,11 @@ function part(n) {
     await p.click('[data-ask="a2"]'); await p.waitForSelector('#apSteps');
     check('pitch: the failed one says why', /Asana is busy/.test(await text(p, '#apSteps')), true);
     await p.click('#apAgain');
-    check('pitch: Try again starts from what was asked for, and it is still named', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), await pressed(p, '#apWhatPitch'), (await p.$$('#apAsked [data-ask]')).length, t.writes.length], ['1 Test St', '5B', '2027-01-05', 'true', 4, 0]);
+    check('pitch: Try again starts from what was asked for, and it is still named', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), await pressed(p, '#apWhatPitch'), (await p.$$('#apAsked [data-ask]')).length, t.writes.length], ['1 Test St', '5B', SOON, 'true', 4, 0]);
     check('pitch: ...with its borough, in a box that can be seen', await townIn(p), 'Brooklyn');
     for (const [id, what] of [['a9', 'a waiting one'], ['a8', 'one that may have been made']]) {
       await p.click('[data-ask="' + id + '"]'); await p.waitForSelector('#apSteps'); const back = await text(p, '#apAgain'); await p.click('#apAgain');
-      check('pitch: ' + what + ' opened from the list has a way back, to what was being typed', [back, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), t.writes.length], ['Back to the form', '1 Test St', '5B', '2027-01-05', 0]);
+      check('pitch: ' + what + ' opened from the list has a way back, to what was being typed', [back, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), t.writes.length], ['Back to the form', '1 Test St', '5B', SOON, 0]);
     }
     await p.click('[data-ask="a1"]'); await p.waitForSelector('#apSteps');
     Object.assign(t.T.folder_requests.find(x => x.id === 'a1'), { status: 'done', step: 'listing', listing_id: 'N1' }); await p.waitForSelector('#apListing', { timeout: 5000 }); await p.click('#apAgain');

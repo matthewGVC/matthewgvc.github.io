@@ -6,6 +6,7 @@
    ============================================================ */
 'use strict';
 
+require('./pretend-clock.js').pin('2026-12-15T17:00:00Z');   // the words below hold fixed dates, so the day is fixed too
 process.env.TZ = 'America/New_York';   // dates are shown in the office's local time, not UTC
 const W = require('../assets/js/workspace-data.js');
 
@@ -968,6 +969,21 @@ check('a one-house development that is a possible return keeps its house as its 
   check('alsoRentPath: one listing, or all of them, never more than 200 and never one marked "Not ours"', [/property_id=eq\.h1&/.test(W.alsoRentPath('h1')), /property_id=not\.is\.null&/.test(W.alsoRentPath()), /limit=200$/.test(W.alsoRentPath()), /ignored=is\.false&/.test(W.alsoRentPath()), /select=[^&]*\bignored\b/.test(W.alsoRentPath())], [true, true, true, true, true]);
 }
 
+{
+  const E = (u, o) => W.ellimanPage(Object.assign({ listingUrl: u, match: [] }, o)), good = 'https://www.elliman.com/newyorkcity/sale/x-9001';
+  check('ellimanPage: its page; none in the old form, on another site, with no address, or once Elliman stopped showing it',
+    [E(good), E('https://www.elliman.com/new-york-city/sales/detail/1-2-3'), E('https://elliman.com.example.org/x'), E('http://www.elliman.com/x'), E(null), W.ellimanPage(null), E(good, { match: [{ code: 'M44', values: { lastSeen: '2026-12-10' } }] })],
+    [good, null, null, null, null, null, null]);
+}
+
+/* a building's unit Elliman has dropped: the recorded day, and never Active */
+{
+  const B = { id: 'b', facts: {} }, M = c => ({ list: [{ code: c, values: { lastSeen: '2026-12-04' } }] });
+  check('droppedOn: a building\'s unit, by M44 or M9; never a house\'s home, a buyer\'s side, or one with no line',
+    [W.droppedOn({ match: M('M44') }, B), W.droppedOn({ match: M('M9') }, B), W.droppedOn({ match: M('M44') }, { facts: { homes: 2 } }), W.droppedOn({ match: M('M44') }, { house_listing_id: 'x' }), W.droppedOn({ match: M('M44'), side: 'buy' }, B), W.droppedOn({ match: {} }, B), W.droppedOn({ match: M('M44') }, null)],
+    ['2026-12-04', '2026-12-04', null, null, null, null, null]);
+  check('stageShown: dropped while Live is Not on Elliman; any other stage is itself', [W.stageShown({ stage: 'Live', goneSince: '2026-12-04' }), W.stageShown({ stage: 'Live' }) === W.stageWord('Live'), W.stageShown({ stage: 'In contract', goneSince: '2026-12-04' }) === W.stageWord('In contract')], ['Not on Elliman', true, true]);
+}
 if (failures.length) {
   console.log(pass + ' passed, ' + failures.length + ' failed\n');
   failures.forEach(f => console.log('  FAIL ' + f));

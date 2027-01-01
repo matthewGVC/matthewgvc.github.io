@@ -43,7 +43,7 @@ const path = require('path'), fs = require('fs');
 const N = require('../assets/js/naming.js');
 const A = require('../assets/js/address-aliases.js');
 const GP = require('../assets/js/places.js');
-const { asanaCall, valueFor } = require('./asana-write.js');
+const { asanaCall, lastLook, valueFor } = require('./asana-write.js');
 const { findField } = require('./asana/allow.js');
 const NT = require('./notices.js');
 const AF = require('../assets/js/address-fix.js');
@@ -199,7 +199,11 @@ async function fixNames(o) {
         catch (e) { left.push(label + ' (' + String(e.message).slice(0, 120) + ')'); }
       };
       if (!f.history && !town && f.fill && f.fill.hood) extra('City/Hood', f.fill.hood, 'City/Hood', field);
-      await call('PUT', at, { data });
+      const r = await lastLook(call, 'PUT', at, { data }, async () => {   // renamed or filled meanwhile: left, like the ones above
+        const t = await call('GET', at + '?opt_fields=' + encodeURIComponent(TASK_FIELDS)), h = findField(t.custom_fields, HOOD);
+        return norm(t.name) !== live || String((h && h.display_value) || '') !== String((field && field.display_value) || '');
+      });
+      if (r.there) { skip(f); continue; }
       out.done++;
       if (o.onSent) { try { o.onSent({ task_gid: f.gid, field: 'name' }); } catch (e) { /* reading it back never fails the rename */ } }
       let note = NOTE;

@@ -99,7 +99,7 @@ async function go(o) {
   const to = o.to === undefined ? AF.nameFrom({ address, unit, kind }) : o.to;
   const p = home(Object.assign({ id: 'me', gid: '500', name: from, market, kind, address: AF.partsOf(from).street, unit: AF.partsOf(from).unit }, o.p || {}));
   const row = Object.assign({ id: 'w1', property_id: 'me', task_gid: '500', field: 'name', asana_field: 'Name', value: { from, to, address, unit }, status: 'waiting', asked_by: 'Sam', asked_at: ago(1) }, o.row || {});
-  const T = Object.assign({ properties: [p].concat(o.props || []), asana_writes: [row], changes: [], pitches: [], folder_requests: [], dev_projects: [], dev_pipeline: [], notices: [], sync_state: [] }, o.T || {});
+  const T = Object.assign({ properties: [p].concat(o.props || []), asana_writes: [row], changes: [], pitches: [], folder_requests: [], dev_projects: [], dev_pipeline: [], notices: [], sync_state: [], members: ['Sam', 'Kim'].map(name => ({ user_id: name, name, role: 'owner', active: true })) }, o.T || {});
   const tasks = {};
   [task('500', o.live === undefined ? from : o.live, market, o.liveTask)].concat(o.tasks || []).forEach(t => { tasks[t.gid] = t; });
   const db = fakeDb(T), a = fakeAsana(tasks, o), logs = [], sent = [];
@@ -170,6 +170,7 @@ const passes = async (name, o) => { const r = await go(o); check(name, [r.is, r.
   await refused('completed', S.fit, { liveTask: { completed: true } });
   await refused('in TJ New Dev', S.fit, { liveTask: { section: '🏗️TJ New Dev' } });
   await refused('marked a duplicate', S.duplicate, { live: '9 Made Up Rd - 2 [Duplicate]' });
+  await refused('whoever asked has left the team', 'whoever asked can\'t change this listing now', { T: { members: [] } });
   await refused('renamed by someone since', S.renamed, { live: '9 Made Up Road - 2' });
   await refused('a stray space is a rename too', S.renamed, { live: '9 Made Up Rd - 2 ' });
   {

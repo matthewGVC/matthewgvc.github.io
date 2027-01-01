@@ -354,7 +354,6 @@ async function wouldGoPass(a) {
       if (x.asana_gid && read && links(x.asana_gid) && !(x.core || {}).driveLink) {
         const n = await NT.people(read, x.asana_gid);
         if (n === null || !(await NT.take(client, 'a folder the nightly scan asked for', n))) continue;
-        NT.paid(x.id);
       }
       try {
         await client.insert('folder_requests', Object.assign(FR.rowOf({ market: market, type: next.type, address: next.address, unit: next.unit, town: next.town, propertyId: x.id }), { asked_name: 'Workspace' }));

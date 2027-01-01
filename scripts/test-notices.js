@@ -108,6 +108,17 @@ const put = (c, gid, data) => c('PUT', '/tasks/' + gid, { data: data || { name: 
     const p = asana({ 1: 1 }), d4 = db(), run = p.call.telling(NT.app(d4, 'a proof', { times: 2, extra: 20 }));
     await put(run, 1); await put(run, 1); await put(run, 1);
     check('a proof takes its whole run at once', d4.taken, [['a proof', 22], ['a proof', 22]]);
+    {   // a *-prove.js file: everything it can write, put-backs too, before the first
+      const run2 = async (n, o, x) => { const q = asana({ 1: n }), d9 = db(x), c9 = q.call.telling(NT.whole(d9, 'a proof by hand', o)); fresh(); const out = []; for (let i = 0; i < o.writes + 1; i++) out.push((await fell(put(c9, 1))) ? 0 : 1); return [out.join(''), d9.taken, !!d9.stop]; };
+      check('a proof: taken whole, once, and nothing beyond what it counted', await run2(2, { writes: 18 }), ['1'.repeat(18) + '0', [['a proof by hand', 36]], false]);
+      check('a proof over 50 by itself: refused before its first write, and nothing is stopped', await run2(4, { writes: 18 }), ['0'.repeat(19), [], false]);
+      check('a move in it counts its checklist', (await run2(2, { writes: 3, extra: 20 }))[1], [['a proof by hand', 26]]);
+    }
+    {   // what is left over from one task never pays for another's
+      const q = asana({ 1: 3, 2: 4 }), d9 = db(), c9 = q.call.telling(NT.app(d9, 'the name fix', { times: 2 })); fresh();
+      await put(c9, 1); await put(c9, 2); await c9('POST', '/tasks/2/stories', { data: { text: 'x' } });
+      check('two writes to a task are taken once; the next task is counted anew', [d9.taken, q.sent.length], [[['the name fix', 6], ['the name fix', 8]], 3]);
+    }
   }
   {   // parts of a longer job
     const a = asana({ 1: 20, 2: 20, 3: 20, 4: 60 }), read = p => a.call('GET', p), d = db(); fresh();
@@ -122,9 +133,6 @@ const put = (c, gid, data) => c('PUT', '/tasks/' + gid, { data: data || { name: 
     check('the app\'s own over 50 is a stop', [(await NT.chunk(d2, 'the name fix', { 4: 60 }, true)).held, !!d2.stop], [true, true]);
     const un = await NT.fit(p => asana({}, { bad: ['1'] }).call('GET', p), [{ gid: '1' }]);
     check('followers that can not be read end the part', [un.part.length, un.unread], [0, true]);
-    const d3 = db({ had: 50 }); NT.paid('p1');
-    const f = id => fell(put(a.call.telling(NT.folder(d3, id)), 1));
-    check('a folder the scan has counted goes; the same one again, or one it has not, is counted', [await f('p1'), (await f('p1')).held, (await f('p2')).held], [null, true, true]);
   }
   {   // the emails
     check('addresses in a list and in one line', [addresses(['A@x.com', 'b@x.com, C <c@x.com>']), addresses(null)], [['a@x.com', 'b@x.com', 'c@x.com'], []]);

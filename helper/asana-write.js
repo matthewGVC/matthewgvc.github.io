@@ -854,7 +854,6 @@ async function writeWaiting(o) {
   const same = (a, b) => a.task_gid === b.task_gid && a.asked_at === b.asked_at && a.asked_by === b.asked_by && a.field !== 'stage' && b.field !== 'stage', presses = [];
   const ours = w => w.field === STEP.FIELD && !w.asked_by;   // the one row nobody asks for: the folder step's tick (0070). Every other comes from a person's save
   const askingFor = async w => {
-    if (ours(w)) return NT.app(db, 'a change the app makes itself');
     if (w.field === 'stage') return NT.press('a move', { times: w.stage_on ? 2 : 1, extra: (MOVES.of(w.value) || {}).section === 'graveyard' ? 0 : NT.STEPS });   // Asana adds nothing in the Graveyard
     let p = presses.find(x => same(x.w, w));
     if (!p) {
@@ -863,12 +862,14 @@ async function writeWaiting(o) {
     }
     return p.tells;
   };
-  // the app's own row that has to wait for Matt goes back in the queue as it was: nothing was sent
-  const back = async w => {
-    for (let i = 0; i < 2; i++) { try { return await db.update('asana_writes', { id: w.id, status: 'working' }, { status: 'waiting' }); } catch (e) { /* once more; the next start takes back what is left 'working' */ } }
+  // the app's own row is counted before it is touched: while it has to wait it stays 'waiting', and costs none of the day's ticks
+  const mayGo = async w => {
+    if (!readStepSwitch(fixFile).on || await NT.holding(db)) return false;
+    const n = await NT.people(p => fixCall('GET', p), w.task_gid);
+    return n !== null && await NT.take(db, 'a change the app makes itself', n);
   };
   for (const w of rows) {
-    if (ours(w) && await NT.holding(db)) continue;
+    if (ours(w) && !(await mayGo(w))) continue;
     const tells = await askingFor(w);
     const isStage = w.field === 'stage', isFix = w.field === FIX.FIELD;
     if (isFix) {
@@ -883,7 +884,6 @@ async function writeWaiting(o) {
         await fixDone(db, w, res.kind, clock(), res.wrote);
         done++;
       } catch (e) {
-        if (e && e.held) { await back(w); continue; }
         if (!res) sent(w);   // it may have landed, or Asana holds something newer: read what it says now
         if (res) { failed++; continue; }   // Asana has it and only our own row could not be marked: it stays half-done, and the next run finds it there
         const patch = Object.assign({ status: 'failed', done_at: now(), error: fixReason(e) }, e && e.seen ? { seen: e.seen } : {});
@@ -905,7 +905,6 @@ async function writeWaiting(o) {
         patch = Object.assign({ status: 'done', done_at: now(), error: null }, w.value.done ? { seen: res.completedAt ? { completedAt: res.completedAt } : null } : {});
         done++;
       } catch (e) {
-        if (e && e.held) { await back(w); continue; }
         sent(w);   // as a date's: it may have landed
         patch = { status: 'failed', done_at: now(), error: stepReason(e) };
         if (fullReason(e) !== patch.error) { try { (o.log || console.log)('A step\'s tick failed (' + patch.error + '): ' + fullReason(e)); } catch (x) { /* as below */ } }

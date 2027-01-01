@@ -341,10 +341,10 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = world([], [NW()]); s.X.how = () => { s.X.down = true; return 'landed'; }; await s.w.run(); s.X.down = false; s.X.how = null; s.put(NW({ section: 'Active', units: 99 })); await s.w.run();
   check('found with other details asked for: the board and the answer have what Asana has', [[s.row(1).result.section, s.row(1).result.units], s.db.tables.dev_pipeline.map(l => [l.section, l.units])], [['Imminent', 8], [['Imminent', 8]]]);
   s = world([], [NW()]); fs.writeFileSync(path.join(s.home, 'dev-asks-new.json'), JSON.stringify({ day: '2026-12-31', n: CAPS.new })); await s.w.run(); check('five new tasks a day', [s.X.sent, s.row().error], [[], D.SAY.cap]);
-  {   // never more than 50 told at once (helper/notices.js): a line's change is two requests at most, so 25 followers go and 26 don't
-    const fans = async n => { const s = world([LN()], [A1({ units: 12 }, { units: 10 })]); s.X.fans = n; await s.w.run(); return [s.row().status, s.row().error, s.X.sent.length, count(s, 'edit')]; };
-    check('a line 25 people follow goes', (await fans(25)).slice(0, 3), ['done', null, 1]);
-    check('a line 26 people follow: refused in words, nothing sent, the day\'s count handed back', (await fans(26)).slice(0, 3), ['failed', 'That would tell 52 people at once, and the limit is 50. Nothing was sent.', 0]);
+  {   // never more than 50 told at once (helper/notices.js): a line's units are one request; its units and its section are two
+    const fans = async (n, v, seen) => { const s = world([LN()], [A1(Object.assign({ units: 12 }, v), Object.assign({ units: 10 }, seen))]); s.X.fans = n; await s.w.run(); return [s.row().status, s.row().error, s.X.sent.length, count(s, 'edit')]; };
+    check('a line 50 people follow goes', (await fans(50)).slice(0, 3), ['done', null, 1]);
+    check('units and section, 26 people: refused in words, nothing sent, the day\'s count handed back', (await fans(26, { section: 'Active' }, { section: 'Imminent' })).slice(0, 3), ['failed', 'That would tell 52 people at once, and the limit is 50. Nothing was sent.', 0]);
     check('every write in these tests said who was asking', unlabelled, []);
   }
   homes.forEach(h => fs.rmSync(h, { recursive: true, force: true }));

@@ -100,7 +100,7 @@ function email(broke, back, away) {
 
 function stopEmail(s) {
   const lines = ['The workspace has stopped making automatic changes. They could have told more than ' + NT.LIMIT + ' people in an hour, and that is your limit. The one that stopped it: ' + s.job + '.',
-    'What people do themselves in the workspace still goes through. Nothing that is waiting is lost.',
+    'What people do themselves in the workspace still goes through. What is waiting is kept, except a Sunday email: one that waits past Sunday night isn\'t sent.',
     'To start them again, open the Errors page and press Start them again: https://matthewgvc.github.io/workspace/match/'];
   return { subject: 'Workspace: automatic changes have stopped', html: lines.map(l => '<p style="font:16px/1.5 Georgia,serif;color:#00273A;margin:0 0 14px">' + esc(l) + '</p>').join('') };
 }

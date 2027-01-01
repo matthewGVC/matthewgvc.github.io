@@ -95,13 +95,18 @@ const BOTH = (a, b) => ({ stageFromStatus: a, stageFromSection: b });
       w.status = 'waiting'; w.asked_by = null; const n = sent.length;
       require('fs').writeFileSync(require('path').join(home, 'fix-write.json'), JSON.stringify({ on: true, markets: ['NYC'], steps: true }));
       T.asana_writes.push({ id: 's1', property_id: 'p1', task_gid: '77', field: 'step', asana_field: 'Create New Folder in Teams Files', value: { done: true }, status: 'waiting', asked_at: new Date(Date.now() - 3 * 86400000).toISOString() });
-      task.name = 'Create New Folder in Teams Files'; task.completed = false; task.resource_subtype = 'default_task'; task.num_subtasks = 0; task.parent = { gid: '77' };
+      task.name = 'Create New Folder in Teams Files'; task.completed = false; task.resource_subtype = 'default_task'; task.num_subtasks = 0; task.parent = { gid: '77' }; task.followers = [{ gid: 'f' }];
       NT.state.held = false;
       const go = () => A2.writeWaiting({ db: d2, cfg: { asanaToken: 'tok', home, asana: { listings: { NYC: 'NY' } } }, fetch });
       await go();
       check('stopped: a person\'s save, with no name on it, still goes', [w.status, sent.length - n], ['done', 1]);
       const step = T.asana_writes[1];
       check('stopped: the app\'s own tick waits as it was, three days old and never failed', [step.status, step.error || null], ['waiting', null]);
+      // the same with no answer from the count, a hundred minutes running: it still waits, and none of the day's ticks is used
+      NT.state.held = false; w.status = 'done'; d2.rpc = async () => { calls++; throw new Error('404'); };
+      const d3 = Object.assign({}, d2, { select: async (t, m, c, o) => (t === 'notices' ? [] : db.select(t, m, c, o)) });
+      for (let i = 0; i < 100; i++) await A2.writeWaiting({ db: d3, cfg: { asanaToken: 'tok', home, asana: { listings: { NYC: 'NY' } } }, fetch });
+      check('the count out of reach: the tick waits as it was, and the day\'s count is untouched', [step.status, calls >= 100, require('fs').existsSync(require('path').join(home, 'step-write-count.json')), sent.length - n], ['waiting', true, false, 1]);
       T.asana_writes.pop(); NT.state.held = false;
     }
     /* the reading back is never why a write fails */

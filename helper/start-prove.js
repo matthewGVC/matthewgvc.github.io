@@ -170,7 +170,7 @@ async function main(argv, deps) {
   if (!d.call) {
     cfg = require('./config.js').loadConfig();
     home = home || cfg.home || require('./config.js').home();
-    call = require('./notices.js').proof(AW.creatorCaller(cfg), cfg, 'a proof by hand');
+    call = require('./notices.js').proof(AW.creatorCaller(cfg), cfg, 'a proof by hand', { writes: 1, extra: 20 });
   }
   return prove({ gid, market: argv[1] === 'pitch' ? undefined : argv[1], pitch: argv[argv.length - 1] === 'pitch', cfg, call, home, say: d.say, sleep: d.sleep, now: d.now });
 }

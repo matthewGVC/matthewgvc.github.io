@@ -701,7 +701,7 @@ async function prove(d) {
   say('The proof, on "' + base.name + '" (task ' + FP.TASK + '). Its zip is ' + (noted || 'blank') + '. Followers: ' + (base.followers.map(f => f.name).join(', ') || 'nobody') + '.');
   // [what to write, what must be there first]: clear a zip that is there, write the proof's, put back what was there
   const steps = (noted ? [[null, noted]] : []).concat([[put, null], [null, put]], noted ? [[noted, null]] : []);
-  r.tells = NT.app(d.db, 'the zip proof', { times: 4 });
+  r.tells = NT.whole(d.db, 'the zip proof', { writes: 4 });
   let stories = [];   // the Zip stories this proof made that still stand
   try {
     for (const s of steps) {
@@ -780,16 +780,20 @@ async function first(d, state, group, o) {
   if (passed(r.known, state, group)) throw new Stop(state + ' ' + group + ' has passed already: go on with rest.');
   await r.resume(o && o.mattSaw);
   let landed = landedIn(r.known, state, group), blanks = 0;
-  const all = landed >= FIRST ? [] : work(), part = await r.take(all, 'the zip fill');
-  for (const e of part) {
-    if (landed >= FIRST) break;
-    const w = await r.send(e, e.zip, 'fill');
-    if (!w) continue;
-    r.say('  Sent ' + e.label + ': ' + e.zip + '.');
-    if (await r.fourLooks(w) === 'landed') landed++;
-    else if (++blanks >= BLANKS) throw r.keptNone(blanks);
+  let all = landed >= FIRST ? [] : work(), short = false;
+  while (all.length && landed < FIRST && !short) {
+    const few = all.slice(0, FIRST - landed + 1), part = await r.take(few, 'the zip fill');   // what it may send and no more, so rest has the hour to itself
+    for (const e of part) {
+      if (landed >= FIRST) break;
+      const w = await r.send(e, e.zip, 'fill');
+      if (!w) continue;
+      r.say('  Sent ' + e.label + ': ' + e.zip + '.');
+      if (await r.fourLooks(w) === 'landed') landed++;
+      else if (++blanks >= BLANKS) throw r.keptNone(blanks);
+    }
+    short = part.length < few.length; all = all.slice(part.length);
   }
-  if (landed < FIRST && part.length < all.length) { r.say(state + ' ' + group + ': ' + landed + ' landed so far. Run first again in an hour.'); return { landed, file: r.file }; }
+  if (landed < FIRST && short) { r.say(state + ' ' + group + ': ' + landed + ' landed so far. Run first again in an hour.'); return { landed, file: r.file }; }
   const none = !landed && (r.sent || tried(r.known, state, group).length);
   r.log({ event: 'first-done', state, group, landed, why: landed >= FIRST ? 'five' : none ? 'none landed' : later ? 'plan again' : 'ran out' });
   if (none) r.say(state + ' ' + group + ': zips were sent and none of them landed, so this group is not finished and the ones after it wait. Tell Matt. The way on: undo ' + tried(readLogs(d.dir, LOG), state, group).pop().file + ' (it clears nothing here and closes the trial), then plan again.');

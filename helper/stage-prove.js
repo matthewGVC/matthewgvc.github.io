@@ -143,7 +143,7 @@ async function main(argv, deps) {
   if (!d.call) {
     const cfg = require('./config.js').loadConfig();
     home = home || cfg.home || require('./config.js').home();
-    call = require('./notices.js').proof(AW.stageCaller(cfg), cfg, 'a proof by hand');
+    call = require('./notices.js').proof(AW.stageCaller(cfg), cfg, 'a proof by hand', { writes: 1, extra: 20 });
   }
   return prove({ again: mode === 'again', call, home, helperUp: d.helperUp || (() => require('./backfill.js').helperAnswering()), say: d.say, sleep: d.sleep });
 }

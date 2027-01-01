@@ -396,7 +396,7 @@ function createWriter(o) {
   async function work(a) {
     if (!DO[a.kind]) return failed(a, S.dark);
     let result;
-    asking = NT.press('a development\'s ' + a.kind, { times: a.kind === 'house' || a.kind === 'line' ? 2 : 1, extra: a.kind === 'dates' || a.kind === 'line' ? 0 : NT.STEPS });
+    asking = NT.press('a development\'s ' + a.kind, { times: a.kind === 'house' || (a.kind === 'line' && 'section' in a.value && Object.keys(a.value).length > 1) ? 2 : 1, extra: a.kind === 'dates' || a.kind === 'line' ? 0 : NT.STEPS });
     try { result = await DO[a.kind](a); }
     catch (e) {
       if (!e.say) log('dev asks: ' + a.kind + ' stopped: ' + e.message);

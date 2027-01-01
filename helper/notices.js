@@ -6,12 +6,13 @@
      press(what, { times, extra })   a person's own press. Never waits for the hour. The first write counts the whole press, people x times + extra, and one
                                      that could tell more than 50 is refused in words the page shows. A write beyond `times` is counted on top
      app(db, job, { times, extra })  the app's own work: taken from the hour before each write, or before the first of `times`. Refused or unanswered:
-                                     `held: true`, and the work waits. proof(call, cfg, job) is the same for a *-prove.js file, its whole run at once
+                                     `held: true`, and the work waits
+     proof(call, cfg, job, { writes, extra })   a *-prove.js file: its whole run, put-backs too, taken before its first write, so a run that won't fit
+                                     is refused before anything is changed. whole(db, job, o) is its `tells` alone
      fit(read, items, { times, extra })   the first items that together could tell 50 at most → { part, counts, left, unread } (items: [{ gid }])
      chunk(db, job, counts, own)     a script's next part, or several of the app's tasks: { gid: people x writes } is taken whole, once → { n, tells },
                                      { held: true }, or { tooMany: n } when it is over 50 by itself: nothing is asked then, so the app's own work
                                      goes on. With `own` it is the app's own work, and too many is a stop like any other
-     paid(id) / folder(db, id)       the folder the nightly scan asks for: taken before it is queued, then its one write goes; one not taken is counted then
      people(read, gid)               a task's followers, tried twice; 0 when the task is gone; null when it can't be read
      holding(db)                     true while the app's own work is stopped, looked at once a minute
 
@@ -108,7 +109,7 @@ async function openStop(db) {
 }
 async function holding(db, now) {
   const t = now || Date.now();
-  if (!state.held || Math.abs(t - state.looked) < LOOK_MS) return state.held;
+  if (state.looked && (!state.held || Math.abs(t - state.looked) < LOOK_MS)) return state.held;   // the first time after a start it always looks
   state.looked = t;
   try { state.held = !!(await openStop(db)); if (!state.held) log('started again'); } catch (e) { /* it stays as it was */ }
   return state.held;
@@ -116,16 +117,31 @@ async function holding(db, now) {
 
 function app(db, job, o) {
   const times = (o && o.times) || 1, extra = (o && o.extra) || 0;
-  let left = 0;
+  let left = 0, last = null;
   return async (req, read) => {
-    if (left > 0) { left--; return; }
+    const on = (/^\/[a-z]+\/([^/?]+)/.exec(String(req.path)) || [])[1];
+    if (left > 0 && on === last) { left--; return; }   // what one task's first write has left over never pays for another's
     const t = await told(req, read);
     if (t.n === null) { log(job + ' waits: the followers could not be read'); throw HELD(); }
     if (!(await take(db, job, t.n * times + extra))) throw HELD();
-    left = times - 1;
+    left = times - 1; last = on;
   };
 }
-const proof = (call, cfg, job) => telling(call, app(require('./supabase.js').createClient(cfg), job, { times: 8, extra: STEPS }));
+function whole(db, job, o) {
+  let got = null;
+  return async (req, read) => {
+    if (!got) {
+      const t = await told(req, read);
+      if (t.n === null) throw refuse('The followers could not be read, so nothing was sent');
+      const r = await chunk(db, job, { all: t.n * o.writes + (o.extra || 0) });
+      if (r.tooMany) throw tooMany(r.tooMany);
+      if (r.held) throw HELD();
+      got = { left: o.writes };
+    }
+    if (got.left-- <= 0) throw refuse('More was asked for than this proof has counted, so that one wasn\'t sent');
+  };
+}
+const proof = (call, cfg, job, o) => telling(call, whole(require('./supabase.js').createClient(cfg), job, o));
 
 async function fit(read, items, o) {
   const times = (o && o.times) || 1, extra = (o && o.extra) || 0, counts = {}, part = [];
@@ -153,14 +169,10 @@ async function chunk(db, job, counts, own) {
   } };
 }
 
-const bought = new Set();
-const paid = id => { bought.add(String(id)); };
-const folder = (db, id) => (bought.delete(String(id)) ? press('a folder the nightly scan asked for') : app(db, 'a folder the nightly scan asked for'));
-
 /* a read of Asana for a job that has none of its own, or null with no token */
 const reader = cfg => { const call = require('./asana-write.js').folderCaller(cfg); return call && (p => call('GET', p)); };
 
 /* the same call with a `tells`; a test's plain function goes as it is */
 const telling = (call, t) => (call && typeof call.telling === 'function' ? call.telling(t) : call);
 
-module.exports = { LIMIT, STEPS, EXCEPT, EXCEPT_MOST, press, refusedPress, app, proof, fit, chunk, paid, folder, people, told, reader, take, holding, openStop, telling, NOBODY, state };
+module.exports = { LIMIT, STEPS, EXCEPT, EXCEPT_MOST, press, refusedPress, app, proof, whole, fit, chunk, people, told, reader, take, holding, openStop, telling, NOBODY, state };

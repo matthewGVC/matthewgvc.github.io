@@ -174,8 +174,9 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
   });
   check('only asana-backfill.js, asana-name-fix.js and asana-write.js write to Asana', writers, ['asana-backfill.js', 'asana-name-fix.js', 'asana-write.js']);
   check('the backfill CLI is not a writer (no write verb in it)', fs.existsSync(path.join(helperDir, 'backfill.js')) && !writeVerb(fs.readFileSync(path.join(helperDir, 'backfill.js'), 'utf8')), true);
-  /* never more than 50 told at once (helper/notices.js): every file that takes a caller that can write says who is asking, or only reads. A new one
-     fails here until it is put on one of the two lists, and the real caller refuses its writes until it is labelled */
+  /* never more than 50 told at once (helper/notices.js): every file that takes a caller that can write says who is asking, or only reads. A new file
+     fails here until it does one or the other. This looks at whole files: a write with no label inside a file that labels others is caught by `strict` in
+     test-dev-asks.js when a test runs it, and always by the real caller, which refuses it */
   {
     const walk = d => fs.readdirSync(d, { withFileTypes: true }).reduce((l, e) => l.concat(e.isDirectory() ? (/node_modules|fixtures/.test(e.name) ? [] : walk(path.join(d, e.name))) : /\.js$/.test(e.name) ? [path.join(d, e.name)] : []), []);
     const src = f => fs.readFileSync(f, 'utf8'), name = f => path.relative(helperDir, f).replace(/\\/g, '/');
@@ -184,6 +185,8 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
     const READS = ['asana-backfill.js', 'dev-asks-prove.js', 'history-import.js', 'notices.js', 'stage-look.js'];   // asana-backfill.js: backfill.js and zip-fill.js label its calls
     check('every file with a caller that can write says who is asking', takers.filter(f => READS.indexOf(f) === -1 && !says(f)), []);
     check('the ones that only read have no write of their own', READS.filter(f => f !== 'asana-backfill.js' && /call\(\s*['"](POST|PUT|DELETE)/.test(src(path.join(helperDir, f)))), []);
+    { const at = f => src(path.join(helperDir, f + '-prove.js')), gate = f => +(/\{ writes: (\d+)/.exec(at(f)) || [])[1];
+      check('each proof counts all the writes its own test was seen to make', ['back', 'fix', 'prep', 'stage', 'start', 'status', 'step'].map(f => gate(f)), [1, 18, 3, 1, 1, 4, 2]); }
     check('the files that take one are still found', ['dev-asks.js', 'folder-make.js', 'zip-fill.js', 'backfill.js'].filter(f => takers.indexOf(f) === -1), []);
   }
   // what is changed about a development (dev-asks.js) goes through asana-write.js's two callers and the read-only client, never its own door

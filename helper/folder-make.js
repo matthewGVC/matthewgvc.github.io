@@ -214,8 +214,8 @@ function createMaker(o) {
     try {
       const call = o.call && o.call();
       if (!call) return { skipped: 'No Asana token.' };
-      // the nightly scan's own is the app's; anybody else's is a person's press
-      return await o.writeFolderStep(NT.telling(call, req.asked_name === 'Workspace' ? NT.folder(db, req.property_id) : NT.press('a folder')), Object.assign({ taskGid, url }, replaces ? { replaces } : {}));
+      // a person's press; the nightly scan has counted its own before it asked (scan.js)
+      return await o.writeFolderStep(NT.telling(call, NT.press('a folder')), Object.assign({ taskGid, url }, replaces ? { replaces } : {}));
     } catch (e) { log('folder request ' + req.id + ': the Asana step failed: ' + e.message); return { error: String(e.message).slice(0, 200) }; }
   }
 

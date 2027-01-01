@@ -241,6 +241,11 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     const seen = db => { const p = P(db, 'p1'); return [Object.keys(p.milestones).sort(), p.core.suggestedAgentIds || [], (p.asana.checklist[0] || { steps: [] }).steps.map(s => s.done), Object.keys(p.asana.kept || {}).sort()]; };
     const ALL = [['estListingOn', 'exclusiveOn', 'listedOn'], ['agent-a'], [true], ['agents', 'checklist', 'dates']], NONE = [[], [], [], []];
     const blank = x => task('new', '1 Test St - 4A', x);
+    {
+      const d = relinked({ asana: { gid: 'old', name: '1 Test St - 4A', projectGid: NJ, checklist: [{ block: 'prep', steps: [{ name: PREP, done: true, doneOn: null, who: 'A', whoGid: '7', gid: 's9' }] }] } });
+      await go(d, [blank({ subtasks: [sub(PREP, false)] })]);
+      check('an earlier task\'s steps are kept with neither their id nor whose they are by account', P(d, 'p1').asana.kept.checklist[0].steps.map(s => [s.who, 'gid' in s, 'whoGid' in s]), [['A', false, false]]);
+    }
 
     const db = relinked();
     await go(db, [blank()]);

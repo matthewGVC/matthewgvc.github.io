@@ -66,7 +66,8 @@
    in Asana"; a Live deal that was never on Elliman raises nothing (2026-12-11), one that has gone from it is M44.
    M3 compares DE with Asana's Current Price only (never the Original Price
    fallback), and is skipped when the job's kind and Asana's Sale/Rent
-   disagree (a linking problem, not a price one). M11 fires only when Asana
+   disagree (a linking problem, not a price one). A price changed from the listing's page is the
+   other way round: Elliman is what to fix, and M22 says nothing while that line shows (2027-01-01). M11 fires only when Asana
    names an agent who is not among the confirmed ones (a subset is fine).
 
    No line where there is nothing left to do (2026-12-28): M1 once Elliman itself has stopped showing the listing; M2 for a home
@@ -613,7 +614,17 @@
       var srText = String(f['Sale/Rent'] || '').toLowerCase();
       var aKind = /sale/.test(srText) && !/rent/.test(srText) ? 'sale' : /rent/.test(srText) && !/sale/.test(srText) ? 'rental' : null;
       var kindClash = !!(aKind && job.kind && job.kind !== aKind);
-      if (!kindClash && !empty(aCur) && !empty(de.price) && Number(aCur) !== Number(de.price)) {
+      /* a price changed from a listing's page (asana.priceAsk, left by helper/price-write.js): while Asana holds it and Elliman still shows the
+         price it had then, Elliman is the one behind. Where only the Original Price was changed, only while Current is blank */
+      var pa = a.priceAsk, held = pa && Number(f[pa.field === 'original' ? '💵 Original Price' : '💵 Current Price']);
+      var ours = !!pa && !kindClash && !empty(pa.elliman) && Number(pa.elliman) === Number(de.price) && Number(pa.to) !== Number(de.price) &&
+        held === Number(pa.to) && (pa.field !== 'original' || empty(aCur));
+      if (ours) {
+        var exact = function (n) { return '$' + Number(n).toLocaleString('en-US') + (job.kind === 'rental' ? '/mo' : ''); }, on = today(pa.at);
+        add('M3', 'M3', 'The price was changed here to ' + exact(pa.to) + ' on ' + fmtDay(on, now) + '. DE last showed ' + exact(de.price) + '. If the new price is right and it is listed there, change it there.',
+          { asana: Number(pa.to), de: de.price, changedOn: on }, 'DE');
+        ours = applyDismissed(out.slice(-1), prev.dismissed).length > 0;   // one a person has answered is not there to be seen, so M22 is not held back for it
+      } else if (!kindClash && !empty(aCur) && !empty(de.price) && Number(aCur) !== Number(de.price)) {
         var mo = job.kind === 'rental' ? '/mo' : '';
         add('M3', 'M3', 'Asana says ' + money(aCur) + mo + '; DE says ' + money(de.price) + mo + '. Change the Current Price in Asana to match. If DE is the wrong one, change it there first.', { asana: aCur, de: de.price }, 'Asana');
       }
@@ -631,7 +642,7 @@
 
       /* M22: Asana's Original Price vs DE's (the implied original, or DE's price while Current is blank) */
       var orig = Number(f['💵 Original Price']) || null, dp = Number(de.price) || null, pcp = de.priceChangePercent;
-      if (orig && dp && !kindClash && job.kind !== 'rental' && aKind !== 'rental') {
+      if (orig && dp && !ours && !kindClash && job.kind !== 'rental' && aKind !== 'rental') {
         var hasPcp = typeof pcp === 'number' && isFinite(pcp);
         var implied = hasPcp ? dp / (1 + pcp / 100) : empty(aCur) ? dp : null;
         // a home taken off and relisted lower starts a new history on Elliman at the cut price; Asana keeping the first,
@@ -1016,7 +1027,7 @@
   var KEY = {
     M1: 'Asana and DE disagree on the stage. When Asana is ahead, it waits 14 days first.',
     M2: 'The listing is in one place but not the other: on Elliman but not in Asana, or the Asana task is gone.',
-    M3: 'The price on DE differs from Asana\'s Current Price.',
+    M3: 'The price on DE differs from Asana\'s price.',
     M4: 'Beds, baths or square feet differ between DE and Asana.',
     M5: 'The closing date in Asana and on DE are more than 3 days apart.',
     M6: 'A Drive folder problem: none linked once the listing is in Prep or later (off market too), the linked folder is gone, or Asana\'s Drive Link points elsewhere.',

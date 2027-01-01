@@ -236,10 +236,14 @@ const blocks = M.checklistOf([
   sub('Update ReSource & SE'), sub('Send clients Closing Gift/Cutting Board')
 ]);
 check('checklist blocks', blocks.map(b => b.block + ':' + b.steps.length), ['prep:4', 'price change:2', 'contract:3', 'post-closing:2']);
-check('checklist step shape', blocks[0].steps[0], { name: 'Create New Folder in Teams Files', done: true, doneOn: '2026-05-01', who: 'Agent A' });
+check('checklist step shape', blocks[0].steps.map(s => [s.name, s.done, s.doneOn, s.who, /^\d+$/.test(s.gid)])[0], ['Create New Folder in Teams Files', true, '2026-05-01', 'Agent A', true]);
+check('the same name twice stays two steps, each with its own id', [...new Set([blocks[2].steps[1].gid, blocks[3].steps[0].gid])].length, 2);
+check('a step that is changed in Asana only says why', M.checklistOf([sub('Pics/Video/FP', false, { fixed: 'elsewhere' }), sub('Activate Listing', false, { fixed: null })])[0].steps.map(s => s.fixed), ['elsewhere', undefined]);
+check('a step with no id has none', 'gid' in M.checklistOf([sub('Order Photos', false, { gid: undefined })])[0].steps[0], false);
 check('ambiguous step joins the block before it', blocks[2].steps[1].name, 'Update ReSource & SE');
 check('a shared step seen again starts the next block', blocks[3].steps[0].name, 'Update ReSource & SE');
 check('empty checklist', M.checklistOf([]), []);
+check('a step says whose it is by account: an id, null for nobody, and no key when the read did not say', M.checklistOf([sub('A', false, { assigneeGid: '7' }), sub('B', false, { assigneeGid: null }), sub('C')])[0].steps.map(s => ['whoGid' in s, s.whoGid]), [[true, '7'], [true, null], [false, undefined]]);
 
 /* ---------- devHints (D64, D66, D67) on the synthetic 🚧 project ---------- */
 const DEV = '1210736852899934';

@@ -41,6 +41,7 @@ async function open(browser, opts) {
     delete window.showDirectoryPicker;
     window.__addressPollMs = 100;
   });
+  if (opts.poll) await page.addInitScript(ms => { window.__addressPollMs = ms; }, opts.poll);
   if (opts.as) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.as);
   await page.route('**/rest/v1/**', async r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
@@ -81,6 +82,12 @@ const press = async p => { await p.click('#addrSave'); await wait(p); };
 const noSideways = p => p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && [...document.querySelectorAll('#addrSheet[open]')].every(d => d.scrollWidth <= d.clientWidth));
 const heights = (p, sel) => p.$$eval(sel, l => l.map(e => Math.round(e.getBoundingClientRect().height)));
 const shot = async (p, name) => { if (process.env.SHOTS) { await p.screenshot({ path: path.join(process.env.SHOTS, name + '.png') }); } };
+
+/* the computer slept twenty minutes: the clock jumps, and every state the line then shows is kept in __seen */
+const asleep = (p, sel) => p.evaluate(s => {
+  const was = Date.now.bind(Date), look = () => { const e = document.querySelector(s), k = e && e.getAttribute('data-state'); if (k && window.__seen[window.__seen.length - 1] !== k) window.__seen.push(k); };
+  window.__seen = []; new MutationObserver(look).observe(document.body, { childList: true, subtree: true, attributes: true }); Date.now = () => was() + 20 * 60000;
+}, sel), states = p => p.evaluate(() => window.__seen), LATER = 19 * 60000;
 
 (async () => {
   const browser = await chromium.launch();
@@ -222,6 +229,16 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.screenshot({ 
   await start(p);
   check('to go back, the form again: it holds the new name', await p.inputValue('#ad-unit'), '3');
   await t.ctx.close();
+
+  /* ---------- the computer slept while it was on its way ---------- */
+  for (const sent of [true, false]) {
+    t = await open(browser, { poll: 700, rows: rows({ asana_writes: [ask('waiting', 1)] }) }); p = t.page;
+    await p.waitForSelector('#addrLine[data-state="waiting"]');
+    if (sent) Object.assign(t.T.asana_writes[0], { status: 'done', done_at: iso(Date.now() + LATER) });
+    await asleep(p, '#addrLine'); await p.waitForSelector('#addrLine[data-state="' + (sent ? 'done' : 'old') + '"]');
+    check('slept: ' + (sent ? 'sent meanwhile, so never said to be late' : 'never sent, and said only once it was read again'), [(await states(p)).filter(k => k !== 'waiting'), t.errors], [[sent ? 'done' : 'old'], []]);
+    await t.ctx.close();
+  }
 
   /* ---------- the database's refusals ---------- */
   t = await open(browser, {}); p = t.page;

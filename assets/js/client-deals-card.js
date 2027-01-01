@@ -1,7 +1,7 @@
 /* ============================================================
    OVERVIEW, for an agent: "Your buyers and tenants", their own deals under way.
 
-     GVC_CLIENT_DEALS_CARD.mount(host, { see, rosterId })   fills `host`; none, or a read that failed: it stays empty
+     GVC_CLIENT_DEALS_CARD.mount(host, { see, rosterId })   fills `host`; none, or a read that failed: it stays empty and hidden
 
    Read once, when the page opens, from client_deals(): the database decides whose they are and gives an agent no agents. For the owner
    looking as an agent it gives every deal with its agents, and only that agent's are drawn.
@@ -18,8 +18,9 @@
         var to = C.asana(d), t = '<span><b data-raw>' + esc(C.title(d)) + '</b><small data-raw>' + esc(C.line(d, at)) + '</small></span>';
         return '<li>' + (to ? '<a href="' + to + '" target="_blank" rel="noopener">' + t + '<span class="ov-clients-go">Open in Asana</span></a>' : '<div>' + t + '</div>') + '</li>';
       }).join('') + '</ul></section>';
+      host.hidden = !mine.length;
       return mine.length;
-    }, function () { host.innerHTML = ''; return 0; });
+    }, function () { host.innerHTML = ''; host.hidden = true; return 0; });
   }
   global.GVC_CLIENT_DEALS_CARD = { mount: mount };
 })(window);

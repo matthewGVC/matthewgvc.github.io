@@ -26,6 +26,7 @@ const ALLOWED = [
   'supabase/migrations/0067_agents_from.sql',        // whether an agent's name came from the MLS, and the same rebuild with that column
   'supabase/migrations/0083_client_deals.sql',       // deals under way for our buyers and tenants: who reads which, and whose each one is
   'supabase/migrations/0090_chosen_agent_clash.sql',   // two people choosing one deal's agent: the second is told
+  'supabase/migrations/0091_buyer_tasks.sql',        // whose market an answer is in: the same people, and no deal table is read
   'supabase/migrations/0088_prices.sql',             // who may read a contract price asked for: the same people, and no deal table is read
   'assets/js/client-deals-card.js',                  // an agent's own, on their Overview: the one reader there
   'supabase/migrations/0069_mark_taken_off.sql',   // a mark taken off is remembered

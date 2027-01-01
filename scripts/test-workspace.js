@@ -154,7 +154,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3, 3, 1, 3];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3, 3, 1, 3, 1];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -779,7 +779,7 @@ function part(n) {
     await t.ctx.close();
   }
   /* a listing whose Asana task was deleted: the button links its new task, never opens the deleted one */
-  const goneRows = handRows({ asana_tasks: [{ gid: '1700', kind: 'listing', name: 'The new task', section: 'Active', ignored: false, property_id: null }] });
+  const goneRows = handRows({ asana_tasks: [{ gid: '1700', kind: 'listing', side: 'List Side', name: 'The new task', section: 'Active', ignored: false, property_id: null }] });
   { const p = goneRows.properties.find(x => x.id === 'p1'); p.asana_gid = '99'; p.asana = Object.assign({}, p.asana, { gid: '99', gone: iso(NOW - 864e5) });
     p.match = { list: [{ code: 'M2', key: 'M2', text: 'Asana task gone.', fixAt: 'Asana', who: [], values: { asanaGid: '99' } }], dismissed: {} }; }
   t = await open(browser, { path: '/workspace/match/', rows: goneRows });
@@ -3348,6 +3348,50 @@ function part(n) {
     const t = await open(browser, { rows: Object.assign(rowsFor(), { client_deals: WHOLE }) });
     await t.page.evaluate(() => sessionStorage.setItem('gvc.viewas', 'agent-nyc')); await t.page.reload({ waitUntil: 'networkidle' }); await t.page.waitForTimeout(300);
     check('View as an agent: only that agent\'s', await t.page.$$eval('#clients b', e => e.map(x => x.textContent)), ['1 Buyer Example St']); await t.ctx.close();
+  }
+
+  if (part(21)) {
+  /* ---------- a buyer's or a tenant's task on Errors and in Link Asana (0091) ---------- */
+  const WHO = 'Sample Client', buyRows = o => handRows(Object.assign({
+    sync_runs: [{ kind: 'asana', started_at: iso(NOW - 3600e3), ok: true, totals: { unlinked: [{ gid: '2100', name: null, why: 'ours or a client', market: 'NYC', at: '30 Lot Rd' },
+      { gid: '2200', name: null, why: 'not our side', market: 'NYC', propertyId: 'p1' }, { gid: '2300', name: '7 Made Up Rd - House 1 (task 2300)', why: 'same address', market: 'NYC', theirs: true }] } }],
+    asana_tasks: ['Buy Side', 'Tenant', 'Buy (Direct)', null, 'List Side'].map((side, i) => ({ gid: '240' + i, kind: 'listing', name: side === 'List Side' ? 'A home of ours' : WHO + ' ' + i, side, section: 'Active', ignored: false, property_id: null })) }, o));
+  const held = rows => { const x = rows.properties.find(p => p.id === 'p1'); x.asana_gid = '2200'; return rows; };
+  const btns = (pg, key) => pg.$$eval('.mline[data-key="' + key + '"] .act > button, .mline[data-key="' + key + '"] .st button', els => els.map(e => e.textContent)).catch(() => []);
+  for (const [role, asks] of [['owner', true], ['admin', true], ['ops', true], ['marketing', false], ['team', false]]) {
+    t = await open(browser, { path: '/workspace/match/', rows: held(buyRows()), members: [{ name: 'Someone', initials: 'S', role, market: 'NYC' }] });
+    check('errors, ' + role + ': whose purchase it is ' + (asks ? 'is asked' : 'is not asked') + ', and a buyer\'s task has no Link button', [await btns(t.page, 'own:2100'), await t.page.$$eval('.mline[data-key="link:2300"] button[data-link]', e => e.length), t.errors], [asks ? ['It\'s ours', 'A client\'s'] : [], 0, []]);
+    if (role !== 'team') check('errors, ' + role + ': a listing held by a buyer\'s task says so, by the listing', await t.page.$$eval('.mline[data-key="side:2200"] a.job', e => e.length), 1);
+    await t.ctx.close();
+  }
+  t = await open(browser, { path: '/workspace/match/', rows: held(buyRows()), members: [{ name: 'Someone', initials: 'S', role: 'admin' }] });
+  const rpc = () => t.writes.filter(w => /answer_buy_side/.test(w)).map(w => w.replace(/^POST answer_buy_side /, ''));
+  await t.page.click('.mline[data-key="own:2100"] button[data-own="1"]');
+  check('It\'s ours asks once more, says what it does, and sends nothing yet', [rpc(), /whole team can see/.test(await text(t.page, '.mline[data-key="own:2100"] .msg')), await btns(t.page, 'own:2100')], [[], true, ['Yes, it\'s ours', 'A client\'s']]);
+  await t.page.click('.mline[data-key="own:2100"] button[data-own="1"]'); await t.page.waitForTimeout(400);
+  await t.page.click('.mline[data-key="own:2100"] button[data-own="0"]'); await t.page.waitForTimeout(400);
+  check('each answer is sent once, by the task\'s number', rpc(), ['{"p_gid":"2100","p_ours":true}', '{"p_gid":"2100","p_ours":false}']);
+  await t.ctx.close();
+  for (const [ours, says] of [[true, 'Ours. It becomes a listing at the next sync'], [false, 'A client\'s. This line goes at the next sync']]) {
+    t = await open(browser, { path: '/workspace/match/', rows: held(buyRows({ buy_side_answers: [{ task_gid: '2100', ours }] })), members: [{ name: 'Someone', initials: 'S', role: 'admin' }] });
+    check('answered: ' + says, [await text(t.page, '.mline[data-key="own:2100"] .claim'), await btns(t.page, 'own:2100')], [says, ['Undo']]);
+    await t.page.click('.mline[data-key="own:2100"] button[data-own=""]'); await t.page.waitForTimeout(400);
+    check('Undo takes it back', t.writes.filter(w => /answer_buy_side/.test(w)), ['POST answer_buy_side {"p_gid":"2100","p_ours":null}']);
+    await t.ctx.close();
+  }
+  t = await open(browser, { path: '/workspace/match/', rows: held(buyRows()), missing: ['buy_side_answers'] });
+  check('before the migration the page still opens', [await btns(t.page, 'own:2100'), t.errors], [['It\'s ours', 'A client\'s'], []]);
+  await t.ctx.close();
+  // Link Asana on a listing: the list itself, opened as each person who may link
+  const gone = buyRows(); { const x = gone.properties.find(p => p.id === 'p1'); x.asana_gid = '99'; x.asana = Object.assign({}, x.asana, { gid: '99', gone: iso(NOW - 864e5) }); x.match = { list: [{ code: 'M2', key: 'M2', text: 'Asana task gone.', fixAt: 'Asana', who: [], values: { asanaGid: '99' } }], dismissed: {} }; }
+  for (const role of ['owner', 'admin', 'ops']) {
+    t = await open(browser, { path: '/workspace/match/', rows: gone, members: [{ name: 'Someone', initials: 'S', role, market: 'NYC' }] });
+    await t.page.click('.mline[data-key="M2"][data-id="p1"] button[data-relink]');
+    await t.page.waitForSelector('dialog.gvc-mlink');
+    check('Link Asana, ' + role + ': only tasks on our side are in its list, and no client is named', [await t.page.$$eval('dialog.gvc-mlink button[data-i] span:first-child', e => e.map(x => x.textContent)), (await t.page.content()).indexOf(WHO)], [['A home of ours'], -1]);
+    check('Link Asana asks for the Deal Side', t.reads ? t.urls.some(u => /asana_tasks/.test(u) && /Deal(%20|\+| )Side/.test(u)) : true, true);
+    await t.ctx.close();
+  }
   }
 
   await browser.close();

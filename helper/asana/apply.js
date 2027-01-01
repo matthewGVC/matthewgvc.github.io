@@ -30,11 +30,12 @@
      from the newest live list-side deal there (GVC_PLACES.inherit, with their records; a closed deal's are
      shown on the job page to accept, never copied: D166), and its folder (drive_folder, folder_state) from the
      newest list-side deal there that has one (a later lost pitch may have none), never another listing's own
-     year folder ("2026 listing", drive-rules.js LISTING_FOLDER). Our own purchase (MAP.ownPurchase: Buy Side at a development's lot or
-     house not yet listed by us, or beside a TJ New Dev listing) is a deal with side 'buy': it
+     year folder ("2026 listing", drive-rules.js LISTING_FOLDER). Our own purchase is a deal with side 'buy', made only
+     once ops or an admin has said the task is ours (buy_side_answers, 0091; MAP.maybeOurs finds the ones to ask about: Buy Side at a
+     development's lot or house not yet listed by us, or beside a TJ New Dev listing): it
      inherits nothing, never becomes a development's house and never makes a listing "same
-     address"; its joining a development at the same address is logged as our purchase. A
-     client's buy side stays out.
+     address"; its joining a development at the same address is logged as our purchase. Any
+     other buyer's or tenant's task makes no listing, and a listing linked to one takes nothing from it (theirTask).
    - a linked listing: stage (stage_source 'Asana'; never over Archived; only
      from a task that has the Listing Status field, and never on a run that
      found the field missing from every task: a renamed field must not move
@@ -149,6 +150,9 @@ const sorted = x => Array.isArray(x) ? x.map(sorted) : (x && typeof x.toJSON ===
 const eq = (a, b) => JSON.stringify(sorted(a === undefined ? null : a)) === JSON.stringify(sorted(b === undefined ? null : b));
 const clone = x => (x === undefined || x === null ? x : JSON.parse(JSON.stringify(x)));
 
+// a listing whose task is a buyer's or a tenant's, and a Buy Side task that could be our own purchase (workspace-data.js words them)
+const NOT_OUR_SIDE = 'not our side', OURS_OR_CLIENT = 'ours or a client';
+
 async function applyRun(o) {
   const { client, run } = o;
   const now = (o.now || new Date()).toISOString();
@@ -161,7 +165,8 @@ async function applyRun(o) {
   // a project that failed to read (or a renamed field) is kept with the run, so the overview can say why
   const warned = (run.warnings || []).filter(w => !run.partial || w !== run.partialWhy).map(w => ({ what: 'warning', detail: w }));
   // the stored list leaves out tasks cached as ignored (decided by Matt or first met closed)
-  const listed = () => out.unlinked.filter(u => !(out.ignored && out.ignored.has(u.gid))).map(u => ({ gid: u.gid, name: u.name || null, why: u.why, market: u.market || null }));
+  const listed = () => out.unlinked.filter(u => u.why === NOT_OUR_SIDE || !(out.ignored && out.ignored.has(u.gid))).map(u => Object.assign({ gid: u.gid, name: u.name || null, why: u.why, market: u.market || null },
+    u.theirs ? { theirs: true } : {}, u.at ? { at: u.at } : {}, u.why === NOT_OUR_SIDE ? { propertyId: u.propertyId } : {}));
   const finish = (ok, errs) => { out.ok = ok; return client.update('sync_runs', { id: sr.id }, {
     finished_at: new Date().toISOString(), ok, changes: out.changes, errors: errs.concat(warned).length ? errs.concat(warned) : null,
     totals: Object.assign({}, run.totals || {}, kind === 'asana' && ok && run.ok && !out.stopped ? { unlinked: listed() } : {}, out.asked ? { asked: out.asked } : {}) }); };
@@ -302,6 +307,10 @@ async function writeRun(o, sr, out, now) {
     if (sent && Date.parse(now) - Date.parse(w.done_at || w.asked_at) < AF.DAY_MS && !nameAsks.has(String(w.task_gid))) nameAsks.set(String(w.task_gid), w);
   });
   const askOf = (p, t) => { const w = nameAsks.get(String(t.gid)); return w && w.property_id === p.id && w.value && w.value.to === t.name && !(p.asana && p.asana.gid === t.gid && String(p.asana.nameAsk || '') === String(w.id)) ? w : null; };
+  // what ops or an admin answered about a Buy Side task: our own purchase (true) or a client's (false). Unread, nothing is ours
+  const answers = new Map((await client.select('buy_side_answers', null, 'task_gid,ours').catch(() => []) || []).map(a => [String(a.task_gid), a.ours === true]));
+  // a buyer's or a tenant's task behind a listing: its name can be a client's, so the listing takes nothing from it. Our own purchase is the one that may have one
+  const theirTask = (p, t) => MAP.isClientSide(t) && !(p.side === 'buy' && MAP.isBuySide(t) && ((p.asana || {}).gid === t.gid || answers.get(String(t.gid)) === true));
   const places = { places: await client.select('places', null, null, keep), buildings: await client.select('buildings', null, null, keep) };
   const goneLine = c => !!c.ignored && c.section === GONE_SECTION;
   const readNow = new Set(run.listings.map(t => t.gid));
@@ -455,7 +464,7 @@ async function writeRun(o, sr, out, now) {
     onIt.forEach(x => { if (x.is.unsure && !x.is.joins && fresh.has(x.t.gid)) notSure(x.t, x.is.n); });
     onIt.forEach(x => { if (!x.is.joins && fresh.has(x.t.gid) && MAP.isGvcListing(x.t)) awayFrom(x.t, L.asanaTown({ asana: x.t }), x.is.away); });
     const atDev = onIt.filter(x => x.is.fills).map(x => x.t);
-    const houses = atDev.filter(t => MAP.isGvcListing(t)), lands = atDev.filter(t => !MAP.isGvcListing(t));
+    const houses = atDev.filter(t => MAP.isGvcListing(t)), lands = atDev.filter(t => !MAP.isGvcListing(t) && answers.get(String(t.gid)) !== false);
     onIt.filter(x => x.is.joins && MAP.isGvcListing(x.t)).forEach(x => { devOfListing[x.t.gid] = dev.id; });
     const needles = looseNeedles([dev, { name: d.project.name }]);
     const loose = (run.loose || []).filter(l => !hidden(l) && namesOne(l.name, needles));
@@ -520,7 +529,7 @@ async function writeRun(o, sr, out, now) {
     const c = cache.get(l.gid);
     if (!c || ((c.kind === 'dev' || c.kind === 'loose') && c.name !== nameless(l.gid))) entries.push(cacheEntry(Object.assign({}, l, { name: nameless(l.gid), fields: {} }), 'loose', { dev_project_id: null }));
   });
-  const listingTasks = siteTasks;   // MAP.ownPurchase's TJ New Dev listings
+  const listingTasks = siteTasks;   // MAP.maybeOurs's TJ New Dev listings
 
   /* ---------- listings ---------- */
   const factsOf = t => { const f = MAP.factsOf(t); delete f.kind; return f; };
@@ -618,6 +627,9 @@ async function writeRun(o, sr, out, now) {
   }
 
   async function updateListing(p, t, stage, link, fromPitch, second) {
+    // Deal Side taken off: nothing says whose side it is, so a new name waits until it does (one the workspace itself gave it is ours)
+    const held = (p.asana || {}).name || p.label;
+    if (p.side !== 'buy' && held && t.name !== held && !String((t.fields || {})['Deal Side'] || '').trim() && !askOf(p, t)) t = Object.assign({}, t, { name: held });
     const own = { property_id: p.id };
     let core = clone(p.core) || {};
     const patch = {}, changes = [];
@@ -790,6 +802,8 @@ async function writeRun(o, sr, out, now) {
       if (prop && prop.stage !== 'Archived' && !(prop.asana && prop.asana.gone)) await markGone(prop, 'marked as a duplicate');
       return;
     }
+    // a buyer's or a tenant's task: a listing or a pitch it is behind takes nothing from it, its name above all (the listing is listed below)
+    if (prop ? theirTask(prop, t) : pitch && MAP.isClientSide(t)) return;
     if (!prop && homes.of(t.gid) && !homes.fresh(t, props)) return;   // a home the workspace knows: never a second listing (listed below)
     if (st.unknown) { out.errors.push({ what: 'unknown status', detail: 'Listing Status not known yet: "' + st.unknown + '"', gid: t.gid }); return; }
     if (!hasStatus(t)) {                                // no Listing Status field: facts and snapshot only
@@ -826,7 +840,7 @@ async function writeRun(o, sr, out, now) {
       } else await updatePitch(pitch, t, false);
       return;
     }
-    if (planBy) {
+    if (planBy && !MAP.isClientSide(t)) {
       const pr = planBy.get(t.gid);
       if (!pr) {                                        // not on the plan: cached; closed ones decided for good
         if (MAP.isGvcListing(t) && CLOSED.indexOf(st.stage) !== -1) entry.ignored = true;
@@ -837,8 +851,8 @@ async function writeRun(o, sr, out, now) {
       if (st.stage === 'Pitch') return t.fields['🗓️ Pitch'] ? linkOrCreate(t, 'Pitch', 'pitch', pr.kind === 'pitch' ? pr.match : null, entry) : undefined;
       return linkOrCreate(t, st.stage, 'listing', pr.kind === 'listing' ? pr.match : null, entry);
     }
-    // our own purchase (Buy Side at a development's lot or house we haven't listed, or beside a TJ New Dev listing): a buy deal
-    if (!(c && c.ignored) && MAP.ownPurchase(t, { places: places.places, tasks: listingTasks, deals: props })) return createListing(t, st.stage, null, entry, { side: 'buy' });
+    // our own purchase, once ops or an admin has said so: a buy deal. The street alone never makes one: a client can be the buyer there
+    if (!(c && c.ignored) && answers.get(String(t.gid)) === true && MAP.maybeOurs(t, { places: places.places, tasks: listingTasks, deals: props })) return createListing(t, st.stage, null, entry, { side: 'buy' });
     if (!MAP.isGvcListing(t)) return;                   // not GVC-listed
     const off = st.stage === 'Off market' ? L.offMarketOf(t, now) : null;
     if (c && c.ignored) {                               // decided (by Matt, or as closed by the old rule)
@@ -891,11 +905,14 @@ async function writeRun(o, sr, out, now) {
   known.forEach(({ e, t }) => {
     if (e.ignored || holds.has(e.gid) || L.isDuplicate(t.name) || out.unlinked.some(u => u.gid === e.gid)) return;
     const stage = MAP.stageOf(t).stage, home = homes.of(e.gid);
+    // could be our own purchase, and nobody has said: asked by our own street there, never by the task's name
+    const own = home || answers.has(String(e.gid)) ? null : MAP.maybeOurs(t, { places: places.places, tasks: listingTasks, deals: props });
+    if (own) { out.unlinked.push({ gid: e.gid, name: null, why: OURS_OR_CLIENT, at: own.at, market: t.market || marketOf.get(t.projectGid || t.project_gid) || null }); return; }
     if (home) {                                         // a known home's spare task, whatever its Deal Side: for a person to relink, or ignore
       const row = homes.rowOf(home, props);
       // a buyer's or tenant's task here is said by our own home and its number, never by its own name; nor by the listing's label, which is a task's name too
       const at = devs.find(d => d.slug === home.slug), ours = at && at.label ? at.label + (home.lot ? ' - House ' + home.lot : '') + ' (task ' + e.gid + ')' : null;
-      if (CLOSED.indexOf(stage) === -1) out.unlinked.push(Object.assign({ gid: e.gid, name: MAP.isGvcListing(t) ? t.name : ours, home: true, why: row ? 'same address' : 'no job yet',
+      if (CLOSED.indexOf(stage) === -1) out.unlinked.push(Object.assign({ gid: e.gid, name: MAP.isGvcListing(t) ? t.name : ours, home: true, theirs: MAP.isClientSide(t), why: row ? 'same address' : 'no job yet',
         market: t.market || marketOf.get(t.projectGid || t.project_gid) || null }, row ? { propertyId: row.id } : {}));
       return;
     }
@@ -905,6 +922,10 @@ async function writeRun(o, sr, out, now) {
       : m.taken ? 'same address' : m.tie ? 'more than one job at this address' : 'no job yet';
     if (why) out.unlinked.push(Object.assign({ gid: e.gid, name: t.name, why, market: t.market || marketOf.get(t.projectGid || t.project_gid) || null },
       m.taken ? { propertyId: m.taken } : {}));
+  });
+  props.filter(p => p.asana_gid && p.stage !== 'Archived').forEach(p => {
+    const t = fresh.get(p.asana_gid) || cache.get(p.asana_gid);
+    if (t && (t.kind || 'listing') === 'listing' && !L.isDuplicate(t.name) && theirTask(p, t)) out.unlinked.push({ gid: p.asana_gid, name: null, why: NOT_OUR_SIDE, propertyId: p.id, market: p.market || null });
   });
   // each unlinked task's market, so the Match page's "Link to a job" offers that market's jobs
   out.unlinked.forEach(u => { const t = fresh.get(u.gid); u.market = (t && t.market) || u.market || null; if (!u.home && !MAP.isGvcListing(t || cache.get(u.gid))) u.name = null; });

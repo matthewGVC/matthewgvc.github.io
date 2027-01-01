@@ -60,12 +60,13 @@ const OURS = ['list', 'direct', 'both', 'one', 'landlord'], ALL = Object.keys(SI
   check('marketing: setting a buyer\'s aside, or asking for the row back, does nothing', [await as('mkt', "update public.asana_tasks set ignored = true where gid = 'buy'"), await as('mkt', "update public.asana_tasks set ignored = true where gid = 'buy' returning name")], [0, []]);
   check('marketing: setting one of ours aside still works, and back', [await as('mkt', "update public.asana_tasks set ignored = false where gid = 'list'"), await as('mkt', "update public.asana_tasks set ignored = true where gid = 'list' returning gid")], [1, [{ gid: 'list' }]]);
   check('marketing: the side can\'t be changed to open a row', /^no: /.test(String(await as('mkt', "update public.asana_tasks set fields = '{\"Deal Side\":\"List Side\"}'"))), true);
-  check('ops link and set aside a buyer\'s task as before', [await as('opsNj', "update public.asana_tasks set property_id = '" + job + "' where gid = 'buy'"), await as('opsNj', "update public.asana_tasks set ignored = true where gid = 'tenant'")], [1, 1]);
+  check('ops set aside a buyer\'s task as before, and can\'t link one (0091)', [/^no: That task can't be linked/.test(await as('opsNj', "update public.asana_tasks set property_id = '" + job + "' where gid = 'buy'")), await as('opsNj', "update public.asana_tasks set ignored = true where gid = 'tenant'")], [true, 1]);
+  await as('helper', "update public.asana_tasks set property_id = '" + job + "' where gid = 'buy'");   // one linked before 0091
   check('linked to a listing, a buyer\'s task is still kept back', [await reads('mkt'), await reads('agent')], [ours, []]);
   check('the desktop app adds, changes and removes one', [await as('helper', "insert into public.asana_tasks (gid, project_gid, kind, name, fields) values ('new', '1', 'listing', 'n', '{\"Deal Side\":\"Buy Side\"}') on conflict (gid) do update set name = excluded.name"), await as('helper', "update public.asana_tasks set name = 'm' where gid = 'new'"), await as('helper', "delete from public.asana_tasks where gid = 'new'")], [1, 1, 1]);
   const views = (await db.query("select count(*)::int n from pg_views where schemaname = 'public' and definition ilike '%asana_tasks%'")).rows[0].n;
   const fns = (await db.query("select proname from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~* '(from|join)\\s+(public\\.)?asana_tasks'")).rows;
-  check('no view, and no function, reads the table for somebody', [views, fns], [0, []]);
+  check('no view reads the table for somebody, and no function but the two of 0091, which give back no row', [views, fns.map(f => f.proname).sort()], [0, ['answer_buy_side', 'guard_buyer_links']]);
 
   // ---------- the way back ----------
   const undo = fs.readFileSync(UNDO, 'utf8');

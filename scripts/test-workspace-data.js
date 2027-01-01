@@ -438,6 +438,17 @@ check('loose: a DE line claimed by a job\'s M19 names that job', [looseM19[0].it
 // deepen 3b: a cached task no job links to
 const looseNoJob = W.looseMatch({ asanaRun: { started_at: '2026-10-21T06:00:00Z', totals: { unlinked: [{ gid: '1700', name: '404 Park S - 6A', why: 'no job yet', market: 'NYC' }] } } }, MC);
 check('loose: a task with no job yet says so', looseNoJob[0].item.text, 'Asana task not linked: no listing is linked to it yet, so check whether it should be one.');
+// 0091: a Buy Side task that could be our own purchase, and a listing held by a buyer's or a tenant's task
+{
+  const ul = [{ gid: '21', name: null, why: 'ours or a client', market: 'NJ', at: '30 Lot Rd' }, { gid: '22', name: null, why: 'not our side', market: 'NJ', propertyId: 'p1' }, { gid: '23', name: null, why: 'not our side', market: 'NJ', propertyId: 'p2' }, { gid: '24', name: '7 Made Up Rd - House 1 (task 24)', why: 'same address', market: 'NJ', theirs: true }];
+  const on = o => W.looseMatch(Object.assign({ asanaRun: { started_at: '2026-10-21T06:00:00Z', totals: { unlinked: ul } }, linkedGids: ['22', '23'], ignoredGids: ['22'], listings: [{ id: 'p1', slug: 'made-up', label: '9 Made Up Rd', asana_gid: '22', market: 'NJ' }, { id: 'p2', slug: 'x', label: 'x', asana_gid: '99' }] }, o), MC).map(l => l.item);
+  const yes = on({ canAsk: true, answers: {} }), no = on({});
+  check('loose: whose purchase it is, asked by our own street', [yes[0].job, yes[0].text, yes[0].own, yes[0].market, yes[0].link], ['30 Lot Rd', 'Asana has a Buy Side task at this address. Is it our own purchase, or a client\'s?', { gid: '21', said: null }, 'NJ', undefined]);
+  check('loose: only somebody who may answer is asked', no.map(i => i.key), ['side:22', 'link:24']);
+  check('loose: answered, it says so', [on({ canAsk: true, answers: { 21: true } })[0].own.said, on({ canAsk: true, answers: { 21: false } })[0].own.said], [true, false]);
+  check('loose: a listing held by one is said by the listing, set aside or not, and not once it is on another task', [no[0].job, no[0].href, no[0].link, /Deal Side/.test(no[0].text)], ['9 Made Up Rd', 'job/?listing=made-up', undefined, true]);
+  check('loose: a known home\'s buyer\'s task can\'t be linked', no[1].link.theirs, true);
+}
 // tune-up B6: the chip colour of a stage
 check('chipOf: each stage\'s chip', ['Live', 'In contract', 'Accepted offer', 'Sold', 'Rented', 'Prep', 'Pitch', undefined].map(W.chipOf),
   ['live', 'contract', 'contract', 'sold', 'sold', 'pre', 'pre', 'pre']);

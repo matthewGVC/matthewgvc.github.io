@@ -43,6 +43,7 @@
     changed: 'Asana has something newer. Nothing was changed',
     there: 'it is in Asana already. Nothing was added',
     long: 'Asana\'s list is too long to check. Nothing was changed. Ask Matt',
+    left: 'its pipeline line is in Closed or Graveyard. Nothing was changed. Move the line first if this house is going ahead',
     unclear: 'Asana has a task that may be this one already. Nothing was made. Ask Matt',
     noPlace: 'Asana has no single place by that name. Nothing was changed. Ask Matt',
     noField: 'a field it needs is missing in Asana. Nothing was changed. Ask Matt',
@@ -72,6 +73,29 @@
   function blank(v) { return v === null || v === undefined || v === ''; }
   function tidy(s) { return String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim(); }
   function sameName(a, b) { return tidy(a).toLowerCase() === tidy(b).toLowerCase(); }
+  /* what a pipeline line is called, however it is typed: accents, dots, capitals, "The", a bracket, and for an address its ending (Ave, Avenue) and what follows it */
+  var TYPE = /\s(?:avenue|ave|av|street|st|road|rd|lane|ln|drive|dr|court|ct|place|pl|terrace|ter|boulevard|blvd|way|circle|cir|parkway|pkwy)$/, WAY = { north: 'n', south: 's', east: 'e', west: 'w', first: '1st', second: '2nd', third: '3rd', fourth: '4th', fifth: '5th', sixth: '6th', seventh: '7th', eighth: '8th', ninth: '9th', tenth: '10th' };
+  function nameKey(name) {
+    var s = tidy(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^the\s+/, ''), lot = null, phase = null, m;
+    if ((m = /\bphase[\s-]*([0-9a-z]+)/.exec(s))) { phase = { i: '1', ii: '2', iii: '3', iv: '4', v: '5', one: '1', two: '2', three: '3', four: '4', five: '5' }[m[1]] || m[1]; s = tidy(s.replace(m[0], ' ').replace(/\(\s*\)/, ' ').replace(/[\s,-]+$/, '')); }
+    s = s.replace(/\b(highway|hwy|route|rte|rt)\.?\s*#?\s*(?=\d)/, '$1 ');
+    var words = function (x) { return x.replace(/[a-z]+/g, function (w) { return WAY.hasOwnProperty(w) ? WAY[w] : w; }); };
+    if (/^\d+[a-z]?(?:\s*-\s*\d+)?\s/.test(s)) {   // a house number: "1st Residences" is a name
+      if ((m = /(?:\b(?:house|home|lot|unit)\s*#?|\s-|[#,])\s*(\d+)\s*\)?$/.exec(s))) { lot = m[1]; s = s.slice(0, m.index); }
+      s = words(tidy(s.split(/\s-(?:\s|$)|,|\(/)[0].replace(/[^a-z0-9 -]/g, ' ')));
+      return { street: s.replace(TYPE, ''), lot: lot, phase: phase };
+    }
+    s = words(tidy(s.replace(/\([^)]*\)/g, ' ')) || s);
+    if (/^\d+(?:st|nd|rd|th)\s/.test(s)) s = s.replace(/\.$/, '').replace(TYPE, '');   // "1st Avenue" is "First Ave"
+    return { name: s.replace(/&/g, ' and ').replace(/[^a-z0-9]/g, ''), phase: phase };
+  }
+  function townKey(t) { var s = tidy(t).toLowerCase(); return (s.replace(/[.,]/g, ' ').replace(/\b(?:township|twp|borough|boro|nj|fl)\b/g, ' ') || s).replace(/[^a-z0-9]/g, ''); }
+  /* may these two lines be one place? "Delray" may be "Delray Beach", so one town that starts another tells nothing. Two different towns, where both are known, are two places; so are two different homes of one lot, and two phases */
+  function near(a, b, townA, townB) {
+    var x = nameKey(a), y = nameKey(b), t = townKey(townA), u = townKey(townB);
+    if (t && u && t.indexOf(u) !== 0 && u.indexOf(t) !== 0 || x.phase && y.phase && x.phase !== y.phase) return false;
+    return x.street ? x.street === y.street && !(x.lot && y.lot && x.lot !== y.lot) : !!x.name && x.name === y.name;
+  }
   function realDay(s) {
     if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
     var d = new Date(s + 'T12:00:00Z');
@@ -110,7 +134,9 @@
 
   function said(e) {
     var m = String((e && e.message) || e || ''), hit = Object.keys(SAID).filter(function (k) { return m.indexOf(k) !== -1; }).sort(function (a, b) { return b.length - a.length; })[0];
-    return hit ? SAID[hit] : 'It couldn\'t be sent. Try again.';
+    if (hit) return SAID[hit];
+    if (e && (e.signIn || /^Couldn't reach sign-in/.test(m))) return m;   // stopped before anything was sent
+    return e && e.status && e.status < 500 ? 'It couldn\'t be sent. Try again.' : 'No answer came back, so it may have been sent. Load the page again to see.';
   }
   /* only a sentence of ours is ever shown */
   function failed(kind, error) {
@@ -126,10 +152,11 @@
     o = o || {};
     if (kind === 'dates') return 'This changes it in Asana. The step\'s person may get a notice. Later steps usually stay where they are; you\'ll see here if any moved or now overlap.';
     if (kind === 'step') return 'This adds the step in Asana, with nobody assigned to it.';
-    if (kind === 'house') return (o.line ? 'Add this house to TJ New Dev in Asana? It uses the house\'s pipeline task, so there is no second one.' : 'Make this house\'s task in Asana? It goes in TJ New Dev and the pipeline.') +
+    if (kind === 'house') return (o.line ? 'Add this house to TJ New Dev in Asana? It uses the house\'s pipeline task, so there is no second one.' + (o.name ? ' If its title isn\'t the address, it becomes ' + o.name + '.' : '') : 'Make this house\'s task in Asana? It goes in TJ New Dev and the pipeline.') +
       ' Asana adds New Jersey\'s people to it, and they may get a notice.';
     if (kind === 'newline') return 'This adds it to Asana\'s pipeline list.';
-    return LEAVES.indexOf(o.section) !== -1 ? 'Move this to ' + o.section + ' in Asana\'s pipeline list? It leaves the open list here.' : 'This changes Asana\'s pipeline list.';
+    return (LEAVES.indexOf(o.section) !== -1 ? 'Move this to ' + o.section + ' in Asana\'s pipeline list? It leaves the open list here.' : 'This changes Asana\'s pipeline list.') +
+      (o.listing ? ' It is this house\'s own task, so its date changes on its listing too.' : '');
   }
 
   function switchHas(row, kind, market, now) {
@@ -181,6 +208,6 @@
     };
   }
 
-  return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, SAY: SAY, SAID: SAID, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX,
-    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, tidy: tidy };
+  return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, LEAVES: LEAVES, SAY: SAY, SAID: SAID, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX,
+    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, near: near, tidy: tidy };
 });

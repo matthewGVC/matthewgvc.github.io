@@ -425,7 +425,7 @@
       houses = r[0] || []; leads = r[1]; startIn = r[2]; $('ndStart').hidden = !startIn.length;
       rows.forEach(function (d) { covers[d.id] = W.coversOf((r[3] || []).filter(function (p) { return p.dev_project_id === d.id || p.id === d.house_listing_id; })); });
       if (global.GVC_PIPE_EDIT && global.GVC_DEV_EDIT && S.can('startDev')) {
-        E = global.GVC_PIPE_EDIT.make({ see: S, me: me, call: function (path, init) { return P.call(path, init); }, esc: esc, today: today, rows: function () { return pipe; },
+        E = global.GVC_PIPE_EDIT.make({ see: S, me: me, call: function (path, init) { return P.call(path, init); }, esc: esc, today: today, rows: function () { return pipe; }, listing: function (gid) { return houses.some(function (p) { return String(p.asana_gid || '') === String(gid); }); },
           changed: function (row, fresh) { if (fresh) pipe.push(row); build(); }, redraw: redraw });
         E.wire(host); E.load().then(redraw);
       }

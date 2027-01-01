@@ -734,8 +734,8 @@ function createMaker(o) {
 
   // a fresh folder's listing that was put on it before the app stopped: only its last steps are left
   async function onItsNew(req) {
-    const path = req.fresh_folder === true && req.result && req.result.path, row = path && (await db.select('properties', { id: req.property_id }, 'drive_folder'))[0];
-    return !!row && !!row.drive_folder && FF.norm(row.drive_folder) === FF.norm(path);
+    const path = req.fresh_folder === true && req.result && req.result.path, row = path && (await db.select('properties', { id: req.property_id }, 'drive_folder,folder_state'))[0];
+    return !!row && linkedAlready(row) && FF.norm(row.drive_folder) === FF.norm(path);
   }
 
   async function runOne() {

@@ -118,6 +118,7 @@ check('Sq is Square', A.same('1 Gracie Sq', '1 Gracie Square'), true);
 check('Cir is Circle', A.same('12 Oak Cir', '12 Oak Circle'), true);
 check('Trl is Trail', A.same('5 Pine Trl', '5 Pine Trail'), true);
 check('St and Saint are one', [A.same('12 St Marks Pl - 4A', '12 Saint Marks Place - 4A'), A.same('12 Saint Marks Place', '12 Marks Place'), A.same('5 Saint James Pl', '5 Saint Marks Pl')].join(), 'true,false,false');
+check('...and the word itself is kept, for a printed street and a stored key', [A.full('Saint'), require('../assets/js/places.js').placeKey ? /saint marks/.test(JSON.stringify(require('../assets/js/places.js').placeKey({ market: 'NYC', address: '1 Saint Marks Place', unit: '2' }) || '')) : true].join(), 'saint,true');
 check('Gracie Sq is not Gracie Pl', A.same('1 Gracie Sq', '1 Gracie Pl'), false);
 
 if (failures.length) {

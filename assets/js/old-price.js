@@ -33,9 +33,12 @@
   /* a finished piece: a PDF, or a picture in the piece's own folder. Nothing in Links, Design or an old folder is one: that is what the piece was made with.
      The nightly scan keeps no path, so it marks them (work, under) */
   function isPiece(f, key) {
-    if (!FILE.test(f.name || '') || f.work || f.under || rules().inWorkFolder(f.path)) return false;
+    return candidate(f) && (/\.pdf$/i.test(f.name) || !below(f, key));
+  }
+  function candidate(f) { var R = rules(); return FILE.test(f.name || '') && !f.work && !(R && R.inWorkFolder && R.inWorkFolder(f.path)); }
+  function below(f, key) {
     var up = String(f.path || '').split('/').slice(-2, -1)[0];
-    return /\.pdf$/i.test(f.name) || !up || up.toLowerCase().replace(/[^a-z]/g, '').indexOf(key) !== -1;
+    return !!f.under || (!!up && up.toLowerCase().replace(/[^a-z]/g, '').indexOf(key) === -1);
   }
   function dayEnd(t) { var d = new Date(t); d.setHours(23, 59, 59, 999); return d.getTime(); }
 
@@ -83,7 +86,8 @@
       if (!prints(tool, row) || (key === 'postcard' && rental(row))) return;
       var s = o.judge(tool), doc = o.docOf(tool), out = (doc && doc.output) || {}, rec = !!s && (s.state === 'fresh' || s.state === 'stale'), made = rec ? ms(out.madeAt || doc.built_at) : 0;
       var sold = key === 'postcard' ? ((o.docOf('postcard-sold') || {}).output || {}).name : null;
-      var files = ((o.pieces || {})[key] || []).filter(function (f) { return f && !f.archived && isPiece(f, key) && f.name !== sold; }).sort(function (a, b) { return ms(b.modified) - ms(a.modified); });
+      var there = ((o.pieces || {})[key] || []).filter(function (f) { return f && !f.archived && candidate(f) && f.name !== sold; }).sort(function (a, b) { return ms(b.modified) - ms(a.modified); });
+      var files = there.filter(function (f) { return isPiece(f, key); });
       var f = files[0], other = !!s && (s.changes || []).some(function (x) { return (x.field === 'price' || x.field === 'rent') && num(x.was) !== null; });
       var gone = !!o.live && !!out.name && !files.some(function (x) { return x.name === out.name; });   // read from Drive just now, and it isn't there: archived or deleted
       if (rec && !gone && !(f && f.name !== out.name && ms(f.modified) > made)) {   // the one the workspace made is the current one
@@ -92,6 +96,8 @@
       }
       if (!at) return;
       // five files at most are kept: when none of them is a piece, there may be one behind them
+      // or only pictures a folder down ("Brochure/Final/front.jpg"): one may be the piece, so an old one is said, and a newer one proves nothing
+      if (!f && there.length) f = there[0];
       if (!f) { if (blind && ((o.pieces || {})[key] || []).filter(function (x) { return x && !x.archived; }).length >= 5) check.push({ tool: tool, label: p[2], at: null }); return; }
       var d = handDate(f, end, ((scan && scan[key]) || []).filter(function (x) { return x && isPiece(x, key); }));
       if (d === undefined && blind && !f.top && !(rec && !other)) d = null;   // newer than the change, but it may only be a part of the old one

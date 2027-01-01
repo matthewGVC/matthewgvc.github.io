@@ -177,11 +177,12 @@
      Only folders inside the piece's own folder are asked, so Design/Brochure/x.pdf is a brochure.
      Archive isn't one: its files carry their own mark (archived), and count as older versions */
   var PIECE_DIR = /^(show ?sheets?|brochures?|postcards?|signage|signs)$/i;
-  var WORK_DIR = /^[\d\s._-]*(links?|designs?|design files?|sources?|working( files?)?|(document )?fonts|old|previous|archives|archived|[_-]+archive)$/i;
+  var WORK_DIR = /(^|[^a-z])(in)?designs?([^a-z]|$)|^links?([^a-z]|$)|[^a-z]links$|^(sources?|working|photos?|renders?|renderings?)([^a-z]|$)|(^|[^a-z])fonts?$|^(old|previous)( (versions?|files?|prices?|ones?|drafts?|brochures?|showsheets?|postcards?|signs?))?$|^archive/i;
+  function workDir(name) { var n = String(name).replace(/^[\d\s._-]+/, '').trim(); return WORK_DIR.test(n) && String(name).trim().toLowerCase() !== 'archive'; }
   function inWorkFolder(path) {
     var dirs = String(path == null ? '' : path).split(/[\\/]/).slice(0, -1), at = -1;
     dirs.some(function (d, i) { if (PIECE_DIR.test(d.trim())) { at = i; return true; } return false; });
-    return at !== -1 && dirs.slice(at + 1).some(function (d) { return WORK_DIR.test(d.trim()); });
+    return at !== -1 && dirs.slice(at + 1).some(function (d) { return workDir(d); });
   }
   /* a floorplan file of an alternate layout, by its name: "x Alternate v2.jpg", "x_Alternate.jpg", "Alt.png", "Option B.pdf" */
   function isAlternate(name) { return /(^|[^a-z0-9])(alt|alternate|option)([^a-z0-9]|$)/i.test(String(name == null ? '' : name)); }

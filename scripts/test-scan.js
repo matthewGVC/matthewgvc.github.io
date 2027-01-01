@@ -387,8 +387,10 @@ function file(root, rel, date) {
     const days = ['11', '12', '13', '14', '15'], job = dir('job', [dir('Brochure', [fp('Brochure.pdf', '01'), dir('Links', days.map(d => fp('logo ' + d + '.pdf', d))), dir('Photos', days.map(d => fp('p' + d + '.jpg', d)))].concat(days.map(d => fp('work ' + d + '.ai', d))))]);
     const x = richScan('X:/job', job, { market: 'NYC', drive_folder: 'GVC - New York/x' }), r = x.pieces.brochure;
     check('scan: the finished brochure comes first, unmarked, and the scan says it tells them apart', [r[0].name, !!r[0].work, !!r[0].under, r.length, x.marks], ['Brochure.pdf', false, false, 5, 1]);
-    const two = richScan('X:/job', dir('job', [dir('Brochure', [fp('B.pdf', '01'), dir('Design', [fp('d.pdf', '12')]), dir('Photos', [fp('p.jpg', '11')])])]), { market: 'NYC', drive_folder: 'GVC - New York/x' }).pieces.brochure;
-    check('scan: a design file and a picture further down are each marked', two.map(f => [f.name, !!f.work, !!f.under]), [['B.pdf', false, false], ['d.pdf', true, false], ['p.jpg', false, true]]);
+    const two = richScan('X:/job', dir('job', [dir('Brochure', [fp('B.pdf', '01'), dir('Design', [fp('d.pdf', '12')]), dir('Final', [fp('p.jpg', '11')])])]), { market: 'NYC', drive_folder: 'GVC - New York/x' }).pieces.brochure;
+    check('scan: a design file and a picture further down are each marked', two.map(f => [f.name, !!f.work, !!f.under]), [['B.pdf', false, false], ['p.jpg', false, true], ['d.pdf', true, false]]);
+    const arch = richScan('X:/job', dir('job', [dir('Brochure', [dir('Archive', [fp('old.pdf', '01')]), dir('Links', days.map(d => fp('logo ' + d + '.pdf', d)))])]), { market: 'NYC', drive_folder: 'GVC - New York/x' }).pieces.brochure;
+    check('scan: five newer files in Links never push an archived one out', [arch[0].name, arch[0].archived, arch.length], ['old.pdf', true, 5]);
     const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'gvc-work-')); fs.mkdirSync(path.join(root, 'Showsheet', 'Links'), { recursive: true }); fs.mkdirSync(path.join(root, 'Brochure', 'Design'), { recursive: true });
     fs.writeFileSync(path.join(root, 'Showsheet', 'Links', 'logo.pdf'), 'x'); fs.writeFileSync(path.join(root, 'Brochure', 'Design', 'd.pdf'), 'x'); fs.writeFileSync(path.join(root, 'Brochure', 'b.pdf'), 'x');
     check('scan: a file in Links isn\'t a showsheet that was found; the brochure beside Design is', Object.keys(scanFolder(root).found), ['brochure']); fs.rmSync(root, { recursive: true, force: true });

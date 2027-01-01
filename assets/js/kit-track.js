@@ -64,7 +64,7 @@
   function realFiles(list, key) {
     var R = rules();
     return (list || []).filter(function (f) {
-      return f && !(R && R.isJunk(f.name)) && !f.work && !(R && R.inWorkFolder(f.path)) && !(key === 'floorplan' && R && (f.design || R.planPlace(f.path) === 'design'));
+      return f && !(R && R.isJunk(f.name)) && !f.work && !(R && R.inWorkFolder && R.inWorkFolder(f.path)) && !(key === 'floorplan' && R && (f.design || R.planPlace(f.path) === 'design'));
     });
   }
 

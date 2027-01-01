@@ -170,14 +170,15 @@
     return res;
   }
 
-  /* one source no longer has this fact: what it said goes. If that was the value shown, the best of the others is, or nothing */
+  /* one source no longer has this fact: what it said goes. If that was the value shown, Elliman's or the team's own is, or
+     nothing: what a document or an earlier tool once said is older still */
   function takeBack(facts, field, source) {
     var cur = facts && facts[field];
     if (!cur || !cur.bySource || !(source in cur.bySource)) return facts;
     var out = Object.assign({}, facts), by = Object.assign({}, cur.bySource);
     delete by[source];
     if (cur.source !== source) { out[field] = Object.assign({}, cur, { bySource: by }); return out; }
-    var next = Object.keys(by).filter(function (s) { return rankOf(s) !== -1 && !empty(by[s]); }).sort(function (a, b) { return rankOf(a) - rankOf(b); })[0];
+    var next = Object.keys(by).filter(function (s) { return ['DE', 'Matt', 'form'].indexOf(s) !== -1 && !empty(by[s]); }).sort(function (a, b) { return rankOf(a) - rankOf(b); })[0];
     if (next) out[field] = { value: by[next], source: next, bySource: by }; else delete out[field];
     return out;
   }

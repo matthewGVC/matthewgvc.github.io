@@ -166,7 +166,7 @@
     'not from this stage': 'This listing has moved on since the page loaded. Reload the page.',
     'not this listing': 'This listing cannot be changed here. Change it in Asana.',
     'bad move': 'This listing cannot be changed here. Change it in Asana.',
-    'duplicate': 'This listing\'s Asana task is marked as a duplicate, so its stage can\'t be changed from here. Tell Matt.',
+    'marked duplicate': 'This listing\'s Asana task is marked as a duplicate, so its stage can\'t be changed from here. Tell Matt.',
     'changed': 'Asana has changed since this page loaded. Reload the page and look again.',
     'bad date': 'Pick a day that has already happened.',
     'no field': 'Asana has no place for that date on this listing. Change it in Asana.',
@@ -193,7 +193,7 @@
   function ours(ctx) { var r = ctx.row; return !!(SM() && r && ctx.kind === 'listing' && SM().switchKind(r.market) && (houseCard(ctx) || houseBox(ctx)) && r.side !== 'buy'); }
   function hasTask(r) { return !!r.asana_gid && !(r.asana && r.asana.gone) && !marked(r); }
   /* its task is marked [Duplicate] in Asana, as last read (0092 and the desktop app refuse the same) */
-  function marked(r) { var a = r.asana; return !!(a && r.asana_gid && !a.gone && (!a.gid || String(a.gid) === String(r.asana_gid)) && /\[\s*duplicate\s*\]/i.test(String(a.name || ''))); }
+  function marked(r) { var a = r.asana; return !!(a && r.asana_gid && (!a.gid || String(a.gid) === String(r.asana_gid)) && (a.goneWhy === 'duplicate' || /\[\s*duplicate\s*\]/i.test(String(a.name || '')))); }
   /* a development's one house: its row may leave the development unsaid */
   function built(ctx) { return !!SM() && SM().beingBuilt(ctx.dev && !ctx.row.dev_project_id ? Object.assign({}, ctx.row, { dev_project_id: ctx.dev.id }) : ctx.row); }
   /* does this listing's page have the Stages and dates card: always, but on the page of a development that is one house only where its market has one

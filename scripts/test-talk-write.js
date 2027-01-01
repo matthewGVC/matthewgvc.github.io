@@ -184,6 +184,7 @@ const C = o => Object.assign({ kind: 'comment' }, o);
   await refused('a step, its listing marked complete in Asana meanwhile', S.complete, { raw: stepRow(), task: { completed: true } });
   await refused('a step, its listing marked a duplicate', S.duplicate, { raw: stepRow(), task: { name: '9 Made Up Rd - 2 [Duplicate]' } });
   await refused('a step, its listing in another project', S.link, { raw: stepRow(), task: { memberships: [{ project: { gid: 'P9' }, section: { name: 'Active' } }] } });
+  await refused('a step marked a duplicate itself', S.duplicate, { raw: stepRow(), step: { name: 'Pour the slab [Duplicate]' } });
   await refused('a step under another task', S.step, { raw: stepRow(), step: { parent: { gid: '999' } } });
   await refused('a step that is done', S.step, { raw: stepRow(), step: { completed: true } });
   await refused('a step that is an approval', S.step, { raw: stepRow(), step: { resource_subtype: 'approval' } });

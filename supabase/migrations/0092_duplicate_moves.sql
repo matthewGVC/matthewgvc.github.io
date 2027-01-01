@@ -5,9 +5,10 @@
 create or replace function public.no_moves_on_duplicates() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if exists (select 1 from public.properties p where p.id = new.property_id and coalesce(p.asana ->> 'name', '') ~* '\[\s*duplicate\s*\]'
+  -- the update that finds the mark leaves the listing's own copy of the name alone and says goneWhy instead (markGone in helper/asana/apply.js)
+  if exists (select 1 from public.properties p where p.id = new.property_id and (p.asana ->> 'goneWhy' = 'duplicate' or coalesce(p.asana ->> 'name', '') ~* '\[\s*duplicate\s*\]')
                and coalesce(p.asana ->> 'gid', p.asana_gid) = p.asana_gid) then
-    raise exception 'duplicate';
+    raise exception 'marked duplicate';   -- not the bare word: Postgres says "duplicate key" too
   end if;
   return new;
 end $$;

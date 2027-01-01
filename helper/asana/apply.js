@@ -354,7 +354,8 @@ async function writeRun(o, sr, out, now) {
     }
   }
   // a pitch is only its task: with that gone it is archived too, never called lost (places.js, pitchRemoved), and a task that comes back brings it back (updateListing)
-  const markGone = (p, why) => save('properties', p, Object.assign({ asana: Object.assign({}, p.asana || {}, { gone: now }) }, p.stage === 'Pitch' ? { stage: 'Archived', stage_source: 'Asana' } : {}),
+  const DUPLICATE = 'marked as a duplicate';   // goneWhy, so the page and the database can say which (0092); the next read that finds the task drops both
+  const markGone = (p, why) => save('properties', p, Object.assign({ asana: Object.assign({}, p.asana || {}, { gone: now }, why === DUPLICATE ? { goneWhy: 'duplicate' } : {}) }, p.stage === 'Pitch' ? { stage: 'Archived', stage_source: 'Asana' } : {}),
     [log({ property_id: p.id }, null, null, null, 'Asana task gone (' + why + ')')].concat(p.stage === 'Pitch' ? [log({ property_id: p.id }, 'stage', 'Pitch', 'Archived', 'Its Asana task is gone')] : []));
   /* a development: one update; a version conflict reads the row again and builds the patch once more */
   async function saveDev(dev, build) {
@@ -680,7 +681,7 @@ async function writeRun(o, sr, out, now) {
       if (k in f0 || said === undefined || !names.every(n => n in (t.fields || {})) || !(names.some(was$) || (last.priceAsk && Number(last.priceAsk.to) === Number(said)))) return;
       facts = F.takeBack(facts, k, 'Asana');
       const shown = facts[k] ? facts[k].value : null;
-      if (!eq(core[k] === undefined ? null : core[k], shown)) { changes.push(log(own, k, core[k], shown, 'Emptied in Asana')); if (shown === null) delete core[k]; else core[k] = shown; }
+      if (!eq(core[k], shown)) { changes.push(log(own, k, core[k], shown, 'Emptied in Asana')); if (shown === null) delete core[k]; else core[k] = shown; }
     });
     if (Object.keys(facts).length || core.facts) core.facts = facts;
     const a = L.addrOf(t.name);
@@ -811,7 +812,7 @@ async function writeRun(o, sr, out, now) {
     if (pitch) entry.pitch_id = pitch.id;
     // marked "[Duplicate]" (D167): makes and links to nothing; a listing it holds freezes and is marked gone once
     if (L.isDuplicate(t.name)) {
-      if (prop && prop.stage !== 'Archived' && !(prop.asana && prop.asana.gone)) await markGone(prop, 'marked as a duplicate');
+      if (prop && prop.stage !== 'Archived' && !(prop.asana && prop.asana.gone)) await markGone(prop, DUPLICATE);
       return;
     }
     // a buyer's or a tenant's task: a listing or a pitch it is behind takes nothing from it, its name above all (the listing is listed below)

@@ -37,19 +37,20 @@ const STUBS = fs.readFileSync(path.join(__dirname, 'test-locks-db.js'), 'utf8').
   const M = '12 Made Up St - 1A', X = M + ' [Duplicate]', HAD = async p => (await db.query('select count(*)::int n from public.asana_writes where property_id = $1', [p])).rows[0].n;
   for (const [m, stage, section] of [['lost', 'Live', '🟢 Active'], ['to-prep', 'Live', '🟢 Active'], ['won', 'Pitch', '📞 Leads'], ['pitch-lost', 'Pitch', '📞 Leads'], ['pitch-mistake', 'Pitch', '📞 Leads'], ['back-active', 'Off market', '🪦 Graveyard'], ['back-prep', 'Off market', '🪦 Graveyard'], ['pitch-back', 'Archived', '🪦 Graveyard'], ['deal-fell-through', 'In contract', '🔴 In Contract']]) {
     const good = await listing(stage, section, M), dup = await listing(stage, section, X);
-    check(m + ': goes on an ordinary task, refused on a duplicate, and nothing is left behind', [await move('ops', good, m), await move('ops', dup, m), await HAD(dup)], ['asked', 'duplicate', 0]);
+    check(m + ': goes on an ordinary task, refused on a duplicate, and nothing is left behind', [await move('ops', good, m), await move('ops', dup, m), await HAD(dup)], ['asked', 'marked duplicate', 0]);
   }
   const fwd = (p, m, on) => as('ops', 'select public.ask_forward($1, $2, $3, null)', [p, m, on]);
   { const today = (await db.query("select (now() at time zone 'America/New_York')::date::text d")).rows[0].d, g = await listing('Prep', '🛠️ In Prep to List', M), d = await listing('Prep', '🛠️ In Prep to List', X);
     const a = [await fwd(g, 'go-active', today), await fwd(d, 'go-active', today), await HAD(d)];
-    check('Go active the same', a, ['asked', 'duplicate', 0]); }
-  check('each market the same', [await move('ops', await listing('Live', '🟢 Active', X, { market: 'NJ' }), 'lost'), await move('ops', await listing('Live', '🟢 Active', X, { market: 'FL' }), 'lost')], ['duplicate', 'duplicate']);
-  check('however the mark is typed', await move('ops', await listing('Live', '🟢 Active', '[ DUPLICATE ] ' + M), 'lost'), 'duplicate');
+    check('Go active the same', a, ['asked', 'marked duplicate', 0]); }
+  check('each market the same', [await move('ops', await listing('Live', '🟢 Active', X, { market: 'NJ' }), 'lost'), await move('ops', await listing('Live', '🟢 Active', X, { market: 'FL' }), 'lost')], ['marked duplicate', 'marked duplicate']);
+  check('however the mark is typed', await move('ops', await listing('Live', '🟢 Active', '[ DUPLICATE ] ' + M), 'lost'), 'marked duplicate');
+  { const p = await listing('Live', '🟢 Active', M); await db.query("update public.properties set asana = asana || '{\"gone\": \"2027-01-01T10:00:00Z\", \"goneWhy\": \"duplicate\"}' where id = $1", [p]); check('as the update leaves it: the old name, and goneWhy', await move('ops', p, 'lost'), 'marked duplicate'); }
   check('the word without its brackets is an address like any other', await move('ops', await listing('Live', '🟢 Active', '12 Duplicate St - 1A'), 'lost'), 'asked');
   check('linked to another task since it was read: the old mark doesn\'t count', await move('ops', await listing('Live', '🟢 Active', X, { old: true }), 'lost'), 'asked');
   check('somebody who may not move a listing is told that, not about the mark', await move('agent', await listing('Live', '🟢 Active', X), 'lost'), 'not allowed');
   { const p = await listing('Live', '🟢 Active', X); await db.query("insert into public.asana_writes (property_id, task_gid, field, asana_field, value) values ($1, '1', 'zip', '📍 Zip', '\"10001\"')", [p]); check('only moves: the save of a fact goes through, and the desktop app refuses to send it', await HAD(p), 1); }
-  { const p = await listing('Live', '🟢 Active', X); let e = null; try { await db.query("insert into public.asana_writes (property_id, task_gid, field, asana_field, value) values ($1, '1', 'stage', 'Listing Status', '\"ready-to-list\"')", [p]); } catch (x) { e = x.message; } check('a move asked for any other way (a new house is ready, ask_house) is refused by the same test', e, 'duplicate'); }
+  { const p = await listing('Live', '🟢 Active', X); let e = null; try { await db.query("insert into public.asana_writes (property_id, task_gid, field, asana_field, value) values ($1, '1', 'stage', 'Listing Status', '\"ready-to-list\"')", [p]); } catch (x) { e = x.message; } check('a move asked for any other way (a new house is ready, ask_house) is refused by the same test', e, 'marked duplicate'); }
   const fn = async () => (await db.query("select (select count(*)::int from pg_proc where proname = 'no_moves_on_duplicates') f, (select count(*)::int from pg_trigger where tgname = 'asana_writes_no_duplicates') t")).rows[0];
   check('nobody calls the function by hand', (await db.query("select has_function_privilege('authenticated', 'public.no_moves_on_duplicates()', 'execute') a")).rows[0].a, false);
   const U = fs.readFileSync(UNDO, 'utf8'); await db.exec(U); await db.exec(U);

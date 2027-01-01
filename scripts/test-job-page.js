@@ -5759,7 +5759,7 @@ function part(n) {
     x = await go(AGENT, { asksFail: true }); check('asks: unreadable is said, never "none"', /couldn't be read/.test(await text(x.page, '#asksCard')), true); await x.ctx.close();
     x = await go({ name: 'Team', initials: 'T', role: 'shared' }); check('asks: the shared sign-in has none', await x.page.$('#asksHost'), null); await x.ctx.close();
     // the owner looking as an ops manager: everything drawn, nothing pressable
-    x = await go(null, { rows: Object.assign(none(), { piece_asks: asked().piece_asks }), init: () => sessionStorage.setItem('gvc.viewAs', 'ops-nyc') });
+    x = await go(null, { rows: Object.assign(none(), { piece_asks: asked().piece_asks }), init: () => sessionStorage.setItem('gvc.viewas', 'ops-nyc') });
     if (await x.page.evaluate(() => GVC_JP.canAsk)) check('View as is on', false, true);
     else { await x.press(); await x.page.click('#askOpenForm'); await x.page.selectOption('#askWhat', 'video'); await x.page.fill('#askNote', 'x');
       check('View as: Make it and Send are off', [await x.page.$eval('[data-ms="make"]', b => b.disabled), await x.page.$eval('#askSend', b => b.disabled), x.writes.filter(w => /ask_|piece_requests/.test(w))], [true, true, []]); }

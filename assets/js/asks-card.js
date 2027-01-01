@@ -1,0 +1,34 @@
+/* ============================================================
+   OVERVIEW: what has been asked for (piece_asks, 0079).
+
+     GVC_ASKS_CARD.mount(host, { me, see })   "Asked for" for whoever takes asks (the owner and marketing): every open one, late first.
+                                              "Your asks" for anyone else: their own, and those ended in the last 14 days. Nothing when there are none.
+
+   Read once, when the page opens. The open ones and the ended ones are read apart, so old ones never push an open one off. Each
+   line opens its job; a job the person can't open any more (an agent's sold listing) is named with no link: the database gives
+   back no address for it.
+   ============================================================ */
+(function (global) {
+  'use strict';
+  var A = global.GVC_ASKS, DAYS = 14;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function href(a) {
+    var d = a.dev_projects, p = a.pitches, r = a.properties;
+    return r ? 'job/?listing=' + encodeURIComponent(r.slug) : p ? 'job/?pitch=' + encodeURIComponent(p.slug) : d ? 'job/?dev=' + encodeURIComponent(d.slug) : '';
+  }
+  function item(a) {
+    var to = href(a), t = '<b>' + esc(a.job_name) + '</b><span class="ask-w">' + esc(A.title(a)) + (A.late(a) ? ' <span class="soon">Late</span>' : '') + '</span>';
+    return '<li class="ask' + (A.going(a) ? '' : ' over') + '">' + (to ? '<a class="ask-j" href="' + esc(to) + '">' + t + '</a>' : '<div class="ask-j">' + t + '</div>') + '<p class="ask-n">' + esc(a.note) + '</p><p class="ask-w">' + esc(A.line(a) + (A.going(a) ? '' : ' ' + A.ended(a))) + '</p></li>';
+  }
+  function mount(host, o) {
+    if (!host || !A || !o.see || !o.see.can('askPiece')) return Promise.resolve();
+    var takes = o.see.can('workAsks'), base = '/rest/v1/piece_asks?select=*,properties(slug),pitches(slug),dev_projects(slug)' + (takes ? '' : '&asked_name=eq.' + encodeURIComponent(o.me.name));
+    var call = function (q) { return global.GVC_PROPS.call(base + q); };
+    return Promise.all([call('&status=in.(open,taken)&order=asked_at&limit=200'),
+      takes ? [] : call('&status=in.(done,closed)&ended_at=gte.' + encodeURIComponent(new Date(Date.now() - DAYS * 864e5).toISOString()) + '&order=ended_at.desc&limit=50')]).then(function (r) {
+      var xs = A.order(r[0] || []).concat(r[1] || []);
+      host.innerHTML = xs.length ? '<div class="card asks-c" id="askedCard"><div class="card-h"><div><h2>' + (takes ? 'Asked for' : 'Your asks') + '</h2></div><span class="card-n">' + (r[0] || []).length + ' open</span></div><ul class="asks">' + xs.map(item).join('') + '</ul></div>' : '';
+    }, function () { host.innerHTML = '<div class="card asks-c" id="askedCard"><div class="card-h"><div><h2>' + (takes ? 'Asked for' : 'Your asks') + '</h2></div></div><p class="soft" role="status">This couldn\'t be read. Open the page again to try once more.</p></div>'; });
+  }
+  global.GVC_ASKS_CARD = { mount: mount };
+})(window);

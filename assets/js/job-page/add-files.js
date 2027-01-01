@@ -304,5 +304,5 @@
   /* the Folder card starts open while there is something to say about an ask */
   function telling(ctx) { var m = newestMark(ctx); return may(ctx) && !!m && m.status !== 'cancelled' && (!!openMark(ctx) || recent(m)); }
 
-  JP.addFiles = { may: may, telling: telling, COLS: COLS, button: button, html: html, wire: wire, open: open, openMark: openMark, tools: tools, read: read };
+  JP.addFiles = { may: may, telling: telling, COLS: COLS, button: button, html: html, wire: wire, open: open, openMark: openMark, tools: tools, read: read, sharedWith: sharedWith };
 })(window);

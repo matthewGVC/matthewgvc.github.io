@@ -124,6 +124,18 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
     await wipe(); const a = await ask('matt', jobs[k]);
     check('and reads the job\'s asks: ' + k, await tally(async w => { const r = await call(w, 'asks_of', [jobs[k].p || null, jobs[k].q || null, jobs[k].d || null]); return Array.isArray(r) ? r.map(x => x.id === a.ask.id) : r; }), only(ANY.concat(who[k]), [true], []));
   }
+  // the page's own rules (assets/js/who-sees.js) say the same, role by role
+  const SEES = require('../assets/js/who-sees.js'), roleOf = {}, rowOf = async (t, x) => (await q('select * from public.' + t + ' where id = $1', [x]))[0];
+  for (const w of ALL) { const m = (await q('select name, role, market, markets from public.members where user_id = $1 and active', [id[w]]))[0]; roleOf[w] = SEES.of(m || {}); }
+  for (const k of Object.keys(jobs)) {
+    const j = jobs[k], kind = j.p ? 'listing' : j.q ? 'pitch' : 'dev', row = await rowOf(j.p ? 'properties' : j.q ? 'pitches' : 'dev_projects', j.p || j.q || j.d);
+    check('the page shows the button to the same people: ' + k, await tally(w => roleOf[w].mayAsk(kind, row)), only(ANY.concat(who[k]), true, false));
+  }
+  const sheets = { live: nj, newyork: ny, sold: jobs.sold.p, buyer: await mk({ side: 'buy' }), nofolder: await mk({ folder: '' }), rental: await mk({ kind: 'rental' }) };
+  for (const k of Object.keys(sheets)) {
+    const row = await rowOf('properties', sheets[k]);
+    check('and Make showsheet to the same ops managers: ' + k, await tally(async w => (/^ops/.test(w) ? roleOf[w].mayMakeSheet(row) : null)), await tally(async w => (/^ops/.test(w) ? (await once(w, { p: sheets[k] })) === 'ok' : null)));
+  }
   // what the database lets an agent open is what they may ask on
   const opens = async (t, x) => (await as('agent', 'select count(*)::int c from public.' + t + ' where id = $1', [x])).rows[0].c === 1;
   check('an agent\'s listings and pitches: the same ones they can read', [await opens('properties', nj), await opens('properties', ny), await opens('properties', jobs.sold.p), await opens('properties', unit), await opens('pitches', pnj), await opens('pitches', jobs.pitchny.q), await opens('pitches', jobs.pitchwon.q)], [true, false, false, true, true, false, false]);

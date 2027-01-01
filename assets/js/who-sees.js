@@ -50,7 +50,11 @@
      readSellers  owner, admin, marketing, ops, team   see those lines on screen: the seller-lines read policy (0031); never the shared sign-in
      editJob      owner                          stage, photos, a sheet's saved wording: save_job's owner-only branch (0028). The job page also keeps its
                                                  Drive folder link to the owner (the database's own rule, may_link_folder in 0013, is wider: the Errors page uses fixErrors)
-     makePieces   owner                          ask the helper to make a piece: may_ask_piece() (0034)
+     makePieces   owner                          ask the helper to make any piece: may_make_piece() (0079)
+     makeShowsheet ops                           the same for a showsheet alone, on a live listing in their own markets with a Drive folder (Matt, 2026-12-31): the
+                                                 page asks mayMakeSheet(row); they see what moves to Archive first (job-page/make-sheet.js)
+     askPiece     owner, admin, marketing, ops, team   ask a person for a piece or a change: ask_piece() (0079). The page asks mayAsk(kind, row), the same rule
+     workAsks     owner, marketing               take an ask, give it back, say it's done or can't be: work_piece_ask() (0079); whoever asked cancels their own
      folders      owner, admin, ops              ask the helper for a Drive folder or a new listing, an ops manager in their own markets only: may_ask_folder_for()
                                                  (0055; it also lets the helper in)
      markFiles    owner, admin, marketing, ops   say which files in a piece's folder are current (Add files on a listing's page), an ops manager in their own
@@ -102,6 +106,7 @@
     readSellers: ['owner', 'admin', 'marketing', 'ops', 'team'],
     editJob: ['owner'], makePieces: ['owner'],
     folders: EDITORS,
+    makeShowsheet: ['ops'], askPiece: ['owner', 'admin', 'marketing', 'ops', 'team'], workAsks: ['owner', 'marketing'],
     markFiles: ['owner', 'admin', 'marketing', 'ops'],
     fixErrors: ['owner', 'admin', 'marketing'], linkErrors: EDITORS,
     addNote: ['owner', 'admin', 'marketing', 'ops', 'team'],
@@ -145,10 +150,10 @@
     return !job.closed && !job.archived && !has(NOT_LIVE, job.stage);
   }
 
-  /* `market` is for folders (R11) and startDev (R12) alone: the owner and an admin in every market, an ops manager in their own; with none given it means "in any market" */
+  /* `market` is for folders (R11), startDev (R12), tickSteps, markFiles and makeShowsheet alone: the owner and an admin in every market, an ops manager in their own; with none given it means "in any market" */
   function can(who, cap, market) {
     if (!who || !Object.prototype.hasOwnProperty.call(CAPS, cap) || !has(CAPS[cap], who.role)) return false;
-    if ((cap !== 'folders' && cap !== 'startDev' && cap !== 'tickSteps' && cap !== 'markFiles') || who.role !== 'ops') return true;
+    if ((cap !== 'folders' && cap !== 'startDev' && cap !== 'tickSteps' && cap !== 'markFiles' && cap !== 'makeShowsheet') || who.role !== 'ops') return true;
     var own = marketsOf(who, 'ops');
     return market === undefined ? !!own.length : has(own, market);
   }
@@ -254,6 +259,21 @@
 
     function mayEdit(job) { return can(who, 'editFacts') && !!job && marketOk(job.market); }
 
+    /* a showsheet made by someone other than the owner: may_make_piece() (0079). A folder another listing shares is found when it is read */
+    function mayMakeSheet(row) {
+      return !!row && can(who, 'makeShowsheet', row.market || null) && row.side !== 'buy' && !has(['Archived', 'Sold', 'Rented', 'Off market'], row.stage || 'Archived') && !!String(row.drive_folder || '').trim();
+    }
+    /* may this person ask for a piece here, and so read the job's asks: may_ask_on() (0079), on the page's own row. kind: listing, pitch or dev;
+       house: the listing is the home of a one-house development */
+    function mayAsk(kind, row, house) {
+      if (!row || !can(who, 'askPiece')) return false;
+      if (everyState) return true;
+      if (kind === 'dev') return view === 'ops' ? marketOk(row.market) : row.status === 'active' && !row.archived_at;
+      if (view === 'ops') return marketOk(row.market);
+      if (kind === 'pitch') return marketOk(row.market) && row.outcome === 'open';
+      return !!row.dev_project_id || !!house || (marketOk(row.market) && !has(NOT_LIVE, row.stage || 'Archived'));
+    }
+
     function inScope(job) {
       if (closed || !job) return false;
       if (!marketOk(job.market) && !exception(job)) return false;
@@ -313,7 +333,7 @@
       errors: errors, leads: leads, devStates: devStates,
       budgets: view === 'owner' || who.role === 'admin' || view === 'ops',
       can: function (cap, market) { return can(who, cap, market); },
-      isMine: isMine, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, errorToFix: errorToFix, mayEdit: mayEdit,
+      isMine: isMine, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, errorToFix: errorToFix, mayEdit: mayEdit, mayMakeSheet: mayMakeSheet, mayAsk: mayAsk,
       steps: steps, seesStep: seesStep, devRows: devRows
     };
   }

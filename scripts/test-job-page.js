@@ -322,6 +322,23 @@ async function open(browser, opts) {
       all.unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
+    if (table === 'asks_of') return r.fulfill({ status: opts.asksFail ? 500 : 200, contentType: 'application/json', body: JSON.stringify(opts.asksFail ? { message: 'down' } : T.piece_asks || []) });   // 0079: a POST that is no write
+    if (table === 'ask_piece' || table === 'work_piece_ask') {
+      const b = JSON.parse(r.request().postData() || '{}'), all = T.piece_asks = T.piece_asks || [], at = new Date().toISOString(), me = ((opts.members || [])[0] || {}).name || 'Matt Bloomfield';
+      const out = x => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
+      writes.push('POST ' + table + ' ' + JSON.stringify(b));
+      if (opts.askDrop && !opts.askDropped) { opts.askDropped = true; return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"The line dropped."}' }); }
+      if (table === 'ask_piece') {
+        const was = all.find(x => x.what === b.p_what && x.change === b.p_change && x.asked_name === me && /open|taken/.test(x.status));
+        if (was) return out({ already: true, ask: was });
+        all.unshift({ id: b.p_id, what: b.p_what, change: b.p_change, note: b.p_note, need_by: b.p_need_by, asked_name: me, asked_at: at, status: 'open' });
+        return out({ ask: all[0] });
+      }
+      const a = all.find(x => x.id === b.p_id);
+      if (opts.askTaken) { Object.assign(a, { status: 'taken', taken_name: 'Somebody Else', taken_at: at }); return out({ ok: false, ask: a }); }
+      Object.assign(a, b.p_action === 'take' ? { status: 'taken', taken_name: me, taken_at: at } : b.p_action === 'back' ? { status: 'open', taken_name: null } : { status: { done: 'done', close: 'closed', cancel: 'cancelled' }[b.p_action], ended_name: me, ended_at: at, answer: b.p_answer });
+      return out({ ok: true, ask: a });
+    }
     if (table === 'save_job') {
       const body = JSON.parse(r.request().postData() || '{}');
       saves.push(body);
@@ -406,7 +423,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 1, 2, 2];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 1, 2, 2, 7];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -5633,6 +5650,136 @@ function part(n) {
   }
 
   /* ---------- what Elliman and Asana have otherwise: one count, one list, and the way to put each right ---------- */
+  if (part(39)) {   // 0079: a showsheet made by an ops manager, and asking a person for a piece
+    const LOW = '0123456789', F = (k, name) => ({ id: k + LOW, name, url: 'https://drive.google.com/file/d/' + k + '/view', created: '2026-12-01T12:00:00Z', modified: '2020-01-01T12:00:00Z' });
+    const ONE = files => ({ state: 'one', id: 'FOLDER' + LOW, name: 'Showsheet', url: 'https://drive.google.com/drive/folders/SS', files });
+    const OPS = { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC', markets: ['NYC'] }, AGENT = { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }, MKT = { name: 'Sydney Manno', initials: 'SM', role: 'marketing' };
+    const go = async (who, o, P) => {
+      const x = await open(browser, Object.assign({ path: LISTING, drive: { web: true }, members: who ? [who] : undefined }, o || {}));
+      x.local = 0; x.page.on('request', r => { if (/localhost:47610|127\.0\.0\.1:47610/.test(r.url())) x.local++; });
+      await x.page.evaluate(P => { window.__piece = P; }, P || ONE([F('OLD', 'Old sheet.pdf'), F('ART', 'scan.ai'), F('DEAL', 'Signed contract Jane Client.pdf'), F('PASS', 'passport.jpg')]));
+      x.sheet = () => text(x.page, '#makeSheet'); x.press = async () => { await x.page.click('[data-build="showsheet"]'); await settle(x.page); };
+      return x;
+    };
+    const none = more => { const r = rowsFor(); r.documents = (r.documents || []).filter(d => d.tool !== 'showsheet'); return Object.assign(r, more || {}); };
+    const sends = x => x.writes.filter(w => /piece_requests/.test(w));
+    const shot = async (x, name) => { if (process.env.SHOTS) await x.page.screenshot({ path: process.env.SHOTS + '/' + name + '.png', fullPage: true }); };
+
+    let x = await go(OPS, { rows: none() }), q = x.page;
+    check('ops: Make for the showsheet alone', await q.$$eval('[data-build]', e => e.map(b => b.dataset.build)), ['showsheet']);
+    check('ops: no tool to open, nothing read before the press', [await q.$$eval('#kitCard a[href*="tools/"]', e => e.length), await q.evaluate(() => window.__driveLog.piece || 0)], [0, 0]);
+    await x.press();
+    check('ops: what moves, by name; a private one is only a count', [await x.sheet(), (await q.content()).includes('Jane Client'), (await q.content()).includes('passport')],
+      ['These 2 move to ArchiveOld sheet.pdfscan.ai2 files stay where they are, as a word in the name reads as private or paperwork.Make itCancel', false, false]);
+    await shot(x, 'sheet');
+    await q.evaluate(() => GVC_JP.redraw()); await settle(q);
+    check('ops: a redraw keeps it open', /These 2 move/.test(await x.sheet()), true);
+    await q.click('[data-ms="shut"]'); await settle(q);
+    check('ops: Cancel sends nothing, and the keyboard is back on Make', [sends(x).length, await q.$('#makeSheet'), await q.evaluate(() => document.activeElement.dataset.build)], [0, null, 'showsheet']);
+    await q.evaluate(P => { window.__piece = P; }, ONE([F('OLD', 'Old sheet.pdf'), F('LATE', 'Came later.pdf')])); await x.press();
+    check('ops: opened again, it has the file added since', /These 2 move to ArchiveOld sheet\.pdfCame later\.pdf/.test(await x.sheet()), true);
+    await q.click('[data-ms="make"]'); await q.waitForSelector('[data-build-state="showsheet"]', { state: 'attached' });
+    check('ops: one ask, with the files it named', sends(x), ['POST piece_requests ' + JSON.stringify({ tool: 'showsheet', property_id: 'p1', seen: [{ id: 'OLD' + LOW, name: 'Old sheet.pdf' }, { id: 'LATE' + LOW, name: 'Came later.pdf' }] })]);
+    check('ops: it says it is waiting, and Make is off', [/Waiting for Matt's computer to make the showsheet/.test(await text(q, '#actMsg')), await q.$eval('[data-build="showsheet"]', b => b.disabled)], [true, true]);
+    Object.assign(x.T.piece_requests[0], { status: 'failed', message: 'A file was added to the Showsheet folder after you looked. Look again, then press Make.', finished_at: new Date().toISOString() });
+    await q.waitForSelector('[data-act-fail="showsheet"]'); await settle(q);
+    check('ops: why it failed, with no link into the tool, and the way to ask', [/A file was added to the Showsheet folder after you looked/.test(await text(q, '[data-act-fail]')), await q.$$eval('[data-act-fail] a', e => e.length), await text(q, '[data-act-fail] [data-ask-for]')], [true, 0, 'Ask for a change']);
+    await q.click('[data-act-fail] [data-ask-for]');
+    check('ops: that opens the ask, as a change to the showsheet', [await q.$eval('#askWhat', s => s.value), await q.$eval('[data-ask-new="1"]', b => b.getAttribute('aria-pressed')), await q.evaluate(() => document.activeElement.id)], ['showsheet', 'true', 'askNote']);
+    check('ops: the app on this computer is never asked', [x.local, x.errors], [0, []]);
+    await x.ctx.close();
+
+    // each thing that stops it: no Make it, and why
+    const stops = async (P, o) => { const y = await go(OPS, Object.assign({ rows: none() }, o || {}), P); await y.press(); const r = [await y.sheet(), !!(await y.page.$('[data-ms="make"]')), y.errors.length]; await y.ctx.close(); return r; };
+    const two = await stops({ state: 'several', names: ['Showsheet', 'Showsheets'] });
+    check('ops: two folders', [/There are 2 showsheet folders: Showsheet; Showsheets\./.test(two[0]), two[1], two[2]], [true, false, 0]);
+    const many = await stops(ONE(Array.from({ length: 201 }, (_, i) => F('M' + i, 'old ' + i + '.pdf'))));
+    check('ops: over 200', [/too many older files/.test(many[0]), many[1], many[2]], [true, false, 0]);
+    const shared = none(); shared.properties = shared.properties.concat(Object.assign({}, shared.properties[0], { id: 'p77', slug: 'other', label: '9 Shared St' }));
+    const sh = await stops(null, { rows: shared });
+    check('ops: a folder another live listing uses', [/^9 Shared St uses this same folder/.test(sh[0]), sh[1], sh[2]], [true, false, 0]);
+    check('ops: no folder yet, or an empty one: nothing moves', [(await stops({ state: 'none' })).slice(0, 2), (await stops(ONE([]))).slice(0, 2)], [['Nothing moves.Make itCancel', true], ['Nothing moves.Make itCancel', true]]);
+    x = await go(OPS, { rows: none() }); await x.page.evaluate(() => { window.__pieceFail = true; }); await x.press();
+    check('ops: Drive couldn\'t be read', [/Google Drive answered 500/.test(await x.sheet()), !!(await x.page.$('[data-ms="make"]'))], [true, false]);
+    await x.page.evaluate(() => { window.__pieceFail = false; }); await x.page.click('[data-ms="look"]'); await settle(x.page);
+    check('ops: look again', /These 2 move/.test(await x.sheet()), true); await x.ctx.close();
+
+    const seen = [];
+    for (const [who, rows] of [[OPS, r => { r.properties[0].market = 'NJ'; }], [OPS, r => { r.properties[0].stage = 'Sold'; }], [AGENT, null], [MKT, null], [OPS, r => { r.properties[0].drive_folder = 'South Street Development Docs/1. Projects/1 Sample Ave'; }]]) {
+      const r = none(); if (rows) rows(r); const y = await go(who, { rows: r }); seen.push(await y.page.$$eval('[data-build]', e => e.length)); await y.ctx.close();
+    }
+    check('nobody else gets a Make: another market, a sold listing, an agent, marketing, a South Street folder', seen, [0, 0, 0, 0, 0]);
+    // the owner's press still asks at once, as before
+    x = await go(null, { rows: none() }); await x.press();
+    check('the owner: no confirm, one ask with no list', [await x.page.$('#makeSheet'), sends(x).map(w => JSON.parse(w.replace('POST piece_requests ', '')))], [null, [{ tool: 'showsheet', property_id: 'p1' }]]); await x.ctx.close();
+    // one that came while it was being made
+    { const r = rowsFor(), d = r.documents.filter(y => y.tool === 'showsheet')[0]; d.output = Object.assign({}, d.output, { left: [{ name: 'Came in.pdf', why: 'new' }] });
+      x = await go(null, { rows: r }); const t = await x.page.$$eval('[data-piece-left="showsheet"]', e => e.map(n => n.textContent));
+      check('a file that came meanwhile: said, not called untidy', [t, /Old one not archived/.test(await text(x.page, '#kitCard'))], [['Added while it was being made, so it stayed: Came in.pdf.'], false]); await x.ctx.close(); }
+
+    /* ---------- asking ---------- */
+    x = await go(AGENT); q = x.page;
+    check('asks: one button and nothing else when there are none', await text(q, '#asksCard'), 'AsksAsk for something');
+    check('asks: straight after Marketing', await q.evaluate(() => document.getElementById('asksHost').previousElementSibling.id), 'kitHost');
+    await q.click('#askOpenForm');
+    check('asks: New York is not offered a sign; Send waits', [await q.$$eval('#askWhat option', e => e.map(n => n.textContent).join('; ')), await q.$eval('#askSend', b => b.disabled)], ['Choose; Showsheet; Brochure; Just Listed postcard; Just Sold postcard; Seller package; Floorplan; Photos; Video; Email; Social post; Something else', true]);
+    await q.selectOption('#askWhat', 'brochure'); await q.fill('#askNote', 'Two for <b>Sunday</b>');
+    await q.evaluate(() => GVC_JP.redraw()); await settle(q);
+    check('asks: half typed stays through a redraw', [await q.$eval('#askWhat', s => s.value), await q.$eval('#askNote', s => s.value), await q.$eval('#askSend', b => b.disabled)], ['brochure', 'Two for <b>Sunday</b>', false]);
+    await shot(x, 'ask-form');
+    await q.click('#askSend'); await settle(q);
+    const first = JSON.parse(x.writes.filter(w => /ask_piece /.test(w))[0].replace('POST ask_piece ', ''));
+    check('asks: what is sent', [/^[0-9a-f]{8}-[0-9a-f]{4}-4/.test(first.p_id), first.p_property, first.p_pitch, first.p_development, first.p_what, first.p_change, first.p_note, first.p_need_by], [true, 'p1', null, null, 'brochure', false, 'Two for <b>Sunday</b>', null]);
+    check('asks: its line, as text, with only Cancel for an agent', [await text(q, '.ask-t'), await text(q, '.ask-n'), /^Asked by Katie Cook on \w+ \d+\.$/.test(await text(q, '.ask-w')), await q.$$eval('[data-ask-do]', e => e.map(b => b.textContent))], ['Brochure', 'Two for <b>Sunday</b>', true, ['Cancel the ask']]);
+    await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'brochure'); await q.fill('#askNote', 'Again'); await q.click('#askSend'); await settle(q);
+    check('asks: the same again is told so, with Cancel beside it', [/You already asked for this on \w+ \d+\. Cancel that one/.test(await text(q, '#askForm')), x.T.piece_asks.length], [true, 1]);
+    await q.click('#askForm [data-ask-do="cancel"]'); await settle(q);
+    check('asks: cancelled goes behind Earlier asks', [await q.$$eval('.ask', e => e.length), await text(q, '#askOld'), x.T.piece_asks[0].status], [0, 'Earlier asks (1)', 'cancelled']); check('asks: no page error', x.errors, []); await x.ctx.close();
+
+    x = await go(AGENT, { askDrop: true }); q = x.page; await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'video'); await q.fill('#askNote', 'Clip'); await q.click('#askSend'); await settle(q); await q.click('#askSend'); await settle(q);
+    const ids = x.writes.filter(w => /ask_piece /.test(w)).map(w => JSON.parse(w.replace('POST ask_piece ', '')).p_id);
+    check('asks: pressed again after a dropped line, it is the same ask', [ids.length, ids[0] === ids[1], x.T.piece_asks.length], [2, true, 1]); await x.ctx.close();
+
+    const A = (o, days) => Object.assign({ id: 'a' + Math.random(), what: 'brochure', change: true, note: 'New price on the back.', need_by: null, asked_name: 'Katie Cook', asked_at: new Date(Date.now() - (days || 1) * 864e5).toISOString(), status: 'open' }, o);
+    const asked = () => Object.assign(rowsFor(), { piece_asks: [A({ id: 'a1' }, 3), A({ id: 'a2', what: 'photos', change: false, note: 'Twilight shots', need_by: '2020-01-05' }, 2), A({ id: 'a3', what: 'video', status: 'done', ended_name: 'Sydney Manno', ended_at: new Date(Date.now() - 2 * 864e5).toISOString(), answer: 'In the Video folder.' }, 9), A({ id: 'a4', what: 'email', status: 'closed', ended_name: 'Sydney Manno', ended_at: new Date(Date.now() - 20 * 864e5).toISOString(), answer: 'No.' }, 30)] });
+    x = await go(MKT, { rows: asked() }); q = x.page;
+    check('asks: marketing: late first, then open, then lately ended; older ones behind a button', [await q.$$eval('.ask', e => e.map(n => n.dataset.askRow)), await text(q, '[data-ask-row="a2"] .ask-t'), await text(q, '#askOld')], [['a2', 'a1', 'a3'], 'Photos Late', 'Earlier asks (1)']);
+    check('asks: marketing may take, finish or refuse, never cancel another\'s', await q.$$eval('[data-ask-row="a1"] [data-ask-do]', e => e.map(b => b.dataset.askDo)), ['take', 'done', 'close']);
+    await shot(x, 'asks');
+    await q.click('[data-ask-row="a1"] [data-ask-do="take"]'); await settle(q);
+    check('asks: taken', [/Taken by Sydney Manno\./.test(await text(q, '[data-ask-row="a1"] .ask-w')), await q.$$eval('[data-ask-row="a1"] [data-ask-do]', e => e.map(b => b.dataset.askDo))], [true, ['done', 'back', 'close']]);
+    await q.click('[data-ask-row="a1"] [data-ask-do="close"]'); await q.click('[data-ask-end]');
+    check('asks: can\'t do it needs a reason', [/Say why/.test(await text(q, '[data-ask-row="a1"] .fmsg')), x.writes.filter(w => /work_piece_ask/.test(w)).length], [true, 1]);
+    await q.fill('#askAnswer', 'No photos yet'); await q.click('[data-ask-end]'); await settle(q);
+    check('asks: and then says it', /Can't be done, says Sydney Manno on \w+ \d+\. No photos yet$/.test(await text(q, '[data-ask-row="a1"] .ask-w')), true); check('asks: marketing: no page error', x.errors, []); await x.ctx.close();
+    x = await go(MKT, { rows: asked(), askTaken: true }); await x.page.click('[data-ask-row="a1"] [data-ask-do="take"]'); await settle(x.page);
+    check('asks: somebody got there first', [/Somebody got there first/.test(await text(x.page, '[data-ask-row="a1"]')), /Taken by Somebody Else/.test(await text(x.page, '[data-ask-row="a1"]'))], [true, true]); await x.ctx.close();
+    { const r = asked(); r.documents = (r.documents || []).filter(d => d.tool !== 'brochure').concat({ property_id: 'p1', tool: 'brochure', version: 1, built_at: new Date().toISOString(), built_from: {}, output: { via: 'helper', name: 'b.pdf' } });
+      x = await go(MKT, { rows: r }); check('asks: a new one made since is said, and the ask stays open', [/A new one was made on \w+ \d+\./.test(await text(x.page, '[data-ask-row="a1"]')), !!(await x.page.$('[data-ask-row="a1"] [data-ask-do="done"]'))], [true, true]); await x.ctx.close(); }
+    x = await go(AGENT, { asksFail: true }); check('asks: unreadable is said, never "none"', /couldn't be read/.test(await text(x.page, '#asksCard')), true); await x.ctx.close();
+    x = await go({ name: 'Team', initials: 'T', role: 'shared' }); check('asks: the shared sign-in has none', await x.page.$('#asksHost'), null); await x.ctx.close();
+    // the owner looking as an ops manager: everything drawn, nothing pressable
+    x = await go(null, { rows: Object.assign(none(), { piece_asks: asked().piece_asks }), init: () => sessionStorage.setItem('gvc.viewAs', 'ops-nyc') });
+    if (await x.page.evaluate(() => GVC_JP.canAsk)) check('View as is on', false, true);
+    else { await x.press(); await x.page.click('#askOpenForm'); await x.page.selectOption('#askWhat', 'video'); await x.page.fill('#askNote', 'x');
+      check('View as: Make it and Send are off', [await x.page.$eval('[data-ms="make"]', b => b.disabled), await x.page.$eval('#askSend', b => b.disabled), x.writes.filter(w => /ask_|piece_requests/.test(w))], [true, true, []]); }
+    await x.ctx.close();
+    // a phone
+    for (const [who, rows] of [[OPS, Object.assign(none(), { piece_asks: asked().piece_asks })]]) {
+      x = await go(who, { rows, phone: true }); await openKit(x.page, 'showsheet'); await x.press(); await x.page.click('#askOpenForm');
+      check('phone: nothing wider than the screen, and every button a thumb can press', [await x.page.evaluate(() => document.documentElement.scrollWidth), await x.page.$$eval('#asksCard button, #makeSheet button', e => e.filter(b => b.getClientRects().length && b.getBoundingClientRect().height < 40).map(b => b.textContent))], [375, []]);
+      await shot(x, 'phone'); await x.ctx.close();
+    }
+    // the Overview's card, on a page of its own until the Overview draws it
+    const card = async (who, rows) => { const y = await go(who, { rows: Object.assign(rowsFor(), { piece_asks: rows }) }); await y.page.addScriptTag({ url: BASE + '/assets/js/asks-card.js' });
+      await y.page.evaluate(async () => { document.body.insertAdjacentHTML('beforeend', '<div id="t"></div>'); const me = await GVC_PROPS.whoAmI(); await GVC_ASKS_CARD.mount(document.getElementById('t'), { me, see: GVC_SEES.of(me) }); });
+      const r = [await text(y.page, '#t h2'), await y.page.$$eval('#t .ask', e => e.map(n => n.querySelector('b').textContent + (n.querySelector('a') ? ' ' + n.querySelector('a').getAttribute('href') : ''))), y.urls.filter(u => /^piece_asks/.test(u)).map(u => decodeURIComponent(u))]; await y.ctx.close(); return r; };
+    const J = [Object.assign(A({ id: 'c1' }), { job_name: '1 Sample St', properties: { slug: 'one' } }), Object.assign(A({ id: 'c2', need_by: '2020-01-01' }), { job_name: 'Sold <i>home</i>', properties: null })];
+    const m = await card(MKT, J), ag = await card(AGENT, []);
+    check('card: marketing, late first; one they can\'t open is named with no link', [m[0], m[1], m[2].length, /asked_name/.test(m[2][0])], ['Asked for', ['Sold <i>home</i>', '1 Sample St job/?listing=one'], 1, false]);
+    check('card: anyone else asks for their own only, and it is gone when there are none', [ag[0], ag[2].length, ag[2].every(u => /asked_name=eq\.Katie Cook/.test(u))], [null, 2, true]);
+  }
+
   if (part(38)) {
     const EL = 'https://www.elliman.com/newyorkcity/sale/100-example-st-9001', AS = 'https://app.asana.com/0/1/1201';
     const ROWS = (over, match) => { const r = rowsFor(), x = r.properties[0]; x.de.listingUrl = EL; if (match) x.match = { list: match, dismissed: {} }; if (over) over(x, r); return r; };

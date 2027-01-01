@@ -12,7 +12,7 @@
                                       an open job, its date and "may be old") and is never said
                                       again inside: there, one line (made or updated, older versions), what changed, who
                                       ticked it in Asana, then its actions: Make / Update (the helper, 0017:
-                                      [data-build], ctx.canAsk, the newest request's state in [data-build-state]), Open
+                                      [data-build], ctx.mayMake(tool), the newest request's state in [data-build-state]), Open
                                       and Copy link (the helper's PDF, else the file the track found), Edit (the
                                       owner's: it opens the piece's own tool).
                                       inner: { photos, floorplan, posts, files } the sections that open inside a row
@@ -122,7 +122,8 @@
   /* ---------- 0017: the helper makes a piece from one click (overturns D89, D91) ----------
      Make / Rebuild on a piece asks the helper (a piece_requests row, through the page's
      [data-build] handler); the piece's own page stays one click away as Open. Only the owner
-     (ctx.canAsk: Matt, 2026-12-11) sees Make, Update and Edit, on any device; everyone else sees
+     (ctx.canAsk: Matt, 2026-12-11) sees Make, Update and Edit, on any device; an ops manager Make and Update for the showsheet
+     (ctx.mayMake(tool): Matt, 2026-12-31), which first shows what will move (make-sheet.js); everyone else sees
      the status, Open and Copy Drive link. The map is still made in Map Studio.
      The tile says where the newest request is: waiting for the helper, being made, or why it couldn't. */
   var HELPER_MAKES = ['showsheet', 'brochure', 'postcard-listed', 'postcard-sold', 'seller', 'signage'];
@@ -139,18 +140,23 @@
   /* the line under the page's own buttons, where Update was pressed: a piece being made, or one that didn't get made, why, and the way to the
      place that answers it. The rows say the same, but they are folded away, and on a phone nobody saw them (Matt, 2026-12-29) */
   function askedHtml(ctx) {
-    if (!ctx.canAsk || ctx.kind === 'dev') return '';
-    var esc = ctx.esc, busy = HELPER_MAKES.filter(function (t) { return openRequest(ctx, t); });
-    var said = HELPER_MAKES.map(function (t) {
+    var mine = ctx.kind === 'dev' ? [] : HELPER_MAKES.filter(ctx.mayMake);
+    if (!mine.length) return '';
+    var esc = ctx.esc, busy = mine.filter(function (t) { return openRequest(ctx, t); });
+    var said = mine.map(function (t) {
       var doc = docOf(ctx, t), r = failedRequest(ctx, t, doc);
       if (!r) return '';
       var why = r.message || 'It stopped.', page = t === 'showsheet' ? sheetHref(ctx) : pieceHref(ctx, t);
       return '<span class="act-fail" data-act-fail="' + esc(t) + '"><b>The ' + esc(nameOf(t)) + (doc && (doc.output || doc.built_at) ? ' wasn\'t updated.' : ' wasn\'t made.') + '</b> <span>' + esc(why) + '</span>' +
-        (/^Is "/.test(why) ? ' <a class="link" href="' + esc(page) + '">Answer it on the ' + esc(nameOf(t)) + '</a>' : '') + '</span>';
+        (!ctx.canAsk ? sheetAsk(ctx, why) : /^Is "/.test(why) ? ' <a class="link" href="' + esc(page) + '">Answer it on the ' + esc(nameOf(t)) + '</a>' : '') + '</span>';
     }).join('');
     // only one being made is said to be: with the computer off or busy, an ask waits (the row's own word)
     var line = function (status, words) { var l = busy.filter(function (t) { return openRequest(ctx, t).status === status; }).map(nameOf); return l.length ? '<span>' + words + ' the ' + esc(l.join(' and the ')) + '. This page says when it is done.</span>' : ''; };
     return said + line('working', 'The helper is making') + line('waiting', 'Waiting for the helper to make');
+  }
+  /* somebody who can't open the tool, after a showsheet that couldn't be made: who answers it, and the way to ask for it instead */
+  function sheetAsk(ctx, why) {
+    return (/^Is "/.test(why) ? ' <span>Matt answers that.</span>' : '') + (JP.asks.may(ctx) ? ' <button class="linkb" type="button" data-ask-for="showsheet">Ask for a change</button>' : '');
   }
   // a request's time of day (named apart from clockOf: a second declaration would replace it)
   function timeOf(v) {
@@ -162,21 +168,27 @@
   /* the request line under a piece, and the one-click button (or '') */
   function buildBits(ctx, tool, s, doc, name) {
     var esc = ctx.esc, out = { line: '', btn: '' };
-    if (HELPER_MAKES.indexOf(tool) === -1 || !ctx.canAsk || ctx.kind === 'dev') return out;
+    if (HELPER_MAKES.indexOf(tool) === -1 || !ctx.mayMake(tool) || ctx.kind === 'dev') return out;
     var r = failedRequest(ctx, tool, doc), open = openRequest(ctx, tool);
     if (open && open.status === 'working') out.line = 'The helper is making it now…';
     else if (open) out.line = 'Waiting for the helper (asked ' + timeOf(open.asked_at) + (open.asked_name ? ' by ' + open.asked_name : '') + ')';
     else if (r) out.line = 'The helper couldn\'t make it: ' + (r.message || 'it stopped.');
     if (out.line) out.line = '<div class="d" data-build-state="' + esc(tool) + '">' + esc(out.line) + '</div>';
-    if (s.state !== 'stale' && s.state !== 'none' && s.state !== 'added') return out;
+    if (s.state !== 'stale' && s.state !== 'none' && s.state !== 'added') {
+      if (!ctx.canAsk && JP.asks.may(ctx)) out.btn = '<button class="b sm ghost" type="button" data-ask-for="' + esc(tool) + '">Ask for a change</button>';
+      return out;
+    }
+    var never = ctx.canAsk ? '' : JP.makeSheet.never(ctx);
+    if (never) { out.line += '<div class="d" data-build-state="' + esc(tool) + '">' + esc(never) + '</div>'; return out; }
     if (!ctx.row.drive_folder) {
       out.line += '<div class="d" data-build-state="' + esc(tool) + '">Link the Drive folder so the helper can make it.</div>';
       return out;
     }
     var label = open ? (open.status === 'working' ? 'Making…' : 'Waiting for the helper') : s.state === 'stale' ? 'Update ' + (name || 'showsheet') : 'Make ' + (name || 'showsheet');
     // a file a person added is replaced when one is made here: said before the press, by name
-    if (s.state === 'added') out.line += '<div class="d" data-build-moves="' + esc(tool) + '">' + esc('Making one here moves ' + addedFiles(doc).join(', ') + ' to Archive.') + '</div>';
-    out.btn = '<button class="b sm ' + (s.state === 'added' ? 'ghost' : 'primary') + '" type="button" data-build="' + esc(tool) + '"' + (open ? ' disabled' : '') + '>' + esc(label) + '</button>';
+    if (s.state === 'added' && ctx.canAsk) out.line += '<div class="d" data-build-moves="' + esc(tool) + '">' + esc('Making one here moves ' + addedFiles(doc).join(', ') + ' to Archive.') + '</div>';
+    out.btn = '<button class="b sm ' + (s.state === 'added' ? 'ghost' : 'primary') + '" type="button" data-build="' + esc(tool) + '"' + (open ? ' disabled' : '') + (ctx.canAsk ? '' : ' aria-expanded="' + JP.makeSheet.isOpen(ctx) + '"') + '>' + esc(label) + '</button>';
+    if (!ctx.canAsk && !open) out.line += JP.makeSheet.html(ctx);
     return out;
   }
 
@@ -198,7 +210,7 @@
   /* may this person say which file is current, here and now (add-files.js) */
   function marking(ctx, tool) { return !!(JP.addFiles && JP.addFiles.may(ctx) && JP.drive.mode(ctx) === 'live' && JP.addFiles.tools(ctx).indexOf(tool) !== -1); }
   function current_(s) { return s.state === 'fresh' || s.state === 'stale' || s.state === 'added'; }
-  function untidy(ctx, out) { return !ctx.slim && !!out && Array.isArray(out.left) && out.left.length > 0; }
+  function untidy(ctx, out) { return !ctx.slim && !!out && Array.isArray(out.left) && out.left.some(function (l) { return !l || l.why !== 'new'; }); }   // one that came while it was being made is nothing to tidy
   function docOf(ctx, tool) {
     if (tool === 'showsheet') return ctx.doc || (ctx.docs || []).filter(function (d) { return d && d.tool === tool; })[0] || null;
     return (ctx.docs || []).filter(function (d) { return d && d.tool === tool; })[0] || null;
@@ -256,11 +268,12 @@
     var left = (out && Array.isArray(out.left) && out.left) || [];
     if (ctx.slim || !left.length) return '';
     var say = function (t) { return '<div class="d" data-piece-left="' + ctx.esc(tool) + '">' + ctx.esc(t) + '</div>'; };
-    var names = function (changed) { return left.filter(function (l) { return l && l.name && (l.why === 'changed') === changed; }).map(function (l) { return l.name; }).join(', '); };
-    var stuck = names(false), changed = names(true), more = +out.leftMore || 0, clears = ' Move it in Drive. This note clears the next time it\'s made.';
+    var names = function (why) { return left.filter(function (l) { return l && l.name && (l.why === 'changed' || l.why === 'new' ? l.why : '') === why; }).map(function (l) { return l.name; }).join(', '); };
+    var stuck = names(''), changed = names('changed'), late = names('new'), more = +out.leftMore || 0, clears = ' Move it in Drive. This note clears the next time it\'s made.';
     return (left.some(function (l) { return l && l.why === 'unread'; }) ? say('When it was made, its folder couldn\'t be checked for older versions. Look in Drive.') : '') +
       (stuck ? say('When it was made, this couldn\'t be moved to Archive: ' + stuck + (more ? ' and ' + more + ' more' : '') + '.' + clears) : '') +
-      (changed ? say('Changed since it was made, so it wasn\'t moved to Archive: ' + changed + '.' + clears) : '');
+      (changed ? say('Changed since it was made, so it wasn\'t moved to Archive: ' + changed + '.' + clears) : '') +
+      (late ? say('Added while it was being made, so it stayed: ' + late + '.') : '');
   }
   /* one piece's line and its way in. The row says the piece's word (its date, Not made, Out of date), so the line never repeats it: when it
      was made and how many older versions, and what changed. named: this row holds two pieces (the two postcards, the Seller Package and its
@@ -463,7 +476,7 @@
       lines += b.lines; acts += b.act; any = true;
       if (s.state === 'stale') stale = true;
       if (b.made && b.at > at) at = b.at;
-      var q = ctx.canAsk ? openRequest(ctx, t) : null;
+      var q = ctx.mayMake(t) ? openRequest(ctx, t) : null;
       if (q) asked = q.status === 'working' ? 'Being made' : 'Waiting';
       if (s.state === 'untracked') there = true;   // last night's scan proves the file, even where this read of Drive didn't list it
       if (b.linked) linked = true;
@@ -720,7 +733,12 @@
     });
   }
 
+  /* would the sheet have a photo on its front: the same picks the desktop app makes (sheet-job.js photosOf) */
+  function hasFront(ctx, pieces) {
+    var R = global.GVC_DRIVE_RULES, p = global.GVC_SHEETJOB.photosOf(ctx.row, ((pieces || {}).photos || []).filter(function (f) { return !f.archived && f.path && R.allowedInJob(f.path) && !R.isJunk(f.name) && IMG.test(f.name); }).map(function (f) { return f.path; }));
+    return !!(p && p.front);
+  }
   /* a piece's name in plain words, for the header's Update button */
   function nameOf(tool) { return tool === 'showsheet' ? 'showsheet' : NAME[tool] || tool; }
-  JP.kit = { nameOf: nameOf, row: row, columns: columns, html: html, wire: wire, judge: judge, judgeAll: judgeAll, piecesHtml: piecesHtml, wirePieces: wirePieces, remember: remember, HELPER_MAKES: HELPER_MAKES, openRequest: openRequest, askedHtml: askedHtml, soldYet: soldYet };
+  JP.kit = { nameOf: nameOf, hasFront: hasFront, row: row, columns: columns, html: html, wire: wire, judge: judge, judgeAll: judgeAll, piecesHtml: piecesHtml, wirePieces: wirePieces, remember: remember, HELPER_MAKES: HELPER_MAKES, openRequest: openRequest, askedHtml: askedHtml, soldYet: soldYet };
 })(window);

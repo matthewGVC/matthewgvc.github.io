@@ -92,7 +92,7 @@
     tokens(street).forEach(function (t) {
       var ord = /^(\d+)(ST|ND|RD|TH)$/.exec(t);
       if (ord) { out.push(ord[1]); return; }
-      if (t === 'ST' || t === 'SAINT') { out.push('STREET'); return; }   // one word for both, so "12 St Marks Pl" is "12 Saint Marks Place" (never shown)
+      if (t === 'ST') { out.push('STREET'); return; }   // Saint too, when two streets are compared (streetsMatch)
       if (SHORT[t]) { out.push.apply(out, SHORT[t].split(' ')); return; }
       out.push(WORDS[t] || t);
     });
@@ -173,8 +173,8 @@
 
   function streetsMatch(sa, sb) {
     if (sa.house !== sb.house) return false;
-    var x = parts(sa.street), y = parts(sb.street);
-    if (!x.core.length || x.core.join(' ') !== y.core.join(' ')) return false;
+    var x = parts(sa.street), y = parts(sb.street), one = function (c) { return c.join(' ').replace(/\bSAINT\b/g, 'STREET'); };   // "St Marks" is "Saint Marks". Only here: a printed street and a stored key keep the word
+    if (!x.core.length || one(x.core) !== one(y.core)) return false;
     return !x.type || !y.type || x.type === y.type;
   }
 

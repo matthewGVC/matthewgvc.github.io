@@ -78,3 +78,5 @@ The record it leaves has `output.via: 'added'` and no `built_from`, so its state
 over Asana's isn't counted. Only the people who may edit the facts see it. The Errors page's own lines stay under "To fix" in the Asana card, each with a link to
 where it is put right, and are never repeated in the Facts card. `GVC_WS.ellimanPage(job)` is the one answer for a listing's page on Elliman (none once it is
 gone from there); that page only shows the listing, so its link says "See it on Elliman", never "change it". Nothing is written to Elliman.
+On a listing linked to Elliman its price, beds, baths and size follow Elliman (`GVC_FACTS.homeOf`), so the row and the Errors line (M3, M4) give the same instruction: change Asana to match,
+and if Elliman is the wrong one, change it there first. Those two lines carry both links.

@@ -132,6 +132,7 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
 .fk-fix{margin-bottom:8px;font-size:14px}
 .as-mm:focus:not(:focus-visible){outline:none}
 .fl{color:var(--gvc-link);text-decoration:underline;text-underline-offset:2px}
+.mm-2{display:flex;flex-wrap:wrap;column-gap:20px}
 .mm-go{display:flex;align-items:center;width:max-content;margin-top:4px}
 .jp .fk-all .card,.jp .kt-in .card{padding:0;border-radius:0;box-shadow:none;background:none}
 .jp .fk-all .card{margin-top:20px}
@@ -1152,7 +1153,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   function factsCtx() {
     var c = ctx(), r = state.row, dv = state.dev, st = W.deLabel(state.job.deStatus), off = W.offElliman(state.job);
     c.toFix = JP.slim ? 0 : fixLines().length;
-    c.onElliman = st || r.de_listing_id ? (off || 'On Elliman: ' + (st || 'no status')) + (JP.canFacts && r.de_listing_id && !dv ? ', listing ' + r.de_listing_id : '') : '';
+    c.onElliman = st || r.de_listing_id ? (off || 'On Elliman' + (st ? ': ' + st : '')) + (JP.canFacts && r.de_listing_id && !dv ? ', listing ' + r.de_listing_id : '') : '';
     if (dv) {
       var dc = devCtx();
       c.factsLead = [['Address', [devStreet(dv) || (r.core || {}).address, devTown(dv)].filter(Boolean).join(', ')]].filter(function (x) { return x[1]; });
@@ -1174,10 +1175,12 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   /* the read-only Asana card on a listing (Slice 2, spec §7) */
   var BLOCK = { prep: 'Prep', 'price change': 'Price change', contract: 'Contract', 'post-closing': 'Post-closing' };
   function fixLines() { return state.job.match.filter(function (m) { return !state.see || state.see.errorInScope(m, state.job); }); }
-  /* where a line is put right: its Asana task, or its page on Elliman. A listing gone from Elliman has no page there, and its line says the stage can change in Asana */
+  /* where a line is put right: its Asana task, or its page on Elliman; both for a price or a room count, whose line names both. A listing gone from Elliman has no page there, and its line says the stage can change in Asana */
   function fixWay(m) {
-    var j = state.job, asana = j.asanaUrl && !j.asanaGone ? j.asanaUrl : '', el = m.fixAt === 'DE' ? W.ellimanPage(j) : null, to = el || (m.fixAt === 'DE' || m.fixAt === 'Asana' ? asana : '');
-    return to ? '<a class="link mm-go" href="' + esc(to) + '" target="_blank" rel="noopener">' + (el ? 'See it on Elliman' : 'Open in Asana') + '</a>' : '';
+    var j = state.job, asana = j.asanaUrl && !j.asanaGone ? j.asanaUrl : '', both = m.code === 'M3' || m.code === 'M4', el = m.fixAt === 'DE' || both ? W.ellimanPage(j) : null;
+    var go = function (to, text) { return to ? '<a class="link mm-go" href="' + esc(to) + '" target="_blank" rel="noopener">' + text + '</a>' : ''; };
+    var a = m.fixAt === 'Asana' || (m.fixAt === 'DE' && !el) ? go(asana, 'Open in Asana') : '', e = go(el, 'See it on Elliman');
+    return a && e ? '<span class="mm-2">' + a + e + '</span>' : a || e;
   }
   function asanaCard() {
     var r = state.row, j = state.job, a = r.asana, one = !!state.dev;

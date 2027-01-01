@@ -195,7 +195,7 @@
   /* ---------- the fields the job page shows (facts dictionary §1-§5) ---------- */
 
   // 'Matt' is the team's own value, typed in the workspace by anyone since overhaul 4b; it shows as Team
-  var BADGE = { DE: 'DE', Matt: 'Team', Asana: 'Asana', form: 'form', doc: 'doc', legacy: 'earlier tool', Building: 'Building' };   // Building is read in shown(), never ranked or applied
+  var BADGE = { DE: 'DE', Matt: 'Team', Asana: 'Asana', form: 'Form', doc: 'Document', legacy: 'Earlier tool', Building: 'Building' };   // Building is read in shown(), never ranked or applied
 
   var TYPES = ['Co-op', 'Condo', 'Condop', 'Townhouse', 'Single family', 'Other'];
   var HOUSES = ['Townhouse', 'Single family', 'Other'];
@@ -447,7 +447,7 @@
   }
 
   /* each field with what it shows: [{ name, label, kind, tier, value, source, badge, others, warn }].
-     A value in core with no record is from before v2: source 'legacy', badge 'earlier tool'.
+     A value in core with no record is from before v2: source 'legacy', badge 'Earlier tool'.
      others = the other sources' different values, best-ranked first.
      A building fact the unit holds nothing for shows the building's (source 'Building', fromBuilding);
      one the unit holds has override: true and the building's value in others.

@@ -713,7 +713,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var dev = dv || (kind === 'dev' ? row : null);
     return (dev || kind !== 'listing' || !row.dev_project_id ? Promise.resolve(dev) : rest('/dev_projects?id=eq.' + encodeURIComponent(row.dev_project_id) + '&select=id,slug,label,house_listing_id,drive_folder,homes:facts->homes').then(function (d) { return d && d[0]; }))
       .then(function (d) {
-        state.gone = kind === 'listing' && !dv ? W.droppedOn(row, d) : null;   // a building's unit Elliman has dropped, and the day it was last there
+        state.unitDev = kind === 'listing' && !dv && W.isBuilding(d) ? d : null; state.gone = state.unitDev ? W.droppedOn(row, d) : null;   // a building's unit Elliman has dropped, and the day it was last there
         state.parent = !dev && d && d.drive_folder ? { slug: d.slug, label: d.label || d.slug } : null;
         return d && W.homesOf(d) > 1 ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(d.id) + '&select=id,slug,stage,side,core,dev_project_id,gone:asana->>gone').then(function (rows) { return { dev: d, rows: rows || [] }; }) : null;
       }).catch(function () { return null; });
@@ -721,7 +721,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   // a job's address is its slug; a link that only has the row's id (a folder request knows no slug) opens the same page
   var ROW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   function load() {
-    setKind(urlKind); state.dev = null; state.devJob = null; state.listed = false; state.lot = null; state.parent = null; state.gone = null;
+    setKind(urlKind); state.dev = null; state.devJob = null; state.listed = false; state.lot = null; state.parent = null; state.unitDev = null; state.gone = null;
     if (!TABLE || !slug) return Promise.resolve(missing());
     return rest('/' + TABLE + '?' + (ROW_ID.test(slug) ? 'id' : 'slug') + '=eq.' + encodeURIComponent(slug) + '&select=*').then(function (rows) {
       var row = rows && rows[0];
@@ -782,13 +782,13 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         // a development's own house listings: where it is and who sells it (overhaul 7a)
         kind === 'dev' ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=id,slug,label,stage,side,kind,core,match,de_listing_id,dev_project_id,cover:de->>cover&order=slug').catch(function () { return []; }) : Promise.resolve([]),
         // a development's units as Elliman lists them, at its street (overhaul 7b)
-        kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,kind,last_seen,raw').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,property_id,kind,last_seen,raw').catch(function () { return []; }) : Promise.resolve([]),
         // a development that is one house (D141): the development's own log, posts and budget too
         dv ? rest('/changes?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&or=(field.is.null,field.neq.milestone_hints)&select=*&order=at.desc&limit=500').catch(function () { return []; }) : Promise.resolve([]),
         dv ? rest('/asana_tasks?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&kind=eq.post&select=gid,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),
         dv ? rest('/dev_budgets?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&select=*').catch(function () { return []; }) : Promise.resolve([]),
         // the place's other deals (a sale's rental, an earlier listing); unreadable means none
-        kind === 'listing' && row.place_id ? rest('/properties?place_id=eq.' + encodeURIComponent(row.place_id) + '&select=id,slug,kind,side,stage,stage_source,core,milestones,created_at,off_why:asana->>offWhy').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'listing' && row.place_id ? rest('/properties?place_id=eq.' + encodeURIComponent(row.place_id) + '&select=id,slug,kind,side,stage,stage_source,dev_project_id,match,core,milestones,created_at,off_why:asana->>offWhy').catch(function () { return []; }) : Promise.resolve([]),
         // its building (stage 5, 0025): the place's building and the facts it holds for every unit; unreadable means none, as the deals read does
         kind === 'listing' && row.place_id ? rest('/places?id=eq.' + encodeURIComponent(row.place_id) + '&select=building_id,buildings(id,key,label,facts,version)').catch(function () { return []; }) : Promise.resolve([]),
         // the newest agents write to Asana's Point Person (0021, 0028; New York's Asana alone has that field); unreadable means none
@@ -821,6 +821,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         state.houses = r[8] || [];
         state.lot = r[18] || null;
         state.deals = r[13] || [];
+        if (state.unitDev) state.deals.forEach(function (x) { if (x.dev_project_id === state.unitDev.id) x.goneSince = W.droppedOn(x, state.unitDev); });
         state.units = JP.units.of(r[9], row);
         // an Elliman unit that is a deal here (helper/dev-units.js, decision 71) opens that deal
         state.units.forEach(function (u) {
@@ -849,7 +850,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         if (kind === 'pitch') data.pitches = [Object.assign({}, row, { won_property_id: null })];   // show the pitch itself even when won
         if (kind === 'dev') data.devProjects = [row];
         state.job = W.buildJobs(data, today, { archived: true })[0];
-        if (state.job && state.gone) state.job.goneSince = state.gone;
+        if (state.job && state.gone) state.job.goneSince = state.job.offSince = state.gone;   // its Elliman words too, when the line was answered on Errors
         if (dv && state.job) {
           state.devJob = W.buildJobs({ properties: [], pitches: [], devProjects: [dv], changes: r[10] || [] }, today, { archived: true })[0];
           // the house is a listing of its own by now: the header says so in the listing's words, beside the build's phase

@@ -43,7 +43,7 @@
   function of(rows, dev) {
     var D = global.GVC_DEV_ADDRESSES, A = global.GVC_ADDR, G = global.GVC_PLACES, streets = D && D.unitsAt ? D.unitsAt(typeof dev === 'string' ? { slug: dev } : dev) : [];
     if (!streets.length || !A) return [];
-    return (rows || []).map(function (r) { return Object.assign({ id: r.de_listing_id, lastSeen: r.last_seen || null, rent: (r.kind || (r.raw || {}).kind) === 'rental' }, r.raw || {}); })
+    return (rows || []).map(function (r) { return Object.assign({ id: r.de_listing_id, prop: r.property_id || null, lastSeen: r.last_seen || null, rent: (r.kind || (r.raw || {}).kind) === 'rental' }, r.raw || {}); })
       .filter(function (u) { return u.street && streets.some(function (s) { return A.sameStreet(u.street, s.street) && (!s.town || !G || G.sameTown(s.town, u.city)); }); })
       .map(function (u) { u.word = WORD[u.status] || u.status || ''; if (u.rent) u.word = RENT[u.word] || u.word; return u; })
       .sort(sortUnits);
@@ -51,7 +51,7 @@
   function houses(rows) {
     return (rows || []).filter(function (r) { return r && r.slug && r.stage !== 'Archived' && r.side !== 'buy'; }).map(function (r) {
       var c = r.core || {};
-      return { deId: r.de_listing_id || null, cover: r.cover || (r.de || {}).cover || null, unit: c.unit || c.address || r.label, beds: c.beds, baths: c.baths, halfBaths: c.halfBaths, sqft: c.sqft,
+      return { pid: r.id || null, deId: r.de_listing_id || null, cover: r.cover || (r.de || {}).cover || null, unit: c.unit || c.address || r.label, beds: c.beds, baths: c.baths, halfBaths: c.halfBaths, sqft: c.sqft,
         price: c.price, closePrice: c.closePrice, rent: r.kind === 'rental', fromAsana: true, over: !!(global.GVC_WS && global.GVC_WS.isArchived(r)),
         word: r.kind === 'rental' && r.stage === 'Live' ? 'For rent' : STAGE[r.stage] || r.stage || '', jobUrl: '../job/?listing=' + encodeURIComponent(r.slug) };
     }).sort(sortUnits);
@@ -61,22 +61,27 @@
   function withOff(units, rows, dev) {
     var A = global.GVC_ADDR, key = function (u) { return A && A.unitKey ? A.unitKey(u) : String(u || '').toUpperCase(); };
     units = units || [];
-    var own = houses(rows);
+    var own = houses(rows), W = global.GVC_WS, building = W && W.isBuilding(dev);
+    // put back on under a new Elliman number, one unit has two lines there: only the one seen last is the unit
+    if (building) units = units.filter(function (u) { return u.word === 'Sold' || u.word === 'Rented' || !u.prop || !units.some(function (x) { return x !== u && x.prop === u.prop && x.rent === u.rent && Date.parse(x.lastSeen) > Date.parse(u.lastSeen); }); });
+    var ourRow = function (test) { return building ? (rows || []).filter(function (r) { return r && r.match !== undefined && r.de_listing_id && !W.isArchived(r) && test(r); })[0] : null; };
+    // one of our own, dropped: the recorded day, never one worked out from a read that may have failed
+    var mark = function (u, row) {
+      var on = W.droppedOn(row, dev), sale = u.word === 'For sale' || u.word === 'For rent';
+      u.off = on ? (sale ? 'Since ' : 'Not on Elliman since ') + W.fmtDay(on) : '';
+      if (on && sale) u.word = 'Not on Elliman';
+    };
     units.forEach(function (u) {
       // Elliman's last word on a home that has left it: once its listing here is off the market, so is the line
       if (own.some(function (h) { return h.deId && h.deId === u.id && h.word === 'Off market'; })) u.word = 'Off market';
       var ago = u.word !== 'Sold' && u.word !== 'Rented' && u.lastSeen ? (Date.now() - Date.parse(u.lastSeen)) / 864e5 : 0;
       u.off = ago > GONE_DAYS ? 'Not on Elliman since ' + global.GVC_WS.fmtDay(u.lastSeen) : '';
       u.inCount = ago > COUNT_DAYS;
-      // our own unit: the recorded day, never one worked out from a read that may have failed
-      var W = global.GVC_WS, mine = (rows || []).filter(function (r) { return r && r.match !== undefined && r.de_listing_id && r.de_listing_id === u.id && !W.isArchived(r); })[0];
-      if (!mine || !W.isBuilding(dev)) return;
-      var on = W.droppedOn(mine, dev), sale = u.word === 'For sale' || u.word === 'For rent';
-      u.off = on ? (sale ? 'Since ' : 'Not on Elliman since ') + W.fmtDay(on) : '';
-      if (on && sale) u.word = 'Not on Elliman';
+      var mine = ourRow(function (r) { return r.de_listing_id === u.id || !!u.prop && r.id === u.prop; });
+      if (mine) mark(u, mine);
     });
     var ours = own.filter(function (h) { return !units.some(function (u) { return (h.deId && h.deId === u.id) || key(h.unit) === key(u.unit); }); });
-    ours.forEach(function (h) { h.off = units.length && !h.over ? 'Not on Elliman' : ''; h.inCount = !h.over; });
+    ours.forEach(function (h) { h.off = units.length && !h.over ? 'Not on Elliman' : ''; h.inCount = !h.over; var mine = h.over ? null : ourRow(function (r) { return r.id === h.pid; }); if (mine) mark(h, mine); });
     return units.concat(ours).sort(sortUnits);
   }
 

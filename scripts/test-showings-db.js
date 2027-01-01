@@ -36,7 +36,8 @@ const STUBS = `
   await db.exec(STUBS);
   for (const k of ['matthew', 'helper', 'team', 'stranger']) id[k] = (await db.query('insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id', [k + '@gvcrealestateteam.com'])).rows[0].id;
   const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort(), NUM = files.find(f => f.endsWith('_showings_for_suggested.sql')).slice(0, 4);
-  for (const f of files) await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8'));
+  let polBefore = null;
+  for (const f of files) { if (f.endsWith('_showings_for_suggested.sql')) polBefore = (await db.query(`select tablename, policyname, cmd, qual, with_check from pg_policies order by 1, 2`)).rows; await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8')); }
   /* run as someone, and keep what it did */
   const as = async (who, sql, args) => {
     await db.exec('begin');
@@ -81,6 +82,14 @@ const STUBS = `
   for (const st of ['Archived', 'Off market', 'Sold', 'Rented', null]) { await db.query('update public.properties set stage = $1 where id = $2', [st, p]); shut.push(await add('sug80', p), await fb('sug80', 'cal80')); }
   check('a closed listing, or one with no stage, takes nothing from a suggested agent', shut, [].concat(...Array(5).fill([NOT, NOTF])));
   const open = []; for (const st of ['Pitch', 'Prep', 'Live', 'Accepted offer', 'In contract']) { await db.query('update public.properties set stage = $1 where id = $2', [st, p]); open.push(ok(await add('sug80', p))); }
+  const shutUnit = [];
+  for (const st of ['Sold', 'Archived', null]) { await db.query('update public.properties set stage = $1 where id = $2', [st, unit]); shutUnit.push(await add('sug80', unit), await fb('sug80', 'cal80u')); }
+  await db.query("update public.properties set stage = 'Prep' where id = $1", [unit]);
+  check('nor does a closed unit', shutUnit, [].concat(...Array(3).fill([NOT, NOTF])));
+  await ev('cal80none', null);
+  check('an event tied to no listing: the suggestion on a listing gives nothing there', await fb('sug80', 'cal80none'), NOTF);
+  await db.query('insert into public.members (user_id, name, initials, role, email, active) values ($1, $2, $3, $4, $5, true)', [id.adm80 = (await db.query("insert into auth.users (email) values ('adm80@gvcrealestateteam.com') returning id")).rows[0].id, 'adm80', 'AD', 'admin', 'adm80@gvcrealestateteam.com']);
+  check('the owner and an admin add as before', [ok(await add('matthew', p)), await fb('adm80', 'cal80')], [true, 'AD']);
   check('every open stage does', open, Array(5).fill(true));
   const core = c => db.query('update public.properties set core = $1::jsonb where id = $2', [JSON.stringify(c), p]), shapes = [];
   for (const c of [{ suggestedAgentIds: 'agent-80' }, { suggestedAgentIds: { a: 'agent-80' } }, { suggestedAgentIds: [['agent-80']] }, { suggestedAgentIds: [] }, { agentIds: 'agent-81', suggestedAgentIds: ['agent-80'] }, {}]) { await core(c); shapes.push(await add('sug80', p)); }
@@ -97,7 +106,7 @@ const STUBS = `
   await fb('out80', a.event_key);
   check('they still take back their own, not one holding someone else\'s words; nobody takes theirs', [await rm('out80', mine), await rm('sug80', mine), await rm('sug80', a)], ['Only the person who wrote it down, or the owner, can remove a showing.', null, 'Someone else has added feedback to this showing.']);
   await fb('out80', 'cal80');
-  check('on the calendar\'s, only their own line goes', [await line('sug80'), (await db.query(`select by_user from public.showing_feedback where event_key = 'cal80'`)).rows.every(r => r.by_user === id.out80)], [1, true]);
+  check('on the calendar\'s, only their own line goes', [await line('sug80'), (await db.query(`select by_user from public.showing_feedback where event_key = 'cal80'`)).rows.map(r => r.by_user).sort()], [1, [id.adm80, id.out80].sort()]);
 
   /* nothing else came with it */
   await core(S80);
@@ -106,16 +115,18 @@ const STUBS = `
     await no('sug80', `update public.properties set core = core || '{"agentIds":["agent-80"]}' where id = $1`, [p]), await no('sug80', `update public.properties set stage = 'Sold' where id = $1`, [p]),
     await no('sug80', `insert into public.typed_showings (event_key, property_id, shown_on, by_initials, by_user) values ('typed:x', $1, current_date, 'X', $2)`, [p, id.sug80]),
     await no('sug80', `insert into public.showing_feedback (event_key, property_id, text, by_initials, by_user) values ('cal80', $1, 'x', 'X', $2)`, [p, id.sug80]),
-    await no('sug80', 'select public.suggested_to_me($1)', [p])], [true, true, true, true, true]);
+    await as('sug80', 'select public.suggested_to_me($1)', [p]).then(() => 'ran', e => /permission denied/.test(e.message))], [true, true, true, true, true]);
   const sees = async () => JSON.stringify([(await as('sug80', 'select id from public.properties order by id')).rows, (await as('sug80', 'select event_key from public.calendar_events order by 1')).rows, (await as('sug80', 'select id from public.typed_showings order by 1')).rows, (await as('sug80', 'select id from public.showing_feedback order by 1')).rows]);
   const SQL = file('migrations', '_showings_for_suggested.sql'), undo = file('undo', NUM + '_undo.sql');
   const defs = async () => (await db.query(`select p.proname, pg_get_functiondef(p.oid) d from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname in ('add_showing', 'add_feedback', 'suggested_to_me') order by 1`)).rows.map(r => [r.proname, r.d.replace(/\r/g, '')]);
   const on = await defs(), saw = await sees(); await db.exec(SQL);
   check('run again, nothing changes', await defs(), on);
-  await db.exec(undo); await db.exec(undo); const off = await defs(), sawOff = await sees(), noMore = [await add('sug80', p), await fb('sug80', 'cal80'), ok(await add('con80', both))];
+  const policies = async () => (await db.query(`select tablename, policyname, cmd, qual, with_check from pg_policies order by 1, 2`)).rows;
+  const polOn = await policies();
+  await db.exec(undo); await db.exec(undo); const off = await defs(), sawOff = await sees(), noMore = [await add('sug80', p), await fb('sug80', 'cal80'), ok(await add('con80', both)), await fb('con80', 'cal80b')];
   await db.exec(file('migrations', '_showings.sql')); const was = await defs(); await db.exec(SQL);
-  check('the undo, twice, puts both functions back exactly as they were; then it goes on again', [off.map(r => r[0]), off, noMore, await defs()], [['add_feedback', 'add_showing'], was, [NOT, NOTF, true], on]);
-  check('what the agent can read is the same with it and without it', saw === sawOff, true);
+  check('the undo, twice, puts both functions back exactly as they were; then it goes on again', [off.map(r => r[0]), off, noMore, await defs()], [['add_feedback', 'add_showing'], was, [NOT, NOTF, true, 'CO'], on]);
+  check('what the agent can read is the same with it and without it, and no read rule is any different from before it ran', [saw === sawOff, JSON.stringify(polOn) === JSON.stringify(polBefore)], [true, true]);
 
   console.log(pass + ' passed, ' + failures.length + ' failed');
   failures.forEach(f => console.log('  FAIL ' + f));

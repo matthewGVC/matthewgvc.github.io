@@ -351,6 +351,9 @@ check('errors: an agent\'s own unit of a development shows no line', P.katie.err
 // a won pitch is not live work: opened by link it is closed to agents and shared, whatever its listing's stage
 const wonPitch = job({ id: 'w', type: 'pitch', market: 'NYC', stage: 'Pitch', outcome: 'won', agentIds: ['katie-cook'] });
 const wonById = job({ id: 'w2', type: 'pitch', market: 'NYC', stage: 'Pitch', won_property_id: 'l', agentIds: ['katie-cook'] });
+{ const on = (a, s, id) => SEES.onListing({ agentIds: a, suggestedAgentIds: s }, id);
+  check('whose listing to add to: the confirmed; the suggested only while nobody is confirmed; no id or no listing is nobody',
+    [on(['a'], ['b'], 'a'), on(['a'], ['b'], 'b'), on([], ['b'], 'b'), on(null, ['b'], 'b'), on(undefined, undefined, 'b'), on([], ['b'], null), SEES.onListing(null, 'b')], [true, false, true, true, false, false, false]); }
 check('won pitch: not live', [require('../assets/js/who-sees.js').isLive(wonPitch), require('../assets/js/who-sees.js').isLive(wonById), require('../assets/js/who-sees.js').isLive(nycPitchSuggested)], [false, false, true]);
 check('won pitch: inScope false for an agent and shared, true for owner and ops',
   [P.katie.inScope(wonPitch), P.shared.inScope(wonPitch), P.matt.inScope(wonPitch), P.ayuen.inScope(wonPitch), P.katie.inScope(wonById)], [false, false, true, true, false]);

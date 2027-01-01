@@ -97,7 +97,7 @@
     if (who.me.role === 'shared') return false;   // read-only (Q17)
     if (can(who.me, 'addFeedback')) return true;
     var id = who.rosterId;
-    return !!id && ((ev.agent_ids || []).indexOf(id) !== -1 || !!(global.GVC_SEES && global.GVC_SEES.onListing(deal, id)));
+    return !!id && ((ev.agent_ids || []).indexOf(id) !== -1 || !!(global.GVC_SEES && global.GVC_SEES.onListing && global.GVC_SEES.onListing(deal, id)));
   }
   function canRemove(who, fb) { return !!who && !!who.me && (can(who.me, 'removeFeedback') || (!!who.uid && fb.by_user === who.uid)); }
 

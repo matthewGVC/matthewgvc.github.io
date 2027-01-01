@@ -5,7 +5,7 @@
 --   (core.suggestedAgentIds). The pages already call the listing theirs; now they can write on it too.
 --
 --   suggested_to_me()  true when the signed-in person is an agent, the listing has no confirmed agent, its suggestion names
---                      them, and it is one they may read (0058: a development's, or open and in their own market).
+--                      them, and it is open and one they may read (0058: in their own market, or a development's).
 --                      Once anyone is confirmed the suggestion counts for nothing.
 --   add_showing()      0047's, copied, with that one line added to who may.
 --   add_feedback()     0047's, copied, the same.
@@ -23,10 +23,9 @@ language sql stable security definer set search_path = public as $$
        and (p.core -> 'agentIds' is null or p.core -> 'agentIds' in ('null'::jsonb, '[]'::jsonb))
        and jsonb_typeof(p.core -> 'suggestedAgentIds') = 'array'
        and p.core -> 'suggestedAgentIds' @> jsonb_build_array(public.my_roster_id())
-       and (p.dev_project_id is not null
-         or exists (select 1 from public.dev_projects d where d.house_listing_id = p.id)
-         or (p.market = any (public.my_markets())
-             and coalesce(p.stage, 'Archived') not in ('Archived', 'Off market', 'Not won', 'Sold', 'Rented'))))
+       and coalesce(p.stage, 'Archived') not in ('Archived', 'Off market', 'Not won', 'Sold', 'Rented')
+       and (p.market = any (public.my_markets()) or p.dev_project_id is not null
+         or exists (select 1 from public.dev_projects d where d.house_listing_id = p.id)))
 $$;
 revoke execute on function public.suggested_to_me(uuid) from public, anon, authenticated;
 

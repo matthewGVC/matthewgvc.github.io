@@ -192,7 +192,8 @@ async function build(rows, who, o) {
   if (groups.length || !waits) add({ key: 'need', title: 'Needs you', groups, rows: waits ? [] : [{ text: 'Showings couldn\'t be checked this week.' }] });
 
   /* the next two weeks: dates and development steps, and an agent's own showings and open houses among them */
-  const soon = cu.soon.filter(l => aheadWords(l.label) !== 'Exclusive ends').map(l => ({ sort: l.on, id: l.job.id, name: l.job.name, href: url(l.job.href),
+  // marketing isn't sent a step that stands behind a late one: which building steps they hear of is Matt's to say
+  const soon = cu.soon.filter(l => aheadWords(l.label) !== 'Exclusive ends' && !(marketing && l.job.type === 'development' && l.job.next && l.job.next.overdue)).map(l => ({ sort: l.on, id: l.job.id, name: l.job.name, href: url(l.job.href),
     text: plain(aheadWords(l.label)), side: W.fmtWeekday(l.on) }));
   if (!agent && rows.events) {   // the open houses on the listings this person answers for
     const home = {}, end = SHOW.addDays(today, UP_DAYS);

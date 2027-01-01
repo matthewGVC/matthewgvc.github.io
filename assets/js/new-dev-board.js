@@ -58,7 +58,7 @@
   function devJob(row, j, today) {
     var M = global.GVC_DEVMS, ov = row.overview || {};
     // an optional step ("… (if applicable)") is never overdue and never what's next (as GVC_WS.devJob)
-    var open = (ov.open || []).filter(function (x) { return x && x.on && x.label && !/\(if applicable\)/i.test(x.label); });
+    var open = (ov.open || []).filter(function (x) { return x && x.on && x.label && !/\bif applicable\b/i.test(x.label); });
     var ahead = open.filter(function (x) { return day(x.on) >= today; })[0];
     // paused, finished or archived: nothing is late there, as the headline and the emails have it
     var still = !!row.archived_at || !!j.status && j.status !== 'active';

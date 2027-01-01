@@ -313,7 +313,8 @@ check('devAgentIds: a one-house development takes its house\'s agents (its own j
 const nd = (o) => W.devJob(Object.assign({ id: 'dx', slug: 'dx', label: 'DX', market: 'FL', milestones: {}, folder_state: 'unlinked' }, o), TODAY);
 check('isLiveDev: active, dormant, finished, archived, no status', [{ status: 'active' }, { status: 'dormant' }, { status: 'finished' }, { status: 'active', archived_at: '2026-01-01' }, {}].map(W.isLiveDev), [true, false, false, false, true]);
 check('a dormant development asks for no folder', [nd({}).flags.length, nd({ status: 'dormant' }).flags.length, nd({ status: 'finished' }).flags.length], [1, 0, 0]);
-check('a past day is overdue only on a development under way', [{}, { status: 'dormant' }, { status: 'finished' }, { archived_at: '2026-10-01' }].map(x => nd(Object.assign({ overview: { open: [{ on: '2020-01-02', label: 'Permits' }] } }, x)).next.overdue), [true, false, false, false]);
+check('a past day is overdue only on a development under way', [{}, { status: 'dormant' }, { status: 'finished' }, { archived_at: '2026-10-01' }].map(x => (nd(Object.assign({ overview: { open: [{ on: '2020-01-02', label: 'Permits' }] } }, x)).next || {}).overdue || null), [true, null, null, null]);
+check('a past day is never what is next on a paused development: the next one still ahead is, and nothing when there is none', [[{ on: '2020-01-02', label: 'Permits' }, { on: '2099-03-15', label: 'Roof' }], [{ on: '2020-01-02', label: 'Permits' }]].map(o => (nd({ status: 'dormant', overview: { open: o } }).next || {}).label || null), ['Roof', null]);
 check('status on the job', [nd({}).status, nd({ status: 'dormant' }).status], ['active', 'dormant']);
 check('next: the earliest open work item first', nd({ overview: { open: [{ label: 'Pour slab', on: '2026-01-02' }] }, next_milestone: { key: 'tco', dueOn: '2027-01-01' } }).next,
   { key: null, label: 'Pour slab', on: '2026-01-02', overdue: true });
@@ -917,12 +918,13 @@ check('a one-house development that is a possible return keeps its house as its 
     J({ name: 'Far', dates: [d('estListingOn', '2026-12-29')] }),
     J({ name: 'Dev late', type: 'development', next: { label: 'Construction', on: '2026-10-12', overdue: true } }),
     J({ name: 'Dev soon', type: 'development', next: { label: 'Permits', on: '2026-12-20', overdue: false } }),
+    J({ name: 'Dev both', type: 'development', next: { label: 'Old step', on: '2026-10-12', overdue: true }, upcoming: { label: 'Certificate', on: '2026-12-21' } }),
     J({ name: 'Dev undated', type: 'development', next: { label: 'Renders', on: null } })
   ], T, 14);
   check('comingUp: late sales, oldest first', up.late.map(l => [l.job.name, l.on]), [['Z', '2026-11-16'], ['A', '2026-12-01']]);
-  check('comingUp: overdue developments are counted apart, as one line', up.devLate.map(j => j.name), ['Dev late']);
+  check('comingUp: overdue developments are counted apart, as one line', up.devLate.map(j => j.name), ['Dev late', 'Dev both']);
   check('comingUp: every date in the next 14 days, soonest first; later and undated ones left out',
-    up.soon.map(l => [l.job.name, l.label, l.on]), [['B', 'Board interview', '2026-12-16'], ['Dev soon', 'Permits', '2026-12-20'], ['B', 'Contract closing', '2026-12-22']]);
+    up.soon.map(l => [l.job.name, l.label, l.on]), [['B', 'Board interview', '2026-12-16'], ['Dev soon', 'Permits', '2026-12-20'], ['Dev both', 'Certificate', '2026-12-21'], ['B', 'Contract closing', '2026-12-22']]);
   check('comingUp: the last day of the window counts', W.comingUp([J({ name: 'E', dates: [d('ccOn', '2026-12-28')] })], T, 14).soon.length, 1);
   const pj = (stage, type) => J({ name: 'P', type: type || 'pitch', stage, pitchedOn: '2026-12-18', dates: [d('pitchedOn', '2026-12-18')] });
   check('comingUp: an open pitch still to come is among them', W.comingUp([pj('Pitch')], T, 14).soon.map(l => [l.job.name, l.label, l.on]), [['P', 'Pitch', '2026-12-18']]);

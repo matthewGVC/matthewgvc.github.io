@@ -57,7 +57,10 @@
     return on ? 'Building since ' + ctx.W.fmtDay(on) : '';
   }
   /* the day lateness is measured from: nothing is late on a development that is paused, finished or archived (as New Dev and the emails have it) */
-  function lateBy(ctx, today) { var r = ctx.row; return !r.archived_at && (!r.status || r.status === 'active') ? today : '0001-01-01'; }
+  function going(ctx) { var r = ctx.row; return !r.archived_at && (!r.status || r.status === 'active'); }
+  function lateBy(ctx, today) { return going(ctx) ? today : '0001-01-01'; }
+  /* what is late and what is ahead, from today; a day that has gone is never ahead, paused or not */
+  function ahead(ctx, items, today) { var x = B.lateAndNext(items, today); return going(ctx) ? x : { late: [], ahead: x.ahead, next: x.next }; }
   function stepsHtml(ctx) {
     var W = ctx.W, esc = ctx.esc, j = ctx.job, today = W.today(), items = ctx.row.schedule ? B.workItems(ctx.row.schedule) : null;
     var line = function (t, word, cls) { return '<div class="ln"><b>' + esc(t.name) + '</b><span class="ln-v' + (cls || '') + '">' + esc(word) + '</span></div>'; };
@@ -69,7 +72,7 @@
       return !j.next ? '' : card(j.next.overdue ? 'Late' : 'Next', '<div>' + line({ name: j.next.label }, j.next.on ? W.fmtDay(j.next.on) : '', j.next.overdue ? ' late' : '') + '</div>');
     }
     // what is behind is late, never next: one rule for every page (dev-build.js lateAndNext)
-    var x = B.lateAndNext(items, lateBy(ctx, today)), late = x.late, done = items.filter(function (t) { return t.completed; }).length;
+    var x = ahead(ctx, items, today), late = x.late, done = items.filter(function (t) { return t.completed; }).length;
     if (PHONE.matches) return '<div class="ov-ph" id="ovCard">' + (late.length ? part('Late', late.slice(0, 3).map(function (t) { return line(t, day(W, t.dueOn), ' late'); }).join(''),
       late.length > 3 ? '<button class="linkq" type="button" data-show="late">All ' + late.length + '<span class="sr"> late steps</span></button>' : '') : '') +
       (!x.ahead.length && late.length ? '' : part('Next', x.ahead.slice(0, 3).map(function (t) { return line(t, day(W, t.dueOn)); }).join('') || '<p class="soft">' + (done === items.length ? 'Every step is done' : 'No dates ahead') + '</p>')) + '</div>';
@@ -138,7 +141,7 @@
         '</span><i class="ph ph-caret-right ln-go" aria-hidden="true"></i></button></div>' + (shut ? '' : body);
     };
     var filtered = view.status !== 'all' || view.q.trim(), shutOf = function (key, def) { return !filtered && (key in view.shut ? view.shut[key] : def); };   // a filter opens every phase it matches
-    var next = B.lateAndNext(open, lateBy(ctx, today)).next, done = rows.filter(function (t) { return t.completed; });
+    var next = ahead(ctx, open, today).next, done = rows.filter(function (t) { return t.completed; });
     var body = phases(open, (ctx.row.schedule || {}).tasks || []).map(function (g) {
       if (g.phase == null) return '<div class="g-one">' + item(g.rows[0]) + '</div>';
       var late = g.rows.filter(function (t) { return B.statusOf(t, lateBy(ctx, today)) === 'late'; }).length, end = g.rows.map(function (t) { return t.dueOn || ''; }).sort().pop();
@@ -177,7 +180,7 @@
     var rows = shown(ctx, items, today), filtered = view.status !== 'all' || view.section || view.q.trim() || view.mode === 'list';
     var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
     // a single house has one filter, "Show late" (the steps card may ask for it, and the same button then reads "Show all"); the others open from one quiet link
-    var tools = ctx.sfh ? '<div class="sched-f"><button class="linkq" type="button" id="schedLate" aria-pressed="' + (view.status !== 'all') + '">' + (view.status === 'all' ? 'Show late' : 'Show all') + '</button>' + edit('addBtn', ctx) + '</div>' :
+    var tools = ctx.sfh ? '<div class="sched-f">' + (going(ctx) || view.status !== 'all' ? '<button class="linkq" type="button" id="schedLate" aria-pressed="' + (view.status !== 'all') + '">' + (view.status === 'all' ? 'Show late' : 'Show all') + '</button>' : '') + edit('addBtn', ctx) + '</div>' :
       '<div class="sched-f"><button class="linkq" type="button"' + JP.fold.attrs('sched-tools', filtered) + '>Filter or export</button>' + edit('addBtn', ctx) + '</div>' + JP.fold.panel('sched-tools', '<div class="sched-f"><div class="seg" role="group" aria-label="View">' + ['gantt', 'list'].map(function (m) {
         return '<button type="button" data-view="' + m + '" aria-pressed="' + (view.mode === m) + '">' + (m === 'gantt' ? 'Timeline' : 'List') + '</button>';
       }).join('') + '</div>' +

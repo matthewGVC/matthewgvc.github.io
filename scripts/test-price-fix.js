@@ -67,6 +67,8 @@ check('not read back', [line([w('done', 2)]), over([w('done', 2)])], [['done', '
 check('read back', [line([w('done', 2)], row({}, { [CUR]: 1900000 })), over([w('done', 2)], row({}, { [CUR]: 1900000 }))], [null, null]);
 check('changed in Asana since', [line([w('done', 2)], row({}, { [CUR]: 1850000 })), over([w('done', 2)], row({}, { [CUR]: 1850000 }))], [null, null]);
 check('two saves, neither read back', over([w('done', 1, {}, { from: 1900000, to: 1800000 }), w('done', 3)]), 1800000);
+const then = (status, o) => [w(status, 1, o, { from: 1900000, to: 1800000 }), w('done', 3)];
+check('one that landed, then a try that came to nothing', [over(then('failed', { error: P.SAY.cap })), over(then('failed', { error: P.SAY.maybe })), over([w('waiting', 11, {}, { to: 1800000 }), w('done', 3)]), over(then('failed', { error: P.SAY.cap }), row({}, { [CUR]: 1900000 })), over(then('waiting'))], [1900000, 1900000, 1900000, null, 1800000]);
 check('waited too long', [line([w('waiting', 11)]), over([w('waiting', 11)]), line([w('failed', 20, { error: P.SAY.old })]), line([w('waiting', 1441)])],
   [['old', '$1,900,000 was not sent. Matt\'s computer may have been off. Save it again.', null], null, ['old', '$1,900,000 was not sent. Matt\'s computer may have been off. Save it again.', null], null]);
 const UN = ['unsure', 'Asana may or may not have $1,900,000. Check there before you try again.', null];
@@ -82,6 +84,7 @@ check('an older kind of row is no ask', [line([{ id: 'x', field: 'price', status
 
 /* ---------- the line under the large price ---------- */
 const as = (shown, r, rows) => P.aside(r || row(), shown, rows || [], now);
+check('beside another\'s price: what landed counts, whatever was tried after it', [as({ value: 2050000, source: 'DE' }, row({ de: { price: 2050000 } }), then('failed', { error: P.SAY.cap })), as({ value: 2050000, source: 'DE' }, row({ de: { price: 2050000 } }), then('waiting'))], ['Asana has $1,900,000. This page shows the last price from Elliman, $2,050,000.', 'Asana has $1,900,000. This page shows the last price from Elliman, $2,050,000.']);
 check('Elliman\'s price stays', as({ value: 2050000, source: 'DE' }), 'Asana has $2,000,000. This page shows the last price from Elliman, $2,050,000.');
 check('a typed rent', as({ value: 9200, source: 'typed' }, rent()), 'Asana has $9,000. The rent typed here, $9,200, shows first.');
 check('any other source', as({ value: 2050000, source: 'doc' }), 'Asana has $2,000,000. This page shows $2,050,000.');

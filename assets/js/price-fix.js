@@ -23,7 +23,7 @@
      lineOf(rows, row, now)            → the asking price's status line { kind, text, act } or null, newest row first
      contractLine(answer, now)         → { main, line, from, act }, from what contract_price() answered
      logNote(to, elliman)              → the log's line for a change the sync writes none for
-     SAY what a failed row stores; SAID the database's refusals; said(e)
+     SAY what a failed row stores; SAID the database's refusals; SINCE the same two for a form still open; said(e)
    ============================================================ */
 (function (global, factory) {
   'use strict';
@@ -149,10 +149,11 @@
     if (v === w.value.to) return false;
     return v === w.value.from || list.slice(1).some(function (x) { return landed(x, now) && x.value.field === f && (v === x.value.from || v === x.value.to); });
   }
+  /* a try that came to nothing changed no price: the one before it still counts */
   function overlay(rows, row, now) {
-    var list = asks(rows), w = list[0];
+    var list = asks(rows).filter(function (x) { return isOpen(x) ? age(x.asked_at, now) < WAIT_MS : x.status === 'done'; }), w = list[0];
     if (!w) return null;
-    return isOpen(w) && age(w.asked_at, now) < WAIT_MS || landed(w, now) && isOld(list, row, now) ? w.value.to : null;
+    return isOpen(w) || landed(w, now) && isOld(list, row, now) ? w.value.to : null;
   }
 
   var SAY = Object.assign({}, lib('FX').SAY, {
@@ -166,6 +167,8 @@
     'moved': 'This listing\'s stage has changed since the page loaded. Reload the page and look again.',
     'bad value': 'That price can\'t be saved here. Change it in Asana.'
   });
+  /* a form kept open while the page read the listing again: it shows the new price already, so there is nothing to reload */
+  var SINCE = { changed: 'The price changed while you were typing. Look at it again before you save.', moved: 'This listing\'s stage changed while you were typing. Look again before you save.' };
   function said(e) { return lib('FX').said(e, SAID); }
 
   function dayOf(iso) { return lib('FX').words(lib('FX').nyDay(Date.parse(iso))); }
@@ -203,7 +206,7 @@
 
   /* shown: the large price's own { value, source }. Source 'typed' is a rent typed here */
   function aside(row, shown, rows, now) {
-    var v = shown && num(shown.value), w = asks(rows)[0], a = w && w.status === 'done' ? overlay(rows, row, now) : null, src = shown && shown.source;   // one on its way isn't Asana's yet
+    var v = shown && num(shown.value), a = overlay(asks(rows).filter(function (w) { return w.status === 'done'; }), row, now), src = shown && shown.source;   // one on its way isn't Asana's yet
     if (a === null) a = held(row, 'current') !== null ? held(row, 'current') : held(row, 'original');
     if (!fits(row).ok || v === null || a === null || v === a || src === 'Asana') return '';
     return src === 'typed' ? 'Asana has ' + money(a) + '. The rent typed here, ' + money(v) + ', shows first.'
@@ -222,7 +225,7 @@
 
   function logNote(to, elliman) { var de = num(elliman); return 'Price in Asana changed to ' + money(to) + '.' + (de !== null && de !== to ? ' Elliman last showed ' + money(de) + '.' : ''); }
 
-  return { ASKING: ASKING, CONTRACT: CONTRACT, KIND: KIND, WAIT_MS: WAIT_MS, DAY_MS: DAY_MS, LOW: LOW, HIGH: HIGH, ASANA: ASANA, NAME: NAME, CONTRACTS: CONTRACTS, NO: NO, SEES: SEES, SAY: SAY, SAID: SAID,
+  return { ASKING: ASKING, CONTRACT: CONTRACT, KIND: KIND, WAIT_MS: WAIT_MS, DAY_MS: DAY_MS, LOW: LOW, HIGH: HIGH, ASANA: ASANA, NAME: NAME, CONTRACTS: CONTRACTS, NO: NO, SEES: SEES, SAY: SAY, SAID: SAID, SINCE: SINCE,
     num: num, money: money, held: held, fieldOf: fieldOf, fieldFor: fieldFor, saleRent: saleRent, fits: fits, fitsContract: fitsContract, read: read, refuse: refuse, question: question,
     says: says, contractSays: contractSays, asks: asks, overlay: overlay, lineOf: lineOf, aside: aside, contractLine: contractLine, logNote: logNote, said: said,
     isOn: function (sw, m, now) { return lib('FX').isOn(sw, m, now); }, isAway: function (sw, m, now) { return lib('FX').isAway(sw, m, now); } };

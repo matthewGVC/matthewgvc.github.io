@@ -842,7 +842,7 @@ async function writeRun(o, sr, out, now) {
       } else await updatePitch(pitch, t, false);
       return;
     }
-    if (planBy && !MAP.isClientSide(t)) {
+    if (planBy && !MAP.isClientSide(t) && !noSide(t)) {
       const pr = planBy.get(t.gid);
       if (!pr) {                                        // not on the plan: cached; closed ones decided for good
         if (MAP.isGvcListing(t) && CLOSED.indexOf(st.stage) !== -1) entry.ignored = true;

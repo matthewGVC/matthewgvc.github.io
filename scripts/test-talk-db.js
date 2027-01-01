@@ -197,7 +197,7 @@ const sha = s => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
   check('no sign-in adds a row itself', everyone.filter(w => !/row-level security|permission denied/.test(ins[w])), []);
 
   /* ---------- nothing else holds the text ---------- */
-  check('the only triggers on the queue', (await q("select tgname from pg_trigger where tgrelid = 'public.asana_writes'::regclass and not tgisinternal order by 1")).map(r => r.tgname), ['forget_comment_text', 'one_ask_at_a_time']);
+  check('the only triggers on the queue', (await q("select tgname from pg_trigger where tgrelid = 'public.asana_writes'::regclass and not tgisinternal order by 1")).map(r => r.tgname), ['asana_writes_no_buyers', 'forget_comment_text', 'one_ask_at_a_time']);
   await again(); await helper("status = 'done'");
   check('nothing in the changes, the notices or the runs', (await q("select (select count(*) from public.changes c where c::text ilike '%Secret%') + (select count(*) from public.notices x where x::text ilike '%Secret%') + (select count(*) from public.sync_runs r where r::text ilike '%Secret%') + (select count(*) from public.asana_writes w where w::text ilike '%Secret%') as n"))[0].n, 0);
 

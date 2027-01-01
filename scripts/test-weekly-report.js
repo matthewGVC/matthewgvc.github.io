@@ -49,6 +49,48 @@ const n = R.build({ properties: [prop()], changes: [{ property_id: 'p1', at: '20
   { property_id: 'p1', at: '2026-11-01T11:00:00Z', field: 'piece:showsheet', new_value: 'x.pdf', note: 'Showsheet made' }] }, { today: '2026-11-02' });
 check('notes under What changed; pieces made under Marketing', [/What changed this week[\s\S]*appraisal/.test(n.html), /Made this week[\s\S]*1 Test St/.test(n.html), /x\.pdf/.test(n.html)], [true, true, false]);
 
+/* one street name in two towns: each says its town, and neither's news is read as the other's. One town, or New York, adds nothing */
+{
+  const h = (id, town, o) => prop(Object.assign({ id, slug: 's-' + id, label: '12 Sample Ct', stage: 'Live', core: { address: '12 Sample Ct', city: town }, milestones: {}, created_at: '2026-01-01T12:00:00Z' }, o));
+  const ch = [{ property_id: 'a', field: 'stage', old_value: 'Live', new_value: 'In contract', at: '2026-11-01T10:00:00Z', source: 'Asana' }, { property_id: 'b', field: 'price', old_value: 900000, new_value: 850000, at: '2026-11-01T11:00:00Z', source: 'Asana' }];
+  const say = l => R.build({ properties: l, changes: ch }, { today: '2026-11-02' }).html.split('What changed this week')[1] || '';
+  const two = say([h('a', 'Rumson', { stage: 'In contract' }), h('b', 'Toms River')]);
+  check('two towns: each home has its own line, link and town', [/s-a"[^>]*>12 Sample Ct, Rumson<[\s\S]*Moved to In contract/.test(two), /s-b"[^>]*>12 Sample Ct, Toms River<[\s\S]*850,000/.test(two)], [true, true]);
+  check('Wall and Wall Township are one town, and a town nobody knows adds nothing', [say([h('a', 'Wall', { stage: 'In contract' }), h('b', 'Wall Township')]), say([h('a', 'Wall', { stage: 'In contract' }), h('b', '')])].map(x => /Sample Ct, /.test(x)), [false, false]);
+  check('New York\'s town tells no homes apart', /Sample Ct, /.test(say([h('a', 'New York', { market: 'NYC', stage: 'In contract' }), h('b', 'Brooklyn', { market: 'NYC' })])), false);
+  const CH = require('../helper/weekly/changed.js'), devs = CH.ownNames([{ id: 'd', type: 'development', market: 'NJ', name: '12 Sample Ct', facts: { town: 'Brielle' } }, { id: 'a', type: 'listing', market: 'NJ', name: '12 Sample Ct' }], { properties: [h('a', 'Rumson')] });
+  check('a development and a listing in two towns', devs.map(j => [j.name, j.baseName]), [['12 Sample Ct, Brielle', '12 Sample Ct'], ['12 Sample Ct, Rumson', '12 Sample Ct']]);
+}
+/* a unit Elliman has dropped isn't counted Active; a built house that is a listing isn't under New developments as well */
+{
+  const fig = r => r.counts.live, d = o => Object.assign({ id: 'dB', slug: 'sample', label: 'Sample Tower', market: 'FL', status: 'active', milestones: {}, facts: {}, overview: {} }, o);
+  const u = (id, list) => prop({ id, slug: 'u' + id, label: 'Sample Tower - ' + id, market: 'FL', stage: 'Live', dev_project_id: 'dB', core: { address: 'Sample Tower', unit: id }, milestones: {}, match: { list } });
+  check('a unit not on Elliman is not in the Active figure', fig(R.build({ properties: [u('A', []), u('B', [{ code: 'M44', key: 'M44', text: 'x', values: { lastSeen: '2026-10-20' } }])], devProjects: [d({ facts: { kind: 'building' } })] }, { today: '2026-11-02' })), 1);
+  const step = done => ({ sections: [], tasks: [{ gid: '1', name: 'Certificate of occupancy', dueOn: '2026-09-01', completed: done }] });
+  const house = (stage, done) => R.build({ properties: [prop({ id: 'b1', slug: 'b1', label: '12 Sample Ct', stage, dev_project_id: 'dB', core: { address: '12 Sample Ct' }, milestones: {}, asana: { section: 'Active' } })],
+    devProjects: [d({ label: '12 Sample Ct', market: 'NJ', house_listing_id: 'b1', facts: { homes: 1 }, schedule: step(done) })] }, { today: '2026-11-02' }).html;
+  check('the heading reads month first', />?The week to November&nbsp;2|The week to November 2/.test(house('Live', true)), true);
+  check('a finished house on the market leaves New developments; one with a step open stays', [/1 of 1 done/.test(house('Live', true)), /0 of 1 done/.test(house('Live', false))], [false, true]);
+  check('one with a step open is a listing in the totals, not a development in work too', [/0 of 1 done, counted in the listings/.test(house('Live', false)), /0 in work/.test(house('Live', false)), /1 in work/.test(house('Live', false))], [true, true, false]);
+}
+
+{
+  const CHG = require('../helper/weekly/changed.js'), L = (id, city, x) => ({ id, type: 'listing', market: 'NJ', name: '12 Sample Ct', city, ...x }), D = (facts, x) => ({ id: 'd', type: 'development', market: 'NJ', name: '12 Sample Ct', facts, ...x });
+  const own = (jobs, dev) => CHG.ownNames(jobs, { properties: jobs.concat(...jobs.map(j => j.homes || [])).filter(j => j.type !== 'development').map(j => ({ id: j.id, core: { city: j.city }, dev_project_id: j.of })), devProjects: dev || [] });
+  const names = (...a) => own(...a).map(j => j.name), row = [{ id: 'd', house_listing_id: 'h', facts: { town: 'Sea Bright' } }];
+  check('a development and its own house share one town, whichever of them says it', [names([D({ town: 'Sea Bright' }), L('h', 'Rumson')], row), names([D({}), L('h', 'Rumson'), L('x', 'Toms River')], [{ id: 'd', house_listing_id: 'h', facts: {} }])],
+    [['12 Sample Ct', '12 Sample Ct'], ['12 Sample Ct, Rumson', '12 Sample Ct, Rumson', '12 Sample Ct, Toms River']]);
+  check('beside another town, one town spelled two ways is written one way', [names([L('a', 'Wall Township'), L('b', 'Wall'), L('c', 'Toms River')]), names([L('a', 'RUMSON, NJ'), L('b', 'RUMSON'), L('e', 'Rumson'), L('c', 'Toms River')])],
+    [['12 Sample Ct, Wall', '12 Sample Ct, Wall', '12 Sample Ct, Toms River'], ['12 Sample Ct, Rumson', '12 Sample Ct, Rumson', '12 Sample Ct, Rumson', '12 Sample Ct, Toms River']]);
+  check('a home tied to its development by the link alone shares its town too', [names([D({ town: 'Sea Bright' }), L('h', 'Rumson', { of: 'd' })]), names([D({}), L('h', 'Rumson', { of: 'd' }), L('x', 'Toms River')]), own([D({}, { homes: [L('k', 'Rumson', { of: 'd' })] }), L('x', 'Toms River')]).map(j => [j.name].concat((j.homes || []).map(h => h.name)))],
+    [['12 Sample Ct', '12 Sample Ct'], ['12 Sample Ct, Rumson', '12 Sample Ct, Rumson', '12 Sample Ct, Toms River'], [['12 Sample Ct, Rumson', '12 Sample Ct, Rumson'], ['12 Sample Ct, Toms River']]]);
+  check('a state is no town, and a town typed small is written as the others have it', [names([L('a', 'Rumson'), L('b', 'NJ'), L('c', 'Toms River')]), names([L('a', 'wall'), L('b', 'Wall Township'), L('c', 'Toms River')])],
+    [['12 Sample Ct, Rumson', '12 Sample Ct', '12 Sample Ct, Toms River'], ['12 Sample Ct, Wall Township', '12 Sample Ct, Wall Township', '12 Sample Ct, Toms River']]);
+  const two = own([D({ town: 'Rumson' }, { homes: [L('k', null)] }), L('c', 'Toms River')]);
+  check('a home listed under its development says the town too, and the row it came from is left as it was', [two[0].name, two[0].homes[0].name, two[1].name], ['12 Sample Ct, Rumson', '12 Sample Ct, Rumson', '12 Sample Ct, Toms River']);
+}
+check('a listing new this week says Active, never Live', /New on the board, (Active|Live)/.exec(R.build({ properties: [prop({ stage: 'Live', milestones: {}, created_at: '2026-11-01T12:00:00Z' })] }, { today: '2026-11-02' }).html)[1], 'Active');
+
 /* Marketing's Out of date line names the piece (it printed "[object Object]"), and the listing the sync is tested on is nowhere */
 {
   const T = require('../assets/js/piece-stale.js'), real = T.stale;

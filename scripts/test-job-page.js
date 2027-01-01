@@ -5855,6 +5855,13 @@ function part(n) {
     check('old price: no change, no line; the two sources; a folder that isn\'t there', [await shown(same), await shown(sides), (await shown(gone)).replace(/[A-Z][a-z]{2} \d+(, \d{4})?/, 'DAY')],
       ['', 'Elliman and Asana have different prices', 'Price changed DAYWe couldn\'t check the folder']);
 
+    // a newer file that may only be a part of it: a scan that marks it keeps the old one on the line, and one from before the marks says it can't tell
+    const beside = (o, marks) => { const r = cut(), s = r.properties[0].scan; r.documents = []; s.pieces.brochure = [{ name: 'brochure.pdf', modified: iso(NOW - 20 * 864e5), archived: false }, Object.assign({ name: 'logo.pdf', modified: iso(NOW - 864e5), archived: false }, o)]; if (marks) s.marks = 1; return r; };
+    for (const [n, rows, want] of [['marked', beside({ work: true }, 1), 'Brochure, saved DAY. We can\'t read its price.'], ['before the marks', beside(), 'Brochure. We can\'t tell if it has the new price.'], ['a finished one', beside({}, 1), null]]) {
+      x = await go(OPS, rows, { phone: true }); await x.page.click('#oldPrice .op-h');
+      check('old price: last night\'s scan, a newer file beside the old brochure: ' + n, [(await lines(x.page)).find(l => /^Brochure/.test(l)) || null, x.errors], [want, []]); await x.ctx.close();
+    }
+
     x = await go(OPS, cut(), { phone: true }); q = x.page; await q.click('#oldPrice .op-h');
     check('old price: phone', [await q.evaluate(() => document.documentElement.scrollWidth), await q.$$eval('#oldPrice button', e => e.filter(b => b.getBoundingClientRect().height < 44).length)], [375, 0]);
     if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/oldprice-phone.png', fullPage: true });

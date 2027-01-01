@@ -142,8 +142,9 @@ function scanFolder(abs, opts) {
       weeks[wk] = (weeks[wk] || 0) + 1;
       const day = t.toISOString().slice(0, 10);
       const reference = RULES.planPlace(trail.concat(e.name).join('/')) === 'design';   // Floorplan/Design holds what a plan is drawn from
+      const working = RULES.inWorkFolder(trail.concat(e.name).join('/'));
       PIECES.forEach(([k, re]) => {
-        if (k === 'floorplan' && reference) return;
+        if ((k === 'floorplan' && reference) || working) return;
         if (trail.some(seg => re.test(seg)) && (!first[k] || day < first[k])) first[k] = day;
       });
       if (trail.length === 1 && /^(photos?|pictures)$/i.test(trail[0]) && /\.(jpe?g|png|tiff?|heic|webp)$/i.test(e.name) && (!loosePhoto || day < loosePhoto)) loosePhoto = day;
@@ -204,18 +205,24 @@ function treeOf(abs, depth) {
 
 /* what the job page and the phone show without Drive: the folder's link, the newest 5 files of each kit
    piece with their links, the health notes and counts, the details doc. Names of allowed files only. */
+/* the printed pieces, by the name of the folder a finished one sits in. marks: 1 says this scan tells a finished piece from what it was made with (old-price.js) */
+const PRINTED = { showsheet: /showsheet/i, brochure: /brochure/i, postcard: /postcard/i, signage: /sign/i };
 function richScan(abs, tree, r) {
   const h = HEALTH.health(tree, { market: r.market, driveRoot: String(r.drive_folder || '').split('/')[0], isNew: false });
   const pieces = {};
   HEALTH.KEYS.forEach(k => {
     const loose = f => f.path.indexOf('/') === -1 ? 1 : 0;   // a file loose at the top ranks after one in the piece's own folder
     const design = f => k === 'floorplan' && RULES.planPlace(f.path) === 'design';   // a reference a plan is drawn from, never the plan
-    const aside = f => f.archived || design(f) ? 1 : 0;   // these rank last, so they never push the real file off the five
-    const list = (h.pieces[k] || []).slice().sort((a, b) => (aside(a) - aside(b)) || (loose(a) - loose(b)) || (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0)).slice(0, 5);
+    const work = f => RULES.inWorkFolder(f.path);   // what a piece was made with (Brochure/Links), never the piece
+    const under = f => /\.(jpe?g|png|webp)$/i.test(f.name) && PRINTED[k] && f.path.indexOf('/') !== -1 && !PRINTED[k].test(f.path.split('/').slice(-2)[0].replace(/[^a-z]/gi, ''));   // a picture further down than the piece's own folder
+    const aside = f => PRINTED[k] && !f.archived && work(f) ? 3 : f.archived || design(f) ? 2 : PRINTED[k] && !/\.(pdf|jpe?g|png|webp)$/i.test(f.name) ? 1 : 0;   // these rank last, so they never push the real file off the five; a current .ai or Word file still comes before an old one
+    const all = (h.pieces[k] || []).slice().sort((a, b) => (aside(a) - aside(b)) || (loose(a) - loose(b)) || (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0)), list = all.slice(0, 5);
+    const own = PRINTED[k] && all.find(f => !aside(f) && !under(f));   // newer pictures further down never push the finished one off the five
+    if (own && !list.includes(own)) list[4] = own;
     if (list.length) pieces[k] = list.map(f => Object.assign({ name: f.name, modified: f.modified, archived: !!f.archived,
-      url: driveLink(path.join(abs, ...f.path.split('/')), false) }, f.path.indexOf('/') === -1 ? { top: true } : {}, design(f) ? { design: true } : {}));
+      url: driveLink(path.join(abs, ...f.path.split('/')), false) }, f.path.indexOf('/') === -1 ? { top: true } : {}, design(f) ? { design: true } : {}, work(f) ? { work: true } : {}, under(f) ? { under: true } : {}));
   });
-  return { folderUrl: driveLink(abs, true), pieces, health: { notes: h.notes, counts: h.counts }, detailsDoc: h.detailsDoc };
+  return { folderUrl: driveLink(abs, true), pieces, marks: 1, health: { notes: h.notes, counts: h.counts }, detailsDoc: h.detailsDoc };
 }
 
 /* A development's folder (overhaul 7b-1, 0023): they don't follow the job standard (Casa Avenida's
@@ -497,7 +504,7 @@ async function scanAll(o) {
    Only when the folder was there (exists) does its milestones merge as 'SSDG' and facts.diligence change, so a drive
    that isn't mounted never wipes anything. A step Asana still has open (overview.asanaOpen, kept by the sync) is never
    ticked by a folder's file date (D169). One update; a version conflict reads the row again and saves once more.
-   Folder names that mean nothing are logged for Matt, never guessed. */
+   Folder names that mean nothing are counted in the log, never guessed and never written there. */
 async function ssdgPass(o) {
   const { client, now, say, out } = o, at = now.toISOString();
   const rows = o.devs.filter(d => d.ssdg_folder && !d.archived_at && (!d.status || d.status === 'active' || d.status === 'finished'));
@@ -505,7 +512,7 @@ async function ssdgPass(o) {
     const read = SSDG.readProject(d0.ssdg_folder, { driveRoot: o.driveRoot, ssdgRoot: o.ssdgRoot });
     if (!read.exists) { say('South Street folder not found for ' + (d0.label || d0.slug) + ': ' + d0.ssdg_folder + '.'); continue; }
     out.ssdg++;
-    if (read.unmapped.length) say('South Street folder names with no meaning yet, ' + (d0.label || d0.slug) + ': ' + read.unmapped.join(', ') + '.');
+    if (read.unmapped.length) say('South Street folder names with no meaning yet, ' + (d0.label || d0.slug) + ': ' + read.unmapped.length + '.');   // a count only: a folder there can be named after a person
     let d = d0;
     for (let i = 0; i < 2; i++) {
       const open = (d.overview || {}).asanaOpen || {}, entries = {};

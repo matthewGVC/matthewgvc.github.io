@@ -40,11 +40,11 @@
   function free(ctx) { var l = line(ctx); return may(ctx) && !(l && l.kind === 'waiting') && !F().unread(st.rows, ctx.row, Date.now()); }
   function canAsk(ctx) { return free(ctx) && F().isOn(st.sw, ctx.row.market, st.at); }
   function away(ctx) { return free(ctx) && F().isAway(st.sw, ctx.row.market, st.at); }
-  /* was anything made for this listing? With `before`: is a piece the workspace made still the one from before then? */
+  /* was anything made for this listing (a file in Links or Design is what a piece was made with, never one)? With `before`: is a piece the workspace made still the one from before then? */
   function pieces(ctx, before) {
     var t = before ? Date.parse(before) : Infinity, scan = (ctx.row.scan && ctx.row.scan.pieces) || {};
     return (ctx.docs || []).some(function (d) { return d && d.built_at && !(Date.parse(d.built_at) >= t); }) ||
-      MADE.some(function (k) { return (scan[k] || []).some(function (f) { return f && !f.archived && !f.design && (!before || Date.parse(f.modified) < t); }); });
+      MADE.some(function (k) { return global.GVC_KIT.realFiles(scan[k], k).some(function (f) { return !f.archived && !f.design && (!before || Date.parse(f.modified) < t); }); });
   }
 
   /* ---------- the link and the status line ---------- */

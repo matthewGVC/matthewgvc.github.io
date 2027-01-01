@@ -267,6 +267,9 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       return { res, d, row: d.rows[0], logged };
     };
     const SAY = AW.STAGE_SAY;
+    { const asks = async (o, rows, json) => { const got = []; await run(stageAsana(o || {}), rows || [stageRow('lost')], json || '{"on":true}', { onSent: q => got.push([q.task_gid, q.field]) }); return got; };
+      check('read back (follow-write.js): a stage move that landed, or may have, and one a person made first; never one refused before Asana was asked', [await asks(), await asks({ failAdd: 500 }), await asks({ status: '🔴 In Contract', section: '🔴 In Contract' }), await asks({}, [stageRow('lost', { task_gid: 'other' })])],
+        [[['t9', 'stage']], [['t9', 'stage']], [['t9', 'stage']], []]); }
     const ON = '{"on":true}', STRAY = '{"on":true,"deals":true}';
 
     /* writeStage by itself: a section move, never a status */
@@ -494,10 +497,10 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('a bring-back with back as a string is the same: failed "switched off", no call', [r.row.status, r.row.error, a.calls], ['failed', SAY.dark, []]);
     /* a listing moved forward, with its date (0075) */
     { const D = MOVES.MOVE_DATES, DAY = '2026-12-17', AT = { 'go-active': ['Prep', '🛠️ In Prep to List', 's-act'], 'offer-in': ['Live', '🟢 Active', 's-ao'], signed: ['Accepted offer', '🤝 Accepted Offer/Attorney Review', 's-ic'], 'closed-open': ['In contract', '📝 In Contract', 's-post'], 'closed-done': ['In contract', '📝 In Contract', 's-done'], finished: ['Sold', '💰 Post-Closing', 's-done'] };
-      const go = async (move, o, row, json, extra) => { const F = MOVES.dateField(move), x = stageAsana(Object.assign({ status: null, section: AT[move][1], dates: F ? { [F]: null } : {} }, o || {})), h = home(json || BACK), logged = [], d = fakeDb([stageRow(move, Object.assign(F ? { stage_on: DAY, stage_from: null } : {}, row || {}))], [{ ...PROP, stage: AT[move][0], asana: { ...PROP.asana } }]);
+      const go = async (move, o, row, json, extra) => { const F = MOVES.dateField(move), x = stageAsana(Object.assign({ status: null, section: AT[move][1], dates: F ? { [F]: null } : {} }, o || {})), h = home(json || BACK), logged = [], back = [], d = fakeDb([stageRow(move, Object.assign(F ? { stage_on: DAY, stage_from: null } : {}, row || {}))], [{ ...PROP, stage: AT[move][0], asana: { ...PROP.asana } }]);
         if (extra && extra.count !== undefined) fs.writeFileSync(path.join(h, 'fix-write-count.json'), extra.count);
-        await AW.writeWaiting({ db: d, cfg: NYCFG, fetch: x.fetch, home: h, now: NOW, sections: new Map(), stageState: { at: 0 }, sleep: () => Promise.resolve(), log: m => logged.push(m) });
-        return { is: [d.rows[0].status, d.rows[0].error || null, writes(x), x.st.section], seen: d.rows[0].seen, date: F && x.bodies.length && x.bodies[0].data.custom_fields, props: d.propLog, calls: x.calls, h }; };
+        await AW.writeWaiting({ db: d, cfg: NYCFG, fetch: x.fetch, home: h, now: NOW, sections: new Map(), stageState: { at: 0 }, sleep: () => Promise.resolve(), log: m => logged.push(m), onSent: q => back.push(q.field) });
+        return { back, is: [d.rows[0].status, d.rows[0].error || null, writes(x), x.st.section], seen: d.rows[0].seen, date: F && x.bodies.length && x.bodies[0].data.custom_fields, props: d.propLog, calls: x.calls, h }; };
       const PUT = 'PUT /tasks/t9', to = m => 'POST /sections/' + AT[m][2] + '/addTask', name = m => SECS.find(s => s[0] === AT[m][2])[1];
       for (const m of Object.keys(AT)) { const g = await go(m), F = MOVES.dateField(m);
         check('forward ' + m + ': its date first, then the one move; nothing else is written or stored', [g.is, g.date || null, g.props], [['done', null, F ? [PUT, to(m)] : [to(m)], name(m)], F ? { ['d-' + F]: { date: DAY } } : null, []]);
@@ -519,6 +522,8 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
         [['done', null, [PUT, PUT, to('signed')], name('signed')], [['failed', SAY.dateNewer, [PUT], AT.signed[1]], { contractOn: '2026-12-05' }], ['done', null, [PUT, to('signed')], name('signed')]]);
       { const page = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'job-page', 'stage-ask.js'), 'utf8'); check('forward: the page knows the desktop app\'s words for a saved date', [SAY.dateOnly, SAY.dateAway, SAY.dateNewer].filter(s => !page.includes('\'' + s + '\'')), []); }
       check('forward: a teammate moves the task while the date is being saved: their move stands', (await go('signed', { onPut: st => { st.section = '🪦 Graveyard'; } })).is, ['failed', SAY.dateOnly, [PUT], '🪦 Graveyard']);
+      check('forward: the task is read again after the move, and after any stop that may have left Asana different from our page', await Promise.all([['signed'], ['signed', { failAdd: 400 }], ['signed', { failAdd: 500 }], ['signed', dates('2026-12-05')], ['signed', { section: '🪦 Graveyard' }]].map(async a => (await go(a[0], a[1])).back.length)), [1, 1, 1, 1, 1]);
+      check('forward: and not when nothing was sent and nothing had moved', [(await go('signed', null, null, ON)).back, (await go('signed', { completed: true })).back], [[], []]);
       check('forward: a second try finds the date there and writes only the move', (await go('signed', dates(DAY), { stage_from: null })).is[2], [to('signed')]);
       const today = JSON.stringify({ day: '2026-12-18', n: 60 }), used = await go('signed', null, null, null, { count: today }), one = await go('signed', null, null, null, { count: JSON.stringify({ day: '2026-12-18', n: 7 }) });
       check('forward: it counts in the day\'s 60 with the other dates; used up or unreadable, nothing is sent', [used.is.slice(0, 3), (await go('signed', null, null, null, { count: '{oops' })).is.slice(0, 3), JSON.parse(fs.readFileSync(path.join(one.h, 'fix-write-count.json'), 'utf8')).n], [['failed', SAY.dateCap, []], ['failed', SAY.dateCount, []], 8]);
@@ -988,7 +993,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     const mkDb = (rows, prop) => { const d = fakeDb(rows, [prop || P7()]); d.notes = []; d.insert = async (t, r) => { if (t !== 'changes') throw new Error('an insert it may not make'); d.notes.push(...r); return r; }; return d; };
     const go = async (a, rows, x) => {
       x = x || {}; const d = x.db || mkDb(rows, x.prop), logged = [], h = x.home || home(x.json === undefined ? ON : x.json, x.count);
-      const res = await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok', asana: { listings: LISTINGS } }, fetch: a.fetch, home: h, now: x.at || AT, sleep: () => Promise.resolve(), stageState: { at: 0 }, fixState: x.state || { at: 0 }, fixLooked: x.looked || new Set(), log: m => logged.push(m) });
+      const res = await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok', asana: { listings: LISTINGS } }, fetch: a.fetch, home: h, now: x.at || AT, sleep: () => Promise.resolve(), onSent: x.onSent, stageState: { at: 0 }, fixState: x.state || { at: 0 }, fixLooked: x.looked || new Set(), log: m => logged.push(m) });
       return { res, d, row: d.rows[0], logged, h, calls: a.calls.join(' ') };
     };
     const brief = r => [r.row.status, r.row.error || null, r.calls];
@@ -1100,6 +1105,9 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     { const h = home(ON); let n = null; const x = fake({ onPut: () => { n = JSON.parse(fs.readFileSync(path.join(h, 'fix-write-count.json'), 'utf8')).n; } }); await go(x, [FIX1()], { home: h });
       check('counted before the write is sent', n, 1); }
 
+    { const got = [], onSent = q => got.push(q.id); await go(fake(), [FIX1()], { onSent }); await go(fake({ held: { exclusiveExpiresOn: '2027-09-09' } }), [fr(END('2026-12-20', NEW), { id: 'f2' })], { onSent });
+      await go(fake({ held: { exclusiveExpiresOn: NEW } }), [fr(END('2026-12-20', NEW), { id: 'f3', status: 'working' })], { onSent });
+      check('read back: a date that landed, one Asana holds something newer for, and one found there after a stop', got, ['f1', 'f2', 'f3']); }
     // the app stopped part-way
     { const looked = new Set(), x = fake({ held: { exclusiveExpiresOn: NEW } }), d = mkDb([fr(END('2026-12-20', NEW), { status: 'working' })]);
       await go(x, null, { db: d, looked }); await go(x, null, { db: d, looked });
@@ -1184,14 +1192,15 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
         if (o.deaf && calls.some(c => c[0] === 'PUT')) throw new Error('no answer');
         return res(JSON.parse(JSON.stringify(world)));
       };
-      const run = () => AW.writeWaiting({ db, cfg: { asanaToken: 't' }, fetch, sleep: async () => {}, home: dir, now: () => clock.t, stageState: { at: 0 }, stepState: { at: 0 }, fixState: { at: 0 }, log: () => {} });
-      const out = await run(); if (o.twice) await run();
-      return { row, world, calls, words, out, writes: calls.filter(c => c[0] === 'PUT').map(c => [c[1], c[2]]), n: (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'step-write-count.json'), 'utf8')).n; } catch (e) { return null; } })() };
+      const run = () => AW.writeWaiting({ db, cfg: { asanaToken: 't' }, fetch, sleep: async () => {}, home: dir, now: () => clock.t, stageState: { at: 0 }, stepState: { at: 0 }, fixState: { at: 0 }, log: () => {}, onSent: q => back.push(q.task_gid) });
+      const back = [], out = await run(); if (o.twice) await run();
+      return { row, world, calls, words, out, back, writes: calls.filter(c => c[0] === 'PUT').map(c => [c[1], c[2]]), n: (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'step-write-count.json'), 'utf8')).n; } catch (e) { return null; } })() };
     };
     const said = r => [r.row.status, r.row.error, r.writes.length];
     let r = await go({ twice: true });
     check('step: a development\'s step is ticked: one write of `completed` and nothing else, once', [r.row.status, r.writes, r.n, r.row.seen], ['done', [['/tasks/55', { data: { completed: true } }]], 1, { completedAt: '2026-12-28T17:00:00.400Z' }]);
     check('step: the switch\'s word says its markets', r.words[0], 'on:NYC,NJ,FL');
+    check('step: a tick is read back once, and so is one with no answer', [r.back, (await go({ put: () => { throw new Error('no answer'); } })).back], [['55'], ['55']]);
     r = await go({ prop: {} }); check('step: a listing\'s folder step', [r.row.status, r.writes.length], ['done', 1]);
     r = await go({ row: { task_gid: '56' }, task: { gid: '56', parent: { gid: '50' }, memberships: [] } }); check('step: one inside a phase, under the phase the schedule names', said(r), ['done', null, 1]);
     r = await go({ task: { completed: true, completed_at: 'x' } }); check('step: ticked already: done, nothing sent, nothing to take back', [said(r), r.row.seen, r.n], [['done', null, 0], null, null]);

@@ -134,11 +134,12 @@ function ourHome(p, v, home, rows) {
       (!!named && matches(LINK.withoutDuplicate(named), { address: home.address, unit: home.unit }));
   });
 }
-/* the folder and listing asks still open */
+/* the folder and listing asks still open, but this listing's own */
 async function askedFor(db, p, home) {
-  const rows = (await db.select('folder_requests', { market: p.market }, 'id,address,unit,town,type,status', { where: ['status=in.(waiting,working)'], limit: REQUESTS_CAP })) || [];
+  const rows = (await db.select('folder_requests', { market: p.market }, 'id,property_id,address,unit,town,type,status', { where: ['status=in.(waiting,working)'], limit: REQUESTS_CAP })) || [];
   if (rows.length >= REQUESTS_CAP) throw stop(F.SAY.many);
   return rows.some(r => {
+    if (r.property_id && r.property_id === p.id) return false;
     const t = FR.homeTyped(r), x = t.clash || t.townClash ? r : t;
     return FF.sameHome(FF.homeOf({ address: x.address, unit: x.unit || '', city: x.town || '' }), home);
   });

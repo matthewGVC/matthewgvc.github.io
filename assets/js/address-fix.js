@@ -90,10 +90,11 @@
   function norm(p) { return String(p || '').replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/|\/$/g, ''); }
   var FOLDER = { follows: 'Its folder is renamed too, unless one with that name is already there.', stays: 'Its folder stays where it is. Ask Matt to move it.', building: 'Its folder may stay as it is. Ask Matt to check it.' };
   function folderLine(row, to) {
-    var W = lib('W'), have = norm(row.drive_folder).split('/'), town, want, up, wantUp;
+    var W = lib('W'), have = norm(row.drive_folder).split('/'), hood = tidy(((row.asana && row.asana.fields) || {})['📍 City/Hood']), town, want, up, wantUp;
     if (!row.drive_folder || (row.folder_state && row.folder_state !== 'linked')) return '';
     if (have.length > 1 && /^20\d\d\b.*\b(listing|rental|sale)\b/i.test(have[have.length - 1])) have.pop();   // a year folder inside the home's own
     town = lib('MK').get(row.market) && lib('MK').get(row.market).needsTownFolder && row.kind !== 'rental' ? have[have.length - 2] : '';
+    if (town && hood && town.toLowerCase() !== hood.toLowerCase()) return FOLDER.stays;   // Asana names another town: the follower leaves that folder alone (wantOf, helper/backfill/check.js)
     want = W.placeFolder({ market: row.market, type: row.kind === 'rental' ? 'rental' : 'resale', name: to, town: town }).path;
     if (!want) return FOLDER.stays;
     want = norm(want).split('/');

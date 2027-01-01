@@ -4809,7 +4809,6 @@ function part(n) {
       check('listed: never cleared, said in the form, nothing sent', [await text(q, '#datesErr'), await q.$eval('#datesForm', f => f.hidden), x.fixes.length], ['Listed can be changed but not cleared.', false, 0]);
       await q.fill('#da-listedOn', now); await q.click('#datesSave');
       check('listed: asks before anything is sent', [await text(q, '#datesSureText'), await text(q, '#datesYes'), await focusId(q), x.fixes.length], ['Save the new Listed date? Asana may add a Just Listed step. The person on it and anyone following the task may get an email.', 'Yes, save it', 'datesSureText', 0]);
-      if (process.env.SHOTS) for (const w of [390, 1280]) { await q.setViewportSize({ width: w, height: 900 }); if (await q.$eval('#datesSure', e => e.hidden)) await q.click('#datesSave'); await shot(q, 'listed-ask-' + w); }
       await q.click('#datesBack');
       check('listed: Back returns to what was typed', [await q.$eval('#datesForm', f => f.hidden), await q.$eval('#da-listedOn', i => i.value), x.fixes.length], [false, now, 0]);
       await q.click('#datesSave'); await q.waitForTimeout(700); await q.click('#datesYes'); await q.waitForSelector('#datesLine');
@@ -4824,6 +4823,8 @@ function part(n) {
       check('listed: ...then it is sent once', x.fixes.length, 1);
       await x.ctx.close();
 
+      if (process.env.SHOTS) for (const w of [390, 1280]) { const y = await see({ days }, { width: w, height: 900 }); await y.page.setViewportSize({ width: w, height: 900 }); await y.page.waitForTimeout(400); await y.page.evaluate(() => document.getElementById('datesBtn').click()); await y.page.fill('#da-listedOn', now); await y.page.evaluate(() => document.getElementById('datesSave').click());
+        await y.page.screenshot({ path: require('path').join(process.env.SHOTS, 'listed-ask-' + w + '.png') }); await y.ctx.close(); }
       const words = async (market, type) => {
         const y = await see({ days, sw: { detail: 'on:NYC,NJ,FL' }, prop: { market }, asana: { fields: Object.assign(fieldsOf(days), type ? { 'ℹ️ Property Type': type } : {}) } });
         await y.page.click('#datesBtn'); await y.page.fill('#da-listedOn', now); await y.page.click('#datesSave'); const w = await text(y.page, '#datesSureText'); await y.ctx.close(); return w; };

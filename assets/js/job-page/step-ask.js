@@ -4,6 +4,7 @@
      GVC_JP.stepAsk.mark(ctx, t)      → a development's open step: the small circle that asks, or ''
      GVC_JP.stepAsk.under(ctx, t)     → the line under a step: the question, where it stands, why it failed, or a finished one's Undo
      GVC_JP.stepAsk.said(ctx)         → the line at the top of the Schedule card once a step is done, with its Undo
+     GVC_JP.stepAsk.headNote(ctx)     → 'A change to check. ' for the card's heading while a step drawn there has a failure under it, or ''
      GVC_JP.stepAsk.wire(host, ctx, redraw)  → their controls, and the first read; redraw draws the card again
      GVC_JP.stepAsk.folder(ctx)       → a listing's Folder card: "Ticked in Asana: Create New Folder in Teams Files", with Undo ('' while there is none)
      GVC_JP.stepAsk.wireFolder(host, ctx)
@@ -49,7 +50,7 @@
     var w = newest(gid), esc = ctx.esc, m = st.msg[gid];
     if (m) return line('<span class="st-bad">' + esc(m) + '</span>', '', 'alert');
     if (going(w)) return line(age(w.asked_at) > 10 * MIN ? 'This is taking longer than it should. Check Asana.' : w.value.done ? 'Going to Asana' : 'Taking the tick off in Asana', '', 'status');
-    if (w && w.status === 'failed' && age(w.done_at || w.asked_at) < SHOW_FAIL) return line('<span class="st-bad">' + (w.error === STEP().SAY.maybe ? 'Asana did not answer, so it may have been changed. Check Asana.' : 'Asana could not be updated: ' + esc(w.error || STEP().SAY.away) + '.') + '</span>');
+    if (w && w.status === 'failed' && age(w.done_at || w.asked_at) < SHOW_FAIL) return line('<span class="st-bad">' + (w.error === STEP().SAY.maybe ? 'Asana did not answer, so it may have been changed. Check Asana before you try again.' : 'Asana could not be updated: ' + esc(w.error || STEP().SAY.away) + '.') + '</span>');
     return '';
   }
 
@@ -68,6 +69,8 @@
   }
   /* something to say under this step that a shut phase would hide */
   function news(ctx, t) { return isDev(ctx) && ready(ctx) && !(t.completed && st.undoing === t.gid) ? standing(ctx, t.gid) : ''; }
+  /* the card may be folded, so its heading says there is a failure to read under a step */
+  function headNote(ctx) { return isDev(ctx) && ready(ctx) && global.GVC_DEVBUILD.workItems(ctx.row.schedule).some(function (t) { return /class="st-bad"/.test(news(ctx, t)); }) ? 'A change to check. ' : ''; }
   function said(ctx) {
     if (!isDev(ctx) || !ready(ctx)) return '';
     if (st.undoing) {   // the step is among the finished ones, in a shut band: how its Undo goes is said up here
@@ -212,9 +215,9 @@
   /* drawn shut because the desktop app is quiet: the card says why, once */
   function quiet(ctx) { return isDev(ctx) && ready(ctx) && st.away && ((ctx.row.schedule || {}).tasks || []).some(function (t) { return !t.completed || undoable(t.gid); }); }
   function live(ctx) { return isDev(ctx) && ready(ctx) && st.on; }
-  return { mark: mark, under: under, news: news, said: said, quiet: quiet, live: live, wire: wire, folder: folder, wireFolder: wireFolder };
+  return { mark: mark, under: under, news: news, headNote: headNote, said: said, quiet: quiet, live: live, wire: wire, folder: folder, wireFolder: wireFolder };
   }
 
   var dev = unit(), home = unit();
-  JP.stepAsk = { mark: dev.mark, under: dev.under, news: dev.news, said: dev.said, quiet: dev.quiet, live: dev.live, wire: dev.wire, folder: home.folder, wireFolder: home.wireFolder };
+  JP.stepAsk = { mark: dev.mark, under: dev.under, news: dev.news, headNote: dev.headNote, said: dev.said, quiet: dev.quiet, live: dev.live, wire: dev.wire, folder: home.folder, wireFolder: home.wireFolder };
 })(window);

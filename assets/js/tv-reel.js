@@ -23,6 +23,7 @@
   // workspace-data.js DATE_LABEL says 'Contract signed' / 'Closed' for a date that has passed, and its planned words are different again
   // As the Overview's Coming up list has it (workspace-data.js): a Closing Date ahead of today is a data error, never a plan,
   // so it is not a date to show. That also keeps "Contract closing" from sitting beside a second "Closing".
+  function WS() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./workspace-data.js') : window.GVC_WS; }
   var DATE_KEYS = { contractOn: 'Contract signing', ccOn: 'Contract closing' };
 
   /* how long each scene holds, in milliseconds */
@@ -87,11 +88,11 @@
       out.push({ key: key, at: e.all_day ? '' : d.toISOString(), full: String(e.place || 'Open house'), what: 'Open house' + (e.all_day ? '' : ' · ' + clock(d)) });
     });
     (board.properties || []).forEach(function (p) {
-      var ms = p.milestones || {}, name = null;
+      var ms = p.milestones || {}, name = null, old = WS().leftOver(p.stage, ms);   // a deal that fell through leaves its dates behind
       Object.keys(DATE_KEYS).forEach(function (k) {
         var v = ms[k], on = typeof v === 'string' ? v : v && v.on;
         on = on ? String(on).slice(0, 10) : '';
-        if (!on || on < today || on > end) return;
+        if (!on || old[k] || on < today || on > end) return;
         if (name === null) { var j = byId[p.id]; name = j ? j.name : (p.label || ''); }
         if (!name) return;
         out.push({ key: on, at: '', full: name, what: DATE_KEYS[k] });

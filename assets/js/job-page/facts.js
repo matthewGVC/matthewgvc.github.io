@@ -74,10 +74,10 @@
     return asana !== null && asana !== undefined && String(asana) === String(w.value) ? '' : FX.failedText(w.error);
   }
 
-  /* a zip or lot size the workspace is still sending to Asana: nobody has to change it there */
+  /* a fact the workspace is still sending to Asana, from here or by Fix it here on the Errors page: nobody has to change it there */
   function sending(f, ctx) {
     var w = (ctx.factWrites || []).filter(function (x) { return x.field === f.name || (x.field === 'fix' && x.value && x.value[f.name]); })[0];
-    return !!w && w.field === f.name && (w.status === 'waiting' || w.status === 'working') && !(global.GVC_ASANA_FIX && global.GVC_ASANA_FIX.stale(w, Date.now()));
+    return !!w && (w.status === 'waiting' || w.status === 'working') && !(global.GVC_ASANA_FIX && global.GVC_ASANA_FIX.stale(w, Date.now()));
   }
 
   /* the job's own page on Elliman and its Asana task, '' when there is none to open */
@@ -138,7 +138,8 @@
     });
     // the same words as the Errors page's line (M3, M4): Asana follows Elliman
     var saysOther = ways.some(function (o) { return o.source === 'Asana'; }) || !!old;
-    var inAsana = '<div class="fw hint" role="note">' + (link ? '<a target="_blank" rel="noopener" href="' + esc(link) + '">Change it in Asana</a>' : 'Change it in Asana') + '</div>';
+    // a task that is the home's other deal is not where this figure is changed
+    var inAsana = deal && !locked ? '' : '<div class="fw hint" role="note">' + (link ? '<a target="_blank" rel="noopener" href="' + esc(link) + '">Change it in Asana</a>' : 'Change it in Asana') + '</div>';
     if (locked) lines += inAsana;
     // stage 5: Elliman and Asana own these; where a new value starts is GVC_FACTS.homeOf
     if (f.readonly === true) {

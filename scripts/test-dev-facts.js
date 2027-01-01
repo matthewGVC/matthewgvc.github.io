@@ -134,7 +134,7 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     check('owner: every field listed, the empty ones say so', (await facts(q)).map(x => x[0]), ['town', 'units', 'completion', 'developer', 'architect', 'builder', 'interiors', 'size', 'website', 'kind', 'asana']);
     check('owner: Not set', (await facts(q)).filter(x => x[0] === 'architect')[0][1], 'Not set');
     check('owner: status control', await q.evaluate(() => [...document.querySelectorAll('#dfStatus button')].map(b => [b.textContent, b.getAttribute('aria-pressed')])),
-      [['Active', 'true'], ['Possible return', 'false'], ['Finished', 'false']]);
+      [['Active', 'true'], ['Paused', 'false'], ['Finished', 'false']]);
     await q.click('[data-edit="units"]');
     check('owner: number input for units, focused', await q.evaluate(() => [document.getElementById('dfIn').type, document.activeElement.id, document.getElementById('dfIn').value]), ['number', 'dfIn', '8']);
     await q.fill('#dfIn', '0');
@@ -160,7 +160,7 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     await q.click('[data-edit="builder"]'); await q.click('[data-edit="architect"]'); check('only looked at: the next one opens', await q.evaluate(() => [document.querySelectorAll('#dfIn').length, document.getElementById('dfMsg').textContent]), [1, '']); await q.click('#dfCancel');
     await q.click('[data-status="dormant"]');
     await q.waitForFunction(() => window.__reloads > 0);
-    check('status: saved with a change row', [o.saves[0].p_set, o.saves[0].p_changes], [{ status: 'dormant' }, [{ field: 'status', old_value: 'active', new_value: 'dormant', note: 'Status: Possible return.' }]]);
+    check('status: saved with a change row', [o.saves[0].p_set, o.saves[0].p_changes], [{ status: 'dormant' }, [{ field: 'status', old_value: 'active', new_value: 'dormant', note: 'Status: Paused.' }]]);
     await o.ctx.close();
 
     /* ---------- no completion on the row: Asana's open date, and it says so (D169) ---------- */
@@ -202,6 +202,13 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     await paste(q, 'https://app.asana.com/1/9/project/123456/list/77');
     check('Asana is asked for that one, and its name is shown first', [o.asked, await q.$eval('[data-fact="asana"]', e => e.innerText.replace(/\s+/g, ' ')), o.links], [[['POST', '/asana/project', { gid: '123456' }]], 'Asana project Asana calls it “610 Test Ave”. Link it Cancel', []]);
     if (process.env.SHOTS) { await q.screenshot({ path: process.env.SHOTS + '/41-owner-link-confirm.png', fullPage: true }); await q.setViewportSize({ width: 390, height: 844 }); await q.screenshot({ path: process.env.SHOTS + '/41-owner-link-confirm-390.png', fullPage: true }); }
+    // Enter checks the link; kept down, it goes no further: linking is a press of its own (M6)
+    { const h = await open(browser, { row: PLAIN, canEdit: true }); await h.page.click('#dfLink'); await h.page.fill('#dfUrl', 'https://app.asana.com/0/123456/list');
+      for (let i = 0; i < 12; i++) { await h.page.keyboard.down('Enter'); await h.page.waitForTimeout(40); }
+      await h.page.keyboard.up('Enter'); await h.page.waitForTimeout(150);
+      check('a held Enter asks Asana once, shows the name and links nothing', [h.asked.length, !!(await h.page.$('#dfLinkYes')), h.links], [1, true, []]);
+      check('the focus is on what Asana calls it, not on the button', await h.page.evaluate(() => [document.activeElement.id, document.activeElement.textContent]), ['dfAsk', 'Asana calls it “610 Test Ave”.']);
+      await h.page.keyboard.press('Tab'); await h.page.keyboard.press('Enter'); await h.page.waitForFunction(() => window.__reloads > 0); check('Tab, then Enter, links it', h.links.length, 1); await h.ctx.close(); }
     await q.click('#dfLinkYes'); await q.waitForFunction(() => window.__reloads > 0);
     check('linked at the row\'s version', o.links, [{ p_id: 'd3', p_version: 2, p_gid: '123456' }]); await o.ctx.close();
     for (const [app, want] of [[{ ok: false, why: 'none' }, 'Asana has no project with that link, or doesn’t show it to this account.'], [{ ok: false, why: 'archived' }, 'That project is archived in Asana.'], [{ ok: false, why: 'ours' }, 'That is one of the team’s own lists, not a development’s project.'],
@@ -274,6 +281,8 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     check('no note on another', await q.$$eval('#dfNote', l => l.length), 0);
     await q.fill('#dfIn', '2027-02-31'); await q.click('#dfSave');
     check('a day that doesn\'t exist is refused here', [await said(o), o.facts.length], ['That day doesn’t exist. Check it and try again.', 0]);
+    for (const s of ['31 February 2027', 'February 31, 2027', 'Sept 31 2027', '2/31/2027']) { await q.fill('#dfIn', s); await q.click('#dfSave'); check('...written another way: ' + s, [await said(o), o.facts.length], ['That day doesn’t exist. Check it and try again.', 0]); }
+    check('a real day, a season or a quarter is fine', await q.evaluate(() => ['28 February 2027', 'March 3rd, 2027', 'Spring 2027', 'Q4 2027', 'December 2027', '12/1/2027', 'Phase 2 2027'].map(s => GVC_JP.devFacts.noSuchDay(s))), Array(7).fill(false));
     await q.fill('#dfIn', '2028-02-29'); await q.click('#dfSave'); await q.waitForFunction(() => window.__reloads > 0);
     check('a real one is saved', o.facts.map(f => f.p_value), ['2028-02-29']); await o.ctx.close();
 

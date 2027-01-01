@@ -883,6 +883,48 @@ check('a one-house development that is a possible return keeps its house as its 
     W.changeTitle({ field: 'history', new_value: true })], ['From Asana\'s past listings', 'From past listings']);
 }
 
+/* ---------- which dates are an earlier deal's: the edges ---------- */
+{
+  const L = (stage, ms, since) => Object.keys(W.leftOver(stage, ms, since));
+  check('Accepted offer with the last contract day still there: a closing after this offer could be either\'s', W.leftOver('Accepted offer', { acceptedOfferOn: '2026-12-20', contractOn: '2026-09-01', boardInterviewOn: '2026-10-01', ccOn: '2027-02-15' }), { contractOn: 1, boardInterviewOn: 1, ccOn: 2 });
+  check('an offer on the day it came back is the new one', L('Live', { acceptedOfferOn: '2026-12-20', ccOn: '2027-02-15' }, '2026-12-20'), []);
+  check('a relisted home\'s old closing is the earlier sale\'s; a later one isn\'t; with no day known nothing is said', [L('Live', { closedOn: '2025-06-09' }, '2026-10-01'), L('In contract', { closedOn: '2026-12-01' }, '2026-10-01'), L('Live', { closedOn: '2025-06-09' })], [['closedOn'], [], []]);
+}
+
+/* ---------- an archived listing's steps: only what it reached (the listings audit, L2) ---------- */
+{
+  const go = (o, ch) => W.buildJobs({ properties: [Object.assign({ id: 'x', slug: 'x', label: 'x', kind: 'sale', market: 'NYC', stage: 'Archived', core: {}, milestones: {} }, o)], pitches: [], devProjects: [],
+    changes: (ch || []).map((c, i) => ({ id: i + 1, property_id: 'x', field: 'stage', old_value: c[0], new_value: c[1], at: '2026-0' + (i + 1) + '-05T15:00:00Z' })) }, '2026-11-20', { archived: true })[0];
+  check('archived from Prep: never sold, never active', go({}, [['Pitch', 'Prep'], ['Prep', 'Archived']]).steps, ['Pitch', 'Prep', 'Archived']);
+  check('archived with nothing known: no stage is claimed', go({}).steps, ['Pitch', 'Archived']);
+  check('archived after it was listed', go({ milestones: { listedOn: { on: '2026-05-01' } } }).steps, ['Pitch', 'Prep', 'Live', 'Archived']);
+  check('archived once sold keeps Sold; a rental keeps Rented', [go({ milestones: { closedOn: { on: '2026-05-01' } } }).steps.slice(-2), go({ kind: 'rental' }, [['Live', 'Rented'], ['Rented', 'Archived']]).steps.slice(-2)], [['Sold', 'Archived'], ['Rented', 'Archived']]);
+  check('a closing still to come is not a sale', go({ milestones: { closedOn: { on: '2027-05-01', planned: true } } }).steps, ['Pitch', 'Archived']);
+  check('it stands at Archived', (j => j.steps[j.stageIdx])(go({})), 'Archived');
+}
+
+/* ---------- a deal that fell through leaves its dates in Asana: none of them is this listing's next date (the listings audit, L1) ---------- */
+{
+  const T = '2026-11-20', D = o => { const m = {}; Object.keys(o).forEach(k => { m[k] = { on: o[k], planned: o[k] > T }; }); return m; };
+  const LOST = { listedOn: '2026-09-01', acceptedOfferOn: '2026-10-01', contractOn: '2026-10-20', boardApprovedOn: '2026-12-01', ccOn: '2026-12-15' };
+  const go = (stage, dates, since, kind) => W.buildJobs({ properties: [{ id: 'x', slug: 'x', label: 'x', kind: kind || 'sale', market: 'NYC', stage, core: {}, milestones: D(dates), asana: { statusSince: since } }] }, T)[0];
+  const says = j => [(W.keyDate(j, T) || {}).text, W.comingUp([j], T, 60).soon.map(l => l.label), W.dateLine(j, T, 14).text];
+  check('lost deal: back on the market, nothing of the deal is next or coming up', says(go('Live', LOST, '2026-11-10')), ['Active since Sep 1', [], 'Active since Sep 1']);
+  check('lost deal: the same with no day known for the move', says(go('Live', LOST, null)), ['Active since Sep 1', [], 'Active since Sep 1']);
+  check('lost deal: and for a rental', says(go('Live', LOST, '2026-11-10', 'rental'))[1], []);
+  check('lost deal: its dates are all still listed, each said to be the earlier deal\'s, none a plan', go('Live', LOST, '2026-11-10').dates.map(d => [d.label, d.on, d.planned]),
+    [['Listed', '2026-09-01', false], ['Accepted offer (earlier deal)', '2026-10-01', false], ['Contract signed (earlier deal)', '2026-10-20', false], ['Board approved (earlier deal)', '2026-12-01', false], ['Contract closing (earlier deal)', '2026-12-15', false]]);
+  check('lost deal: an exclusive\'s end is not a deal\'s date', says(go('Live', Object.assign({ exclusiveExpiresOn: '2026-12-10' }, LOST), '2026-11-10'))[1], ['Exclusive expires']);
+  const next = Object.assign({}, LOST, { acceptedOfferOn: '2026-11-18' });
+  check('a new offer: the last deal\'s contract, board and closing days are not its own', [says(go('Accepted offer', next, '2026-11-18')), Object.keys(W.leftOver('Accepted offer', D(next)))], [['No closing date', [], 'No closing date'], ['contractOn', 'boardApprovedOn', 'ccOn']]);
+  check('a new offer: a closing day after it is one to check, one before it is the last deal\'s', go('Accepted offer', Object.assign({}, next, { boardInterviewOn: '2026-11-02' }), '2026-11-18').dates.filter(d => d.old).map(d => d.label), ['Contract signed (earlier deal)', 'Board interview (earlier deal)', 'Board approved (maybe the earlier deal\'s, check Asana)', 'Contract closing (maybe the earlier deal\'s, check Asana)']);
+  check('a new offer with no contract yet keeps the closing day it was given', says(go('Accepted offer', { acceptedOfferOn: '2026-11-18', ccOn: '2026-12-30' }, '2026-11-18'))[1], ['Contract closing']);
+  check('a first deal is as it was, offer and contract', ['Accepted offer', 'In contract'].map(s => says(go(s, LOST, '2026-10-20'))[1]), [['Board approval', 'Contract closing'], ['Board approval', 'Contract closing']]);
+  check('a new deal put in before its stage is moved keeps its dates', says(go('Live', Object.assign({}, LOST, { acceptedOfferOn: '2026-11-15', contractOn: '2026-11-19' }), '2026-11-10'))[1], ['Board approval', 'Contract closing']);
+  check('a sold listing keeps every date', go('Sold', Object.assign({ closedOn: '2026-11-15' }, LOST), '2026-11-15').dates.some(d => d.old), false);
+  check('a page that reads the day alone gets the same answer', W.buildJobs({ properties: [{ id: 'x', slug: 'x', label: 'x', stage: 'Live', core: {}, milestones: D({ acceptedOfferOn: '2026-11-15', ccOn: '2026-12-15' }), status_since: '2026-11-10' }] }, T)[0].dates.map(d => !!d.old), [false, false]);
+}
+
 /* ---------- the row's one date and Coming up (stage 11b) ---------- */
 {
   const T = '2026-12-14';

@@ -70,6 +70,25 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
   check('unit renamed: a changes row per row, from the Helper, no user_id', [logged.length, logged[0].source, 'user_id' in logged[0], logged[0].old_value, logged[0].new_value],
     [2, 'Helper', false, NYC + '/400 E59/4H', NYC + '/400 E59/3H']);
 
+  // Errors goes by the folder's new name at once, not from the next nightly scan: no "The folder should be" the old one, whichever way it was renamed
+  { const codes = p => ((p.match || {}).list || []).map(m => m.code).filter(c => c === 'M32'), other = deal('404 E59 - 9Z', NYC + '/404 E59/9Z', { scan: { folderRule: { want: 'x', renames: [] } } });
+    mk(NYC + '/404 E59/1A');
+    const q = deal('404 E59 - 1B', NYC + '/404 E59/1A', { stage: 'Prep', scan: { health: { a: 1 }, folderRule: { want: NYC + '/404 E59/1A', renames: [] } } });
+    let d2 = fakeDb([q, other], [said(q)]); await go(d2);
+    check('the rule follows the name, the rest of the scan stays, and no line is left', [q.scan, codes(q)], [{ health: { a: 1 }, folderRule: { want: NYC + '/404 E59/1B', renames: [] } }, []]);
+    check('no other listing is touched', [other.match, other.scan.folderRule.want], [undefined, 'x']);
+    Object.assign(q, { label: '404 E59 - 1A', match: { list: [{ code: 'M32', key: 'M32:' + q.id, text: 'The folder should be x.' }], dismissed: {} } }); q.asana.name = q.label;
+    d2 = fakeDb([q], [said(q)]); await go(d2);
+    check('renamed back: a line written in between goes', [q.drive_folder, q.scan.folderRule.want, codes(q)], [NYC + '/404 E59/1A', NYC + '/404 E59/1A', []]);
+    Object.assign(q, { label: '404 E59 - 1C' }); q.asana.name = q.label;
+    d2 = fakeDb([q], [said(q)], null, null, (t, patch) => !!patch.scan); const r2 = await go(d2);
+    check('the rule can\'t be saved: the rename stands and the job goes on', [r2.renamed.length, r2.stopped === undefined, q.drive_folder], [1, true, NYC + '/404 E59/1C']);
+    // a sale and its rental in the sale's folder, both renamed: the rental's rule follows too, in the same run
+    mk(NYC + '/455 E59/1A/2027 Rental');
+    const rule = () => ({ folderRule: { want: NYC + '/455 E59/1A', renames: [] } }), sale = deal('455 E59 - 1B', NYC + '/455 E59/1A', { scan: rule() }), rent = deal('455 E59 - 1B', NYC + '/455 E59/1A/2027 Rental', { kind: 'rental', scan: rule() });
+    d2 = fakeDb([sale, rent], [said(sale), said(rent)]); await go(d2);
+    check('a sale and its rental, both renamed: neither asks for the old name', [sale.scan.folderRule.want, rent.scan.folderRule.want, rent.drive_folder, codes(sale), codes(rent)], [NYC + '/455 E59/1B', NYC + '/455 E59/1B', NYC + '/455 E59/1B/2027 Rental', [], []]); }
+
   // the same mismatch with no new changes row, or an old one: nothing
   mk(NYC + '/401 E59/4H');
   const b = deal('401 E59 - 3H', NYC + '/401 E59/4H');

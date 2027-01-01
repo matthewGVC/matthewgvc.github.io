@@ -32,7 +32,7 @@
     var m = JP.drive.mode(ctx), r = null;
     try {
       r = global.GVC_OLD_PRICE.list(Object.assign({ row: ctx.row, changes: ctx.changes, posts: ctx.posts, docsUnread: ctx.docsUnread,
-        noFolder: m === 'none' || !!x.lost, pending: !x.live && !x.lost && !failed && (m === 'checking' || m === 'live') }, x));
+        failed: !!failed, noFolder: m === 'none' || !!x.lost, pending: !x.live && !x.lost && !failed && (m === 'checking' || m === 'live') }, x));
     } catch (e) { return ''; }   // a record it can't read never takes the card down
     last = x;
     if (!r) return '<div id="oldPrice" hidden></div>';

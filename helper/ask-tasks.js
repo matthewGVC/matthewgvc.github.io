@@ -249,8 +249,8 @@ async function known(db, home, log) {
   try { readFile(path.join(home, IDS), []).forEach(g => gids.add(String(g))); } catch (e) { say('ask tasks: the numbers kept here could not be read, so the database\'s alone are left out of the hints: ' + e.message); }
   try {
     (await db.select('piece_ask_tasks', null, 'ask_id,task_gid')).forEach(t => { if (t.task_gid) gids.add(String(t.task_gid)); });
-    const open = await db.select('piece_ask_tasks', {}, 'ask_id,piece_asks(what,change,job_name)', { where: ['state=in.(sending,unsure)'] });
-    open.forEach(t => { if (t.piece_asks) names.add(A.title(t.piece_asks) + ', ' + t.piece_asks.job_name); });
+    const open = (await db.select('piece_ask_tasks', {}, 'ask_id', { where: ['state=in.(sending,unsure)'] })).map(t => t.ask_id);
+    if (open.length) (await db.select('piece_asks', {}, 'id,what,change,job_name', { where: ['id=in.(' + open.join(',') + ')'] })).forEach(a => names.add(A.title(a) + ', ' + a.job_name));
   } catch (e) { say('ask tasks: piece_ask_tasks could not be read, so only the numbers kept here are left out of the hints: ' + e.message); }
   return { gids, names };
 }

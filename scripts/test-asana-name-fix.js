@@ -293,6 +293,9 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     db.T.changes.push({ property_id: 'p-h1', field: 'asana name', old_value: '200 E 57 - 17A', note: 'Not renamed in Asana: another reason', source: 'Helper', at: '2026-11-08T16:00:00Z' });
     await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: new Date('2026-11-09T15:00:00Z') });
     check('fixNames: after another reason, it is written down again', said(), 3);
+    const sel = db.select; db.select = async (t, m, c, o) => { if (t === 'changes' && o && o.limit === 1) throw new Error('away'); return sel.call(db, t, m, c, o); };
+    const r4 = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: new Date('2026-11-10T15:00:00Z') });
+    check('fixNames: what was said before can\'t be read: nothing is written twice, and the run goes on', [r4.failed, said()], [1, 3]);
   }
   {
     const tasks = {}, rows = [];

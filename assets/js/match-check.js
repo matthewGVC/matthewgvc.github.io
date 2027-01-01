@@ -17,22 +17,22 @@
              drive    live Drive, when the page has it: { folderId, folderUrl,
                       found, pieces } (M6's "points elsewhere", M7, M8)
              roster   GVC_ROSTER; initials GVC_ROSTER_INITIALS (browser default:
-                      the window's); people asana_people rows, latest only
+                      the window's); people asana_people rows, latest only; null: not known, so a line already stored for M16 stays
              now      Date or ISO (default: now); days are New York days
              prev     the stored match ({ list, dismissed, waiting }, default
                       job.match): where the day a mismatch was first found comes from
              deListings  de_listings rows (M19; the helper passes them, the page
                       doesn't, so the page never makes M19 itself)
              library  the workspace rows with no stage (M20; the helper's)
-             devs     dev_projects rows (M29; the helper's)
+             devs     dev_projects rows (M29; the helper's). deListings and devs null: couldn't be read, so stored M19 and M29 lines stay
              unitSeen when Elliman last showed a building's unit, by any of its numbers (M44; helper/match-store.js); not given for every other job
              deSeen   Map of a de_listings id to its last_seen (M1 on a relisting, and M44; the helper's). null or not given: not known
              homes    the other listings of this home, by place (M43, M7:elliman-other; the helper's)
              sources  this listing's source_findings rows (M45; the helper's). null or not given: not known
-       code    'M1' … 'M35'
+       code    'M1' … 'M48'
        key     what a dismissal is stored under: the code, or code:part where
                one job can have several (M5:closedOn, M7:drive, M8:showsheet,
-               M12:<task gid>, M13:<task gid>, M17:price, M19:<DE id>, M20:<row id>, M29:<dev id>, M30, M31:<task gid>, M32:<property id>, M45:<field>)
+               M12:<task gid>, M13:<task gid>, M17:price, M19:<DE id>, M20:<row id>, M29:<dev id>, M30, M31:<task gid>, M32:<property id>, M45:<field>, M46:<section>)
        text    one plain sentence
        values  the sources' values: a dismissal holds while these stay the same
        fixAt   'Asana' | 'DE' | 'Drive' | 'Matt'
@@ -117,7 +117,7 @@
      M23  No date for the stage: Accepted offer with no AO Date, In contract with
           no CS Date, after 7 days from the status change (else from the day
           first found).
-     M24  An AO or CS Date dated on or before the day the listing went back to
+     M24  An AO or CS Date dated before the day the listing went back to
           Live, 7 days on: the deal fell through and the date was left.
      M25  Retired 2026-12-11 (Matt's pick B): a deal kept off Elliman is often on
           purpose (waiting to list, pulled for timing, a private sale). Never reused.
@@ -170,6 +170,13 @@
           change it there. One row of source_findings (migration 0061) each: { field, asana_field, had, says, fix }. The line stands on an open listing while
           Asana still holds what it held then (had, null for blank), so it goes by itself at the sync after somebody changes it, to anything.
           With sources not known, a line already stored stays and none is made. Values { field, had }. fixAt Asana. Key M45:<field>.
+     M48  A section of a listings project renamed (2027-01-01): the listing's Asana section isn't a name the workspace knows. "TJ New Dev" above all: a home
+          being built would show as a listing of its own. Values { section }. (M47 is a linked Asana project that is gone.)
+     M46  A section agents don't see (2027-01-01): a development's schedule has a section who-sees.js doesn't know (renamed, new, or none), so its steps are
+          hidden from agents until it has one of the usual names. One line a section, never for Purchase / Acquisition. Values { section, steps }. Key M46:<section>.
+     M47  Its Asana project can't be read (2027-01-01): Asana says a live development's linked project is deleted (404) or won't open it for us (403);
+          ctx.lost { why: 'deleted' | 'shut', project, on (the day it was first lost, so an answer given to one loss doesn't hide the next) }, after two reads
+          that say so (helper/asana/apply.js). Alone, with no M12 or M13 beside it. Values the same. fixAt Matt. Key M47.
      M34  Contract closing passed (stage 6, decision 45): a sale at Accepted offer or In
           contract whose CC Date is more than 3 days gone with no Closing Date. Not a rental. Key M34.
 
@@ -187,9 +194,9 @@
   'use strict';
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./asana-map.js'), require('./job-facts.js'), require('./kit-track.js'), global,
-      function () { return { A: require('./address-aliases.js'), P: require('./property-library.js'), D: require('./dev-addresses.js'), G: require('./places.js'), N: require('./naming.js'), R: require('./drive-rules.js'), M: require('./markets.js') }; });
+      function () { return { A: require('./address-aliases.js'), P: require('./property-library.js'), D: require('./dev-addresses.js'), G: require('./places.js'), N: require('./naming.js'), R: require('./drive-rules.js'), M: require('./markets.js'), S: require('./who-sees.js') }; });
   } else global.GVC_MATCH = factory(global.GVC_ASANA, global.GVC_FACTS, global.GVC_KIT, global, function () {
-    return { A: global.GVC_ADDR, P: global.GVC_PROPS, D: global.GVC_DEV_ADDRESSES, G: global.GVC_PLACES, N: global.GVC_NAME, R: global.GVC_DRIVE_RULES, M: global.GVC_MARKETS };
+    return { A: global.GVC_ADDR, P: global.GVC_PROPS, D: global.GVC_DEV_ADDRESSES, G: global.GVC_PLACES, N: global.GVC_NAME, R: global.GVC_DRIVE_RULES, M: global.GVC_MARKETS, S: global.GVC_SEES };
   });
 })(typeof window !== 'undefined' ? window : globalThis, function (MAP, F, KIT, global, libs) {
   'use strict';
@@ -208,6 +215,7 @@
   var DEAL = ['Accepted offer', 'In contract'], OPEN = ['Prep', 'Live'].concat(DEAL);
   var STAGE_FIELD = { 'Accepted offer': ['🗓️ AO Date', 'AO Date'], 'In contract': ['🗓️ CS Date', 'CS Date'] };
   var DE_WORDS = { Active: 'Active', ActiveUnderContract: 'Contract signed', Pending: 'Pending' };
+  function WS() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./workspace-data.js') : window.GVC_WS; }   // which dates a lost deal left behind
   function WD() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : window.GVC_WORDS; }   // writes every date
   var RANK = { 'Prep': 0, 'Live': 1, 'Accepted offer': 2, 'In contract': 3, 'Sold': 4, 'Rented': 4, 'Off market': 5 };
   var PREP_ON = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market'];   // M6 / M18 (D88)
@@ -227,8 +235,8 @@
   /* ---------- small helpers ---------- */
   function firstSeen(list) {   // earliest modified date among a piece's current files, else null
     var out = null;
-    (list || []).forEach(function (f) { if (f && !f.archived && f.modified && (!out || String(f.modified) < out)) out = String(f.modified).slice(0, 10); });
-    return out;
+    (list || []).forEach(function (f) { var t = f && !f.archived && f.modified ? Date.parse(f.modified) : NaN; if (!isNaN(t) && (out === null || t < out)) out = t; });
+    return out === null ? null : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(out));   // New York's day
   }
   function empty(v) { return v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length); }
   /* a field of Asana's as one string to compare: a date as its day, a list in one order; null for blank (M45) */
@@ -522,6 +530,9 @@
     /* M19 is listed first */
     var same = sameListing(job, ctx.deListings, stage);
     same.forEach(function (m) { add('M19', m.key, m.text, m.values, 'Matt'); });
+    /* a table that couldn't be read (null, never just not given) clears nothing: the lines already there stay */
+    var keep = function (code) { (prev.list || []).forEach(function (m) { if (m.code === code) add(code, m.key, m.text, m.values, m.fixAt); }); };
+    if (ctx.deListings === null && CLOSED.indexOf(stage) === -1) keep('M19');
     /* a grace from a date, else from the day first found (tune-up B1) */
     var graced = function (code, key, sinceDay, grace, textSince, textNoDate, values, fixAt) {
       if (sinceDay) { if (days(sinceDay, now) > grace) add(code, key, textSince, values, fixAt, sinceDay); return; }
@@ -568,7 +579,7 @@
       /* M21: the deal looks stuck: Closing Date (the day it closed) gone by with the status not moved, or a long time with no date at all.
          Dates are read against `now`, never by the stored planned flag (it goes stale between syncs). */
       var closeOn = ms.closedOn && ms.closedOn.on ? day(ms.closedOn.on) : null;
-      var ccOn = ms.ccOn && ms.ccOn.on ? day(ms.ccOn.on) : null;
+      var ccOn = ms.ccOn && ms.ccOn.on && WS().leftOver(stage, ms, a.statusSince).ccOn !== 1 ? day(ms.ccOn.on) : null;   // the last deal's closing isn't this one's
       if (DEAL.indexOf(stage) !== -1) {
         if (closeOn) {
           if (stage === 'In contract' && closeOn < now && days(closeOn, now) > GRACE_CLOSING) {
@@ -593,16 +604,21 @@
         add('M33', 'M33', 'Asana\'s Closing Date is ' + fmtDay(closeOn, now) + ', which hasn\'t come yet. Closing Date is filled on the day it closes; the expected day goes in CC Date.',
           { closedOn: closeOn }, 'Asana', firstFound('M33'));
       }
-      /* M24: an AO / CS Date left behind after the listing went back to Live */
+      /* M24: a deal's dates left behind after the listing went back to Live: AO and CS, and the closing and board days that came with them */
       if (stage === 'Live' && a.statusSince) {
         var ls = a.statusSince, aoD = day(f['🗓️ AO Date']), csD = day(f['🗓️ CS Date']);
-        var leftAo = aoD && aoD <= ls ? aoD : null, leftCs = csD && csD <= ls ? csD : null;
-        if ((leftAo || leftCs) && days(ls, now) > GRACE_FELL_BACK) {
-          var kept = [];
+        var leftAo = aoD && aoD < ls ? aoD : null, leftCs = csD && csD < ls ? csD : null;
+        var left = WS().leftOver(stage, ms, ls), more = [['ccOn', 'a CC Date'], ['boardPackageOn', 'a BPS Date'], ['boardInterviewOn', 'a BI Date'], ['boardApprovedOn', 'a BA Date']].filter(function (k) { return left[k[0]]; });
+        if ((leftAo || leftCs || more.length) && days(ls, now) > GRACE_FELL_BACK) {
+          var kept = [], also = {};
           if (leftAo) kept.push('an AO Date of ' + fmtDay(leftAo, now));
           if (leftCs) kept.push('a CS Date of ' + fmtDay(leftCs, now));
-          add('M24', 'M24', 'Asana still has ' + kept.join(' and ') + ', but the listing went back to Live on ' + fmtDay(ls, now) + '. Clear ' + (kept.length > 1 ? 'them' : 'it') + ' if the deal fell through.',
-            { aoDate: leftAo, csDate: leftCs, liveSince: ls }, 'Asana', ls);
+          more.forEach(function (k) { also[k[0]] = day(ms[k[0]].on); kept.push(k[1] + ' of ' + fmtDay(also[k[0]], now)); });
+          // Fix it here clears AO and CS only: the others are named as left to do in Asana. Comes out once asana-fix.js clears values.also too
+          var and = function (l) { return l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0]; }, its = more.map(function (k) { return k[1].slice(2, -5); });
+          var rest = !more.length ? '' : (leftAo || leftCs ? ' Fix it here clears the ' + and([leftAo && 'AO', leftCs && 'CS'].filter(Boolean)) + ' Date' + (leftAo && leftCs ? 's' : '') + ' only. ' : ' ') + 'Clear the ' + and(its) + ' Date' + (its.length > 1 ? 's' : '') + ' in Asana.';
+          add('M24', 'M24', 'Asana still has ' + (kept.length > 2 ? kept.slice(0, -1).join(', ') + ' and ' + kept[kept.length - 1] : kept.join(' and ')) + ', but the listing went back to Live on ' + fmtDay(ls, now) + '. Clear ' + (kept.length > 1 ? 'them' : 'it') + ' if the deal fell through.' + rest,
+            Object.assign({ aoDate: leftAo, csDate: leftCs, liveSince: ls }, more.length ? { also: also } : {}), 'Asana', ls);
         }
       }
     }
@@ -760,6 +776,7 @@
       add('M29', 'M29:' + d.id, 'The development ' + (d.label || d.slug) + ' is at this address too, so it shows twice. Ask Matt to make them one.',
         { dev: d.id, label: d.label || null }, 'Matt');
     });
+    if (ctx.devs === null && stage !== 'Archived') keep('M29');
 
     if (a) {
       /* M10: no Listing Status, no address, no Listing Date once Live */
@@ -863,6 +880,11 @@
           { want: rule.want || null, have: haveFolder, renames: rens }, 'Drive', null, toMatt(true));
       }
 
+      /* M48: a section renamed in Asana: the workspace goes by the usual names */
+      if (!a.gone && !empty(a.section) && (a.stageFromSection === null || /TJ\s+New\s+Dev/i.test(a.section) && !/TJ New Dev/i.test(a.section))) {
+        add('M48', 'M48', 'Its Asana section, ' + a.section + ', isn\'t a name the workspace knows, so the listing may show in the wrong place. Give the section its usual name in Asana' + (job.market === 'NJ' && job.dev_project_id ? ' (TJ New Dev while the house is being built).' : '.'), { section: a.section }, 'Asana');
+      }
+
       /* M14: section vs Listing Status (D69) */
       if (sectionDisagrees(a.status, a.section, a.stageFromStatus, a.stageFromSection)) {
         add('M14', 'M14', 'Asana\'s section is ' + a.section + ' but its Listing Status is ' + a.status + '. Correct whichever is wrong.', { section: a.section, status: a.status }, 'Asana');
@@ -890,6 +912,10 @@
           add('M16', 'M16:' + ini.toUpperCase(), 'Asana\'s Point Person ' + ini + ' is ' + p.name + ', who has left the team. Pick someone else in Asana.', { initials: ini, name: p.name }, 'Asana');
         }
       });
+      // the People list couldn't be read: a line already there stays while the same person is on the task
+      if (worked && ctx.people === null) (prev.list || []).forEach(function (m) {
+        if (m.code === 'M16' && !out.some(function (x) { return x.key === m.key; }) && pp.some(function (i) { return 'M16:' + i.toUpperCase() === m.key; })) add('M16', m.key, m.text, m.values, 'Asana');
+      });
     }
 
     /* M17: Matt's typed value differs from DE's or Asana's (D78), GVC_FACTS's own rule */
@@ -913,8 +939,12 @@
     return kept;
   }
 
-  /* ---------- a development (M12, M13) ---------- */
+  /* ---------- a development (M12, M13, M46, M47) ---------- */
   function checkDev(dev, ctx) {
+    if (ctx.lost) return [{ code: 'M47', key: 'M47', text: ctx.lost.why === 'deleted'
+      ? 'The Asana project linked to this development has been deleted, so its steps here are from before that. Put the project back from Asana\'s trash, or link the development to the right one.'
+      : 'The workspace can\'t open the Asana project linked to this development any more, so its steps here are old. Share the project with Matt again, or link the development to the right one.',
+      values: { lost: ctx.lost.why, project: ctx.lost.project, on: ctx.lost.on }, fixAt: 'Matt', who: [], since: null }];   // said alone: nothing can be ticked off in a project nobody can open
     var tasks = (ctx.asana && ctx.asana.tasks) || [], now = today(ctx.now), out = [];
     var early = (ctx.asana && ctx.asana.early) || (dev.next_milestone && dev.next_milestone.early) || [];
     var earlyGid = {};
@@ -940,6 +970,13 @@
     early.forEach(function (e) {
       add('M13', 'M13:early:' + e.gid, '\'' + e.name + '\' was marked done on ' + fmtDay(e.tickedOn, now) + ', before it was due (' + fmtDay(e.dueOn, now) + '). If it isn\'t done, untick it in Asana. If it is, there is nothing to do.',
         { task: e.name, tickedOn: e.tickedOn, dueOn: e.dueOn }, null);
+    });
+    var S = libs().S;
+    S.unplaced(tasks).forEach(function (u) {
+      var n = u.steps === 1 ? '1 step' : u.steps + ' steps';
+      add('M46', 'M46:' + u.section, (u.section ? 'The section \'' + u.section + '\' isn\'t one of a schedule\'s usual ones, so agents don\'t see its ' + n
+        : n.charAt(0).toUpperCase() + n.slice(1) + (u.steps === 1 ? ' is' : ' are') + ' in no section, so agents don\'t see ' + (u.steps === 1 ? 'it' : 'them')) +
+        '. If they should, ' + (u.section ? 'give it a usual name in Asana' : 'move ' + (u.steps === 1 ? 'it' : 'them') + ' to a usual one in Asana') + ' (' + S.USUAL.join(', ') + '). If it is about buying the land, call it Purchase / Acquisition.', { section: u.section || null, steps: u.steps }, null);
     });
     return out;
   }
@@ -1055,12 +1092,15 @@
     M43: 'The listing\'s Asana task has no zip code. Only for a listing that is still open.',
     M44: 'An open listing that was on Elliman has not been there for more than 3 days. Put it back on Elliman, or change its stage in Asana.',
     M45: 'Asana doesn\'t match the listing\'s own papers or the public record. The line says which, and what to put; it goes once Asana is changed.',
+    M46: 'A development\'s schedule in Asana has a section with a name the workspace doesn\'t know. Its steps are hidden from agents, in case it is about buying the land, until it has one of the usual names.',
+    M48: 'The Asana section a listing sits in has a name the workspace doesn\'t know, so the listing may show in the wrong place. Give the section its usual name.',
     M33: 'Asana\'s Closing Date is in the future. It is filled only on the day the deal closes.',
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
     M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this listing can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner, admins and ops managers).',
     M30: "Asana's task name isn't one the naming rule is sure how to write. The reason is in the line; Matt fixes the name in Asana. A name the rule can fix is fixed for you.",
     M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Cond-op, Townhouse, Single Family Home, Land, Commercial, Industrial or Mixed Use. Matt sets it; other values beside one of them (Residential) are fine. A lost listing (Graveyard) is never checked.',
     M32: 'The listing\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',
+    M47: 'The Asana project linked to a development was deleted, or isn\'t shared with Matt any more. Put it back or share it again, or link the development to the right project.',
     M29: 'A listing and a development are at the same address, so one home shows twice. A single-family new development shows once: Matt makes them one (the development keeps the house). Only a development of several houses (House 1, House 2) has its houses as units.'
   };
 

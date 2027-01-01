@@ -39,6 +39,9 @@
     wrong: 'it isn\'t where it was in Asana. Nothing was changed. Look at it there',
     gone: 'it is gone from Asana. Nothing was changed',
     done: 'the step is done in Asana already. Nothing was changed',
+    bought: 'its pipeline line in Asana is our own purchase, not the house. Nothing was changed. Ask Matt',
+    client: 'its Deal Side in Asana says it is a client\'s deal. Nothing was changed. Look at it there',
+    duplicate: 'it is marked as a duplicate in Asana. Nothing was changed. Look at it there',
     phase: 'the step has smaller steps under it now. Change it in Asana',
     timed: 'the step has a time of day in Asana. Change it there',
     changed: 'Asana has something newer. Nothing was changed',
@@ -49,7 +52,7 @@
     unclear: 'Asana has a task that may be this one already. Nothing was made. Ask Matt',
     devHere: 'a development on New Dev may be this one already. Nothing was added. Look for it there',
     noPlace: 'Asana has no single place by that name. Nothing was changed. Ask Matt',
-    noField: 'a field it needs is missing in Asana. Nothing was changed. Ask Matt',
+    noField: function (name, choice) { var n = tidy(String(name).replace(/^[^A-Za-z0-9#]+/, '')); return 'Asana has no “' + n + '” field' + (choice ? ' with the choice “' + choice + '”' : ' that the workspace can find') + '. Nothing was changed. Ask Matt'; },
     half: 'the house is in TJ New Dev now, but its details were not filled in. Press it again to finish',
     halfSeen: 'the house is in TJ New Dev now, but somebody changed it in Asana meanwhile, so the rest was not filled in. Look at it there',
     halfLine: 'only part of it was saved. Look at what Asana has now',
@@ -80,6 +83,7 @@
 
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function blank(v) { return v === null || v === undefined || v === ''; }
+  function AD() { return typeof module === 'object' && module.exports ? require('./address-aliases.js') : GVC_ADDR; }
   function tidy(s) { return String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim(); }
   function sameName(a, b) { return tidy(a).toLowerCase() === tidy(b).toLowerCase(); }
   /* what a pipeline line is called, however it is typed: accents, dots, capitals, "The", a bracket, and for an address its ending (Ave, Avenue) and what follows it */
@@ -103,7 +107,8 @@
   function near(a, b, townA, townB) {
     var x = nameKey(a), y = nameKey(b), t = townKey(townA), u = townKey(townB);
     if (t && u && t.indexOf(u) !== 0 && u.indexOf(t) !== 0 || x.phase && y.phase && x.phase !== y.phase) return false;
-    return x.street ? x.street === y.street && !(x.lot && y.lot && x.lot !== y.lot) : !!x.name && x.name === y.name;
+    if (x.lot && y.lot && x.lot !== y.lot) return false;
+    return (x.street ? x.street === y.street : !!x.name && x.name === y.name) || AD().names(a, b, townA || townB) || AD().names(b, a, townB || townA);   // or one holds the other: "🚧 12 Oak St", "Oak House - 12 Oak St", "12 Oak St Red Bank"
   }
   function realDay(s) {
     if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
@@ -151,11 +156,13 @@
     var m = String((e && e.message) || e || ''), hit = Object.keys(SAID).filter(function (k) { return m.indexOf(k) !== -1; }).sort(function (a, b) { return b.length - a.length; })[0];
     if (hit) return SAID[hit];
     if (e && (e.signIn || e.unsent && e.reach || /^Couldn't reach sign-in/.test(m))) return m;   // stopped before anything was sent: signed out, offline
+    if (e && e.status === 401) return 'It wasn\'t sent: your sign-in had run out. Sign out, sign in again, then try once more.';
     return e && (e.unsent || e.status && e.status < 500) ? 'It couldn\'t be sent. Try again.' : 'No answer came back, so it may have been sent. Load the page again to see.';
   }
+  var NO_FIELD = /^Asana has no “[^”]{1,60}” field(?: with the choice “[^”]{1,60}”| that the workspace can find)\. Nothing was changed\. Ask Matt$/;   // SAY.noField
   /* only a sentence of ours is ever shown */
   function failed(kind, error) {
-    var e = String(error || ''), known = MANY.test(e) || Object.keys(SAY).some(function (k) { return SAY[k] === e; });
+    var e = String(error || ''), known = MANY.test(e) || NO_FIELD.test(e) || Object.keys(SAY).some(function (k) { return SAY[k] === e; });
     // what may have gone through is never called "not saved"
     if (e === SAY.halfLine) return 'Only part of it was saved. Look at what Asana has now.';
     if (e === SAY.maybeAdded) return 'Asana did not answer, so it may have been added. Try again: it won\'t be added twice.';
@@ -199,6 +206,13 @@
     });
     return open.concat(over);
   }
+  /* the step whose day is the completion date shown (overview.asanaOpen.tco, kept by the Asana read): the one open certificate of occupancy. null with
+     more than one open step of such a name, or a day that isn't that step's: the next read says which counts */
+  var CO = /\btco\b|substantial completion|certificate of occupancy|^co\b/i;   // as asana-map.js reads one
+  function completionStep(tasks, asanaOpen) {
+    var cos = (tasks || []).filter(function (t) { return t && !t.completed && CO.test(String(t.name || '').trim()); });
+    return asanaOpen && 'tco' in asanaOpen && cos.length === 1 && (cos[0].dueOn ? String(cos[0].dueOn).slice(0, 10) : null) === asanaOpen.tco ? cos[0] : null;
+  }
   function taskLink(gid) { return 'https://app.asana.com/0/0/' + gid; }
   function houseName(address, lot) { return tidy(address) + (blank(lot) ? '' : ' (House ' + lot + ')'); }
 
@@ -225,5 +239,5 @@
   }
 
   return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, LEAVES: LEAVES, SAY: SAY, SAID: SAID, NOTHING: NOTHING, MANY: MANY, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX, PART: PART, dateIn: dateIn, dateOut: dateOut, emptied: emptied,
-    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchAway: switchAway, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, near: near, tidy: tidy };
+    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchAway: switchAway, switchWord: switchWord, phasesOf: phasesOf, completionStep: completionStep, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, near: near, tidy: tidy };
 });

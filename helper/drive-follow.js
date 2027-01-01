@@ -11,7 +11,7 @@
        (ignoring case), the folder exists, its parent is the very parent the standard wants
        and <parent>/<want> does not exist, the folder is renamed (fs.renameSync). The row's
        drive_folder (and every other row's under it) follows, and a `changes` row
-       (source 'Helper', field 'drive_folder') says so.
+       (source 'Helper', field 'drive_folder') says so. Its scan.folderRule.want follows, and its Errors lines are checked again.
        Never a move, never a merge: a different building or town, a target that exists,
        paperwork in either name, a new name that isn't safe for a folder, a path that is or really lands (a junction) under
        South Street Development Docs, a path off the
@@ -56,6 +56,21 @@ async function filing(db) {
   try { return (await Promise.all(['waiting', 'working'].map(s => db.select('file_marks', { status: s }, 'id', { limit: 1 })))).some(r => r.length); }
   catch (e) { if (e.status === 404) return false; throw e; }
 }
+/* the scan wrote down at night where the folder should be, by the old name: Errors would say "The folder should be ..." the old one (M32) until the next scan.
+   So the rule follows the name too, and this listing's lines are looked at again. It never stops the job: the nightly scan puts the same things right */
+async function errorsFollow(db, p, want, props, now) {
+  try {
+    const row = (await db.select('properties', { id: p.id }))[0];
+    if (!row) return;
+    Object.assign(p, row);
+    if (row.scan && row.scan.folderRule && row.scan.folderRule.want !== want) {
+      const scan = Object.assign({}, row.scan, { folderRule: Object.assign({}, row.scan.folderRule, { want }) });
+      const r = await db.update('properties', { id: p.id }, { scan }, row.version === undefined ? undefined : { version: row.version });
+      Object.assign(p, { scan }, (r && r[0]) || {});
+    }
+    await require('./match-store.js').storeMatches({ client: db, rows: props, now: now.toISOString(), skip: new Set(props.filter(x => x.id !== p.id).map(x => x.id)) });
+  } catch (e) { console.log('drive follow: the Errors line of a renamed folder waits for the nightly scan (' + e.message + ')'); }
+}
 
 async function followFolders(o) {
   const out = { renamed: [], flagged: [] };
@@ -93,7 +108,12 @@ async function followFolders(o) {
       const w = W.placeFolder(spec);
       if (!w.path) { flag(p, w.why); continue; }
       const have = placeOf(folder), want = last(w.path);
-      if (last(have).toLowerCase() === want.toLowerCase()) continue;
+      if (last(have).toLowerCase() === want.toLowerCase()) {
+        // the folder has the name already (the home's other listing was renamed first): only what the scan wrote down is behind
+        const wrote = p.scan && p.scan.folderRule && p.scan.folderRule.want;
+        if (wrote && lc(have) === lc(w.path) && lc(wrote) !== lc(w.path)) await errorsFollow(db, p, w.path, props, now);
+        continue;
+      }
       const paper = n => isDealPaperwork(n, { isFolder: true, root: PLACE, level: 1 });
       if (paper(last(have)) || paper(want)) { flag(p, 'Paperwork in the name'); continue; }
       // the word Deal is a place here ("12 Deal Rd"), and paper() above has judged it: the rest is judged as a new folder's name is
@@ -143,6 +163,7 @@ async function followFolders(o) {
             note: "The folder followed its Asana task's new name", source: 'Helper', at: now.toISOString() }, { [OWNER[h.t]]: h.q.id })]);
         } catch (e) { flag(p, 'Renamed, but the changes row for ' + h.t + ' ' + h.q.id + ' was not written: ' + e.message, true); }
       }
+      await errorsFollow(db, p, w.path, props, now);
       out.renamed.push({ propertyId: p.id, from: have, to: newHave });
       continue;
     } catch (e) {

@@ -143,11 +143,15 @@
   /* a folder's name as Drive on a PC gives it, with no space or full stop at the end: "Photos " is the job's Photos, "1006 Pheasant Ln." is 1006 Pheasant Ln */
   function named(n) { return String(n || '').replace(/[\s.]+$/, '') || n; }
   /* a file's name as Drive on a PC gives it: a photo or a PDF saved with no ending gets its own ("Bathroom 1 " is "Bathroom 1 .jpg" there),
-     so it's counted, shown and opened like the rest. Not when a file beside it already has that name */
+     so it's counted, shown and opened like the rest. When a file beside it has that name already, in capitals or not, it is "Hall (2).jpg": two photos stay two */
   var ENDING = { 'image/jpeg': '.jpg', 'image/png': '.png', 'application/pdf': '.pdf' };
   function ended(x, all) {
-    var e = ENDING[x.mimeType], n = x.name + e;
-    return !e || /\.[a-z0-9]{1,5}$/i.test(x.name) || all.some(function (y) { return y.name === n; }) ? x.name : n;
+    var e = ENDING[x.mimeType], bare = function (y) { return ENDING[y.mimeType] === e && !/\.[a-z0-9]{1,5}$/i.test(y.name); }, low = function (s) { return String(s).toLowerCase(); };
+    if (!e || !bare(x)) return x.name;
+    // the others without an ending that come before it here have taken theirs
+    var taken = all.slice(0, all.indexOf(x)).filter(function (y) { return bare(y) && low(y.name) === low(x.name); }).length, n = x.name + e;
+    for (var i = 2; taken > 0 || all.some(function (y) { return low(y.name) === low(n); }); i++) { if (!all.some(function (y) { return low(y.name) === low(n); })) taken--; n = x.name + ' (' + i + ')' + e; }
+    return n;
   }
   /* f.more: the ids of folders beside it that differ only by that ending. They are read as one, so neither's files are hidden */
   function folderOf(f, path, driveId) {

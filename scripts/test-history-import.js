@@ -29,7 +29,7 @@ function check(name, got, want) {
 }
 
 /* ---------- an in-memory database with the helper client's shape ---------- */
-const TABLES = ['properties', 'asana_writes', 'pitches', 'dev_projects', 'changes', 'sync_runs', 'asana_tasks', 'asana_people', 'de_listings', 'places', 'buildings', 'documents', 'piece_requests'];
+const TABLES = ['properties', 'asana_writes', 'pitches', 'dev_projects', 'changes', 'sync_runs', 'asana_tasks', 'asana_people', 'de_listings', 'places', 'buildings', 'buy_side_answers', 'documents', 'piece_requests'];
 function fakeDb(seed, o) {
   const T = {};
   TABLES.forEach(t => { T[t] = []; });

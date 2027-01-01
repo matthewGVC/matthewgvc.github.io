@@ -38,8 +38,7 @@ const TICK_MS = 60 * 1000, SAME_MS = 3 * 60 * 1000, SETTLE_MS = 5000, EARLY_MS =
 const NEW_DEV = 'TJ New Dev', IMMINENT = 'Imminent';
 const FIELD_READ = 'custom_fields.gid,custom_fields.name,custom_fields.display_value,custom_fields.number_value,custom_fields.date_value';
 const SETTING_READ = ['gid', 'name', 'resource_subtype', 'enum_options.gid', 'enum_options.name', 'enum_options.enabled'].map(k => 'custom_field.' + k).join(',');
-const CO = /\btco\b|substantial completion|certificate of occupancy|^co\b/i;   // as assets/js/asana-map.js reads one
-const STEP_READ = '?opt_fields=name,completed,start_on,due_on,due_at,resource_subtype,num_subtasks,parent.gid,memberships.project.gid';
+const STEP_READ = '?opt_fields=name,completed,start_on,due_on,due_at,resource_subtype,num_subtasks,parent.gid,parent.name,memberships.project.gid';
 
 const S = D.SAY;
 const stop = (say, result) => Object.assign(new Error(say), { say, result });
@@ -105,6 +104,8 @@ function createWriter(o) {
     if (!d || d.archived_at || d.market !== a.market) throw stop(S.wrong);
     return d;
   }
+  /* a task somebody marked [Duplicate], or a step under one, is never changed or added to. Asked of Asana itself each time: our copy can keep the old name */
+  const ours = t => { if (LINK.isDuplicate(t.name) || LINK.isDuplicate((t.parent || {}).name)) throw stop(S.duplicate); };
   const inProject = (t, gid) => ((t && t.memberships) || []).some(m => m && m.project && String(m.project.gid) === String(gid));
 
   /* ---------- a step's dates ---------- */
@@ -117,6 +118,7 @@ function createWriter(o) {
     const kept = ((d.schedule && d.schedule.tasks) || []).find(t => t && String(t.gid) === String(a.task_gid)), t = await call('GET', at);
     const parent = String((t.parent && t.parent.gid) || '');
     if (!kept || (kept.parentGid ? parent !== String(kept.parentGid) : parent || !inProject(t, d.asana_project_gid))) throw stop(S.wrong);
+    ours(t);
     if (t.completed) throw stop(S.done);
     if (t.num_subtasks > 0) throw stop(S.phase);
     if (t.due_at) throw stop(S.timed);
@@ -128,6 +130,7 @@ function createWriter(o) {
     const before = await waitingOn(a.task_gid);
     const look = async () => {
       const n = await call('GET', at);
+      ours(n);
       if (n.completed) throw stop(S.done);
       if (n.num_subtasks > 0) throw stop(S.phase);
       if (n.due_at) throw stop(S.timed);
@@ -168,7 +171,7 @@ function createWriter(o) {
       if (step && !next.some(t => t && String(t.gid) === String(step.gid))) next.push(step);
       const schedule = Object.assign({}, d.schedule, { tasks: next });
       // the completion date New Dev and the Overview show is the open certificate of occupancy's own day. With more than one open step of such a name, the next read says which counts
-      const due = t => (t.dueOn ? String(t.dueOn).slice(0, 10) : null), ahead = (d.overview || {}).asanaOpen, cos = tasks.filter(t => t && !t.completed && CO.test(String(t.name || '').trim())), co = ahead && 'tco' in ahead && cos.length === 1 && on.has(String(cos[0].gid)) && due(cos[0]) === ahead.tco && cos[0];
+      const ahead = (d.overview || {}).asanaOpen, it = D.completionStep(tasks, ahead), co = it && on.has(String(it.gid)) && it;
       const overview = Object.assign({}, d.overview || {}, { open: OV.openOf(schedule), steps: OV.stepsOf(schedule), askedAt: iso() }, co ? { asanaOpen: Object.assign({}, ahead, { tco: on.get(String(co.gid)).due || null }) } : {});   // askedAt: a read that began before this leaves it alone (asana/apply.js)
       await db.update('dev_projects', { id: d.id }, { schedule, overview }, { version: d.version });
       return;
@@ -183,6 +186,7 @@ function createWriter(o) {
     if (v.parentGid) {
       const p = await call('GET', '/tasks/' + enc(v.parentGid) + '?opt_fields=name,completed,parent.gid,memberships.project.gid');
       if ((p.parent && p.parent.gid) || !inProject(p, d.asana_project_gid)) throw stop(S.wrong);
+      ours(p);
       return { list: '/tasks/' + enc(v.parentGid) + '/subtasks', body: { parent: String(v.parentGid) } };
     }
     const all = await list('/projects/' + enc(d.asana_project_gid) + '/sections', { opt_fields: 'name' }, PAGES), hit = all.filter(s => MAP.norm(s.name) === MAP.norm(v.section));
@@ -209,10 +213,10 @@ function createWriter(o) {
     }
     if (there.length) throw stop(S.there);
     const data = Object.assign({ name: v.name }, place.body, v.due ? { due_on: v.due } : {}, v.start ? { start_on: v.start } : {});
-    const t = await send(a, () => write(post, 'POST', '/tasks?opt_fields=name', { data }, async () => { if ((await named(place, v.name)).length) throw stop(S.there); }));
+    const t = await send(a, () => write(post, 'POST', '/tasks?opt_fields=name', { data }, async () => { if (v.parentGid) await placeOf(d, v); if ((await named(place, v.name)).length) throw stop(S.there); }));
     const keep = t => keepNew(a, v, t.gid, v);
     if (t && t.gid) { await keep(t); return added(t); }
-    let late; try { late = madeSince(await named(place, v.name), a.sent_at); } catch (e) { late = []; }
+    let late; try { late = madeSince(await named(place, v.name), a.sent_at); } catch (e) { log('dev asks: whether a step landed could not be read: ' + e.message); late = []; }
     if (late.length) { await keep(late[0]); return added(late[0]); }
     throw stop(S.maybeAdded);
   }
@@ -237,11 +241,15 @@ function createWriter(o) {
   }
   /* the four fields the sync needs, then the ones that may be missing. → [{ field, name, value, want }] and the town Asana's list lacks */
   function houseFields(sh, town) {
-    const out = [], must = (n, want) => { const f = sh.fieldOf(n), v = sh.choice(f, want); if (!v) throw stop(S.noField); out.push({ field: f, value: v, want, must: true }); };
+    const out = [], must = (n, want) => { const f = sh.fieldOf(n), v = sh.choice(f, want); if (!v) throw stop(S.noField(n, f && want)); out.push({ field: f, value: v, want, must: true }); };
     must('Listing Status', NEW_DEV); must('Deal Side', 'List Side'); must('Sale/Rent', 'For Sale'); must('📍 State', MK.get('NJ').name);
     const may = (f, v, want) => { if (f && v !== null) out.push({ field: f, value: v, want }); return !!f && v !== null; };
-    const city = sh.fieldOf('📍 City/Hood'), there = !!town && may(city, sh.choice(city, town), town), type = sh.fieldOf('ℹ️ Property Type'), units = sh.byGid(o.asana.pipelineFields.units);
-    may(type, sh.choice(type, 'Single Family Home'), 'Single Family Home'); may(units && units.resource_subtype === 'number' ? units : null, 1, '1');
+    const city = sh.fieldOf('📍 City/Hood'), count = o.asana.pipelineFields.units;
+    if (!city) throw stop(S.noField('📍 City/Hood'));   // renamed: "Asana's list has no Rumson" would be untrue
+    if (!sh.fieldOf('ℹ️ Property Type')) throw stop(S.noField('ℹ️ Property Type'));
+    if ((sh.byGid(count) || {}).resource_subtype !== 'number') throw stop(S.noField('# of Units'));
+    const there = !!town && may(city, sh.choice(city, town), town), type = sh.fieldOf('ℹ️ Property Type'), units = sh.byGid(count);
+    may(type, sh.choice(type, 'Single Family Home'), 'Single Family Home'); may(units, 1, '1');
     return { list: out, townLeftOut: town && !there ? town : null };
   }
   const valuesOf = l => Object.assign({}, ...l.map(x => ({ [x.field.gid]: x.value })));
@@ -265,20 +273,26 @@ function createWriter(o) {
     return tail ? { street: tail[1], unit: tail[2], town: a.town } : a;
   }
   const show = (t, name) => { const f = ((t && t.custom_fields) || []).find(x => x && MAP.norm(x.name) === MAP.norm(name)); return f && !blank(f) ? String(f.display_value) : null; };
+  /* ops or an admin said on Errors that this Buy Side task is our own purchase (0091) */
+  const bought = async t => clientSide(t) && !!(await db.select('buy_side_answers', { task_gid: String(t.gid), ours: true }, 'task_gid', { limit: 1 })).length;
+  const clientSide = t => MAP.isClientSide({ fields: { 'Deal Side': show(t, 'Deal Side') } });
   /* is this task the house? 'yes', 'no', or 'unsure' for one on its street that can't be told apart */
   function isHouse(t, v) {
     if (!t || t.completed || LINK.isDuplicate(t.name)) return 'no';
     const a = nameOf(t), tail = a.town, field = show(t, '📍 City/Hood');
-    if (!/^\s*\d/.test(a.street)) return 'no';
-    const same = ADDR.sameStreet(streetKey(a.street), streetKey(v.address));
-    if (!same && bare(a.street) !== bare(v.address)) return 'no';
+    const same = /^\s*\d/.test(a.street) && ADDR.sameStreet(streetKey(a.street), streetKey(v.address));
+    // more in the title than an address ("🚧 12 Oak St", "Oak House - 12 Oak St", "12 Oak St Red Bank"): only a person can say
+    const held = !same && (bare(a.street) !== bare(v.address) || !/^\s*\d/.test(a.street));
+    if (held && !ADDR.names(streetKey(t.name), streetKey(v.address), v.town)) return 'no';
+    const at = held && v.lot && /\(?\s*\b(?:house|lot)\s*#?\s*(\d+)\s*\)?\s*$/i.exec(LINK.withoutDuplicate(t.name)); if (at && at[1] !== String(v.lot)) return 'no';   // the lot's other house
     const ours = !!tail && !!v.town && GP.sameTown(tail, v.town), clash = !!field && !!v.town && !GP.sameTown(field, v.town);
     if (clash && !ours) return 'no';
     // words after the street ("12 Oak St - The Cottage") read as a town, and only the town field can say it is another town's house
     const lotTail = lotIn(tail), odd = clash || (!!tail && !!v.town && !lotTail && !ours);
-    const side = show(t, 'Deal Side'), m = inside(t, o.asana.listings.NJ);
-    if (side && /^buy side$/i.test(side.trim())) return 'no';   // our own purchase of the land
+    const m = inside(t, o.asana.listings.NJ);
+    if (clientSide(t)) return 'no';   // a buyer's or a tenant's deal, or our own purchase of the land
     if (m && MAP.norm(secName(m)) !== MAP.norm(NEW_DEV) && ['Sold', 'Rented'].indexOf(MAP.stageOf({ fields: { 'Listing Status': show(t, 'Listing Status') }, section: secName(m) }).stage) !== -1) return 'no';   // the house that stood there; one off the market may be this one, so a person looks
+    if (held) return 'unsure';
     if (v.lot === null || v.lot === undefined) return a.unit || lotTail || odd || !same ? 'unsure' : 'yes';
     const lot = lotIn(a.unit) || lotTail; return !lot ? 'unsure' : lot !== String(v.lot) ? 'no' : same && !odd ? 'yes' : 'unsure';
   }
@@ -316,7 +330,7 @@ function createWriter(o) {
       try {
         const p = (await db.select('properties', { asana_gid: gid }, 'slug', { limit: 1 }))[0]; if (p && p.slug) out.listing = p.slug;
         else if ((await db.select('dev_pipeline', { asana_gid: gid }, 'gone_at,dev_project_id', { limit: 1 })).some(x => !x.gone_at && !x.dev_project_id)) out.line = true;
-      } catch (e) { /* the Asana link still stands */ }
+      } catch (e) { log('dev asks: the page link for what stopped a house could not be read: ' + e.message); }   // nothing is made either way, and the Asana link still stands
       return { like: out };
     };
     const same = others.filter(x => x.is === 'yes' && inside(x.t, NJ))[0];
@@ -328,6 +342,7 @@ function createWriter(o) {
 
     if (line) {
       const at = '/tasks/' + enc(line) + '?opt_fields=' + HOUSE_READ, t = await call('GET', at), m = inside(t, NJ);
+      if (clientSide(t)) throw stop(await bought(t) ? S.bought : S.client);   // the purchase of the land is never the house's own task
       if (t.completed || !inside(t, PIPE) || LINK.isDuplicate(t.name)) throw stop(S.unclear, await like(t));
       const open = want.list.filter(x => blank(onTask(t, x.field)));
       const was = m ? await leftAs(a) : null;
@@ -365,7 +380,7 @@ function createWriter(o) {
       async () => { const now = await around(); if (now.length) throw stop(now.some(x => x.is === 'yes' && inside(x.t, NJ)) ? S.there : S.unclear, await like(now[0].t)); }));
     let gid = t && t.gid ? String(t.gid) : null;
     if (!gid) {
-      let late = []; try { late = madeSince((await list('/sections/' + enc(section) + '/tasks', { opt_fields: 'name,created_at' }, PAGES)).filter(x => D.sameName(x.name, name)), a.sent_at); } catch (e) { /* asked again, it is found */ }
+      let late = []; try { late = madeSince((await list('/sections/' + enc(section) + '/tasks', { opt_fields: 'name,created_at' }, PAGES)).filter(x => D.sameName(x.name, name)), a.sent_at); } catch (e) { log('dev asks: whether a house landed could not be read: ' + e.message); }   // asked again, it is found
       if (!late.length) throw stop(S.maybeAdded);
       gid = String(late[0].gid);
     }
@@ -384,15 +399,16 @@ function createWriter(o) {
   const sameLine = (k, x, y) => (k === 'section' ? MAP.norm(x) === MAP.norm(y) : (x === undefined ? null : x) === (y === undefined ? null : y));
   async function line(a) {
     const at = '/tasks/' + enc(a.task_gid) + '?opt_fields=' + LINE_READ, v = a.value, keys = Object.keys(v), t = await call('GET', at), has = lineOf(t);
+    ours(t); if (clientSide(t) && !await bought(t)) throw stop(S.client);
     const keep = (now, touched) => keepLine({ asana_gid: String(a.task_gid), section: now.section, est_listing: now.est, units: now.units, touched_at: touched || iso() });
     const left = keys.filter(k => !sameLine(k, has[k], v[k]));
     if (left.some(k => !sameLine(k, has[k], a.seen[k]))) { await keep(has, t.modified_at); throw stop(S.changed, has); }
     if (!left.length) { await keep(has, t.modified_at); return has; }
     const F = o.asana.pipelineFields, sh = await shape([o.asana.pipeline]), fields = {};
-    if (left.indexOf('est') !== -1) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField); fields[F.estListing] = v.est ? { date: v.est } : null; }
-    if (left.indexOf('units') !== -1) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField); fields[F.units] = v.units === undefined ? null : v.units; }
+    if (left.indexOf('est') !== -1) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField('Est. Listing Date')); fields[F.estListing] = v.est ? { date: v.est } : null; }
+    if (left.indexOf('units') !== -1) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField('# of Units')); fields[F.units] = v.units === undefined ? null : v.units; }
     const section = left.indexOf('section') !== -1 ? sh.sectionOf(String(o.asana.pipeline), v.section) : null;
-    const look = ks => async () => { const n = await call('GET', at), now = lineOf(n); if (ks.some(k => !sameLine(k, now[k], has[k]))) { await keep(now, n.modified_at); throw stop(S.changed, now); } };
+    const look = ks => async () => { const n = await call('GET', at), now = lineOf(n); ours(n); if (clientSide(n) && !await bought(n)) throw stop(S.client); if (ks.some(k => !sameLine(k, now[k], has[k]))) { await keep(now, n.modified_at); throw stop(S.changed, now); } };
     let bad = null, lost = false;
     if (Object.keys(fields).length) lost = null === await send(a, () => write(call, 'PUT', at, { data: { custom_fields: fields } }, look(left.filter(k => k !== 'section'))));   // a refusal stops here, with nothing changed
     if (section) { try { lost = null === await send(a, () => write(post, 'POST', '/sections/' + section + '/addTask', { data: { task: String(a.task_gid) } }, look(['section']))) || lost; } catch (e) { if (!Object.keys(fields).length) throw e; bad = e; } }
@@ -407,8 +423,9 @@ function createWriter(o) {
   /* ---------- a new pipeline line ---------- */
   async function newline(a) {
     const v = a.value, P = String(o.asana.pipeline), F = o.asana.pipelineFields, state = MK.get(a.market).name;
+    const own = new Set((await db.select('buy_side_answers', { ours: true }, 'task_gid')).map(x => String(x.task_gid)));
     const all = async () => (await list('/projects/' + enc(P) + '/tasks', { opt_fields: 'name,created_at,' + FIELD_READ }, PAGES)).filter(t => {
-      const s = onTask(t, { gid: F.state }); return !LINK.isDuplicate(t.name) && (blank(s) || MAP.norm(s.display_value) === MAP.norm(state)); });
+      const s = onTask(t, { gid: F.state }); return !LINK.isDuplicate(t.name) && (!clientSide(t) || own.has(String(t.gid))) && (blank(s) || MAP.norm(s.display_value) === MAP.norm(state)); });
     const townOf = t => { const c = onTask(t, { gid: F.town }); return blank(c) ? '' : c.display_value; };
     const exact = l => l.filter(t => D.sameName(t.name, v.name) && D.near(t.name, v.name, townOf(t), v.town)), look = async () => exact(await all());
     const keep = gid => keepLine({ asana_gid: gid, name: v.name, section: v.section, town: townLeftOut ? null : v.town || null, state: a.market, units: v.units || null, est_listing: v.est || null, done: false, touched_at: iso(), gone_at: null }, true);
@@ -428,10 +445,11 @@ function createWriter(o) {
     // a development here already, with no line of its own, is the same place too
     const devs = await db.select('dev_projects', { market: a.market }, 'slug,label,status,facts,archived_at');
     if (devs.some(x => !x.archived_at && /^(active|dormant)$/.test(x.status) && [x.label].concat(DA.ofDev(x)).some(n => n && D.near(n, v.name, (x.facts || {}).town, v.town)))) throw stop(S.devHere);
-    if (!(fields[F.state] = sh.choice(st, state))) throw stop(S.noField);
+    if (!(fields[F.state] = sh.choice(st, state))) throw stop(S.noField('State', st && state));
+    if (v.town && !city) throw stop(S.noField('City/Hood'));
     if (town) fields[F.town] = town;
-    if (v.units) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField); fields[F.units] = v.units; }
-    if (v.est) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField); fields[F.estListing] = { date: v.est }; }
+    if (v.units) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField('# of Units')); fields[F.units] = v.units; }
+    if (v.est) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField('Est. Listing Date')); fields[F.estListing] = { date: v.est }; }
     const section = sh.sectionOf(P, v.section);
     let t = await send(a, () => write(post, 'POST', '/tasks?opt_fields=name', { data: { name: v.name, projects: [P], memberships: [{ project: P, section }], custom_fields: fields } }, async () => {
       const now = await all(); if (exact(now).length) throw stop(S.there);

@@ -36,6 +36,8 @@ Nothing is rebuilt by itself.
 **What a remake sends to Archive** (D124; Matt, 2026-12-31: "Keep it."): every older file at the top of that piece's folder, Illustrator files and pieces made by hand included, so only the current version stays.
 The other piece sharing the folder (Just Listed / Just Sold, seller package / map) stays, and so does anything named like paperwork. One that couldn't be moved (open on a computer) shows on the piece's closed row
 as "Old one not archived", with its name inside, and goes the next time. An agent isn't told. `helper/pdf/archive.js`; `node scripts/archive-check.js` lists what would move on the real folders and moves nothing.
+**One folder for a sale and a rental**: a home with two open listings has one job folder. Then only the listing's own earlier pieces go to Archive, never the other's or a file nobody can place, and a rental's
+new file says "rental" in its name (`sharedFolder` in `helper/piece.js`, asked each time; unreadable counts as shared). `scripts/test-piece-paths.js` tries every piece.
 
 ## What is half typed stays
 Every save on a listing's page draws the page again, so a box that is open keeps its text in its own file, outside what is drawn (sellers, showings and their feedback, dates, the StreetEasy link, notes); only Save and Cancel let it go. A new box on this page does the same. If someone else changed the same box meanwhile, the page says what it says now and the person presses Save again to use theirs. One fact is edited at a time: a second one pressed keeps the first open. `scripts/test-job-page.js`, part 34.

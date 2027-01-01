@@ -341,6 +341,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 .sd .v{color:var(--gvc-text);font-weight:600;white-space:nowrap}
 .sd li.ahead .k::after{content:" (planned)"}
 button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--gvc-link);text-decoration:underline;cursor:pointer}
+@media (max-width:640px){ .kit-note .linkb,[data-connect-drive].linkb,.fw.hint a{display:inline-block;padding:12px 0;margin:-12px 0} }   /* a thumb's height, and no taller to look at */
 #postsCard .ph3{font:800 12px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted);margin:12px 0 4px}
 #postsCard .posts{list-style:none;margin:0;padding:0;font-size:13.5px}
 #postsCard .posts li{display:flex;gap:10px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--rule)}
@@ -846,7 +847,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var all = (dev && dev.schedule && dev.schedule.tasks) || [], left = see.steps(all), hid = {};
     if (left.length < all.length) {
       all.forEach(function (t) { if (left.indexOf(t) === -1 && t.name) hid[t.name] = true; });
-      dev.schedule = Object.assign({}, dev.schedule, { tasks: left });
+      dev.schedule = Object.assign({}, dev.schedule, { tasks: left, hid: true });
     }
     var ok = function (name) { return !hid[name] && see.seesStep(name); };
     if (dev && dev.overview && dev.overview.open) dev.overview = Object.assign({}, dev.overview, { open: dev.overview.open.filter(function (o) { return ok(o.label); }) });
@@ -880,7 +881,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         dv ? rest('/asana_tasks?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&kind=eq.post&select=gid,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),
         dv ? rest('/dev_budgets?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&select=*').catch(function () { return []; }) : Promise.resolve([]),
         // the place's other deals (a sale's rental, an earlier listing); unreadable means none
-        kind === 'listing' && row.place_id ? rest('/properties?place_id=eq.' + encodeURIComponent(row.place_id) + '&select=id,slug,kind,side,stage,stage_source,dev_project_id,match,core,milestones,created_at,off_why:asana->>offWhy').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'listing' && row.place_id ? rest('/properties?place_id=eq.' + encodeURIComponent(row.place_id) + '&select=id,slug,kind,side,stage,stage_source,dev_project_id,match,core,milestones,created_at,status_since:asana->>statusSince,off_why:asana->>offWhy').catch(function () { return []; }) : Promise.resolve([]),
         // its building (stage 5, 0025): the place's building and the facts it holds for every unit; unreadable means none, as the deals read does
         kind === 'listing' && row.place_id ? rest('/places?id=eq.' + encodeURIComponent(row.place_id) + '&select=building_id,buildings(id,key,label,facts,version)').catch(function () { return []; }) : Promise.resolve([]),
         // the newest agents write to Asana's Point Person (0021, 0028; New York's Asana alone has that field); unreadable means none
@@ -1375,7 +1376,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     else sub.push(devWhere(dv || r));
     // a phone: the phase, and since when it is being built, under the name
     if (PHONE.matches && (kind === 'dev' || dv)) { var dj = kind === 'dev' ? j : state.devJob, since = JP.build.since(kind === 'dev' ? c : devCtx()), at = dj && !isArchived() && dj.stageIdx >= 0 && !(since && dj.stage === 'Build') ? dj.stage : '';
-      at = at && since ? at + ', b' + since.slice(1) : at || since; if (at) sub.push(esc(at)); }
+      at = at && since ? at + ', b' + since.slice(1) : at || since; if (dj && !isArchived() && dj.status === 'dormant') at = at ? 'Paused, ' + at.charAt(0).toLowerCase() + at.slice(1) : 'Paused'; if (at) sub.push(esc(at)); }
     sub = sub.filter(Boolean);
     var lotLink = function (href, words) { return '<a class="link lot" href="' + esc(href) + '">' + esc(words) + '</a>'; };
     if (state.lot) {
@@ -1455,7 +1456,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         '<button class="b" type="button" id="seSave">Save</button><button class="b" type="button" id="seCancel">Cancel</button>' +
         (state.streeteasy ? '<button class="b" type="button" id="seRemove">Remove</button>' : '') + '</span>' : '';
     }
-    var phase = function (d, dj) { return '<span class="pill dev"' + (dj.phaseNow ? ' title="Now: ' + esc(dj.phaseNow) + '"' : '') + '>' + (d ? 'Development: ' : '') + esc(dj.stage) + '</span>'; };
+    var phase = function (d, dj) { return '<span class="pill dev"' + (dj.phaseNow ? ' title="Now: ' + esc(dj.phaseNow) + '"' : '') + '>' + (d ? 'Development: ' : '') + esc(dj.stage) + '</span>' + (dj.status === 'dormant' && !dj.archived ? ' <span class="pill">' + (d ? 'Development paused' : 'Paused') + '</span>' : ''); };
     var own = '<span class="pill own">' + esc(W.stageShown(j, r.asana)) + '</span>';
     // a development that is one house, once its house has stages or is listed: the house's own stage first, then the development's phase, named as that
     var carded = !!dv && !!JP.stageAsk && JP.stageAsk.houseCard(c), two = !!dv && (state.listed || carded);

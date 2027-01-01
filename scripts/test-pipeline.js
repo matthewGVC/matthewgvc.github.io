@@ -32,6 +32,7 @@ function task(i, extra) {
       { gid: F.estListing, name: '🗓️ Est. Listing Date', date_value: { date: '2027-01-15' } },
       { gid: F.listing, name: '🗓️ Listing Date', date_value: null },
       { gid: 'x1', name: 'Low Price', number_value: 987654 }, { gid: 'x2', name: 'Phone Number', display_value: '555-0199' },
+      { gid: 'side', name: 'Deal Side', display_value: i % 2 ? 'List Side' : null },
       { gid: 'x3', name: 'Developer', display_value: 'Pat Madeup' }, { gid: 'x4', name: 'Website', display_value: 'https://secret-site.example' }
     ]
   }, e);
@@ -66,7 +67,7 @@ function fakeDb(o) {
   const T = { properties: (o.props || []).map(r => Object.assign({}, r)), dev_projects: (o.devs || []).map(d => Object.assign({}, d)), dev_pipeline: (o.rows || []).map(r => Object.assign({}, r)) };
   const writes = [], asked = [];
   return { T, writes, asked,
-    select: async (t, m, cols, q) => (asked.push({ t, cols, where: q && q.where }), T[t]).map(r => Object.assign({}, r)),
+    select: async (t, m, cols, q) => (asked.push({ t, cols, where: q && q.where }), T[t] || []).map(r => Object.assign({}, r)),
     upsert: async (t, rows, key) => {
       if (o.failWrite) throw Object.assign(new Error('boom'), { status: 500 });
       writes.push({ t, rows: JSON.parse(JSON.stringify(rows)), key });
@@ -93,6 +94,28 @@ const go = (db, net, extra) => P.run(Object.assign({ client: db, asana: net.asan
     const dump = JSON.stringify(db.writes) + lines.join();
     SECRETS.concat(['tok-test-secret']).forEach(w => check('nothing forbidden reaches the database or the log: ' + w, dump.indexOf(w) === -1, true));
     check('every row has the same columns (one upsert, no column left to null by accident)', new Set(db.writes[0].rows.map(x => Object.keys(x).join())).size, 1);
+  }
+
+  /* a buyer's or a tenant's deal: its title can be a client's name, so it is never stored, and a line that becomes one is emptied */
+  {
+    const side = (i, v, x) => withField(task(i, Object.assign({ name: 'Casey Madeup' }, x)), 'side', { display_value: v }), h = home(), lines = [];
+    const db = fakeDb({}), one = [task(1), task(2, { name: 'Sample Court' }), side(3, 'Buy Side'), side(4, ' tenant '), side(5, 'Something new')];
+    let r = await go(db, network([one]), { home: h, log: m => lines.push(m) });
+    check('only our own lines are saved; one with no Deal Side is still ours', [r.ok, db.T.dev_pipeline.map(x => x.asana_gid)], [true, ['g1', 'g2']]);
+    check('the client is nowhere, the log included', /Casey/.test(JSON.stringify(db.writes) + lines.join()), false);
+    check('the log counts them', lines, ['pipeline 2026-12-18: saved 2 lines from 5 sections, 3 left out as a client\'s deal']);
+    db.T.dev_pipeline.find(x => x.asana_gid === 'g2').touched_at = new Date(NOW + 2 * 86400e3).toISOString();   // somebody changed it from New Dev since: it is emptied all the same
+    const net = network([[task(1), side(2, 'Buy Side')]]); r = await go(db, net, { home: h, now: NOW + 86400e3 });
+    const was = db.T.dev_pipeline.find(x => x.asana_gid === 'g2');
+    check('a line that becomes one: gone, and its name, town, company and dates with it', [was.gone_at, ['name', 'section', 'town', 'state', 'units', 'company', 'window_start', 'window_end', 'est_listing', 'listing_date', 'dev_project_id', 'lot'].filter(k => was[k] !== null)], ['2026-12-19T09:30:00.000Z', []]);
+    check('...Asana isn\'t asked about it, as it is there', net.log.length, 2);
+    const n = db.writes.length; await go(db, network([[task(1), side(2, 'Buy Side')]]), { home: h, now: NOW + 2 * 86400e3 }); check('...emptied once', db.writes.slice(n).filter(w => w.match).length, 0);
+    was.touched_at = null; await go(db, network([[task(1), task(2, { name: 'Sample Court' })]]), { home: h, now: NOW + 3 * 86400e3 }); check('...ours again: it is back', [db.T.dev_pipeline.find(x => x.asana_gid === 'g2').name, db.T.dev_pipeline.find(x => x.asana_gid === 'g2').gone_at], ['Sample Court', null]);
+    const own = fakeDb(); own.T.buy_side_answers = [{ task_gid: 'g3', ours: true }, { task_gid: 'g4', ours: false }]; await go(own, network([one])); check('one ops or an admin said is our own purchase stays', own.T.dev_pipeline.map(x => x.asana_gid), ['g1', 'g2', 'g3']);
+    { const shut = fakeDb(), was = shut.select; shut.select = async (t, ...x) => { if (t === 'buy_side_answers') throw new Error('refused'); return was.call(shut, t, ...x); }; r = await go(shut, network([one])); check('the answers can\'t be read: nothing is saved or emptied', [r.ok, shut.writes.length], [false, 0]); }
+    const only = fakeDb(); check('a list of clients alone: nothing saved, nothing broken', [(await go(only, network([[side(3, 'Tenant')]]))).ok, only.writes.length], [true, 0]);
+    const blind = fakeDb(), l2 = [], none = t => Object.assign({}, t, { custom_fields: t.custom_fields.filter(f => f.gid !== 'side') }); await go(blind, network([[none(task(1)), none(task(2))]]), { log: m => l2.push(m) });
+    check('no Deal Side field at all: nobody can tell, so nothing is saved', [blind.writes.length, l2], [0, ['pipeline 2026-12-18: not read (its Deal Side field is not there)']]);
   }
 
   /* a read past maxPages stops and writes nothing */

@@ -33,7 +33,8 @@
                Anyone else: never one that is Matt's own (toMatt, or fixed at 'Matt'); an ops manager: a listing's line in their own markets, never a development's own
      steps(tasks) a development's schedule as this person may see it: an agent (and the shared view) gets it without the steps about buying the land and
                setting up the company (Matt, 2026-12-22: "Not for agents"): the Purchase / Acquisition section, and in any other section a step
-               naming an LLC, a bank account, checks or a HUD, each with the steps under it. Everyone else gets the list as it is.
+               naming an LLC, a bank account, checks or a HUD, each with the steps under it. A section this file doesn't know (renamed, new, or none) is
+               left out too, until it has one of the usual names (2027-01-01); Errors says so (M46). Everyone else gets the list as it is.
      devRows(rows) the developments' rows for a list (Overview, New Dev, Resell): the steps this person doesn't see left out of overview.open, and no count of them (overview.steps)
      seesMilestone(key)      false for the land purchase, for the same people
      seesStep(name, section) the same rule for one step, by its name and its section when known
@@ -176,14 +177,33 @@
     return who.market ? [who.market] : [];
   }
 
-  /* buying the land and setting up the company */
+  /* buying the land and setting up the company. Which sections are not that is a list, never a guess: a section renamed in Asana stays hidden from agents
+     until it has one of these names. Every word of it must be one of them, so "Construction loan" is not a building section */
   var LAND_SECTION = /\b(purchase|acquisition)\b/i, LAND_NAME = /\b(LLC|HUD|bank accounts?|checks)\b/i;
+  var USUAL = ['Planning / Zoning / Design', 'Construction', 'Post-Construction', 'Advisory', 'Asset Generation', 'Ongoing'];   // as the five schedules had them on 2027-01-01
+  var USUAL_WORDS = ['planning', 'zoning', 'design', 'construction', 'post', 'advisory', 'asset', 'generation', 'ongoing', 'and'];
+  function sectionWords(s) { return String(s || '').replace(/^\s*\d+\s*[.):-]?\s*/, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); }
+  function usual(section) { var w = sectionWords(section); return !!w.length && w.every(function (x) { return has(USUAL_WORDS, x); }) && w.join('') !== 'and'; }
+  /* the sections of a schedule nobody has placed yet: [{ section, steps }], in order; section '' for top steps in none. For Errors (M46) */
+  function unplaced(tasks) {
+    var out = [], at = {};
+    (tasks || []).forEach(function (t) {
+      var s = String((t && t.section) || '').trim(), k = sectionWords(s).join(' ') || s;
+      if (!t || t.parentGid || usual(s) || LAND_SECTION.test(s)) return;
+      if (!Object.prototype.hasOwnProperty.call(at, k)) { at[k] = { section: s, steps: 0 }; out.push(at[k]); }
+      at[k].steps++;
+    });
+    return out;
+  }
   function withoutLand(tasks) {
     var by = {}, kids = {}, gone = {};
     (tasks || []).forEach(function (t) { by[t.gid] = t; if (t.parentGid) (kids[t.parentGid] = kids[t.parentGid] || []).push(t); });
     var land = function (t) {
-      for (var n = 0; t && n < 6; n++, t = by[t.parentGid]) if (LAND_SECTION.test(t.section || '') || LAND_NAME.test(t.name || '')) return true;
-      return false;
+      for (var n = 0; t && n < 9; n++, t = by[t.parentGid]) {
+        if (LAND_NAME.test(t.name || '') || t.section && !usual(t.section)) return true;
+        if (!t.parentGid) return !usual(t.section);
+      }
+      return true;   // what it sits under isn't in the schedule, so nothing says where it belongs
     };
     (tasks || []).forEach(function (t) { if (land(t)) gone[t.gid] = true; });
     // a step whose every part is hidden goes with them: with none left it would read as work of its own
@@ -254,7 +274,7 @@
     function exception(job) { return job.type === 'development' || !!job.devProjectId; }
 
     function steps(tasks) { return narrow ? withoutLand(tasks) : tasks; }
-    function seesStep(name, section) { return !narrow || !(LAND_NAME.test(name || '') || LAND_SECTION.test(section || '')); }
+    function seesStep(name, section) { return !narrow || !(LAND_NAME.test(name || '') || section && !usual(section)); }
 
     /* a milestone by its key: a done land purchase stays on the row for its phase, but it is never named to them */
     function seesMilestone(key) { return !narrow || key !== 'landClosed'; }
@@ -388,5 +408,5 @@
     return Array.isArray(deal.suggestedAgentIds) && has(deal.suggestedAgentIds, id) && (deal.stage === undefined || (!!deal.stage && !has(SHUT, deal.stage)));
   }
 
-  return { onListing: onListing, of: of, withoutLand: withoutLand, isLive: isLive, can: can, isTest: isTest, CAPS: CAPS, PREVIEWS: PREVIEWS };
+  return { onListing: onListing, of: of, withoutLand: withoutLand, unplaced: unplaced, USUAL: USUAL, isLive: isLive, can: can, isTest: isTest, CAPS: CAPS, PREVIEWS: PREVIEWS };
 });

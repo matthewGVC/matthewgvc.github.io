@@ -28,7 +28,7 @@ function check(name, got, want) {
 }
 
 /* ---------- an in-memory database with the helper client's shape (as scripts/test-asana-sync.js) ---------- */
-const TABLES = ['properties', 'asana_writes', 'pitches', 'dev_projects', 'changes', 'sync_runs', 'asana_tasks', 'asana_people', 'de_listings', 'places', 'buildings', 'sync_state'];
+const TABLES = ['properties', 'asana_writes', 'pitches', 'dev_projects', 'changes', 'sync_runs', 'asana_tasks', 'asana_people', 'de_listings', 'places', 'buildings', 'sync_state', 'buy_side_answers'];
 function fakeDb(seed) {
   const T = {};
   TABLES.forEach(t => { T[t] = []; });

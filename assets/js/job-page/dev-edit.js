@@ -116,7 +116,7 @@
     if (!ctx.row.schedule || !known(ctx)) return '';
     if (st.open !== 'add') return standing(ctx, 'add') + older(ctx);
     var d = st.draft.add = st.draft.add || {}, esc = ctx.esc;
-    return '<form class="dv-form" id="dvAddForm" aria-label="Add a step">' + field('dvName', 'Step', 'text', esc(d.name || ''), ' maxlength="' + D().NAME_MAX + '" autocomplete="off"') +
+    return '<form class="dv-form" id="dvAddForm" aria-label="Add a step">' + field('dvName', 'Step', 'text', esc(d.name || ''), ' autocomplete="off"') +
       '<label class="dv-f"><span class="lbl">Under</span><select class="inp" id="dvPlace"' + shutIn() + '><option value="">Choose</option>' + places(ctx).map(function (p) { return '<option value="' + esc(p.key) + '"' + (p.key === d.place ? ' selected' : '') + '>' + esc(p.label) + '</option>'; }).join('') + '</select></label>' +
       field('dvStart', 'Start, if known', 'date', esc(D().dateOut(d.start))) + field('dvDue', 'Due, if known', 'date', esc(D().dateOut(d.due))) + acts(ctx, 'Add it', 'dvAddGo') +
       '<p class="soft">' + esc(D().question('step')) + '</p>' + standing(ctx, 'add') + '</form>';
@@ -189,7 +189,12 @@
   }
 
   /* ---------- what was done here since Asana was last read ---------- */
-  function setDates(ctx, gid, d) { var t = task(ctx, gid); if (t) { t.startOn = d.start || null; t.dueOn = d.due || null; } }
+  function setDates(ctx, gid, d) {
+    var t = task(ctx, gid), ahead = (ctx.row.overview || {}).asanaOpen;
+    if (!t) return;
+    if (D().completionStep(tasks(ctx), ahead) === t) ahead.tco = d.due || null;   // the completion date in Facts is this step's day
+    t.startOn = d.start || null; t.dueOn = d.due || null;
+  }
   function lay(ctx, a) {
     var r = a.result || {}, v = a.value || {};
     if (a.kind === 'dates') { setDates(ctx, a.task_gid, r); (r.moved || []).forEach(function (m) { setDates(ctx, m.gid, m); }); }

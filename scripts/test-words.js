@@ -21,7 +21,9 @@ check('a check by name', [W.check('M3'), W.check('M28'), W.check('roster')], ['P
 check('M33 and M34 have short names', [W.check('M33'), W.check('M34')], ['Closing date ahead', 'Contract closing passed']);
 check('M43\'s line when the records disagree reads Elliman too', W.plain('Asana has no zip code for this listing, and our records disagree: DE says 10021 and 10022 was typed in the workspace.'), 'Asana has no zip code for this listing, and our records disagree: Elliman says 10021 and 10022 was typed in the workspace.');
 check('M43 has a short name, and its line reads Elliman', [W.check('M43'), W.plain('Asana has no zip code for this listing. DE says 10021.')], ['No zip code', 'Asana has no zip code for this listing. Elliman says 10021.']);
+check('M47 has a short name and a question', [W.check('M47'), W.ask('M47')], ['Asana project gone', 'Where is its Asana project?']);
 check('M45 has a short name', W.check('M45'), 'Doesn\'t match its source');
+check('M46 and M48 have a short name and a question', [W.check('M46'), W.ask('M46'), W.check('M48'), W.ask('M48')], ['Section agents don\'t see', 'May agents see these steps?', 'Asana section renamed', 'What is the section called?']);
 check('M35 has a short name, and no check name mentions the helper or DE', [W.check('M35'), Object.keys(W.CHECK).some(c => /\bhelper\b|\bDE\b/i.test(W.CHECK[c]))], ['New folder', false]);
 check('an Asana date field is said in words, with the field\'s own name beside it', ['Asana says Accepted offer but has no AO Date.', 'Asana says In contract but has no CS Date.', 'Asana still has an AO Date of 1 Oct and a CS Date of 2 Nov, but'].map(t => W.plain(t)),
   ['Asana says Accepted offer but has no accepted offer date (AO Date in Asana).', 'Asana says In contract but has no contract signed date (CS Date in Asana).', 'Asana still has an accepted offer date (AO Date) of 1 Oct and a contract signed date (CS Date) of 2 Nov, but']);
@@ -58,6 +60,8 @@ check('a development with no phase begun isn\'t said to have no steps', W.plain(
 check('no kind word says DE or helper', Object.values(W.KINDS).some(t => W.BANNED.some(b => b.test(t))), false);
 check('market time zones: all three are New York\'s today, shown as ET', [MK.timeZone('NYC'), MK.timeZone('NJ'), MK.timeZone('FL'), MK.zoneLabel('FL'), MK.timeZone('XX')],
   ['America/New_York', 'America/New_York', 'America/New_York', 'ET', 'America/New_York']);
+
+check('a calendar title: as typed, but for DE', ['KC - Showing [DE - John]', '[DE]', 'DEMO at Adele\'s, the helper', null].map(W.title), ['KC - Showing [Elliman - John]', '[Elliman]', 'DEMO at Adele\'s, the helper', '']);
 
 /* data-words="raw" (stage 10): what the team typed is left as written, and tidy() still rewrites the rest. This needs a
    real DOM, so it runs in the browser engine the other page tests use (no page is served: the script is added to a blank one). */

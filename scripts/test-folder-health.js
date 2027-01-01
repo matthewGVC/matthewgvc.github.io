@@ -45,6 +45,8 @@ tree = d('x', [
 ]);
 r = H.health(tree, NYC);
 check('twoCurrent only', codes(r), ['twoCurrent']);
+check('twoCurrent goes by New York\'s day, not London\'s', /Dec 30 and Dec 31/.test(H.health(d('x', [f('details.docx'), d('Floorplan', [f('fp.pdf')]), d('Photos', [d('Edited', [f('a.jpg')])]),
+  d('ShowSheet', [f('A.pdf', '2026-12-31T02:00:00Z'), f('B.pdf', '2027-01-01T03:00:00Z')])]), NYC).notes.map(n => n.text).join(' ')), true);
 check('twoCurrent names the dates', /Sep 2 and Sep 14/.test(r.notes[0].text) && /ShowSheet\\/.test(r.notes[0].text), true);
 check('archived marked', r.pieces.showsheet.map((p) => [p.name, p.archived]).sort(), [['Old.pdf', true], ['Showsheet A.pdf', false], ['Showsheet B.pdf', false]]);
 
@@ -163,6 +165,7 @@ check('Selects alone: loose photos still count', r.pieces.photos.map((p) => p.pa
 r = H.health(d('5 Example St', [d('Photos', [d('5 Finals', []), d('2 Edits', [f('d.jpg'), f('c.jpg'), f('b.jpg'), f('a.jpg')])])]), NYC);
 check('Finals empty: the Edits', r.pieces.photos.map((p) => p.name), ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);
 check('Finals empty: usable is the Edits', r.counts.photos.usable, 4);
+check('Selects on the page\'s own count: one in an Archive is left out', [d('Photos', [d('6 Selects', [f('a.jpg')]), d('Archive', [d('Selects', [f('b.jpg'), f('c.jpg')])])])].map((x) => { const q = H.health(d('job', [x]), NYC).counts; return [q.photos.selects, q.selectsNow]; }), [[3, 1]]);
 r = H.health(d('5 Example St', [d('Photos', [d('Finals', [f('a.jpg'), f('b.jpg'), f('c.jpg')])])]), NYC);
 check('only an old Photos/Finals: usable counts it, edited does not', [r.counts.photos.usable, r.counts.photos.edited], [3, 0]);
 r = H.health(d('5 Example St', [d('Photos', [f('a.jpg'), f('b.jpg')])]), NYC);

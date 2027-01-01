@@ -59,8 +59,8 @@ function fakeDb(D, o) {
       known(table, Object.keys(m || {}).concat((want || []).map(w => w.col)));
       let rows = (D[table] || []).filter(r => same(r, m));
       ((opts && opts.where) || []).forEach(w => {
-        const s = /^(\w+)=in\.\((.+)\)$/.exec(w), l = /^(.+)=ilike\.(\d+ ?)%$/.exec(w), g = /^(\w+)=gt\.(.+)$/.exec(w);
-        if (l) rows = rows.filter(r => String((l[1] === 'label' ? r.label : (r.core || {}).address) || '').indexOf(l[2]) === 0);
+        const s = /^(\w+)=in\.\((.+)\)$/.exec(w), l = /^(.+)=ilike\.(% )?(\d+ ?)%$/.exec(w), g = /^(\w+)=gt\.(.+)$/.exec(w);
+        if (l) rows = rows.filter(r => String((l[1] === 'label' ? r.label : (r.core || {}).address) || '')[l[2] ? 'includes' : 'startsWith']((l[2] ? ' ' : '') + l[3]));
         else if (s) rows = rows.filter(r => s[2].split(',').indexOf(String(r[s[1]])) !== -1);
         else if (g) rows = rows.filter(r => r[g[1]] && Date.parse(r[g[1]]) > Date.parse(g[2]));
         else throw new Error('a filter the test does not know: ' + w);
@@ -151,7 +151,7 @@ function asana(o) {
 const ON = { on: true, markets: ['NJ', 'FL'], existing: false, privacy: 'private_to_team', templates: { house: { gid: '901', name: 'Sample House Template' }, building: { gid: '902', name: 'Sample Building Template' } } };
 let n = 0;
 const uid = () => '00000000-0000-4000-8000-' + String(++n).padStart(12, '0');
-const ask = r => Object.assign({ id: uid(), asked_by: 'u1', ask: 'new', market: 'NJ', kind: 'house', name: '12 Sample St', address: '12 Sample St', town: 'Red Bank', homes: 1, units: null, start_on: null, confirmed_new: false,
+const ask = r => Object.assign({ id: uid(), asked_by: 'u1', ask: 'new', market: 'NJ', kind: 'house', name: '12 Sample St', address: '12 Sample St', town: 'Red Bank', homes: 1, units: null, start_on: null, notices_ok: !!(r && r.start_on), confirmed_new: false,
   pipeline: [], listing_id: null, dev_project_id: null, status: 'waiting', step: null, sent_name: null, team_gid: null, job_gid: null, project_gid: null, sent_at: null, check_asked_at: null, checked_at: null, check_found: null,
   cleared_at: null, message: null, asked_name: 'James', asked_at: '2026-12-22T15:00:' + String(n % 60).padStart(2, '0') + 'Z' }, r);
 const dev = r => Object.assign({ id: uid(), slug: 's' + n, label: 'Sample', market: 'NJ', status: 'active', archived_at: null, facts: {}, drive_folder: null, folder_state: 'unlinked', asana_project_gid: null, house_listing_id: null, version: 1 }, r);
@@ -197,6 +197,17 @@ const only = (a, b) => a.sent.length - a.refused;
     { const w = world({ D: { dev_requests: [ask({ start_on: '2027-01-04', status: 'waiting', step: 'folder' })], members: M({ active: false }) } }), x = await w.run(); check('...one taken up again keeps how far it got, so its page and folder are not called unmade', [x.status, x.step], ['failed', 'folder']); }
     let n = 0; const late = await may(null, null, { onSelect: t => { if (t === 'members' && ++n === 2) throw new Error('down'); } }); check('...asked again right before Asana: unreadable, so no project is asked for', [late[0], late[1], late[3], n], ['failed', F.SAY.noRecords, 0, 2]);
   }
+  /* ---------- nobody was told how many notices it could send (Matt, 2027-01-01) ---------- */
+  {
+    const go = async r => { const w = world({ D: { dev_requests: [ask(r)] } }), x = await w.run(); return { w, x, made: [w.D.dev_projects.length, tree(w.root).length === tree(world({}).root).length, w.a.sent.length] }; };
+    const un = await go({ start_on: '2027-02-01', notices_ok: false });
+    check('a start with a day and no second press: no page, no folder, no project, and it says to reload', [un.x.status, un.made, /^The page has to say first how many Asana notices .*Nothing was sent to Asana\. Reload the page, then try again\.$/.test(un.x.message)], ['failed', [0, true, 0], true]);
+    check('...the mark missing altogether, or not exactly true: the same', [(await go({ start_on: '2027-02-01', notices_ok: undefined })).made[2], (await go({ start_on: '2027-02-01', notices_ok: 'yes' })).made[2]], [0, 0]);
+    un.x.status = 'waiting'; un.x.notices_ok = true; un.x.message = null; await un.w.run(); check('...tried again with the second press: it is made, once', [un.w.D.dev_projects.length, un.w.a.sent.length], [1, 1]);
+    check('a start with no day copies nothing, so it needs no mark', (await go({ start_on: null, notices_ok: false })).x.status, 'done');
+    const w = world({ D: { dev_projects: [dev({ label: '12 Sample St', facts: { kind: 'sfh', homes: 1 } })], dev_requests: [] } }); w.D.dev_requests.push(ask({ ask: 'project', kind: null, dev_project_id: w.D.dev_projects[0].id, start_on: '2027-02-01', notices_ok: false })); const x = await w.run();
+    check('Make its Asana project without it: nothing is asked of Asana', [x.status, /^The page has to say first/.test(x.message), w.a.sent.length], ['failed', true, 0]);
+  }
   /* ---------- 3. the rules the page and the app share ---------- */
   {
     const form = f => Object.assign({ market: 'NJ', kind: 'house', address: '12 Sample St', town: 'Red Bank' }, f);
@@ -205,6 +216,9 @@ const only = (a, b) => a.sent.length - a.refused;
     check('an address is asked for, a building with a name too', [F.problem(form({ address: '' })), F.problem(form({ kind: 'building', name: 'Sample House', address: ' ' })), F.problem(form({ address: 'Sample St' }))],
       ['Type its street address.', 'Type its street address.', 'Start the address with its number, like 12 Main St.']);
     check('a unit or a house number in the address is refused', F.problem(form({ address: '12 Sample St #4' })), 'Type the street address alone, like 12 Main St.');
+    check('a unit straight after the street is refused too, a road\'s number isn\'t', ['12 Sample St 4B', '12 Sample Ave. 7', '12 Sample Street PH2', '12 Route 35', '100 Highway 35', '12 Avenue B', '12 County Rd 520', '12 State Road 7', '12 Co Rd 520', '12 Cty. Rd. 520', '12 Township Road 9'].map(address => F.problem(form({ address })) === null), [false, false, false, true, true, true, true, true, true, true, true]);
+    check('12000 homes: too many, never cut to 1200', /up to 5,000/.test(F.problem(form({ kind: 'building', units: '12000' }))), true);
+    check('the start\'s two years are counted in New York\'s day, whatever the hour', ['2026-12-22T23:00:00Z', '2026-12-23T01:00:00Z', '2026-12-23T05:30:00Z'].map(now => F.startProblem('2024-12-22', now) === null), [true, true, false]);
     check('a name that can\'t be a folder, units, a day', [!!F.problem(form({ kind: 'building', name: '../Up' })), !!F.problem(form({ kind: 'building', name: 'Offer House' })), !!F.problem(form({ kind: 'building', units: 'ten' })) && F.problem(form({ kind: 'building', units: '5000' })) === null && /up to 5,000/.test(F.problem(form({ kind: 'building', units: '5001' }))), !!F.problem(form({ startOn: '2027-02-30' }))], [true, true, true, true]);
     const NOW = '2026-12-22T15:00:00Z', when = d => F.problem(form({ startOn: d }), NOW);
     check('the town is asked for', [F.problem(form({ town: ' ' })), F.problem(form({ kind: 'building', name: 'Sample House', town: '' }))], ['Type its town.', 'Type its town.']);
@@ -217,6 +231,7 @@ const only = (a, b) => a.sent.length - a.refused;
     const at = (label, more) => dev(Object.assign({ label, facts: { town: 'Red Bank' } }, more));
     const cmp = (f, d) => { const r = F.compare(form(f), [d]); return r.stop ? 'stop' : r.near.length ? 'near' : 'none'; };
     check('spellings: the same street written another way stops', [cmp({}, at('12 Sample Street')), cmp({ address: '12 N Sample Ave' }, at('12 North Sample Avenue')), cmp({ town: '' }, at('12 Sample St.'))], ['stop', 'stop', 'stop']);
+    check('a title with more in it than the address asks: a name before it, an emoji, its town with no comma', ['Sample House - 12 Sample St', '🏠 12 Sample Street', '12 Sample St Red Bank', 'Sample House - 12 Sample Ave', 'Sample House - 112 Sample St'].map(t => cmp({}, at(t, { facts: { town: 'Red Bank' } }))), ['near', 'near', 'near', 'none', 'none']);
     check('one letter out, or the same number, asks', [cmp({ address: '315 Foreman Ave' }, at('315 Forman Ave')), cmp({}, at('12 Other Rd')), cmp({}, at('14 Other Rd'))], ['near', 'near', 'none']);
     check('the street of a building known by a name is looked at', cmp({}, at('Sample House', { facts: { address: '12 Sample St', town: 'Red Bank' } })), 'stop');
     check('and one the code\'s own list gives a street', cmp({ market: 'FL', address: '102 SE 5th Avenue', town: '' }, at('Casa Avenida', { slug: 'casa-avenida', market: 'FL' })), 'stop');
@@ -230,6 +245,7 @@ const only = (a, b) => a.sent.length - a.refused;
     const L = [line({ asana_gid: '1' }), line({ asana_gid: '2', name: '12 Sampel St' }), line({ asana_gid: '3', dev_project_id: 'x' }), line({ asana_gid: '4', gone_at: 'x' }), line({ asana_gid: '5', state: 'FL' }), line({ asana_gid: '6', town: 'Brick' })];
     const ln = F.lines(form(), L);
     check('pipeline lines: at the address, and only like it; never a taken, gone or other state\'s one', [ln.same.map(l => l.asana_gid), ln.like.map(l => l.asana_gid)], [['1'], ['2', '6']]);
+    check('...a line whose title holds the address is asked about', F.lines(form(), ['Sample House - 12 Sample St', '12 Sample Street Red Bank', '🚧 Sample House (12 Sample St)', 'Sample House - 14 Sample St'].map((name, i) => line({ asana_gid: String(i), name }))).like.map(l => l.asana_gid), ['0', '1', '2']);
     const S = [line({ asana_gid: '11', name: '🚧 30 Sample Ln - 1', units: 1 }), line({ asana_gid: '12', name: '30 Sample Ln - 2', units: 1 }), line({ asana_gid: '13', name: '32 Sample Ln - 1', units: 1 })];
     check('a split lot\'s line brings its other one', [F.fromLine(S[1], S), F.fromLine(S[2], S).kind], [{ market: 'NJ', kind: 'two', address: '30 Sample Ln', name: '', town: 'Red Bank', units: '', pipeline: [{ gid: '11', lot: '1' }, { gid: '12', lot: '2' }] }, 'house']);
     check('a named line is a building whose street is still to be typed', F.fromLine(line({ asana_gid: '14', name: 'The Sample', state: 'FL', units: 20, town: 'Delray Beach' }), []), { market: 'FL', kind: 'building', address: '', name: 'The Sample', town: 'Delray Beach', units: 20, pipeline: [{ gid: '14' }] });
@@ -240,6 +256,9 @@ const only = (a, b) => a.sent.length - a.refused;
     check('on the market or under contract stops; sold long ago or off the market doesn\'t', ['Live', 'Accepted offer', 'In contract', 'Sold', 'Off market'].map(stage => h({ stage })), ['stop', 'stop', 'stop', 'none', 'none']);
     check('in Prep elsewhere, or another development\'s, or two houses with one there: stop', [h({ section: '🏠 In Prep to List' }), h({ dev_project_id: 'q' }), h({}, { kind: 'two' })], ['stop', 'stop', 'stop']);
     check('its own house never stops a retry', [h({ dev_project_id: 'me' }, {}, 'me'), h({ dev_project_id: 'me', stage: 'Live' }, {}, 'me')], ['house', 'none']);
+    check('a listing whose name holds the address: a person looks, whatever part of it says so', [h({ address: '12 Sample Street Red Bank' }), h({ address: 'Sample House', label: 'Sample House - 12 Sample St' }), h({ address: '🏠 12 Sample St', stage: 'Live' }), h({ address: '12 Sample Street Red Bank', stage: 'Sold' }), h({ address: '12 Sample Street Brick', city: 'Brick' }), h({ address: '12 Sample Street Red Bank', dev_project_id: 'me' }, {}, 'me')], ['stop', 'stop', 'stop', 'none', 'none', 'none']);
+    check('...named in the sentence', F.houses(form(), [row({ label: 'Sample House - 12 Sample St', address: 'Sample House' })]).stop, 'A listing here may be this address already: Sample House - 12 Sample St. Ask Matt.');
+    check('where listings are looked for', [F.patterns('12 Sample St'), F.patterns('12-14 Sample St'), F.patterns('Sample St')], [['12 *', '* 12 *'], ['12*'], []]);
     check('another town, another state, a buyer\'s deal, one gone from Asana', [h({ city: 'Brick' }), h({ market: 'FL' }), h({ side: 'buy' }), h({ gone: 'x' })], ['none', 'none', 'none', 'none']);
 
     const nowT = Date.parse('2026-12-22T15:00:00Z'), sr = (detail, ago, ok) => F.switchOf({ ok: ok !== false, detail, checked_at: new Date(nowT - (ago || 0)).toISOString() }, nowT);
@@ -354,6 +373,7 @@ const only = (a, b) => a.sent.length - a.refused;
   for (const [name, more, lines] of [
     ['a house', {}, []], ['two houses', { kind: 'two', homes: 2, pipeline: [{ gid: '41', lot: '1' }, { gid: '42', lot: '2' }] }, [line({ asana_gid: '41', name: '12 Sample St - 1' }), line({ asana_gid: '42', name: '12 Sample St - 2' })]],
     ['a building', { kind: 'building', homes: null, name: 'The Sample' }, []], ['a house with a date', { start_on: '2027-02-01', pipeline: [{ gid: '43' }] }, [line({ asana_gid: '43' })]],
+    ['two houses with a date', { kind: 'two', homes: 2, start_on: '2027-02-01', pipeline: [{ gid: '44', lot: '1' }, { gid: '45', lot: '2' }] }, [line({ asana_gid: '44', name: '12 Sample St - 1' }), line({ asana_gid: '45', name: '12 Sample St - 2' })]],   // one project, one copy of the house template
     ['a slow project', { start_on: '2027-02-01' }, []]]) {
     const bad = []; let stops = 0, unsure = 0;
     for (let k = 1; k < 90; k++) {

@@ -8,7 +8,8 @@
 --                      them, and it is open and one they may read (0058: in their own market, or a development's).
 --                      Once anyone is confirmed the suggestion counts for nothing.
 --   add_showing()      0047's, copied, with that one line added to who may.
---   add_feedback()     0047's, copied, the same.
+--   add_feedback()     0047's, copied, the same; and an event taken off the calendar (hidden_at, 0071) takes no feedback from anyone,
+--                      as nobody can see it there.
 --
 --   Nothing else moves: no table, no policy, nothing anyone can read, and nothing for an agent who is confirmed.
 --
@@ -100,7 +101,7 @@ begin
   if v_role = 'site' then
     raise exception 'Not allowed.' using errcode = '42501';
   end if;
-  select property_id, agent_ids into v_property, v_agents from public.calendar_events where event_key = p_event_key;
+  select property_id, agent_ids into v_property, v_agents from public.calendar_events where event_key = p_event_key and hidden_at is null;   -- 0071
   if not found then
     -- 0047: a showing written down on the listing's page; it has no agents of its own, so the listing's decide
     select property_id, '{}'::text[] into v_property, v_agents from public.typed_showings where event_key = p_event_key;

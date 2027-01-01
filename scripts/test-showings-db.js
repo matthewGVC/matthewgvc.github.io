@@ -86,6 +86,9 @@ const STUBS = `
   for (const st of ['Sold', 'Archived', null]) { await db.query('update public.properties set stage = $1 where id = $2', [st, unit]); shutUnit.push(await add('sug80', unit), await fb('sug80', 'cal80u')); }
   await db.query("update public.properties set stage = 'Prep' where id = $1", [unit]);
   check('nor does a closed unit', shutUnit, [].concat(...Array(3).fill([NOT, NOTF])));
+  await ev('cal80hid', p); await db.query("update public.properties set stage = 'Prep' where id = $1", [p]); await db.query("update public.calendar_events set hidden_at = now() where event_key = 'cal80hid'");
+  const GONE = 'That showing is not on the calendar any more.';
+  check('an event taken off the calendar takes no feedback, from anyone', [await fb('sug80', 'cal80hid'), await fb('con80', 'cal80hid'), await fb('matthew', 'cal80hid')], [GONE, GONE, GONE]);
   await ev('cal80none', null);
   check('an event tied to no listing: the suggestion on a listing gives nothing there', await fb('sug80', 'cal80none'), NOTF);
   await db.query('insert into public.members (user_id, name, initials, role, email, active) values ($1, $2, $3, $4, $5, true)', [id.adm80 = (await db.query("insert into auth.users (email) values ('adm80@gvcrealestateteam.com') returning id")).rows[0].id, 'adm80', 'AD', 'admin', 'adm80@gvcrealestateteam.com']);

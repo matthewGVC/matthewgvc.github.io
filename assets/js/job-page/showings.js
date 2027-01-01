@@ -45,14 +45,14 @@
     if (!host || !ctx || ctx.kind !== 'listing' || !ctx.row || !global.GVC_CAL || !global.GVC_SHOWINGS) return;
     var CAL = global.GVC_CAL, S = global.GVC_SHOWINGS, P = global.GVC_PROPS, esc = ctx.esc, row = ctx.row, id = encodeURIComponent(row.id);
     var unit = !!row.dev_project_id && !ctx.dev && !ctx.lot;   // ctx.lot: a house on a two-home lot is a listing of its own
-    var deal = { agentIds: (row.core && row.core.agentIds) || [], suggestedAgentIds: (row.core && row.core.suggestedAgentIds) || [], stage: row.stage || null };
+    var deal = { agentIds: (row.core && row.core.agentIds) || [], suggestedAgentIds: (row.core && row.core.suggestedAgentIds) || [], stage: row.stage || null, market: row.market };
     var list = [], fbs = [], fbOk = true, typedOk = true, who = null;
     if (half.id !== row.id) half = { id: row.id, form: null, boxes: {}, busy: false, say: '' };
 
     function today() { return S.dayOf(Date.now(), row.market); }
     function preview() { return !!(who && who.me && who.me.preview); }
     function mayAdd() { return !preview() && CAL.canAdd(who, {}, deal); }
-    function speaks() { return !preview() && CAL.canAdd(who, {}, { agentIds: deal.agentIds }); }   // for the listing, to its owner: an agent Asana only suggests doesn't
+    function speaks() { return !preview() && CAL.canAdd(who, {}, { agentIds: deal.agentIds, market: deal.market }); }   // for the listing, to its owner: an agent Asana only suggests doesn't
     function mayWrite() { return mayAdd() && typedOk && row.stage !== 'Archived'; }
     function wouldWrite() { return preview() && CAL.canAdd(who, {}, deal) && typedOk && row.stage !== 'Archived'; }
     function marks() { return typedOk && fbOk; }

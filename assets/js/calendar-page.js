@@ -91,11 +91,11 @@
 
   /* ---------- who may add or remove ---------- */
   /* who-sees.js holds the roles (addFeedback, removeFeedback, calendarReview); a showing's own agents add to theirs, and the listing's (GVC_SEES.onListing) */
-  function can(me, cap) { return !!(global.GVC_SEES && me && global.GVC_SEES.can(me, cap)); }
+  function can(me, cap, market) { return !!(global.GVC_SEES && me && global.GVC_SEES.can(me, cap, market)); }
   function canAdd(who, ev, deal) {
     if (!who || !who.me || !who.me.role) return false;
     if (who.me.role === 'shared') return false;   // read-only (Q17)
-    if (can(who.me, 'addFeedback')) return true;
+    if (can(who.me, 'addFeedback')) return can(who.me, 'addFeedback', (deal && deal.market) || ev.market || undefined);   // an ops manager in their own markets, as in the database
     var id = who.rosterId;
     if (deal && who.me.role !== 'team') deal = { agentIds: deal.agentIds };   // a name Asana only suggests counts for an agent alone, as in the database (0092)
     return !!id && ((ev.agent_ids || []).indexOf(id) !== -1 || !!(global.GVC_SEES && global.GVC_SEES.onListing && global.GVC_SEES.onListing(deal, id)));
@@ -311,7 +311,7 @@
       jobsById = {}; deals = {}; unbuilt = {}; jobList = [];
       all.forEach(function (p) {
         byId[p.id] = p;
-        deals[p.id] = { id: p.id, slug: p.slug, label: p.label, agentIds: p.agent_ids || [], suggestedAgentIds: p.suggested || [], stage: p.stage || null, cover: p.cover };
+        deals[p.id] = { id: p.id, slug: p.slug, label: p.label, market: p.market, agentIds: p.agent_ids || [], suggestedAgentIds: p.suggested || [], stage: p.stage || null, cover: p.cover };
       });
       global.GVC_WS.buildJobs({ properties: props, pitches: [], devProjects: r[1] || [] }, today, { archived: true }).forEach(function (j) {
         jobsById[j.id] = j; jobList.push(j);

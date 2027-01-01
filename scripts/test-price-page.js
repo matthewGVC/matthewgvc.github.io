@@ -340,9 +340,9 @@ const savedText = (n, at) => 'Contract price: ' + n + ', last saved from here by
       await p.click('#' + k + 'Btn'); await p.fill('#' + k + '-box', '1,900,000');
       for (const lost of [500, 'dropped']) { t.T.lost = lost; await press(p, k); check(k + ', no answer (' + lost + '): it may have been sent, and the typing stays', [await txt(p, '#' + k + 'Err'), await p.inputValue('#' + k + '-box')], ['No answer came back, so it may have been sent. Load the page again to see.', '1,900,000']); }
       const n = t.asks.length; await t.ctx.setOffline(true); await press(p, k); await t.ctx.setOffline(false);
-      check(k + ', offline: nothing sent, and said so', [await txt(p, '#' + k + 'Err'), t.asks.length - n], ['You\'re offline. Connect to the internet, then try again.', 0]);
+      check(k + ', offline: said so, and tried once (the mock sees the try; the browser has no network to send it on)', [await txt(p, '#' + k + 'Err'), t.asks.length - n], ['You\'re offline. Connect to the internet, then try again.', 1]);
     }
-    check('no answer: nothing was sent twice by itself', [t.asks.length, t.errors], [4, []]);
+    check('no answer: nothing was sent twice by itself', [t.asks.length, t.errors], [6, []]);
     await t.ctx.close();
     /* ---------- a slow or failing answer about the contract price ---------- */
     const kept = { last: { to: 1913000, by: 'Olly Ops', at: ago(3000) }, tried: null, older: false };

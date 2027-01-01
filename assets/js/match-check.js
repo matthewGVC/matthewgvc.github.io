@@ -25,6 +25,7 @@
                       doesn't, so the page never makes M19 itself)
              library  the workspace rows with no stage (M20; the helper's)
              devs     dev_projects rows (M29; the helper's)
+             unitSeen when Elliman last showed a building's unit, by any of its numbers (M44; helper/match-store.js); not given for every other job
              deSeen   Map of a de_listings id to its last_seen (M1 on a relisting, and M44; the helper's). null or not given: not known
              homes    the other listings of this home, by place (M43, M7:elliman-other; the helper's)
              sources  this listing's source_findings rows (M45; the helper's). null or not given: not known
@@ -461,12 +462,12 @@
     var now = ctx.now ? +new Date(ctx.now) : Date.now(), d = today(ctx.now);
     if (a && a.relistAt && !isNaN(Date.parse(a.relistAt)) && days(MAP.localDay(a.relistAt), d) <= GRACE_AHEAD) return null;
     var stale = ctx.deSeen && now - feedReadAt(ctx.deSeen) > FEED_HOURS * 36e5;
-    // not known. A development's unit keeps its line through a feed that has stopped being read too: nobody has shown it is back (the Overview would say Active)
-    if (!ctx.deSeen || (stale && job.dev_project_id)) {
+    // not known. A building's unit (unitSeen) keeps its line through a feed that has stopped being read too: nobody has shown it is back (the Overview would say Active)
+    if (!ctx.deSeen || (stale && ctx.unitSeen !== undefined)) {
       var old = (((ctx.prev || job.match || {}).list) || []).filter(function (m) { return (m.code === 'M44' || m.code === 'M9') && m.values && m.values.lastSeen; })[0];   // M9 carries it when the exclusive ended too
       return (old && old.values && old.values.lastSeen) || null;
     }
-    var seen = ctx.deSeen.get(job.de_listing_id);
+    var seen = ctx.unitSeen || ctx.deSeen.get(job.de_listing_id);
     if (!seen || isNaN(Date.parse(seen)) || stale) return null;
     var last = MAP.localDay(new Date(seen).toISOString());
     return days(last, d) > OFF_DAYS ? last : null;

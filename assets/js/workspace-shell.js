@@ -510,11 +510,11 @@
         var found = jobs.filter(function (j) { return !(j.homesListed && offered[pageOf[j.id]]); });
         var withB = r[4].withB, bs = r[4].rows;
         var out = found.map(function (j) {
-          var p = raw[j.house ? j.house.id : j.id], c = (p && p.core) || {};
+          var p = raw[j.house ? j.house.id : j.id], c = (p && p.core) || {}, stage = j.goneSince && j.stage === 'Live' ? 'Not on Elliman' : j.stage;   // a unit Elliman has stopped showing is not said to be Active
           var o = { href: j.href, market: j.market, town: j.type === 'development' ? (j.facts && j.facts.town) || '' : c.town || c.city || '' };
           if (j.type === 'development') { o.name = j.name || 'Development'; o.meta = [j.market, 'Development', j.archived ? 'Archived' : j.status === 'dormant' ? 'Possible return' : j.status === 'finished' ? 'Finished' : j.stage]; o.hay = [j.name, j.market, 'development', j.place, c.address, c.city, c.town].concat((j.homes || []).map(function (h) { return h.name; })).join(' '); }
           else if (j.type === 'pitch') { o.name = j.name || 'Pitch'; o.meta = [j.market, 'Pitch']; o.hay = [j.name, j.market, 'pitch'].join(' '); }
-          else { o.name = j.name || c.address || 'Untitled listing'; o.meta = [j.market, j.type === 'rental' ? 'Rental' : '', j.stage]; o.hay = [(p && p.label) || j.name, c.address, c.unit, c.city, c.town, j.market, j.stage].concat(small() && global.GVC_AGENT ? (c.agentIds || []).map(function (id) { return (global.GVC_AGENT(id) || {}).name; }) : []).join(' '); }   // on a phone it stands in for Resell's own search, which finds a home by its agent
+          else { o.name = j.name || c.address || 'Untitled listing'; o.meta = [j.market, j.type === 'rental' ? 'Rental' : '', stage]; o.hay = [(p && p.label) || j.name, c.address, c.unit, c.city, c.town, j.market, stage].concat(small() && global.GVC_AGENT ? (c.agentIds || []).map(function (id) { return (global.GVC_AGENT(id) || {}).name; }) : []).join(' '); }   // on a phone it stands in for Resell's own search, which finds a home by its agent
           // what it goes by: the name it is drawn with and its own address. The rest of `hay` (town, state, a lot's houses) is found but ranks below
           o.names = (j.type === 'development' || j.type === 'pitch' ? j.name || '' : [o.name, p && p.label, c.address, c.unit].join(' ')).toLowerCase();
           o.hay = o.hay.toLowerCase();

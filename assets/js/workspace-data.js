@@ -315,9 +315,9 @@
     return (m.list || []).filter(function (x) { var k = d[x.key || x.code]; return !(k && (same(k.values, x.values) || backOn(x, k.values))); });
   }
 
-  /* the day a listing whose exclusive has ended left Elliman (M9's lastSeen), dismissed or not, else null */
   /* the day a development's unit left Elliman (the recorded last-seen day on M44, or on M9 when its exclusive has ended too; match-check.js writes them only from a fresh read), dismissed or not, else null */
   function goneSinceOf(m) { var x = ((m || {}).list || []).filter(function (l) { return (l.code === 'M44' || l.code === 'M9') && l.values && l.values.lastSeen; })[0]; return x ? day(x.values.lastSeen) : null; }
+  /* the day a listing whose exclusive has ended left Elliman (M9's lastSeen), dismissed or not, else null */
   function offSinceOf(m) { var x = ((m || {}).list || []).filter(function (l) { return l.code === 'M9' && l.values && l.values.lastSeen; })[0]; return x ? day(x.values.lastSeen) : null; }
 
   function datesOf(ms, today) {

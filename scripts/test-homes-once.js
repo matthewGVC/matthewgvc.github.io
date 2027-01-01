@@ -231,6 +231,7 @@ async function search(page, q) {
         check('units, ' + who + ': the other rows and the dates are as they were', [b[1], b[0][1], b[0][3]], [a[1], a[0][1], a[0][3]]);
         check('units, ' + who + ': the count to fix is what Errors lists, which always had the units for those who fix any line, and an ops manager\'s has none of them', b[0][4], who === 'james' ? a[0][4] : '4 listings and 2 developments to fix');
         check('units, ' + who + ': no page errors', t.errs, []);
+        if (who === 'matt') check('units: the search says Elliman stopped showing one, and that the other is active', (await search(t.page, '10 beach')).filter(x => /[bf]$/.test(x[2])).map(x => [x[2].slice(-1), /Not on Elliman/.test(x[1]), /Active/.test(x[1])]).sort(), [['b', true, false], ['f', false, true]]);
         for (const q of ['Le Reve', 'Le R\u00eave', '10 beach']) { await t.page.fill('#wsSearch', q); await t.page.waitForTimeout(150); check('units, ' + who + ': typing "' + q + '" lists them', Object.keys(await rowsOf(t.page)).sort(), ['b', 'c', 'd', 'f']); }
         await t.ctx.close();
       }

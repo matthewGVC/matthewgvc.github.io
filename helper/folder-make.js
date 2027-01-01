@@ -69,7 +69,7 @@ const LINK_MS = 3 * 60 * 1000;
 // a request 'working' longer than this was left by a helper that stopped: runAll takes it back
 const STUCK_MS = 10 * 60 * 1000;
 const OTHER_MARKET = 'This listing is in a different market from the one that was asked for. Reload the page and try again.';
-const NOT_NOW = 'Whoever asked for this can\'t start jobs in this market now. Nothing was made.';
+const NOT_NOW = 'Whoever asked for this can\'t start jobs in this market now, so it was stopped.';   // no "Nothing was made": one taken up again after a restart may have its folder
 const DEV_MSG = 'Developments and their houses are made by hand.';
 // a task that is made but whose listing has not appeared: finishTasks fails it this long after it was claimed (the in-line phase is up to
 // 520 s of it, then one full 15-minute plain read (asana-events.js PLAIN_EVERY), a plain run and a margin)
@@ -732,6 +732,12 @@ function createMaker(o) {
     Object.assign(req, { address: h.address, unit: h.unit || null, town: h.town || null });
   }
 
+  // a fresh folder's listing that was put on it before the app stopped: only its last steps are left
+  async function onItsNew(req) {
+    const path = req.fresh_folder === true && req.result && req.result.path, row = path && (await db.select('properties', { id: req.property_id }, 'drive_folder'))[0];
+    return !!row && !!row.drive_folder && FF.norm(row.drive_folder) === FF.norm(path);
+  }
+
   async function runOne() {
     const req = await oldest();
     if (!req) return null;
@@ -744,11 +750,16 @@ function createMaker(o) {
     }
     let r;
     const mode = startMode(mine), pitch = mine.pitch === true;
-    // one whose task is made already is finished whoever asked; any other only while that person may still ask for it
-    if (!mine.task_gid) {
+    // one whose task is made, or whose listing is on its new folder already, is finished whoever asked; any other only while that person may still ask for it
+    if (!mine.task_gid && !await onItsNew(mine)) {
       let may; try { may = !!mine.asked_by && await AW.stillMay(db, { user_id: mine.asked_by }, mine.market); } catch (e) { may = null; }
+      if (may === null) {   // it waits for the next look, as a change to a task does
+        log('folder request ' + mine.id + ': who asked couldn\'t be checked just now, so it waits');
+        await setStatus(mine, { status: 'waiting', started_at: null });
+        return null;
+      }
       if (may !== true) {
-        const say = may === null ? 'Who asked for this couldn\'t be checked just now. Nothing was made. Try again in a minute.' : NOT_NOW;
+        const say = NOT_NOW + (mine.start_listing === true && mine.step === 'folder' ? ' Its folder was made. No Asana task was.' : '');
         log('folder request ' + mine.id + ': ' + say);
         await failed(mine, say);
         return { failed: mine.id, message: say };

@@ -117,6 +117,7 @@ check('Lex is Lexington Avenue', A.same('200 Lex - 9C', '200 Lexington Avenue - 
 check('Sq is Square', A.same('1 Gracie Sq', '1 Gracie Square'), true);
 check('Cir is Circle', A.same('12 Oak Cir', '12 Oak Circle'), true);
 check('Trl is Trail', A.same('5 Pine Trl', '5 Pine Trail'), true);
+check('St and Saint are one', [A.same('12 St Marks Pl - 4A', '12 Saint Marks Place - 4A'), A.same('12 Saint Marks Place', '12 Marks Place'), A.same('5 Saint James Pl', '5 Saint Marks Pl')].join(), 'true,false,false');
 check('Gracie Sq is not Gracie Pl', A.same('1 Gracie Sq', '1 Gracie Pl'), false);
 
 if (failures.length) {

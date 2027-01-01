@@ -568,7 +568,10 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       check('stopped between the link and its log lines: left working, with what is needed on the request', [r.req.status, r.p.drive_folder, T.changes.length, r.req.result.partial, r.req.result.was, r.req.result.from, r.req.result.base], ['working', FRESH, 0, true, HOME, HOME, HOME]);
       T.properties[0].stage = 'Live'; Object.assign(r.req, { status: 'waiting' });
       const again = maker(r.root, T, NOW); await again.m.runOne();
+      const kept2 = T.changes.slice();
       check('taken back: the lines are put in and it is done, though the listing has left Prep; nothing is linked or made again', [r.req.status, T.changes.map(c => [c.field, c.new_value]), again.db.calls.filter(c => c[1] === 'properties').length], ['done', [['drive_folder', FRESH], ['photo_order', { hero: null, order: [] }]], 0]);
+      { const mem = T.members, n = T.changes.length; T.members = []; T.changes.length = 0; Object.assign(r.req, { status: 'waiting', result: { partial: true, path: FRESH, url: url(FRESH), from: HOME, was: HOME, base: HOME } }); await again.m.runOne();
+        check('who asked: a listing on its new folder already is finished, though whoever asked has left', [r.req.status, T.changes.length > 0], ['done', true]); if (mem) T.members = mem; else delete T.members; if (T.changes.length !== n) { T.changes.length = 0; for (const c of kept2) T.changes.push(c); } }
       Object.assign(r.req, { status: 'waiting', result: { partial: true, path: FRESH, url: url(FRESH), from: HOME, was: HOME, base: HOME, picks: { hero: 'Photos/2 Edits/a.jpg', order: [] } } }); await again.m.runOne();
       check('taken back once more: no line is written twice', T.changes.length, 2);
       {
@@ -1430,12 +1433,15 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const r = request(T, { market: 'NYC', address: '1 Test St', unit: '4A', asked_by: asker === undefined ? 'u-ops' : asker }); await maker(root, T).m.runOne();
       out.push([r.status, newOnes(before, tree(root)).length > 0, r.status === 'failed' ? r.message : null]);
     }
-    const OK = ['done', true, null], NO = ['failed', false, 'Whoever asked for this can\'t start jobs in this market now. Nothing was made.'];
+    const OK = ['done', true, null], NO = ['failed', false, 'Whoever asked for this can\'t start jobs in this market now, so it was stopped.'];
     check('who asked: off the team, in another role or another market by now: nothing is made and the page says why', out, [OK, NO, NO, NO, OK, OK, OK, NO]);
     const T = baseTables(), root = drive(), before = tree(root), r = request(T, { market: 'NYC', address: '1 Test St', unit: '4A' }); delete T.members;
     const w = maker(root, T), sel = w.db.select; w.db.select = async (t, ...x) => { if (t === 'members') throw new Error('away'); return sel.call(w.db, t, ...x); };
     await w.m.runOne();
-    check('who asked: the team can\'t be read: nothing is made, and it can be tried again', [r.status, r.message, newOnes(before, tree(root)).length], ['failed', 'Who asked for this couldn\'t be checked just now. Nothing was made. Try again in a minute.', 0]);
+    const first = [r.status, r.message || null, r.started_at || null, newOnes(before, tree(root)).length]; w.db.select = sel; T.members = [Object.assign({ user_id: 'u-ops' }, was)]; await w.m.runOne();
+    check('who asked: the team can\'t be read: nothing is made and it waits, and the next look does it', [first, r.status], [['waiting', null, null, 0], 'done']);
+    const T2 = baseTables(), r2 = request(T2, { market: 'NYC', address: '1 Test St', unit: '4A', start_listing: true, step: 'folder' }); T2.members = []; await maker(drive(), T2).m.runOne();
+    check('who asked: a start stopped once its folder was made says so', [r2.status, r2.message], ['failed', 'Whoever asked for this can\'t start jobs in this market now, so it was stopped. Its folder was made. No Asana task was.']);
   }
 
   if (failures.length) { console.log(pass + ' passed, ' + failures.length + ' failed\n'); failures.forEach(f => console.log('  FAIL ' + f)); process.exit(1); }

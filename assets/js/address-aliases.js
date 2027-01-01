@@ -92,7 +92,7 @@
     tokens(street).forEach(function (t) {
       var ord = /^(\d+)(ST|ND|RD|TH)$/.exec(t);
       if (ord) { out.push(ord[1]); return; }
-      if (t === 'ST') { out.push('STREET'); return; }   // never Saint in these addresses
+      if (t === 'ST' || t === 'SAINT') { out.push('STREET'); return; }   // one word for both, so "12 St Marks Pl" is "12 Saint Marks Place" (never shown)
       if (SHORT[t]) { out.push.apply(out, SHORT[t].split(' ')); return; }
       out.push(WORDS[t] || t);
     });

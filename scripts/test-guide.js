@@ -33,8 +33,8 @@ check('layout types', PLACES.map(c => c.type), ['resale', 'resale', 'resale', 'r
 /* the showing card (stage 10, decision 68): words only, no folders */
 const SH = G.CARDS.find(c => c.id === 'showing');
 check('showing card: a card of words, no folder layout', [SH.plain, SH.type, SH.title], [true, null, 'Showings on the calendar']);
-check('showing card: the title pattern, Location, CANCELED in front, old events never edited',
-  [/initials, " - Showing - ", the other agent's name, and their firm/.test(SH.rules[0]), /Location is our place's name/.test(SH.rules[1]), /CANCELED in front/.test(SH.rules[2]), /never edited/.test(SH.rules[3])], [true, true, true, true]);
+check('showing card: the title pattern, Location, CANCELED in front, older events left as they are',
+  [/initials, " - Showing - ", the other agent's name, and their firm/.test(SH.rules[0]), /Location is our place's name/.test(SH.rules[1]), /CANCELED in front/.test(SH.rules[2]), /^Older events don't need renaming/.test(SH.rules[3])], [true, true, true, true]);
 check('showing card: its examples follow the pattern, and the second is the cancelled one', SH.examples.map(e => /^(CANCELED )?[A-Z]{2} - Showing - .+ \(.+\)$/.test(e.name)), [true, true]);
 check('showing card: Location is a place name the NYC card writes', SH.examples.map(e => e.where), Array(2).fill(G.CARDS[0].examples[0].name));
 
@@ -121,19 +121,22 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
 
   /* signed in: eight cards */
   t = await open(browser);
-  check('cards render, in order, after the one card of shared rules', await t.page.$$eval('.gcard', n => n.map(e => e.id)), ['every-job'].concat(IDS));
+  check('cards render, in order: the other how-tos, the shared rules, then one each', await t.page.$$eval('.gcard', n => n.map(e => e.id)), ['how-tos', 'every-job'].concat(IDS));
+  check('the how-tos: a name, where it is kept and what it says, each opening in a new tab', await t.page.$$eval('#how-tos li', n => n.map(e => [e.querySelector('a').textContent, e.querySelector('a').getAttribute('href'), e.querySelector('a').target, e.querySelector('a').rel, e.querySelector('.chip').textContent, e.querySelector('p').textContent.length > 20])),
+    G.HOWTOS.map(h => [h.name, h.url, '_blank', 'noopener', h.where, true]));
   const common = await t.page.$$eval('#every-job .grules li', n => n.map(e => e.textContent));
   check('the shared rules are said once, on their own card, and on no place card',
-    [common.length, await t.page.$$eval('.gcard:not(#every-job) .grules li', (n, c) => n.filter(e => c.indexOf(e.textContent) !== -1).length, common)], [5, 0]);
-  check('every place card still has rules of its own', await t.page.$$eval('.gcard:not(#every-job)', n => n.filter(e => !e.querySelector('.grules li')).map(e => e.id)), []);
+    [common.length, await t.page.$$eval('.gcard:not(#every-job):not(#how-tos) .grules li', (n, c) => n.filter(e => c.indexOf(e.textContent) !== -1).length, common)], [5, 0]);
+  check('every place card still has rules of its own', await t.page.$$eval('.gcard:not(#every-job):not(#how-tos)', n => n.filter(e => !e.querySelector('.grules li')).map(e => e.id)), []);
   check('a card with the same folders as an earlier one links to it instead of repeating them',
     await t.page.$$eval('.gsame a', n => n.map(a => { const to = document.querySelector(a.getAttribute('href')); return !!(to && to.querySelector('.gtree') && (to.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING)); })).then(h => [h.length > 0, h.every(Boolean)]), [true, true]);
   check('no gate, no page errors', [await visible(t.page, '#gate'), t.errors], [false, []]);
   check('no tab is lit: the Guide is not the Errors page', await t.page.$$eval('.nav a[aria-current="page"]', n => n.map(a => a.getAttribute('href'))), []);
+  if (process.env.SHOTS) { await t.page.setViewportSize({ width: 1280, height: 900 }); await t.page.screenshot({ path: process.env.SHOTS + '/guide-1280.png' }); await t.page.setViewportSize({ width: 375, height: 812 }); await t.page.screenshot({ path: process.env.SHOTS + '/guide-375.png' }); await t.page.setViewportSize({ width: 1280, height: 720 }); }
   const body = await t.page.$eval('body', e => e.innerText);
   const bad = ['DE', 'helper', 'Helper'].filter(w => new RegExp('\\b' + w + '\\b').test(body));
   check('banned words absent from the page', bad, []);
-  check('each place card shows a tree and an example path; the showing card has examples and no tree', await t.page.$$eval('.gcard:not(#every-job)', n => n.map(e => !!((e.querySelector('.gtree') || e.querySelector('.gsame')) && e.querySelector('.gpath')))), IDS.map(id => id !== 'showing'));
+  check('each place card shows a tree and an example path; the showing card has examples and no tree', await t.page.$$eval('.gcard:not(#every-job):not(#how-tos)', n => n.map(e => !!((e.querySelector('.gtree') || e.querySelector('.gsame')) && e.querySelector('.gpath')))), IDS.map(id => id !== 'showing'));
   check('the showing card draws its two examples with a Location line each', await t.page.$$eval('#showing .gex .gpath', n => n.map(e => e.textContent)), ['Location: 400 E59 - 3H', 'Location: 400 E59 - 3H']);
   check('the footer has the link, first', await t.page.$$eval('.foot-links a', n => n.map(a => a.textContent)[0]), 'How we name and file');
   check('scrolled to the top without a hash', await t.page.evaluate(() => window.scrollY), 0);
@@ -147,7 +150,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   }
   for (const role of ['admin', 'marketing', 'ops']) {
     t = await open(browser, { role });
-    check(role + ': opens the Guide', await t.page.$$eval('.gcard', n => n.length), IDS.length + 1);
+    check(role + ': opens the Guide, with the how-tos they can open', [await t.page.$$eval('.gcard', n => n.length), await t.page.$$eval('#how-tos li', n => n.length)], [IDS.length + 2, role === 'ops' ? 2 : 3]);
     await t.ctx.close();
   }
 

@@ -43,7 +43,7 @@
    ============================================================ */
 'use strict';
 
-const { asanaCall, valueFor } = require('./asana-write.js');
+const { asanaCall, lastLook, valueFor } = require('./asana-write.js');
 const { ALIASES, spaced } = require('./asana/allow.js');
 const { zip5 } = require('../assets/js/match-check.js');
 
@@ -99,6 +99,14 @@ async function fieldStory(call, gid, filled) {
   await call('POST', taskPath(gid) + '/stories', { data: { text: filled.map(x => 'Filled ' + x + ' for the GVC review.').join(' ') } });
 }
 
+/* one write, only while what it was based on still stands: `pick` gives that from the task or project (asana-write.js lastLook). Changed meanwhile: it stops */
+async function putUnchanged(call, path, read, pick, data) {
+  const was = JSON.stringify(pick(read.was));
+  await lastLook(call, 'PUT', path, { data }, async () => { if (JSON.stringify(pick(await call('GET', path + '?opt_fields=' + encodeURIComponent(read.opts)))) !== was) throw new Error(CHANGED); });
+}
+const nameAndHood = t => [t && t.name, shown(fieldOf(t, HOOD))];
+const fieldNow = name => t => { const f = fieldOf(t, name); return f ? namesOf(f) : null; };
+
 /* ---------------- apply ---------------- */
 
 async function applyName(op, call, story) {
@@ -110,7 +118,7 @@ async function applyName(op, call, story) {
   const data = { name: op.to };
   let town = null;
   if (op.town && hood && blank(hood.display_value)) { data.custom_fields = { [hood.gid]: valueFor(hood, op.town) }; town = op.town; }
-  await call('PUT', taskPath(op.gid), { data });
+  await putUnchanged(call, taskPath(op.gid), { was: task, opts: FIELD_OPTS }, nameAndHood, data);
   const before = { gid: String(op.gid), name: task.name, cityHood: shown(hood) };
   const after = { name: op.to, cityHood: town || shown(hood) };
   let why;
@@ -146,7 +154,7 @@ async function applyField(op, call, story, check) {
   }
   const no = check ? await check(task, f) : null;
   if (no) return { done: false, why: no };
-  await call('PUT', taskPath(op.gid), { data: { custom_fields: { [f.gid]: isType(op.field) ? typeGids(f, after.value) : valueFor(f, op.value) } } });
+  await putUnchanged(call, taskPath(op.gid), { was: task, opts: CHECK_OPTS }, fieldNow(op.field), { custom_fields: { [f.gid]: isType(op.field) ? typeGids(f, after.value) : valueFor(f, op.value) } });
   const filled = short(op.field) + ' (' + spaced(op.value) + ')';
   let why;
   if (story === true) { try { await fieldStory(call, op.gid, [filled]); } catch (e) { why = 'The comment could not be added: ' + e.message; } }
@@ -163,7 +171,7 @@ async function applyProject(op, call) {
   const old = (p && p.html_notes) || '';
   if (firstLine(old) === spaced(op.address)) return { done: false, why: 'The address is already its first line' };
   const html = '<body>' + esc(op.address) + '\n' + inside(old) + '</body>';
-  await call('PUT', '/projects/' + encodeURIComponent(op.projectGid), { data: { html_notes: html } });
+  await putUnchanged(call, '/projects/' + encodeURIComponent(op.projectGid), { was: p, opts: 'html_notes' }, x => (x && x.html_notes) || '', { html_notes: html });
   return { done: true, before: { projectGid: String(op.projectGid), html_notes: old }, after: { html_notes: html } };
 }
 
@@ -190,7 +198,7 @@ async function undoAsana(op, before, o) {
       if (shown(hood) !== spaced(after.cityHood)) throw new Error(CHANGED);
       data.custom_fields = { [hood.gid]: null };
     }
-    await call('PUT', taskPath(gid), { data });
+    await putUnchanged(call, taskPath(gid), { was: task, opts: FIELD_OPTS }, nameAndHood, data);
     return { done: true };
   }
   if (op.op === 'asana-field') {
@@ -210,14 +218,14 @@ async function undoAsana(op, before, o) {
     }
     const no = o.check ? await o.check(task, f) : null;
     if (no) return { done: false, why: no };
-    await call('PUT', taskPath(gid), { data: { custom_fields: { [f.gid]: value } } });
+    await putUnchanged(call, taskPath(gid), { was: task, opts: CHECK_OPTS }, fieldNow(name), { custom_fields: { [f.gid]: value } });
     return { done: true };
   }
   if (op.op === 'asana-project-address') {
     const gid = op.projectGid || before.projectGid;
     const p = await call('GET', '/projects/' + encodeURIComponent(gid) + '?opt_fields=html_notes');
     if (firstLine(p && p.html_notes) !== firstLine(after.html_notes)) throw new Error(CHANGED);
-    await call('PUT', '/projects/' + encodeURIComponent(gid), { data: { html_notes: before.html_notes || '<body></body>' } });
+    await putUnchanged(call, '/projects/' + encodeURIComponent(gid), { was: p, opts: 'html_notes' }, x => (x && x.html_notes) || '', { html_notes: before.html_notes || '<body></body>' });
     return { done: true };
   }
   throw new Error('Not an Asana operation: ' + op.op);

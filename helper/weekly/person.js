@@ -255,19 +255,23 @@ async function build(rows, who, o) {
   add(Object.assign({ key: 'since', title: 'Last 7 days' }, cut(rowsOf.map(r => r.items.length > 1 ? { name: r.name, items: r.items } : r.one))));
 
   /* what they have: an agent's jobs not named above, an ops manager's by stage */
-  // a development with a late step isn't named by its coming one: an agent reads that it is late only in their own list
+  // a development with a late step stays in an agent's own list, wherever else it is named: only there do they read that it is late
   const behind = {}; live.forEach(j => { if (j.type === 'development' && j.next && j.next.overdue) behind[j.id] = true; });
-  soon.forEach(x => { if (x.id && !behind[x.id]) named[x.id] = true; });
+  soon.forEach(x => { if (x.id) named[x.id] = true; });
   const stage = j => plain(j.phase || j.stage), dayOf = (j, k) => { const d = (j.dates || []).filter(x => x.key === k)[0]; return d && d.on; }, told = j => ((news[j.id] || {}).says || []).join(' ');
   const status = j => {
-    if (j.type === 'development') return listOn(j) || (j.next ? (j.next.overdue ? 'past due: ' : 'next: ') + j.next.label.trim() + (j.next.on ? ', ' + D(j.next.on) : '') : '');
+    if (behind[j.id]) {   // late first, then the day it lists unless this week's news has just said it
+      const on = listOn(j), said = on && told(j).includes(on.replace('expected to list ', ''));
+      return 'past due: ' + j.next.label.trim() + ', ' + D(j.next.on) + (on && !said ? '. ' + cap(on) : '');
+    }
+    if (j.type === 'development') return listOn(j) || (j.next ? 'next: ' + j.next.label.trim() + (j.next.on ? ', ' + D(j.next.on) : '') : '');
     if (inDeal(j)) { const k = W.closingDate(j, today); return !k || !k.on ? (j.stage === 'In contract' ? 'no closing date' : '') : k.on < today ? '' : 'closes ' + D(k.on); }
     const ex = dayOf(j, 'exclusiveExpiresOn'), up = dayOf(j, 'listedOn');
     return ex && ex >= today ? 'exclusive ends ' + D(ex) : j.stage === 'Live' && up && up <= today ? 'active since ' + D(up) : '';
   };
   if (agent) {
     const word = j => { const t = status(j); return t && !(' ' + told(j) + ' ').includes(' ' + t.replace(/^(exclusive ends|expected to list|closes) /, '')) ? cap(plain(t)) : ''; };
-    const rest = live.filter(j => !named[j.id] && (!news[j.id] || word(j))), devsOnly = rest.length && rest.every(j => j.type === 'development');
+    const rest = live.filter(j => (!named[j.id] || behind[j.id]) && (!news[j.id] || word(j))), devsOnly = rest.length && rest.every(j => j.type === 'development');
     add({ key: 'own', title: (rest.length < live.length ? 'Your other ' : 'Your ') + (devsOnly ? 'developments' : 'listings'), rows: rest.sort(byStage).map(j => ({ name: j.name, href: url(j.href), text: word(j), side: /^Active since/.test(word(j)) ? '' : stage(j) })) });
   }
   if (ops) {

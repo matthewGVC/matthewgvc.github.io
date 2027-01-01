@@ -248,7 +248,7 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     o = await open(browser, { row: ROW, canEdit: false, who: JAMES }); q = o.page; await q.click('[data-edit="units"]'); await q.click('#dfIn', { clickCount: 3 }); await q.keyboard.type('4-5'); const bad = await q.evaluate(() => [document.getElementById('dfIn').value, document.getElementById('dfIn').validity.badInput]); await q.click('#dfSave'); await q.waitForTimeout(200);
     check('units that are not a number: refused, never saved as none', [bad, await said(o), o.facts.length], [['', true], 'Units is a whole number, 1 or more.', 0]); await o.ctx.close();
     /* buying the land is not for agents */
-    o = await open(browser, { row: ROW, canEdit: false }); q = o.page;
+    o = await open(browser, { row: ROW, canEdit: false }); q = o.page; await q.addScriptTag({ url: '/assets/js/job-page/dev.js' });
     check('the land is off an agent\'s milestones, and on everybody else\'s', await q.evaluate(() => [{ name: 'A', role: 'team', markets: ['NJ', 'FL'] }, { name: 'J', role: 'ops', markets: ['NJ', 'FL'] }].map(w => { const h = document.createElement('div'); h.innerHTML = GVC_JP.dev.html(Object.assign({}, window.__ctx, { see: GVC_SEES.of(w, { roster: [] }), row: Object.assign({}, window.__ctx.row, { milestones: { landClosed: { done: true, on: '2026-02-01', asanaGid: 'g' } } }) })); return [!!h.querySelector('[data-ms="landClosed"]'), !!h.querySelector('[data-ms="groundbreaking"],[data-ms="permits"]')]; })), [[false, true], [true, true]]); await o.ctx.close();
 
     /* what is typed for a number of units is the number at once, wherever it is said; cleared, the morning's count isn't called one of its homes */

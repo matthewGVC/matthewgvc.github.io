@@ -102,8 +102,21 @@ check('open: open dated leaves, earliest first', O.openOf(schedule, NOW), [{ lab
 check('open: no schedule, none', O.openOf(null, NOW), []);
 check('steps: every work item, a group row never counted; none with no schedule', [O.stepsOf({ tasks: [{ gid: 'a', name: 'Build', section: 'Construction' }, { gid: 'b', name: 'Slab', parentGid: 'a', completed: true }, { gid: 'c', name: 'Walls', parentGid: 'a' }] }), O.stepsOf(null)], [{ done: 1, total: 2 }, null]);
 check('last done: the newest finished step, by day; none finished or no schedule, none', [{ tasks: [{ completed: true, completedAt: '2026-04-13T15:00:00Z' }, { completed: true, completedAt: '2026-09-24T15:00:00Z' }, { completed: false, completedAt: '2026-10-01T15:00:00Z' }] }, { tasks: [] }, null].map(O.lastDoneOf), ['2026-09-24', null, null]);
-const many = { tasks: Array.from({ length: 60 }, (_, i) => ({ gid: 'g' + i, name: 'T' + i, dueOn: '2027-01-' + String(1 + (i % 28)).padStart(2, '0') })) };
-check('open: at most 50', O.openOf(many, NOW).length, 50);
+const many = { tasks: Array.from({ length: 310 }, (_, i) => ({ gid: 'g' + i, name: 'T' + i, dueOn: '2027-01-' + String(1 + (i % 28)).padStart(2, '0') })) };
+check('open: at most 300, so every late one is counted', O.openOf(many, NOW).length, 300);
+
+/* ---------- a new house Elliman doesn't show speaks by its own stage ---------- */
+const DM = require('../assets/js/dev-milestones.js'), sfh = (houses, deRows, f) => { const u = O.unitsOf({ facts: Object.assign({ kind: 'sfh' }, f) }, { houses, deRows: deRows || [], now: NOW }), n = DM.unitsNow({ facts: Object.assign({ kind: 'sfh' }, f), overview: { units: u } }); return [n.listed, n.contract, n.sold, n.left, u.seen, Object.keys(DM.fromElliman(u))]; };
+const H = (id, stage, x) => Object.assign({ id, side: 'list', kind: 'sale', stage, unit: '' }, x);
+check('a sold house Elliman never had: sold, none left, and nothing is called Elliman\'s', sfh([H('h', 'Sold')]), [0, 0, 1, 0, 0, []]);
+check('in contract, and for sale', [sfh([H('h', 'In contract')]), sfh([H('h', 'Live')])], [[0, 1, 0, 0, 0, []], [1, 0, 0, 1, 0, []]]);
+check('still being built, and our own purchase of the lot sold', sfh([H('h', 'Prep'), H('b', 'Sold', { side: 'buy' })]), [0, 0, 0, 1, 0, []]);
+check('sold once and being got ready again: not called sold', sfh([H('h', 'Sold'), H('h2', 'Prep')]).slice(0, 3), [0, 0, 0]);
+check('two houses on a lot, one sold', sfh([H('h1', 'Sold', { unit: 'House 1' }), H('h2', 'Prep', { unit: 'House 2' })]), [0, 0, 1, 1, 0, []]);
+check('on Elliman: Elliman\'s word, counted once', sfh([H('h', 'Sold')], [row(1, 'h', '', 'Sold')]), [0, 0, 1, 0, 1, ['listedUnits', 'contractsSales']]);
+check('Elliman dropped it: never for sale', sfh([H('h', 'Live')], [row(1, 'h', '', 'Active', { last_seen: old })]), [0, 0, 0, 1, 0, []]);
+check('a rental is no sale', sfh([H('h', 'Live', { kind: 'rental' })]), [0, 0, 0, 1, 0, []]);
+check('a building\'s units stay Elliman\'s', O.unitsOf({ facts: { kind: 'multi', units: 4 } }, { houses: [H('h', 'Sold', { unit: 'A' })], deRows: [], now: NOW }).own, undefined);
 
 if (failures.length) { console.error('FAIL ' + failures.length + '\n  ' + failures.join('\n  ')); process.exit(1); }
 console.log('ok ' + pass + ' checks');

@@ -41,6 +41,7 @@
     phase: 'the step has smaller steps under it now. Change it in Asana',
     timed: 'the step has a time of day in Asana. Change it there',
     changed: 'Asana has something newer. Nothing was changed',
+    person: 'whoever asked can\'t change this market now. Nothing was changed',
     there: 'it is in Asana already. Nothing was added',
     long: 'Asana\'s list is too long to check. Nothing was changed. Ask Matt',
     left: 'its pipeline line is in Closed or Graveyard. Nothing was changed. Move the line first if this house is going ahead',

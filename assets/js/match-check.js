@@ -611,7 +611,7 @@
       var kindClash = !!(aKind && job.kind && job.kind !== aKind);
       if (!kindClash && !empty(aCur) && !empty(de.price) && Number(aCur) !== Number(de.price)) {
         var mo = job.kind === 'rental' ? '/mo' : '';
-        add('M3', 'M3', 'Asana says ' + money(aCur) + mo + '; DE says ' + money(de.price) + mo + '. Correct whichever is wrong: the Current Price in Asana, or the price on DE.', { asana: aCur, de: de.price }, 'Asana');
+        add('M3', 'M3', 'Asana says ' + money(aCur) + mo + '; DE says ' + money(de.price) + mo + '. Change the Current Price in Asana to match. If DE is the wrong one, change it there first.', { asana: aCur, de: de.price }, 'Asana');
       }
       /* M4: beds / baths / sq ft */
       var diff = {}, aw = [], dw = [];
@@ -623,7 +623,7 @@
         aw.push(num(x) + ' ' + (Number(x) === 1 ? k[1] : k[2]));
         dw.push(num(y) + ' ' + (Number(y) === 1 ? k[1] : k[2]));
       });
-      if (aw.length) add('M4', 'M4', 'Asana says ' + aw.join(', ') + '; DE says ' + dw.join(', ') + '. Correct whichever is wrong, Asana or DE.', diff, 'Asana');
+      if (aw.length) add('M4', 'M4', 'Asana says ' + aw.join(', ') + '; DE says ' + dw.join(', ') + '. Change Asana to match. If DE is the wrong one, change it there first.', diff, 'Asana');
 
       /* M22: Asana's Original Price vs DE's (the implied original, or DE's price while Current is blank) */
       var orig = Number(f['💵 Original Price']) || null, dp = Number(de.price) || null, pcp = de.priceChangePercent;

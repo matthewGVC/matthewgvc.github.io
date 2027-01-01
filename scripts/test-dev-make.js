@@ -6,6 +6,7 @@
      node scripts/test-dev-make.js
    ============================================================ */
 'use strict';
+require('./pretend-clock.js').pin('2027-01-01T17:00:00Z');   // the start dates below are fixed ones, so the day is fixed too
 
 const fs = require('fs'), os = require('os'), path = require('path');
 

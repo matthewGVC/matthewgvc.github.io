@@ -49,7 +49,7 @@
     return places().dealWord({ type: type, stage: stage(d) });
   }
   function when(d) { var ms = d.milestones || {}; return dayOf(ms.closedOn) || dayOf(ms.listedOn) || String(d.created_at || '').slice(0, 10); }
-  function stage(d) { return W().stageWord(d.stage, d.kind); }
+  function stage(d) { return W().stageShown(d); }   // a building's unit Elliman has dropped (goneSince, from the page) is never Active
 
   function rows(deals, currentId) {
     var live = [], past = [];

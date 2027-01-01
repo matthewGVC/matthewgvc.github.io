@@ -327,6 +327,15 @@ function part(n) {
   await p.evaluate(() => { window.__marker = 1; });
   await Promise.all([p.waitForNavigation({ waitUntil: 'networkidle' }), p.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))]);
   check('a page restored from history reloads itself', await p.evaluate(() => window.__marker), undefined);
+  { // Back from a listing: where the person was, once the list is drawn again; a fresh visit starts at the top
+    const t = await open(browser, { rows: rowsFor() }), q = t.page; await q.setViewportSize({ width: 1000, height: 320 });
+    const y = await q.evaluate(() => { scrollTo({ top: 260, behavior: 'instant' }); return Math.round(scrollY); });
+    const home = q.url(); await q.goto(home.replace(/workspace\/.*$/, 'workspace/platforms/')); await q.goBack({ waitUntil: 'networkidle' });
+    await q.waitForFunction(v => Math.abs(scrollY - v) < 3, y, { timeout: 9000 }).catch(() => {});
+    check('Back puts the page where it was', [y > 200, Math.abs(await q.evaluate(() => scrollY) - y) < 3], [true, true]);
+    await q.goto(home.replace(/workspace\/.*$/, 'workspace/platforms/')); await q.goto(home); await q.waitForTimeout(700);
+    check('a fresh visit starts at the top', await q.evaluate(() => scrollY), 0);
+    await t.ctx.close(); }
 
   /* tasks write to todos */
   await p.click('#tasks > summary');

@@ -4835,7 +4835,9 @@ function part(n) {
         check('facts: with Elliman\'s different too, the one being sent is still nobody\'s to change', [/Asana still says 10002/.test(row), /Change it in Asana/.test(row), /DE says 10004/.test(row)], [true, false, true]); }
       delete own.core.facts.zip.bySource.DE;
       check('facts: a zip still being sent says Asana is being updated; once that failed the plain warning is back', [await going('waiting'), await going('failed')],
-        [['Asana still says 10002. The workspace is updating it, so there is nothing for you to do.', false, false], [null, true, true]]); }
+        [['Asana still says 10002. The workspace is updating it, so there is nothing for you to do.', false, false], [null, true, true]]);
+      { const x = await see({ sw: null, writes: [wr('waiting', { zip: { from: '10002', to: '10001' } })], prop: own }); const r = [!!(await x.page.$('[data-fact="zip"] [data-sending]')), /\d+ facts? disagree/.test(await x.page.evaluate(() => document.body.textContent))]; await x.ctx.close();
+        check('facts: the same while the Errors page\'s own fix is being sent', r, [true, false]); } }
     // a copy that failed: what to copy by hand comes into view, for a Drive link and for a folder's path
     { const x = await see(null); await x.page.setViewportSize({ width: 390, height: 700 });
       check('copy: when it fails, the line to copy by hand is on the screen (a link, a path)', await x.page.evaluate(async () => {

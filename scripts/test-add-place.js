@@ -885,7 +885,7 @@ function part(n) {
     check('pitch: a redraw keeps the date', await p.inputValue('#apPitchOn'), SOON);
     { const FX = require('../assets/js/asana-fix.js'), off = n => FX.nyDay(Date.now() + n * 864e5), btn = () => p.$eval('#apGo', b => b.textContent.trim()), said = () => text(p, '#apDayMsg');
       await p.fill('#apPitchOn', '0027-01-05'); await p.click('#apGo');
-      check('pitch: a year that can\'t be right stops it, in place', [await said(), await btn(), t.writes.length, await p.evaluate(() => document.activeElement.id)], ['Check the year: 5 Jan 0027.', 'Add the pitch', 0, 'apPitchOn']);
+      check('pitch: a year that can\'t be right stops it, in place', [await said(), await btn(), t.writes.length, await p.evaluate(() => document.activeElement.id)], ['Check the year: Jan 5, 0027.', 'Add the pitch', 0, 'apPitchOn']);
       const far = off(-364); await p.fill('#apPitchOn', far); const cleared = await said(); await p.dblclick('#apGo');
       check('pitch: a year that may be a slip is asked about, with its year, and a double press is not a yes', [cleared, await said(), await btn(), t.writes.length], ['', 'Is the year right? Pitch date: ' + FX.words(far) + '.', 'Yes, add the pitch', 0]);
       if (process.env.SHOTS) for (const w of [390, 1280]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/pitch-year-' + w + '.png', fullPage: true }); }

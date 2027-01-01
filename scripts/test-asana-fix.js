@@ -127,17 +127,17 @@ const short = o => o && { pick: !!o.pick, off: !!o.off, options: o.options.map(x
 check('M34: it closed, or a new expected closing, nothing picked', short(offer('M34', { ccOn: '2026-12-01' })), { pick: true, off: false, options: [['It closed on', 'closedOn', null], ['New expected closing', 'ccOn', null]] });
 check('M34 says the stage is not changed', offer('M34', { ccOn: '2026-12-01' }).note, 'This fills in the date only. Once it has closed, change its stage too, on its page or in Asana.');
 check('M33 with contract closing empty: move it, in one write', short(offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-03-03' }))),
-  { pick: false, off: false, options: [['Move 3 Mar 2027 to Contract closing', null, { closedOn: null, ccOn: '2027-03-03' }]] });
+  { pick: false, off: false, options: [['Move Mar 3, 2027 to Contract closing', null, { closedOn: null, ccOn: '2027-03-03' }]] });
 const both = offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-03-03', [F.ccOn]: '2027-02-15' }));
 check('M33 with contract closing filled: both days, nothing picked, Closed cleared either way, and it says so', [both.ask, both.note, short(both)], ['Which day do you expect to close?', 'Closed is cleared either way.',
-  { pick: true, off: false, options: [['15 Feb 2027 (Contract closing now)', null, { closedOn: null }], ['3 Mar 2027 (Closed now)', null, { closedOn: null, ccOn: '2027-03-03' }]] }]);
+  { pick: true, off: false, options: [['Feb 15, 2027 (Contract closing now)', null, { closedOn: null }], ['Mar 3, 2027 (Closed now)', null, { closedOn: null, ccOn: '2027-03-03' }]] }]);
 check('M33 with the same day in both: only Closed is cleared', short(offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-03-03', [F.ccOn]: '2027-03-03' }))),
-  { pick: false, off: false, options: [['Clear Closed in Asana and keep 3 Mar 2027 in Contract closing', null, { closedOn: null }]] });
-check('M33 goes by Asana\'s own date, never the line\'s older copy', [offer('M33', { closedOn: '2027-03-03' }), short(offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-04-04' }))).options[0][0]], [null, 'Move 4 Apr 2027 to Contract closing']);
+  { pick: false, off: false, options: [['Clear Closed in Asana and keep Mar 3, 2027 in Contract closing', null, { closedOn: null }]] });
+check('M33 goes by Asana\'s own date, never the line\'s older copy', [offer('M33', { closedOn: '2027-03-03' }), short(offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-04-04' }))).options[0][0]], [null, 'Move Apr 4, 2027 to Contract closing']);
 check('M33 on a rental: clear it, or the day it closed', short(offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-03-03' }, { row: { kind: 'rental' } }))),
   { pick: true, off: false, options: [['Clear the date', null, { closedOn: null }], ['It closed on', 'closedOn', null]] });
 const m5 = offer('M5', { date: 'closedOn', asana: '2026-11-01', de: '2026-11-20' }, row({ [F.closedOn]: '2026-11-01' }), 'M5:closedOn');
-check('M5: the closing, with Elliman\'s day to use', [short(m5), m5.options[0].use], [{ pick: false, off: false, options: [['Closed', 'closedOn', null]] }, { label: 'Use Elliman\'s date, 20 Nov 2026', value: '2026-11-20' }]);
+check('M5: the closing, with Elliman\'s day to use', [short(m5), m5.options[0].use], [{ pick: false, off: false, options: [['Closed', 'closedOn', null]] }, { label: 'Use Elliman\'s date, Nov 20, 2026', value: '2026-11-20' }]);
 check('M23: the one missing date, in the listing\'s own words', [offer('M23', { stage: 'Accepted offer', missing: 'AO Date' }), offer('M23', { stage: 'In contract', missing: 'CS Date' }, row({}, { row: { kind: 'rental' } }))].map(o => [o.options[0].label, o.options[0].input]),
   [['Offer accepted', 'acceptedOfferOn'], ['Lease signed', 'contractOn']]);
 check('M24: clears what the line names', [short(offer('M24', { aoDate: '2026-10-01', csDate: null, liveSince: '2026-11-01' })).options, short(offer('M24', { aoDate: '2026-10-01', csDate: '2026-10-09', liveSince: '2026-11-01' })).options],
@@ -145,7 +145,12 @@ check('M24: clears what the line names', [short(offer('M24', { aoDate: '2026-10-
 check('M26: Elliman\'s zip', short(offer('M26', { asana: '10012', de: '10021' })).options, [['Use Elliman\'s zip, 10021', null, { zip: '10021' }]]);
 check('M43: a box to type the zip in, with Elliman\'s filled in when it has one', [{ de: '10021' }, { de: null }, { de: 'n/a' }].map(v => offer('M43', v, row({ [F.zip]: null })).options), [[{ id: 'zip', label: 'Zip', input: 'zip', value: '10021' }], [{ id: 'zip', label: 'Zip', input: 'zip' }], [{ id: 'zip', label: 'Zip', input: 'zip' }]]);
 check('M43: records that disagree: a blank box, and it says so', (o => [o.options, o.note])(offer('M43', { de: '10021', disagree: ['10021', '10022'] }, row({ [F.zip]: null }))), [[{ id: 'zip', label: 'Zip', input: 'zip' }], 'Our records disagree about this zip, so the box is blank. Check which one is right before you type it.']);
-check('a value in words: a day as a day, a zip as it is', [FX.said ? FX.show('closedOn', '2026-12-01') : null, FX.show('zip', '07701')], ['1 Dec 2026', '07701']);
+{ // the words are for reading: whatever a form sends, holds or fills in is the day itself
+  const at = { [F.ccOn]: '2027-02-15', [F.closedOn]: '2027-03-03' }, days = [offer('M33', { closedOn: '2027-03-03' }, row(at)), m5].reduce((all, o) => all.concat(o.options.map(x => [x.set, x.hold, x.use && { value: x.use.value }])), [])
+    .reduce((all, x) => all.concat(x), []).filter(Boolean).reduce((all, x) => all.concat(Object.values(x)), []).filter(Boolean);
+  check('every day an answer sends, holds or fills in stays as Asana writes it', days, ['2027-02-15', '2027-03-03', '2027-03-03', '2026-11-20']);
+}
+check('a value in words: a day as a day, a zip as it is', [FX.said ? FX.show('closedOn', '2026-12-01') : null, FX.show('zip', '07701')], ['Dec 1, 2026', '07701']);
 check('M7: the Elliman link only', [short(offer('M7', { field: 'Elliman Link', paste: 'https://www.elliman.com/x' }, row(), 'M7:elliman')).options, offer('M7', { field: 'Drive Link', paste: 'https://drive.google.com/x' }, row(), 'M7:drive'),
   offer('M7', { field: 'Elliman Link', paste: 'https://other.example/x' }, row(), 'M7:elliman')], [[['Put the Elliman link in Asana', null, { listingUrl: 'https://www.elliman.com/x' }]], null, null]);
 check('M15: a box for the new est. listing day, where the task has the field', [short(offer('M15', { estListingOn: '2026-12-01' }, row({ [F.estListingOn]: '2026-12-01' }))), offer('M15', { estListingOn: '2026-12-01' }, row({}, { asana: { fields: {} } }))],
@@ -169,10 +174,10 @@ check('the ask holds a date that must stay', [FX.ask({ closedOn: null }, { close
 check('M33: Contract closing must hold its date, kept or moved to', [both.options.map(o => o.hold || null), offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-03-03', [F.ccOn]: '2027-03-03' })).options[0].hold], [[{ ccOn: '2027-02-15' }, { ccOn: '2027-03-03' }], { ccOn: '2027-03-03' }]);
 { const move = offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-03-03' })).options[0], goes = cc => FX.ask(move.set, { closedOn: '2027-03-03', ccOn: cc }, move.hold);
   check('M33: moved there: written; there already from a save not read back yet: checked, never left out', [goes(null), goes('2027-03-03')], [{ ccOn: { from: null, to: '2027-03-03' }, closedOn: { from: '2027-03-03', to: null } }, { closedOn: { from: '2027-03-03', to: null }, ccOn: { from: '2027-03-03', to: '2027-03-03' } }]); }
-check('the note leaves out a date that stayed', FX.note({ closedOn: { from: '2027-03-03', to: null }, ccOn: { from: '2027-02-15', to: '2027-02-15' } }, 'sale'), 'Closed cleared (it was 3 Mar 2027), in Asana');
+check('the note leaves out a date that stayed', FX.note({ closedOn: { from: '2027-03-03', to: null }, ccOn: { from: '2027-02-15', to: '2027-02-15' } }, 'sale'), 'Closed cleared (it was Mar 3, 2027), in Asana');
 /* the exclusive's other date may be our own save of a minute ago */
 const EX = row({ [F.exclusiveOn]: '2026-01-05', [F.exclusiveExpiresOn]: '2026-12-20' });
-check('ends before it starts: judged by the start just saved, not the one stored', [FX.refuse({ exclusiveExpiresOn: '2027-01-10' }, EX, TODAY, { exclusiveOn: '2027-02-01' }), FX.refuse({ exclusiveOn: '2027-01-10' }, EX, TODAY, { exclusiveExpiresOn: '2027-02-01' }), FX.refuse({ exclusiveExpiresOn: '2027-01-10' }, EX, TODAY, {})], ['The exclusive can\'t end before it starts (1 Feb 2027).', '', '']);
+check('ends before it starts: judged by the start just saved, not the one stored', [FX.refuse({ exclusiveExpiresOn: '2027-01-10' }, EX, TODAY, { exclusiveOn: '2027-02-01' }), FX.refuse({ exclusiveOn: '2027-01-10' }, EX, TODAY, { exclusiveExpiresOn: '2027-02-01' }), FX.refuse({ exclusiveExpiresOn: '2027-01-10' }, EX, TODAY, {})], ['The exclusive can\'t end before it starts (Feb 1, 2027).', '', '']);
 
 /* ---------- what is shown while and after it is saved ---------- */
 const mins = n => new Date(NOW - n * 60000).toISOString();
@@ -186,7 +191,7 @@ check('read back: no line', line([w({ status: 'done', done_at: mins(1) })], { ex
 check('a correction made in Asana since: no line', line([w({ status: 'done', done_at: mins(1) })], { exclusiveExpiresOn: '2027-07-01' }), null);
 check('ten minutes after it was done: no line', line([w({ status: 'done', done_at: mins(11) })]), null);
 const newer = w({ status: 'failed', error: FX.SAY.changed, done_at: mins(1), seen: { exclusiveExpiresOn: '2027-03-14' } });
-check('Asana had something newer', line([newer]), ['newer', 'Not saved. Asana already says 14 Mar 2027 for Exclusive ends.', 'look']);
+check('Asana had something newer', line([newer]), ['newer', 'Not saved. Asana already says Mar 14, 2027 for Exclusive ends.', 'look']);
 check('Asana had been cleared', line([w({ status: 'failed', error: FX.SAY.changed, seen: { exclusiveExpiresOn: null } })])[1], 'Not saved. Asana has nothing for Exclusive ends now.');
 check('Look again waits for every date it named', [FX.caughtUp(newer, held), FX.caughtUp(newer, { exclusiveExpiresOn: '2027-03-14' }), FX.caughtUp({ seen: { ccOn: null } }, { ccOn: null })], [false, true, true]);
 check('refused, and nothing was changed', line([w({ status: 'failed', error: FX.SAY.busy })]), ['failed', 'Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed.', 'look']);
@@ -220,7 +225,7 @@ check('a cleared date shows as cleared', over([w({}, { exclusiveExpiresOn: { fro
 
 /* ---------- the note in the listing's history ---------- */
 check('the note', [FX.note({ exclusiveExpiresOn: { from: '2026-12-20', to: '2027-06-20' } }, 'sale'), FX.note({ closedOn: { from: '2027-03-03', to: null }, ccOn: { from: null, to: '2027-03-03' } }, 'sale'), FX.note({ contractOn: { from: null, to: '2026-12-01' } }, 'rental')],
-  ['Exclusive ends changed from 20 Dec 2026 to 20 Jun 2027, in Asana', 'Contract closing set to 3 Mar 2027; Closed cleared (it was 3 Mar 2027), in Asana', 'Lease signed set to 1 Dec 2026, in Asana']);
+  ['Exclusive ends changed from Dec 20, 2026 to Jun 20, 2027, in Asana', 'Contract closing set to Mar 3, 2027; Closed cleared (it was Mar 3, 2027), in Asana', 'Lease signed set to Dec 1, 2026, in Asana']);
 
 /* ---------- the words ---------- */
 const told = FX.said;
@@ -240,10 +245,10 @@ const texts = [];
 const bad = t => WORDS.BANNED.some(b => b.test(t)) || /\bM\d+\b|\b(AO|CS|CC) Date\b|—/.test(t);
 const few = (code, values, key) => FX.brief({ code, key: key || code, values }, TODAY);
 check('a line in few words: this year is left off, another year is said; a line with more to explain keeps its own words', [few('M34', { ccOn: '2026-07-31' }), few('M9', { exclusiveExpiresOn: '2025-09-20' }), few('M27', { exclusiveExpiresOn: '2027-01-01' }), few('M43', { de: '10021' }), few('M43', { de: '10021', disagree: ['10021', '10022'] }), few('M34', {}), few('M33', { closedOn: '2027-03-03' }), few('M15', { estListingOn: '2026-12-01' })],
-  ['Closing was due 31 Jul. Did it close?', 'Exclusive ended 20 Sep 2025', 'Exclusive ends 1 Jan 2027', 'No zip code. Elliman says 10021', null, null, null, 'Est. listing date was 1 Dec']);
+  ['Closing was due Jul 31. Did it close?', 'Exclusive ended Sep 20, 2025', 'Exclusive ends Jan 1, 2027', 'No zip code. Elliman says 10021', null, null, null, 'Est. listing date was Dec 1']);
 { const T = '2027-01-04', odd = (k, d) => FX.yearOdd(k, d, T);
   check('year: a day that can\'t be right is refused, and a real one is not', ['0027-01-05', '2206-01-05', '12027-01-05', '2027-02-30', '', '2009-12-31', '2026-12-28', '2027-01-05'].map(d => FX.yearWrong(d, T)),
-    ['Check the year: 5 Jan 0027.', 'Check the year: 5 Jan 2206.', 'Pick a real day.', 'Pick a real day.', 'Pick a real day.', 'Check the year: 31 Dec 2009.', '', '']);
+    ['Check the year: Jan 5, 0027.', 'Check the year: Jan 5, 2206.', 'Pick a real day.', 'Pick a real day.', 'Pick a real day.', 'Check the year: Dec 31, 2009.', '', '']);
   check('year: last year\'s late December is never asked about in January', Object.keys(FX.FAR).filter(k => odd(k, '2026-12-20')), []);
   check('year: last year\'s January, typed from habit, is asked about for every date', Object.keys(FX.FAR).filter(k => !odd(k, '2026-01-05')), []);
   check('year: a pitch: 60 days back and 180 ahead need no question', ['2026-11-05', '2026-11-04', '2027-07-03', '2027-07-04'].map(d => odd('pitchedOn', d)), [false, true, false, true]);
@@ -251,7 +256,7 @@ check('a line in few words: this year is left off, another year is said; a line 
   check('year: the three board dates: 180 days back and 60 ahead', ['boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'].map(k => ['2026-07-08', '2026-07-07', '2027-03-05', '2027-03-06'].map(d => odd(k, d))), Array(3).fill([false, true, false, true]));
   check('year: an exclusive of one year needs no question, two years does', [odd('exclusiveExpiresOn', '2028-01-04'), odd('exclusiveExpiresOn', '2029-01-04')], [false, true]);
   check('year: every date that can be changed has its limits, and a zip has none', [FX.DATES.filter(k => !FX.FAR[k]), odd('zip', '2020-01-01')], [[], false]);
-  check('year: the question says each day with its year', FX.yearAsk([['Pitch date', '2026-01-05'], ['Closed', '2025-03-02']]), 'Is the year right? Pitch date: 5 Jan 2026. Closed: 2 Mar 2025.'); }
+  check('year: the question says each day with its year', FX.yearAsk([['Pitch date', '2026-01-05'], ['Closed', '2025-03-02']]), 'Is the year right? Pitch date: Jan 5, 2026. Closed: Mar 2, 2025.'); }
 check('there are sentences to read', texts.filter(Boolean).length > 60, true);
 check('no sentence says "DE", "helper", a check code or an Asana field\'s own shorthand', texts.filter(bad), []);
 check('a stored reason starts lower-case or with Asana, and has no full stop at its end', Object.values(FX.SAY).filter(t => !/^([a-z]|Asana)/.test(t) || /\.$/.test(t)), []);

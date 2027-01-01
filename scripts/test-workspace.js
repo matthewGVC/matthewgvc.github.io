@@ -2941,7 +2941,7 @@ function part(n) {
     await p.click(li('M9') + ' [data-here]');
     check('fix here: the way out is a link to the listing', await p.$eval(li('M9') + ' .fxn a', a => [a.textContent, a.getAttribute('href')]), ['take it off the market on its page', '../job/?listing=100-example-st-residence-4a']);
     await p.fill(li('M9') + ' [data-herein]', '2025-01-01'); await p.fill(li('M9') + ' [data-herein]', '2050-01-01'); await p.click(li('M9') + ' [data-heresave]');
-    check('fix here: a date that can\'t be right is said on the line, nothing sent', [await text(p, li('M9') + ' .msg'), asks(t).length], ['Check the year for Exclusive ends: 1 Jan 2050.', 0]);
+    check('fix here: a date that can\'t be right is said on the line, nothing sent', [await text(p, li('M9') + ' .msg'), asks(t).length], ['Check the year for Exclusive ends: Jan 1, 2050.', 0]);
     { const WF = require('../assets/js/asana-fix.js'), far = WF.nyDay(real - 300 * 864e5), go = li('M9') + ' [data-heresave]';
       await p.fill(li('M9') + ' [data-herein]', far); await p.dblclick(go); const q = [await text(p, li('M9') + ' .msg'), await text(p, go), asks(t).length];
       await p.fill(li('M9') + ' [data-herein]', T9);
@@ -3222,6 +3222,10 @@ function part(n) {
     check('phone listing: Tab goes through the stages in the order they are seen', await p.evaluate(() => { const y = [...document.querySelectorAll('#stagesCard a, #stagesCard button')].filter(e => e.getClientRects().length).map(e => Math.round(e.getBoundingClientRect().top)); return y.length > 1 && y.every((v, i) => !i || v >= y[i - 1] - 2); }), true);
     await p.waitForSelector('#askCard [data-here]', { timeout: 6000 }).catch(() => {});
 
+    { const said = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
+      check('question: a day within two weeks is said with its weekday, month first', await text(p, '#askCard .ask-s'), 'It ends on ' + said(plus(5)) + '.');
+      const far = await open(browser, { path: JOB, rows: HR('M9', { exclusiveExpiresOn: '2024-03-09' }), members: [OPS], viewport: PH, folded: true }); await far.page.waitForSelector('#askCard', { timeout: 6000 }).catch(() => {});
+      check('question: a day in another year, with its year', await text(far.page, '#askCard .ask-s'), 'It ended on March 9, 2024.'); await far.ctx.close(); }
     /* the question: its form is the Errors page's own, and one press makes one call */
     check('question: an exclusive about to end', [(await card(p))[0], (await card(p))[1][0]], ['Is the exclusive being renewed?', 'Yes, renewed']);
     await p.click('#askCard [data-here]');

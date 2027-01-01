@@ -17,15 +17,14 @@ check('with its year, its weekday, in full', [date('2026-12-12', { year: true })
   ['Dec 12, 2026', 'Sat, Dec 12', 'Sat, Dec 12, 2026', 'Saturday, December 12', 'May 3, 2026']);
 check('a moment is its day on this clock', [date(new Date(2026, 11, 31, 23, 59)), date(new Date(2027, 0, 1, 0, 1), { year: true })], ['Dec 31', 'Jan 1, 2027']);
 check('no day, no words', [date(''), date(null), date(undefined), date('soon'), date('2026-13-01'), date('2026-12-00'), date(new Date(NaN))], ['', '', '', '', '', '', '']);
+check('a year typed wrong reads as it was typed, never as this century', date('0027-01-05', { year: true }), 'Jan 5, 0027');
 check('twelve months', MONTHS.length, 12);
 check('the pages\' own helpers say it that way', [W.fmtDayYear('2019-03-14'), W.fmtDay('2019-03-14'), W.fmtWeekday('2026-12-17')], ['Mar 14, 2019', 'Mar 14, 2019', 'Thu, Dec 17']);
 
 check('a card\'s line says another year\'s year after a comma, never this one\'s', [W.aheadWords('Contract closing', '2027-01-14', '2026-12-20', true), W.aheadWords('Contract closing', '2026-12-24', '2026-12-20', true)], ['Closes Thu, Jan 14, 2027', 'Closes Thu, Dec 24']);
 
 /* nothing else writes a date itself */
-const LATER = {   // the two the listings work has open: take each out once it uses GVC_WORDS.date
-  'assets/js/asana-fix.js': 1, 'assets/js/job-page/ask-card.js': 1,
-  // the Sunday emails, switched off: put right before they're switched on; import.js stores its words in the record's title
+const LATER = {   // the Sunday emails, switched off: put right before they're switched on; import.js stores its words in the record's title
   'helper/weekly-report.js': 1, 'helper/weekly/person.js': 1, 'helper/deals/import.js': 1
 };
 const OWN = [

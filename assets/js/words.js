@@ -47,7 +47,7 @@
     var x = d instanceof Date ? [d.getFullYear(), d.getMonth() + 1, d.getDate()] : (/^(\d{4})-(\d\d)-(\d\d)/.exec(String(d == null ? '' : d)) || []).slice(1).map(Number);
     if (!x.length || !(x[1] >= 1 && x[1] <= 12) || !x[2]) return '';
     var wd = o.weekday ? DAYS[new Date(Date.UTC(x[0], x[1] - 1, x[2])).getUTCDay()] : '';
-    return (wd ? (o.weekday === 'long' ? wd : wd.slice(0, 3)) + ', ' : '') + (o.long ? MONTHS_LONG : MONTHS)[x[1] - 1] + ' ' + x[2] + (o.year ? ', ' + x[0] : '');
+    return (wd ? (o.weekday === 'long' ? wd : wd.slice(0, 3)) + ', ' : '') + (o.long ? MONTHS_LONG : MONTHS)[x[1] - 1] + ' ' + x[2] + (o.year ? ', ' + ('000' + x[0]).slice(-4) : '');
   }
 
   // the order matters: the longer phrases first

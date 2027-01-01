@@ -171,7 +171,7 @@
   var SINCE = { changed: 'The price changed while you were typing. Look at it again before you save.', moved: 'This listing\'s stage changed while you were typing. Look again before you save.' };
   function said(e) { return lib('FX').said(e, SAID); }
 
-  function dayOf(iso) { return lib('FX').words(lib('FX').nyDay(Date.parse(iso))).replace(/^(\d+) (\w+) (\d+)$/, '$2 $1, $3'); }   // month first
+  function dayOf(iso) { return lib('FX').words(lib('FX').nyDay(Date.parse(iso))); }
   /* one try, in words. t: { status, error, to, seen, asked_at, done_at }; name: the Asana field's; keep: an unclear one stays until a later one lands */
   function tryLine(t, name, now, keep) {
     var $y = money(t.to), old = age(t.asked_at, now) >= DAY_MS, e = String(t.error || '').trim().replace(/[.\s]+$/, ''), on, x;

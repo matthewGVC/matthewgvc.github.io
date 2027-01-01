@@ -12,11 +12,10 @@
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {}, $ = function (id) { return global.document.getElementById(id); };
   var CODES = ['M34', 'M9', 'M27'], got = null, seen = null;   // got: { id, rows, sw, at } once read; seen: watches for the stage control, which is drawn when its own switch has been read
-  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  /* "Monday, January 11" within two weeks, otherwise "January 11", with its year when that isn't this one */
   function long(on, today) {
-    var d = new Date(String(on).slice(0, 10) + 'T12:00:00'), days = Math.round((d - new Date(today + 'T12:00:00')) / 864e5);
-    return (days >= 0 && days < 14 ? DAYS[d.getDay()] + ' ' : '') + d.getDate() + ' ' + MONTHS[d.getMonth()] + (on.slice(0, 4) === today.slice(0, 4) || (days >= 0 && days < 14) ? '' : ' ' + d.getFullYear());
+    var days = Math.round((new Date(String(on).slice(0, 10) + 'T12:00:00') - new Date(today + 'T12:00:00')) / 864e5), near = days >= 0 && days < 14;
+    return global.GVC_WORDS.date(on, { long: true, weekday: near ? 'long' : false, year: !near && on.slice(0, 4) !== today.slice(0, 4) });
   }
   function words(m, today) {
     var v = m.values || {}, on = m.code === 'M34' ? v.ccOn : v.exclusiveExpiresOn;

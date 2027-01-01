@@ -69,10 +69,10 @@
     // one of our own, dropped: the recorded day, never one worked out from a read that may have failed
     var mark = function (u, row) {
       if (over(u) || ['Live', 'Accepted offer', 'In contract'].indexOf(row.stage) === -1) return;   // only these get the recorded day (match-check.js): the rest keep the line's own
-      var on = W.droppedOn(row, dev), open = row.stage === 'Live' && (u.word === 'For sale' || u.word === 'For rent');
+      var on = W.droppedOn(row, dev), open = row.stage === 'Live';   // whatever Elliman last said of it, as its own page says
       u.off = on ? (open ? 'Since ' : 'Not on Elliman since ') + W.fmtDay(on) : '';
       if (on && open) u.word = 'Not on Elliman';
-      else if (on && row.stage !== 'Live') u.word = STAGE[row.stage];   // in a deal here keeps that word, whatever Elliman last said
+      else if (on) u.word = STAGE[row.stage];   // in a deal here keeps that word, whatever Elliman last said
     };
     units.forEach(function (u) {
       // Elliman's last word on a home that has left it: once its listing here is off the market, so is the line
@@ -83,8 +83,8 @@
       var mine = ourRow(function (r) { return r.de_listing_id === u.id || !!u.prop && r.id === u.prop && (r.kind === 'rental') === !!u.rent; });   // a rental there can hang on the sale's listing: the sale's day isn't its own
       if (mine) mark(u, mine);
     });
-    var ours = own.filter(function (h) { return !units.some(function (u) { return (h.deId && h.deId === u.id) || key(h.unit) === key(u.unit); }); });
-    ours.forEach(function (h) { h.off = units.length && !h.over ? 'Not on Elliman' : ''; h.inCount = !h.over; var mine = h.over ? null : ourRow(function (r) { return r.id === h.pid; }); if (mine && W.droppedOn(mine, dev)) mark(h, mine); });
+    var ours = own.filter(function (h) { return !units.some(function (u) { return (h.deId && h.deId === u.id) || key(h.unit) === key(u.unit) && h.rent === !!u.rent; }); });   // a unit for sale and for rent is two lines
+    ours.forEach(function (h) { h.off = units.length && !h.over ? 'Not on Elliman' : ''; h.inCount = !h.over && !units.some(function (u) { return key(h.unit) === key(u.unit); }); var mine = h.over ? null : ourRow(function (r) { return r.id === h.pid; }); if (mine && W.droppedOn(mine, dev)) mark(h, mine); });
     return units.concat(ours).sort(sortUnits);
   }
 

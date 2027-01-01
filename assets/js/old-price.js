@@ -83,7 +83,8 @@
       var sold = key === 'postcard' ? ((o.docOf('postcard-sold') || {}).output || {}).name : null;
       var files = ((o.pieces || {})[key] || []).filter(function (f) { return f && !f.archived && isPiece(f, key) && f.name !== sold; }).sort(function (a, b) { return ms(b.modified) - ms(a.modified); });
       var f = files[0];
-      if (rec && !(f && f.name !== out.name && ms(f.modified) > made)) {   // the one the workspace made is the current one
+      var gone = !!o.live && !!out.name && !files.some(function (x) { return x.name === out.name; });   // read from Drive just now, and it isn't there: archived or deleted
+      if (rec && !gone && !(f && f.name !== out.name && ms(f.modified) > made)) {   // the one the workspace made is the current one
         if (s.changes.some(function (x) { return (x.field === 'price' || x.field === 'rent') && num(x.was) !== null; })) old.push({ tool: tool, label: p[2], at: made || null });
         return;
       }

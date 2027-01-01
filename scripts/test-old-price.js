@@ -41,6 +41,7 @@ const was = row({}, { price: 1000 });
 check('no piece at all', run({}), null);
 check('made before the cut', said(run({ docs: [made('brochure', was)], pieces: { brochure: [f('brochure.pdf', BEFORE)] } })), { old: ['brochure'], check: [], unread: false });
 check('made after it', run({ docs: [made('brochure', row())], pieces: { brochure: [f('brochure.pdf', BEFORE)] } }), null);
+check('ours was put away or deleted: nothing out there has the old price; last night\'s scan alone doesn\'t prove it; a renamed one is to be checked', [run({ docs: [made('brochure', was)] }), said(run({ docs: [made('brochure', was)], live: false })).old, said(run({ docs: [made('brochure', was)], pieces: { brochure: [f('renamed.pdf', BEFORE)] } }))], [null, ['brochure'], { old: [], check: ['brochure'], unread: false }]);
 check('only its photos moved on', run({ docs: [Object.assign(made('brochure', row()), { built_from: Object.assign(PJ.builtFrom('brochure', {}, row(), { photos: [] }), { agents: ['x'] }) })] }), null);
 check('a hand-made file: before, the same day, after', [BEFORE, SAME, AFTER].map(d => said(run({ pieces: { brochure: [f('mine.pdf', d)] } }))), [{ old: [], check: ['brochure'], unread: false }, { old: [], check: ['brochure'], unread: false }, null]);
 check('a hand-made file with no date', said(run({ pieces: { brochure: [f('mine.pdf', null)] } })).check, ['brochure ?']);
@@ -60,7 +61,7 @@ check('a sign prints no price', run({ pieces: { signage: [f('sign.pdf', BEFORE)]
 const hand = { pieces: { brochure: [f('mine.pdf', BEFORE)] } };
 check('Prep and Active only', ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Off market', 'Archived'].map(s => !!run(hand, row({ stage: s }))), [true, true, false, false, false, false, false]);
 const OLD = [ch('2026-05-01T12:00:00Z', 1000, 900)];
-check('after 90 days a hand-made one is let go; a piece with another price isn\'t', [run({ pieces: { brochure: [f('mine.pdf', '2026-04-01T12:00:00Z')] } }, null, OLD), (x => [said(x).old, x.at])(run({ docs: [made('brochure', was)] }, null, OLD))], [null, [['brochure'], null]]);
+check('after 90 days a hand-made one is let go; a piece with another price isn\'t', [run({ pieces: { brochure: [f('mine.pdf', '2026-04-01T12:00:00Z')] } }, null, OLD), (x => [said(x).old, x.at])(run({ docs: [made('brochure', was)], pieces: { brochure: [f('brochure.pdf', BEFORE)] } }, null, OLD))], [null, [['brochure'], null]]);
 const none = row({ scan: null });
 check('a folder nobody could read, or isn\'t there', [said(run({ live: false }, none)), run({ live: false, pending: true }, none), run({ live: false }, none, [])], [{ old: [], check: [], unread: true }, null, null]);
 check('a folder that was unlinked since last night\'s scan', said(run({ live: false, noFolder: true })), { old: [], check: [], unread: true });

@@ -557,12 +557,16 @@
       body: ctx.slim && !has ? '' : (x.state === 'notHere' ? '<div class="d kt-st">Not in this folder yet</div>' : '') + (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + asanaLines(ctx, x, has) }); } };
   }
 
+  function isAdded(d, row) {
+    try { return !!global.GVC_STALE && global.GVC_STALE.added(d, row); }
+    catch (e) { return false; }   // as in judge: never takes the page down (a browser may hold an older piece-stale.js for a while, too)
+  }
   /* the files marked as one version count as one, and it is the one Open uses: a design file or the back of a card is not an older version, nor
      the newest file. Looked for by name: last night's scan keeps no ids */
   function oneVersion(ctx, pieces) {
     var out = Object.assign({}, pieces), drop = {};
     ['showsheet', 'brochure', 'postcard-listed', 'postcard-sold', 'signage'].forEach(function (t) {
-      var d = docOf(ctx, t), names = global.GVC_STALE && global.GVC_STALE.added(d, ctx.row) ? addedFiles(d) : [], key = t.replace(/-.*/, '');
+      var d = docOf(ctx, t), names = isAdded(d, ctx.row) ? addedFiles(d) : [], key = t.replace(/-.*/, '');
       if (names.length > 1 && (out[key] || []).some(function (f) { return !f.archived && f.name === d.output.name; })) names.forEach(function (n) { if (n !== d.output.name) (drop[key] = drop[key] || []).push(n); });
     });
     Object.keys(drop).forEach(function (key) { out[key] = out[key].filter(function (f) { return f.archived || drop[key].indexOf(f.name) === -1; }); });

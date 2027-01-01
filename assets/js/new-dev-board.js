@@ -344,7 +344,7 @@
       var G = PL.group(shown, live, { order: MK.devOrder(), first: S.markets || [], sort: byNext, listed: listed.filter(pass) });
       var oneState = !!S.devStates && S.devStates.length === 1;
       var note = pipeFailed ? 'The pipeline list couldn\'t be read' : stall ? 'The pipeline list hasn\'t been read since ' + stall.since : '';
-      var fed = !!live.length && 'Grey words such as Imminent are copied from the team\'s pipeline list, not from the building work.';
+      var fed = !!live.length && 'Gray words such as Imminent are copied from the team\'s pipeline list, not from the building work.';
       $('ndPhone').hidden = false;
       if (phone) {
         var quiet = leadSentence(jobs.filter(function (j) { return !f.market || j.market === f.market; }));

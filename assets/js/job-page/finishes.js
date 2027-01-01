@@ -38,7 +38,7 @@
   };
   /* known gaps: what the sheet doesn't say yet */
   var TBC = {
-    'le-reve': ['Surface colours in each residence. The products are the same in all five, but the builder says the colours differ in every residence.']
+    'le-reve': ['Surface colors in each residence. The products are the same in all five, but the builder says the colors differ in every residence.']
   };
 
   /* not a new development, so no Finishes card (Matt, 11-05: Opus is a rental building we do

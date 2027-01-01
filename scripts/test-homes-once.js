@@ -61,6 +61,8 @@ async function open(browser, who, path, o) {
       if (eq) rows = rows.filter(x => String(x[k]) === eq[1]); else if (inn) rows = rows.filter(x => inn[1].split(',').indexOf(String(x[k])) !== -1);
       else if (v === 'is.null') rows = rows.filter(x => x[k] == null); else if (v === 'not.is.null') rows = rows.filter(x => x[k] != null);
     });
+    // a read that doesn't ask for a listing's match doesn't get it
+    if (t === 'properties' && !/(^|,)(\*|match)(,|$)/.test(u.searchParams.get('select') || '*')) rows = rows.map(x => { x = Object.assign({}, x); delete x.match; return x; });
     return body(rows);
   });
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'x@example.com' }) }));

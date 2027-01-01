@@ -53,8 +53,11 @@ async function latestPeople(client) {
 }
 
 /* the developments M29 looks at: live ones only (a possible return or a finished one is no twin, 0036); a failed read leaves M29 out, never the run */
-async function devRows(client) {
-  try { return ((await client.select('dev_projects', null, 'id,slug,label,status,archived_at,house_listing_id,facts,drive_folder', { keep: true })) || []).filter(d => !d.status || d.status === 'active'); } catch (e) { return []; }
+async function devRows(client) { return liveDevs(await allDevs(client)); }
+const liveDevs = list => (list || []).filter(d => !d.status || d.status === 'active');
+/* every development, whatever its status (unitSeenOf: a finished building's units are still its units); null when it can't be read */
+async function allDevs(client) {
+  try { return (await client.select('dev_projects', null, 'id,slug,label,status,archived_at,house_listing_id,facts,drive_folder', { keep: true })) || []; } catch (e) { return null; }
 }
 
 /* the DE listings M19 looks at, and when each was last seen: null when the read failed (M19 is then left out, never the run) */
@@ -69,10 +72,11 @@ async function sourceRows(client) {
 
 /* when Elliman last showed a building's unit (Casa Avenida, Le Rêve), for M44: one relisted there gets a new number linked to the same deal (dev-units.js),
    so it is the newest day of its numbers of the same kind (a rental there says nothing about the sale) in a feed of what is listed now (a past deal's row is
-   read each time for ever). undefined for everything else, a house development's homes included: those go by their own number */
+   read each time for ever). With the developments not read, one made from Elliman with no Asana task is taken for a unit. undefined for everything else, a house development's homes included: those go by their own number */
 function unitSeenOf(p, deSeen, linked, devs) {
-  const d = p.dev_project_id && devs.find(x => x.id === p.dev_project_id);
-  if (!d || d.house_listing_id || W.homesOf(d)) return undefined;
+  if (!p.dev_project_id) return undefined;
+  const d = devs && devs.find(x => x.id === p.dev_project_id);
+  if (devs ? !d || d.house_listing_id || W.homesOf(d) : p.asana_gid || p.stage_source !== 'DE') return undefined;
   if (!deSeen) return null;
   const at = v => Date.parse(v || '') || 0;
   return linked.filter(r => r.property_id === p.id && r.feed !== 'transactions' && (r.kind || 'sale') === (p.kind || 'sale')).map(r => deSeen.get(r.de_listing_id))
@@ -88,7 +92,8 @@ async function storeMatches(o) {
   const deListings = o.deListings || read || [];
   const deSeen = o.deSeen || (read ? new Map(read.map(d => [d.de_listing_id, d.last_seen])) : null);
   const placeOf = new Map(rows.map(r => [r.id, r.place_id || null]));
-  const devs = (o.devs || await devRows(client)).map(d => Object.assign({}, d, { house_place_id: (d.house_listing_id && placeOf.get(d.house_listing_id)) || null }));
+  const every = o.devs || await allDevs(client);
+  const devs = (o.devs || liveDevs(every)).map(d => Object.assign({}, d, { house_place_id: (d.house_listing_id && placeOf.get(d.house_listing_id)) || null }));
   const library = rows.filter(r => !r.stage);
   // the listings whose zip says something about their home's (M43), by place: the ones the zip fill goes by too
   const atPlace = new Map();
@@ -100,7 +105,7 @@ async function storeMatches(o) {
   const out = { stored: 0, errors: [] };
   for (const p of rows) {
     if (!p.stage || (o.skip && o.skip.has(p.id))) continue;   // library rows aren't jobs
-    const u = matchUpdate(p, M.check(p, { roster, initials, people, now, deListings, deSeen, unitSeen: unitSeenOf(p, deSeen, o.deLinked || deListings, devs), library, devs, sources: sources && sources.filter(s => s.property_id === p.id), homes: (atPlace.get(p.place_id) || []).concat(bought.get(p.place_id) || []).filter(r => r.id !== p.id) }), now, { property_id: p.id }, runId);
+    const u = matchUpdate(p, M.check(p, { roster, initials, people, now, deListings, deSeen, unitSeen: unitSeenOf(p, deSeen, o.deLinked || deListings, every), library, devs, sources: sources && sources.filter(s => s.property_id === p.id), homes: (atPlace.get(p.place_id) || []).concat(bought.get(p.place_id) || []).filter(r => r.id !== p.id) }), now, { property_id: p.id }, runId);
     if (!u) continue;
     try {
       const r = await client.update('properties', { id: p.id }, { match: u.match }, { version: p.version });

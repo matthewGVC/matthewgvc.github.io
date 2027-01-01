@@ -489,7 +489,13 @@
       }, function () { return { rows: [], withB: false }; });
       searchRows = Promise.all([
         whoP,
-        ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source,asana_section:asana->>section,sale_rent:asana->fields->>Sale/Rent,gone:asana->>gone,off_why:asana->>offWhy&stage=not.is.null'),
+        ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source,asana_section:asana->>section,sale_rent:asana->fields->>Sale/Rent,gone:asana->>gone,off_why:asana->>offWhy&stage=not.is.null').then(function (rows) {
+          // the few homes for sale or rent under a development: whether Elliman still shows each (M44). Without it they are found as before
+          if (!rows.some(function (x) { return x.dev_project_id && x.stage === 'Live'; })) return rows;
+          return ask('/properties?select=id,match&dev_project_id=not.is.null&stage=eq.Live&limit=300').then(function (ms) {
+            var by = {}; ms.forEach(function (m) { by[m.id] = m.match; }); rows.forEach(function (x) { if (by[x.id]) x.match = by[x.id]; }); return rows;
+          }, function () { return rows; });
+        }),
         ask('/pitches?select=id,slug,label,market,outcome,won_property_id,core,pitched_on'),
         ask('/dev_projects?select=id,slug,label,market,status,archived_at,house_listing_id,milestones,size_band,facts,units:overview->units'),   // facts: its kind and town; the units (not the open work) for the phase
         bldP,

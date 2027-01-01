@@ -5758,7 +5758,7 @@ function part(n) {
     // read live from Drive: the line is drawn again with the rows
     x = await go(null, cut(), { drive: { web: true } }); q = x.page; await openKit(q, 'brochure');
     check('old price: still one line after Drive is read', [await q.$$eval('#oldPrice', e => e.length), /^Price changed/.test(await text(q, '#oldPrice .op-h')), x.errors], [1, true, []]);
-    await q.evaluate(() => { GVC_JP.drive.forget && GVC_JP.drive.forget(); GVC_JP.redraw(); document.querySelector('#oldPrice .op-h').focus(); }); await settle(q);
+    await q.evaluate(f => { GVC_JP.drive.forget({ row: { drive_folder: f } }); GVC_JP.redraw(); document.querySelector('#oldPrice .op-h').focus(); }, cut().properties[0].drive_folder); await settle(q);
     check('old price: the keyboard stays on the line when the rows are drawn again', await q.evaluate(() => document.activeElement.className), 'op-h');
     await x.ctx.close();
   }

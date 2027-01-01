@@ -5577,13 +5577,13 @@ function part(n) {
     { const x = await go({ stage: 'Sold' }), y = await go({ stage: 'Rented', rent: true }), z = await go({ stage: 'Sold', asana: { section: '✅ Complete' } });
       const r = [await text(x.page, '#stageAskBtn'), await text(y.page, '#stageAskBtn'), await n(z.page, '#stageAskBtn'), await n(z.page, '#stageLineHost p')];
       await x.page.click('#stageAskBtn'); r.push(await text(x.page, '#stageConfirmText'), await n(x.page, '#stageDay')); await x.page.click('#stageYes'); await x.page.waitForSelector('#stageLine'); r.push(x.asks);
-      check('forward: Post-Closing asks if everything is done, with no date; a listing in Complete shows nothing', r, ['Is everything done?', 'Is everything done?', 0, 0, 'Everything is done for ' + N + '. It goes to Complete in Asana.', 0, [{ p_id: 'p1', p_move: 'finished', p_on: null, p_from: null }]]);
+      check('forward: Post-Closing asks if everything is done, with no date; a listing in Complete shows nothing', r, ['Is everything done?', 'Is everything done?', 0, 0, 'Everything is done for ' + N + '. It goes to Complete in Asana. It can\'t be undone from here, only in Asana.', 0, [{ p_id: 'p1', p_move: 'finished', p_on: null, p_from: null }]]);
       for (const c of [x, y, z]) await c.ctx.close(); }
 
     /* --- what it says Asana does --- */
     const adds = async (o, move) => { const s = (await say(o, move))[0], i = s.indexOf('Asana adds'), j = s.indexOf('Asana may'); return i !== -1 ? s.slice(i) : j !== -1 ? s.slice(j) : ''; };
     check('forward: New York: what Asana adds, for each', [await adds({ stage: 'Prep' }, 'go-active'), await adds({ stage: 'Live' }, 'offer-in'), await adds({ stage: 'Accepted offer' }, 'signed'), await adds({ stage: 'Accepted offer', rent: true }, 'signed'), await adds({ stage: 'In contract' }, 'closed-open'), await adds({ stage: 'In contract' }, 'closed-done')],
-      ['Asana adds its Just Listed step and may email people.', 'Asana adds 4 steps for Ayuen and may email him.', 'Asana adds 14 steps and may email the people on them.', '', 'Asana adds 10 steps and may email the people on them.', '']);
+      ['Asana adds its Just Listed step and may email people.', 'Asana adds 4 steps for Ayuen and may email him.', 'Asana adds 14 steps and may email the people on them.', '', 'Asana adds 10 steps and may email the people on them. It can\'t be undone from here, only in Asana.', '']);
     check('forward: going active says it only when the date changes, never for a New York New Development; New Jersey and Florida say their own', [await adds({ stage: 'Prep', dates: { listedOn: TODAY } }, 'go-active'), await adds({ stage: 'Prep', fields: { 'ℹ️ Property Type': '🏗️ New Development' } }, 'go-active'), await adds({ stage: 'Prep', market: 'NJ' }, 'go-active'), await adds({ stage: 'Prep', market: 'FL' }, 'go-active'), await adds({ stage: 'Accepted offer', market: 'NJ' }, 'signed')],
       ['', '', 'Asana adds its Just Listed steps and may email people.', 'Asana may add steps and email people.', '']);
 

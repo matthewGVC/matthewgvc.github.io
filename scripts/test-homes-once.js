@@ -243,6 +243,27 @@ async function search(page, q) {
         check('units, ' + who + ' on a phone: Who has what is as it was', await t.page.$$eval('#whoHas a', as => as.filter(a => /beach-/.test(a.getAttribute('href'))).length), 0);
         await t.ctx.close();
       }
+      // a unit whose exclusive ended too (M9 in M44's place), and a place where Elliman dropped the sale but still shows the rental, or the other way round
+      {
+        const ended = { list: [{ code: 'M9', key: 'M9', text: 'Exclusive ended 1 Dec.', values: { exclusiveExpiresOn: '2026-12-01', lastSeen: '2026-12-04' }, since: '2026-12-01', who: [] }], dismissed: {} };
+        const two = (a, b) => [unit('k1', 'K', 'Live', { place_id: 'plK', match: a ? gone : { list: [], dismissed: {} } }), unit('k2', 'K', 'Live', { slug: 'beach-k2', kind: 'rental', place_id: 'plK', match: b ? gone : { list: [], dismissed: {} } })];
+        const view = async (rows, chip) => {
+          const bk = withU(false); bk.properties.push(...rows); const r = await open(browser, 'matt', '', { book: bk });
+          if (chip) await r.page.click('#chips [data-f="' + chip + '"]');
+          const x = await r.page.$$eval('#jobs h3.ov-g, #jobs a.pj', es => { let g = ''; return es.map(e => { if (e.tagName === 'H3') { g = e.firstChild.textContent.trim(); return null; } return /beach-/.test(e.getAttribute('href')) ? [g, e.getAttribute('href').split('=')[1], [...e.querySelectorAll('.chip, .pj-w')].map(c => c.textContent).join('|')] : null; }).filter(Boolean); });
+          const date = await r.page.$$eval('#jobs a.pj[href*="beach-"]', es => es.map(e => /Active since/.test(e.textContent))); await r.ctx.close(); return [x, date.some(Boolean)];
+        };
+        check('units: its exclusive ended too: still not Active', (await view([unit('m1', 'M', 'Live', { match: ended })]))[0], [['Not on Elliman', 'beach-m', 'Not on Elliman since 4 Dec']]);
+        check('units: dropped, with a day it was listed: never "Active since"', (await view([unit('m1', 'M', 'Live', { match: gone, milestones: { listedOn: { on: '2026-06-01' } } })]))[1], false);
+        for (const chip of ['', 'live']) {
+          const G = chip ? '' : 'Active';
+          check('units: the sale dropped, the rental still on' + (chip ? ', the Active chip' : ''), (await view(two(true, false), chip))[0], [[G, 'beach-k2', 'Active|Sale \u00b7 Not on Elliman since 4 Dec']]);
+          check('units: the rental dropped, the sale still on' + (chip ? ', the Active chip' : ''), (await view(two(false, true), chip))[0], [[G, 'beach-k', 'Active|Rental \u00b7 Not on Elliman since 4 Dec']]);
+          check('units: both dropped' + (chip ? ', the Active chip' : ''), (await view(two(true, true), chip))[0].length, chip ? 0 : 1);
+        }
+        t = await open(browser, 'matt', '', { book: withU(true) }); await t.page.click('#chips [data-f="archived"]');
+        check('units: one off the market is in Archived, by its building, and not as sold', await t.page.$$eval('#jobs a.pj[href*="beach-"]', as => as.map(a => [a.getAttribute('href').slice(-1), /Le Reve/.test(a.textContent), /sold/i.test(a.textContent)])), [['h', true, false]]); await t.ctx.close();
+      }
       // the lists that leave units out still do: Resell, and the Sunday email's own sums
       const resell = async on => { const r = await open(browser, 'matt', 'jobs/', { book: withU(on) }), x = (await hrefs(r.page, 'main a')).filter(h => /listing=/.test(h || '')).sort(); await r.ctx.close(); return x; };
       check('units: Resell is as it was', await resell(true), await resell(false));

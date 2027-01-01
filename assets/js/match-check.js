@@ -460,12 +460,14 @@
     if (['Live', 'Accepted offer', 'In contract'].indexOf(job.stage) === -1 || job.side === 'buy' || !job.de_listing_id || (job.core || {}).history) return null;
     var now = ctx.now ? +new Date(ctx.now) : Date.now(), d = today(ctx.now);
     if (a && a.relistAt && !isNaN(Date.parse(a.relistAt)) && days(MAP.localDay(a.relistAt), d) <= GRACE_AHEAD) return null;
-    if (!ctx.deSeen) {
+    var stale = ctx.deSeen && now - feedReadAt(ctx.deSeen) > FEED_HOURS * 36e5;
+    // not known. A development's unit keeps its line through a feed that has stopped being read too: nobody has shown it is back (the Overview would say Active)
+    if (!ctx.deSeen || (stale && job.dev_project_id)) {
       var old = (((ctx.prev || job.match || {}).list) || []).filter(function (m) { return (m.code === 'M44' || m.code === 'M9') && m.values && m.values.lastSeen; })[0];   // M9 carries it when the exclusive ended too
       return (old && old.values && old.values.lastSeen) || null;
     }
     var seen = ctx.deSeen.get(job.de_listing_id);
-    if (!seen || isNaN(Date.parse(seen)) || now - feedReadAt(ctx.deSeen) > FEED_HOURS * 36e5) return null;
+    if (!seen || isNaN(Date.parse(seen)) || stale) return null;
     var last = MAP.localDay(new Date(seen).toISOString());
     return days(last, d) > OFF_DAYS ? last : null;
   }

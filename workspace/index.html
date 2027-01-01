@@ -694,16 +694,15 @@ a.ov-more{display:flex;align-items:center}
       (n ? '<span class="pj-e" title="' + n + (n === 1 ? ' thing' : ' things') + ' to fix">' + I('alert') + n + ' to fix</span>' : '<span class="pj-x"></span>') + '<i class="ph ph-caret-right" aria-hidden="true"></i></a>';
   }
   var roomsOf = W.roomsOf;
+  // a unit Elliman has stopped showing says so, and never says Active
+  function goneWord(j) { return 'Not on Elliman since ' + W.fmtDay(j.goneSince); }
+  function goneChip(j, kind) { return '<span class="chip stale">' + esc((kind ? kind + ' · ' : '') + goneWord(j)) + '</span>'; }
   function row(j, g, under, card) {   // under: the heading it stands beneath, which says its stage; card: a phone's photo card, '' for a row
     var w = warnOf(j), rent = W.alsoRentWord(j, shell.rentals), stage = j.phase || j.stage, more = g.live.filter(function (d) { return d !== j; }), chips = '', marks = [];
     // the stage is the heading's to say, except where the heading isn't one or the place has more than one live deal
     if (more.length || !(under === stage || (under === 'Active' && stage === 'Live') || (under === 'Pitches' && stage === 'Pitch')))
-      chips = '<span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(stage) + '</span>' + more.map(function (d) { return '<span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('');
-    // a unit Elliman has stopped showing says so, and never says Active
-    if (j.goneSince) {
-      var gone = 'Not on Elliman since ' + W.fmtDay(j.goneSince);
-      if (j.stage === 'Live') chips = '<span class="chip stale">' + esc(gone) + '</span>'; else marks.push('<span class="pj-w">' + esc(gone) + '</span>');
-    }
+      chips = j.goneSince && stage === 'Live' ? goneChip(j) : '<span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(stage) + '</span>' + more.map(function (d) { return d.goneSince && d.stage === 'Live' ? goneChip(d, d.type === 'rental' ? 'Rental' : 'Sale') : '<span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('');
+    if (j.goneSince && j.stage !== 'Live') marks.push('<span class="pj-w">' + esc(goneWord(j)) + '</span>');
     if (rent) marks.push('<span>' + esc(rent) + '</span>');
     if (w) marks.push('<span class="pj-w" title="' + esc(w[1]) + '">' + esc(w[0]) + '<span class="visually-hidden">: ' + esc(w[1]) + '</span></span>');
     if ((j.stale || []).length) marks.push('<span class="stalemark" title="' + esc((j.stalePieces || []).map(function (x) { return x.label + ' out of date: ' + x.words.join(', '); }).join('; ')) + '">Marketing out of date</span>');
@@ -896,6 +895,10 @@ a.ov-more{display:flex;align-items:center}
     // the cards read every live deal in the market; the list is one row per place (GVC_PLACES.shown), on its lead deal
     var all = built(), here = W.onceEach(all, jobsNow().filter(inMarket)), arch = f.show === 'archived';   // a development whose homes are all listings is off these lists too, as on New Dev
     var rs = arch ? archivedNow().filter(pass) : GVC_PLACES.shown(listNow(), W.onceEach(all, listNow().filter(pass)), visibleRows())
+      .map(function (g) {   // a deal Elliman still shows speaks for its place before one it has dropped
+        var on = groupOf(g.lead) === 'gone' && g.live.filter(function (d) { return groupOf(d) !== 'gone'; })[0];
+        return on ? Object.assign({}, g, { lead: on }) : g;
+      })
       .filter(function (g) { return f.show === 'all' || groupOf(g.lead) === f.show; });
     GVC_SEEK.keep({ market: f.market, q: f.q, show: byUs ? '' : f.show, sort: f.sort, mine: !!f.mine });
     $('jobs').innerHTML = arch ? '' : list(rs); $('archived').innerHTML = arch ? archivedList(rs) : '';
@@ -963,7 +966,7 @@ a.ov-more{display:flex;align-items:center}
     return '<div class="pipe">' + js.slice().sort(f.sort === 'name' ? byName : f.sort === 'price' ? dearest : newest).map(function (j) {
       return rowHtml({ j: j, chips: '<span class="chip ' + j.chip + '">' + esc(j.archivedWhy) + '</span>', date: '<span class="pj-d soft">' + (j.closedOn ? 'Closed ' + esc(W.fmtDayYear(j.closedOn)) : '') + '</span>', errs: 0,
         // Elliman's price only: Asana's asking price is never shown for a deal that is over
-        meta: [manyMarkets && !f.market ? j.market : '', j.type === 'rental' ? 'Rental' : j.type === 'development' ? 'Development' : '', roomsOf(j), j.propertyType, j.closePrice != null ? W.money(j.closePrice) + (j.kind === 'rental' ? '/mo' : '') : ''] });
+        meta: [manyMarkets && !f.market ? j.market : '', j.type === 'rental' ? 'Rental' : j.type === 'development' ? 'Development' : '', j.unitOf || '', roomsOf(j), j.propertyType, j.closePrice != null ? W.money(j.closePrice) + (j.kind === 'rental' ? '/mo' : '') : ''] });
     }).join('') + '</div>';
   }
 

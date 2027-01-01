@@ -6,7 +6,7 @@
          the new `match` ({ list, dismissed }, since carried over) and one
          `changes` row (source 'match') per mismatch found or cleared;
          null when the stored result is already this one
-     await storeMatches({ client, rows, now, runId, roster?, initials?, people?, skip?, deListings?, deSeen?, devs?, sources? })
+     await storeMatches({ client, rows, now, runId, roster?, initials?, people?, skip?, deListings?, deSeen?, deLinked?, devs?, sources? })
          runs GVC_MATCH.check on every staged listing in `rows` (the run's
          in-memory rows, already updated) and writes `match` where it changed,
          with `rows`' stageless ones as the library (M20) and the de_listings
@@ -18,6 +18,8 @@
          deSeen (M1 on a listing sent back to Prep to relist, R11b): a Map of a de_listings id to its last_seen. The Elliman run gives one made from
          every stored row it read, not only the ones in its feeds; with no deListings it is made from the rows read here, so both runs say the same.
          null (deListings given without it, or the read failed): not known, and a line already stored stays.
+         deLinked: every stored de_listings row with the deal it belongs to, for seenOf; the Elliman run gives it, its deListings being only what the feeds
+         hold now. Not given: deListings.
          sources (M45): the source_findings rows (migration 0061), a short list added to by hand in Supabase, read once here. A failed read: a line
          already stored stays.
          skip: a Set of row ids that already conflicted in this run (left alone).
@@ -64,6 +66,15 @@ async function sourceRows(client) {
   try { return (await client.select('source_findings', null, 'property_id,field,asana_field,had,says,fix')) || []; } catch (e) { return null; }
 }
 
+/* a development's unit keeps the Elliman number it was made with, and one relisted there gets a new number linked to the same deal (dev-units.js):
+   its last-seen day is the newest of all its numbers, so a unit Elliman shows today is never said to be gone (M44) */
+function seenOf(p, deSeen, linked) {
+  if (!deSeen || !p.dev_project_id || !p.de_listing_id) return deSeen;
+  const at = id => Date.parse(deSeen.get(id) || '') || 0;
+  const best = linked.filter(d => d.property_id === p.id).reduce((b, d) => at(d.de_listing_id) > at(b) ? d.de_listing_id : b, p.de_listing_id);
+  return best === p.de_listing_id ? deSeen : new Map(deSeen).set(p.de_listing_id, deSeen.get(best));
+}
+
 async function storeMatches(o) {
   const { client, rows, now, runId } = o;
   const roster = o.roster || require('./roster.js').roster();
@@ -85,7 +96,7 @@ async function storeMatches(o) {
   const out = { stored: 0, errors: [] };
   for (const p of rows) {
     if (!p.stage || (o.skip && o.skip.has(p.id))) continue;   // library rows aren't jobs
-    const u = matchUpdate(p, M.check(p, { roster, initials, people, now, deListings, deSeen, library, devs, sources: sources && sources.filter(s => s.property_id === p.id), homes: (atPlace.get(p.place_id) || []).concat(bought.get(p.place_id) || []).filter(r => r.id !== p.id) }), now, { property_id: p.id }, runId);
+    const u = matchUpdate(p, M.check(p, { roster, initials, people, now, deListings, deSeen: seenOf(p, deSeen, o.deLinked || deListings), library, devs, sources: sources && sources.filter(s => s.property_id === p.id), homes: (atPlace.get(p.place_id) || []).concat(bought.get(p.place_id) || []).filter(r => r.id !== p.id) }), now, { property_id: p.id }, runId);
     if (!u) continue;
     try {
       const r = await client.update('properties', { id: p.id }, { match: u.match }, { version: p.version });

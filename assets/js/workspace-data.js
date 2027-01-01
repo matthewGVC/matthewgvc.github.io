@@ -1039,6 +1039,12 @@
     var on = (j && j.offSince) || [lineOf(j, 'M44'), lineOf(j, 'M9')].map(function (m) { return m && m.values && day(m.values.lastSeen); }).filter(Boolean)[0];
     return on ? 'Not on Elliman since ' + fmtDay(on) : '';
   }
+  /* the listing's page on elliman.com, or null where it only opens "Page not found": an address in its old form, or a listing its site has stopped
+     showing (M44, which clears by itself). That page shows the listing; nobody changes it there */
+  function ellimanPage(j) {
+    var u = String((j && j.listingUrl) || '');
+    return /^https:\/\/www\.elliman\.com\//.test(u) && !/\/sales\/detail\//.test(u) && !offElliman(j) ? u : null;
+  }
   /* where Elliman has it, in a phone's few words, { text, soon }: "Elliman: active", "Elliman: gone since 20 Dec", "Elliman: not linked" (soon: one that needs a look) */
   function ellimanWord(j) {
     var off = offElliman(j), w = deLabel(j.deStatus), due = DE_EXPECTED.indexOf(j.stage) !== -1;
@@ -1121,7 +1127,7 @@
     return out;
   }
 
-  return { DATE_KEY: DATE_KEY, dayWord: dayWord, aheadWords: aheadWords, lateWords: lateWords, dateLine: dateLine, roomsOf: roomsOf, ellimanWord: ellimanWord, devAgentIds: devAgentIds, keyDate: keyDate, closingDate: closingDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
+  return { DATE_KEY: DATE_KEY, dayWord: dayWord, aheadWords: aheadWords, lateWords: lateWords, dateLine: dateLine, roomsOf: roomsOf, ellimanWord: ellimanWord, ellimanPage: ellimanPage, devAgentIds: devAgentIds, keyDate: keyDate, closingDate: closingDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, homeNo: homeNo, buildJobs: buildJobs, devJob: devJob, coversOf: coversOf, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, runReason: runReason, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, apptOf: apptOf, money: money,

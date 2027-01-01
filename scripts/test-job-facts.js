@@ -326,6 +326,23 @@ const DIFF = [[null, 0], [undefined, 0], [2250000, '2,250,001'], ['', 5], ['abc'
 SAME.forEach(p => check('factSame same: ' + JSON.stringify(p), F.factSame(p[0], p[1]), true));
 DIFF.forEach(p => check('factSame different: ' + JSON.stringify(p), F.factSame(p[0], p[1]), false));
 
+/* differing: what Elliman or Asana has otherwise than the value shown */
+{
+  const d = (name, rec, row) => { const core = { [name]: rec.value, facts: { [name]: rec } }; const f = F.shownOne(core, Object.assign({ market: 'NYC', kind: 'sale', core }, row), name); return F.differing(f).map(o => o.source + ' ' + o.value); };
+  check('differing: each other source\'s own value', d('price', { value: 5, source: 'DE', bySource: { DE: 5, Asana: 6 } }), ['Asana 6']);
+  check('differing: a typed value against both', d('yearBuilt', { value: 1960, source: 'Matt', bySource: { Matt: 1960, DE: 1961, Asana: 1962 } }), ['DE 1961', 'Asana 1962']);
+  check('differing: only Elliman and Asana are compared', d('zip', { value: '1', source: 'Matt', bySource: { Matt: '1', doc: '2', form: '3' } }), []);
+  check('differing: the same number written another way is the same', d('price', { value: 2250000, source: 'DE', bySource: { DE: 2250000, Asana: '2,250,000' } }), []);
+  const t = (v, a, s) => d('propertyType', { value: v, source: s || 'Matt', bySource: { [s || 'Matt']: v, Asana: a } });
+  check('differing: a type with Asana\'s other words beside it is the same', t('Co-op', 'Co-op, Residential, Resale'), []);
+  check('differing: a shown condop agrees with Asana\'s co-op, not the other way round', [t('Condop', 'Co-op'), t('Condop', 'Co-op, Residential'), t('Co-op', 'Condop').length, t('Condop', 'Condo').length], [[], [], 1, 1]);
+  check('differing: Elliman\'s 0 sq ft is not a value', d('sqft', { value: 900, source: 'Asana', bySource: { Asana: 900, DE: 0 } }), []);
+  const rent = (price, core) => { const c = Object.assign({ price: price.value, facts: { price } }, core); return F.differing(F.shownOne(c, { market: 'NYC', kind: 'rental', core: c }, 'rent')).map(o => o.source + ' ' + o.value); };
+  const P = { value: 4000, source: 'DE', bySource: { DE: 4000, Asana: 4200 } };
+  check('differing: a rent read from the price carries the price\'s differences; a typed rent doesn\'t', [rent(P), rent(P, { facts: { price: P, rent: { value: 3900, source: 'Matt', bySource: { Matt: 3900 } } } })], [['Asana 4200'], []]);
+  check('differing: nothing shown, nothing to compare', F.differing(null), []);
+}
+
 /* the same 40 pairs scripts/test-migrations.js runs through SQL fact_same */
 const PAIRS = [
   [undefined, undefined, true], [null, undefined, true], ['', null, true], ['   ', undefined, true], ['', '  ', true], ['\t', null, true],

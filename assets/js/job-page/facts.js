@@ -80,6 +80,25 @@
     return !!w && w.field === f.name && (w.status === 'waiting' || w.status === 'working') && !(global.GVC_ASANA_FIX && global.GVC_ASANA_FIX.stale(w, Date.now()));
   }
 
+  /* the job's own page on Elliman and its Asana task, '' when there is none to open */
+  function onElliman(ctx) { return (ctx.job && ctx.W.ellimanPage && ctx.W.ellimanPage(ctx.job)) || ''; }
+  function inAsanaAt(ctx) {
+    var u = String((ctx.row.asana || {}).permalink || (ctx.job || {}).asanaUrl || '');
+    return /^https:\/\/app\.asana\.com\//.test(u) && !(ctx.row.asana || {}).gone ? u : '';
+  }
+  function away(ctx, href, text) { return '<a class="fl" target="_blank" rel="noopener" href="' + ctx.esc(href) + '">' + text + '</a>'; }
+
+  /* what Elliman or Asana has otherwise than the value shown, for the people who can put it right: the one list behind the count, the row's own
+     lines and the note on the card. One the workspace is still sending to Asana is not in it */
+  function disagree(f, ctx) {
+    return ctx.canFacts ? F().differing(f).filter(function (o) { return !(o.source === 'Asana' && going(f, ctx)); }) : [];
+  }
+  /* nobody goes back to change Asana on a listing that is over, so those aren't counted; each row still says them */
+  function counts(f, ctx) {
+    var over = /^(Sold|Rented|Archived)$/.test(ctx.row.stage || '');
+    return disagree(f, ctx).some(function (o) { return !(over && o.source === 'Asana'); });
+  }
+
   function going(f, ctx) { return !!f.warn && f.warn.source === 'Asana' && sending(f, ctx); }
 
   function row(f, ctx) {
@@ -92,20 +111,22 @@
     var badge = f.badge ? ' <span class="chip de" data-src="' + esc(f.source) + '">' + esc(f.badge) + '</span>' : '';
     var lines = '';
     if (going(f, ctx)) lines += '<div class="fo" role="note" data-sending>' + esc('Asana still says ' + words(f.kind, f.warn.value, W) + '. The workspace is updating it, so there is nothing for you to do.') + '</div>';
-    else if (f.warn) lines += '<div class="fw" role="note">' + I('alert') + esc(f.warn.source + ' says ' + words(f.kind, f.warn.value, W)) + '</div>';
-    f.others.forEach(function (o) {
-      if (f.warn && o.source === f.warn.source) return;
-      lines += '<div class="fo">' + esc(o.badge + ' says ' + words(f.kind, o.value, W)) + '</div>';
-    });
+    var ways = disagree(f, ctx), link = inAsanaAt(ctx);
     // a deal with an Asana task takes its address and unit from the task, so nobody edits them here
     var locked = ctx.row.asana_gid && (f.name === 'address' || f.name === 'unit');
-    var link = String((ctx.row.asana || {}).permalink || ''); if (!/^https:\/\/app\.asana\.com\//.test(link)) link = '';
+    // who has what; where Asana is the one to put right and the line under it won't say so, the way there is beside it
+    var saysAsana = locked || (f.readonly === true && F().homeOf(f.name, ctx.row) !== 'Elliman');
+    ways.concat(f.others.filter(function (o) { return o.source !== 'DE' && o.source !== 'Asana'; })).forEach(function (o) {
+      var warned = f.warn && o.source === f.warn.source;
+      lines += '<div class="' + (warned ? 'fw' : 'fo') + '"' + (warned ? ' role="note"' : '') + '>' + (warned ? I('alert') : '') + '<span>' + esc((warned ? o.source : o.badge) + ' says ' + words(f.kind, o.value, W)) +
+        (o.source === 'Asana' && link && !saysAsana ? '. ' + away(ctx, link, 'Change it in Asana') : '') + '</span></div>';
+    });
     var inAsana = '<div class="fw hint" role="note">' + (link ? '<a target="_blank" rel="noopener" href="' + esc(link) + '">Change it in Asana</a>' : 'Change it in Asana') + '</div>';
     if (locked) lines += inAsana;
     // stage 5: Elliman and Asana own these; where a new value starts is GVC_FACTS.homeOf
     if (f.readonly === true) {
       locked = true;
-      lines += F().homeOf(f.name, ctx.row) === 'Elliman' ? '<div class="fw" role="note" data-home="Elliman">Change it in Elliman first</div>' : inAsana.replace('<div ', '<div data-home="Asana" ');
+      lines += F().homeOf(f.name, ctx.row) === 'Elliman' ? '<div class="fw" role="note" data-home="Elliman"><span>Change it in Elliman first' + (onElliman(ctx) ? '. ' + away(ctx, onElliman(ctx), 'See it on Elliman') : '') + '</span></div>' : inAsana.replace('<div ', '<div data-home="Asana" ');
     } else if (f.firstHand && ctx.canFacts) {
       lines += '<div class="fo" data-firsthand>Typed here until Elliman or Asana has it</div>';
     }
@@ -194,8 +215,7 @@
   }
   /* what Elliman has instead, for the people who can put it right */
   function other(f, ctx) {
-    if (!ctx.canFacts) return '';
-    var o = (going(f, ctx) ? null : f.warn) || f.others.filter(function (x) { return x.source === 'DE'; })[0];
+    var all = disagree(f, ctx), o = all.filter(function (x) { return f.warn && x.source === f.warn.source; })[0] || all.filter(function (x) { return x.source === 'DE'; })[0];
     return o ? o.source + ' has ' + words(f.kind, o.value, ctx.W) : '';
   }
   function line(k, v, note) { return '<div class="ln fk"' + (note ? ' data-differs' : '') + '><span>' + global.GVC_ESC(k) + '</span><span class="ln-v"><b>' + global.GVC_ESC(v) + '</b>' + (note ? '<span class="ln-b soon">' + global.GVC_ESC(note) + '</span>' : '') + '</span></div>'; }
@@ -219,8 +239,8 @@
     var left = lead.map(plain).concat(col(LEFT, 4 - lead.length)), right = col(RIGHT, 4 - extra.length).concat(extra.map(plain));
     return columns(left, right);
   }
-  // what the open table shows: every fact with a value, only the blanks ('missing'), what Elliman has otherwise ('check') or what the earlier listing had ('earlier')
-  var mode = JP.fold && JP.fold.all ? 'both' : 'all', differs = {};   // differs: the facts Elliman has another value for that the card's own lines don't already say
+  // what the open table shows: every fact with a value, only the blanks ('missing'), what Elliman or Asana has otherwise ('check') or what the earlier listing had ('earlier')
+  var mode = JP.fold && JP.fold.all ? 'both' : 'all', differs = {};   // differs: the facts Elliman or Asana has another value for
   function blanksIn(html) { return (html.match(/class="unset( differs)?"/g) || []).length; }   // what "Add a fact" opens
 
   /* the ways in to one table. o: { want: is it open anyway, all, check, early (words; '' leaves one out), missing (are there blanks) } */
@@ -247,23 +267,24 @@
   function html(ctx) {
     var list = F().shown(ctx.row.core || {}, ctx.row);
     var core = list.filter(function (f) { return f.tier === 'core'; }), extra = list.filter(function (f) { return f.tier !== 'core' && !f.group; });
-    // Elliman has another value, and it isn't in sight
-    var used = {}, sum = summary(ctx, used);
+    var sum = summary(ctx, {});
     differs = {};
-    if (ctx.canFacts) list.forEach(function (f) { if (!used[f.name] && other(f, ctx)) differs[f.name] = true; });
+    list.forEach(function (f) { if (counts(f, ctx)) differs[f.name] = true; });
     var groups = (F().GROUPS || []).map(function (g) {
       var mine = list.filter(function (f) { return f.tier !== 'core' && f.group === g.key; });
       return mine.length ? section('fx fg', g.label, mine, ctx).replace('<details ', '<details data-group="' + g.key + '" ') : '';
     }).join('');
     var every = (core.map(function (f) { return row(f, ctx); }).join('')) ? '<table class="ft"><tbody>' + core.map(function (f) { return row(f, ctx); }).join('') + '</tbody></table>' : '';
-    var rest = section('fx', 'Extras', extra, ctx) + groups + earlierHtml(ctx, list), more = ctx.factsMore ? ctx.factsMore() : '', hidden = Object.keys(differs).length;
+    var rest = section('fx', 'Extras', extra, ctx) + groups + earlierHtml(ctx, list), more = ctx.factsMore ? ctx.factsMore() : '', many = Object.keys(differs).length;
     var want = !!open;   // editing keeps the table open
-    var foot = ways({ want: want, all: every || rest || more ? (more ? 'All facts and milestones' : 'All facts') : '', check: hidden ? hidden + ' to check with Elliman' : '',
+    // the Errors page's lines for this listing stay in the Asana card; from the facts that disagree there is a way to them
+    var toFix = many && ctx.toFix ? '<p class="fk-fix"><button class="linkq" type="button" id="factsFix">' + ctx.toFix + ' to fix under Asana tasks</button></p>' : '';
+    var foot = ways({ want: want, all: every || rest || more ? (more ? 'All facts and milestones' : 'All facts') : '', check: many ? many + (many === 1 ? ' fact disagrees' : ' facts disagree') : '',
       early: rest.indexOf('id="earlierFacts"') !== -1 ? 'From the earlier listing' : '', missing: blanksIn(every + rest + more) });
     return '<div class="card" id="factsCard"' + (ctx.dev ? ' data-open' : ' data-collapse="off"') + '><div class="card-h"><div><h2 tabindex="-1">Facts</h2></div>' + (global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market) && ctx.row.building && ctx.row.building.id ? '<a class="linkq" id="buildingLink" href="../building/?id=' + encodeURIComponent(ctx.row.building.id) + '">The building</a>' : '') + '</div>' +
       (sum || '<p class="soft" id="noFacts">No facts on file yet.</p>') + foot +
       (ctx.slim && !ctx.shared ? '<p class="fnote" id="factsWrong">Something wrong here? Tell Matt or an ops manager.</p>' : '') +
-      panel((ctx.onElliman ? '<p class="fo" id="onElliman">' + ctx.esc(ctx.onElliman) + '</p>' : '') + every + rest + more, want, open ? 'both' : '') + '</div>';
+      panel((ctx.onElliman ? '<p class="fo" id="onElliman">' + ctx.esc(ctx.onElliman) + '</p>' : '') + toFix + every + rest + more, want, open ? 'both' : '') + '</div>';
   }
 
   /* the new core with Matt's value for one field (and half baths when the baths text gave one); for one of
@@ -282,6 +303,12 @@
     var rerender = function () { host.innerHTML = html(ctx); wire(host, ctx); };
     if (ctx.wireMore) ctx.wireMore();
     wireWays(host, rerender);
+    var fix = host.querySelector('#factsFix');
+    if (fix) fix.addEventListener('click', function () {
+      var card = global.document.getElementById('asanaCard'), shut = card && card.querySelector('.cz-btn[aria-expanded="false"]'), at = card && card.querySelector('.as-mm');
+      if (shut) shut.click();
+      if (at) { at.scrollIntoView({ block: 'center' }); at.focus({ preventScroll: true }); }
+    });
     host.querySelectorAll('details[data-title] > summary').forEach(function (s) {
       s.addEventListener('click', function () { groups[s.parentNode.dataset.title] = !s.parentNode.open; });
     });

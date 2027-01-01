@@ -959,6 +959,13 @@ check('a one-house development that is a possible return keeps its house as its 
   check('alsoRentPath: one listing, or all of them, never more than 200 and never one marked "Not ours"', [/property_id=eq\.h1&/.test(W.alsoRentPath('h1')), /property_id=not\.is\.null&/.test(W.alsoRentPath()), /limit=200$/.test(W.alsoRentPath()), /ignored=is\.false&/.test(W.alsoRentPath()), /select=[^&]*\bignored\b/.test(W.alsoRentPath())], [true, true, true, true, true]);
 }
 
+{
+  const E = (u, o) => W.ellimanPage(Object.assign({ listingUrl: u, match: [] }, o)), good = 'https://www.elliman.com/newyorkcity/sale/x-9001';
+  check('ellimanPage: its page; none in the old form, on another site, with no address, or once Elliman stopped showing it',
+    [E(good), E('https://www.elliman.com/new-york-city/sales/detail/1-2-3'), E('https://elliman.com.example.org/x'), E('http://www.elliman.com/x'), E(null), W.ellimanPage(null), E(good, { match: [{ code: 'M44', values: { lastSeen: '2026-12-10' } }] })],
+    [good, null, null, null, null, null, null]);
+}
+
 if (failures.length) {
   console.log(pass + ' passed, ' + failures.length + ' failed\n');
   failures.forEach(f => console.log('  FAIL ' + f));

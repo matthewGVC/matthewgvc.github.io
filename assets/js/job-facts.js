@@ -129,14 +129,15 @@
     return DE_ZERO_BLANK.indexOf(field) !== -1 && !empty(value) && Number(value) === 0;
   }
 
+  /* a condop is a co-op with condo rules (Ayuen, 2026-12-14): Asana's Co-op or its Cond-op agrees with a shown Condop */
+  function condopSame(field, shown, asana) { return field === 'propertyType' && /^cond-?op$/i.test(String(shown).trim()) && /^co(nd)?-?op$/i.test(String(asana).trim()); }
+
   /* the warning a shown fact carries, or undefined (field: so DE's blank 0 never warns) */
   function warnOf(fact, field) {
     if (!fact || fact.source !== 'Matt') return undefined;
     var by = fact.bySource || {};
     if (!empty(by.DE) && !deBlank(field, by.DE) && !eq(by.DE, fact.value)) return { source: 'DE', value: by.DE };
-    // a condop is a co-op with condo rules (Ayuen, 2026-12-14): Asana's Co-op or its Cond-op agrees with Condop
-    var condop = field === 'propertyType' && /^cond-?op$/i.test(String(fact.value).trim()) && /^co(nd)?-?op$/i.test(String(by.Asana).trim());
-    if (!empty(by.Asana) && !condop && !eq(by.Asana, fact.value)) return { source: 'Asana', value: by.Asana };
+    if (!empty(by.Asana) && !condopSame(field, fact.value, by.Asana) && !eq(by.Asana, fact.value)) return { source: 'Asana', value: by.Asana };
     return undefined;
   }
 
@@ -436,7 +437,10 @@
       }
     }
     var price = f.name === 'rent' && out.value === null ? rentFrom(core, row) : null;   // a rent typed here comes first
-    if (price) { out.value = price.value; out.source = price.source; out.badge = price.badge; }
+    if (price) {
+      out.value = price.value; out.source = price.source; out.badge = price.badge;
+      out.priceOthers = price.others;   // what the other sources have for the price this rent is read from
+    }
     var ro = readonlyOf(f.name, facts);
     if (ro !== null) { out.readonly = ro; out.firstHand = !ro; }
     return out;
@@ -529,10 +533,23 @@
     return { ok: true, value: t.trim() };
   }
 
+  /* what Elliman or Asana has otherwise than the value shown() gives: [{ source, badge, value }], [] when they agree. The same value written
+     another way ("2,250,000", "Co-op, Residential, Resale") is not a difference; a rent read from the price is compared as the price */
+  function differing(f) {
+    if (!f || !hasVal(f.value)) return [];
+    return (f.others || []).concat(f.priceOthers || []).filter(function (o) {
+      if (o.source !== 'DE' && o.source !== 'Asana') return false;
+      if (deBlank(f.name, o.value) && o.source === 'DE') return false;
+      if (factSame(f.value, o.value) || (o.source === 'Asana' && condopSame(f.name, f.value, o.value))) return false;
+      var a = f.name === 'propertyType' && typeOf(f.value), b = a && typeOf(o.value);
+      return !(a && a === b) && !(a && o.source === 'Asana' && condopSame(f.name, a, b));
+    });
+  }
+
   /* is this Elliman page address the one of listing `id`? (the address always holds the listing's own number) */
   function isListingUrl(url, id) { return !!id && new RegExp('(^|\\D)' + String(id).replace(/\W/g, '') + '(\\D|$)').test(String(url || '')); }
 
   return { condopSheet: condopSheet, RANK: RANK, isListingUrl: isListingUrl, rankOf: rankOf, applyFact: applyFact, warnOf: warnOf, adoptEdit: adoptEdit, deBlank: deBlank,
-           READONLY: READONLY, BUILDING_FACTS: BUILDING_FACTS, homeOf: homeOf, shownOne: shownOne, shownValue: shownValue, factSame: factSame,
+           READONLY: READONLY, BUILDING_FACTS: BUILDING_FACTS, homeOf: homeOf, shownOne: shownOne, shownValue: shownValue, differing: differing, factSame: factSame,
            BADGE: BADGE, FIELDS: FIELDS, GROUPS: GROUPS, typeOf: typeOf, typeWord: typeWord, homeKind: homeKind, costsFor: costsFor, fieldsFor: fieldsFor, shown: shown, clear: clear, forget: forget, parseValue: parseValue };
 });

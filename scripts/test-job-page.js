@@ -3094,6 +3094,11 @@ function part(n) {
     check('More, owner, links still to make: the first due is the one in the row', await rowLinks(p), [['link', 'Link Google Drive']]);
     check('More, owner: the other links and Restore are in the menu', [await moreOf(p), await text(p, '#linkDe'), await text(p, '#archive')], [['linkAsana', 'linkDe', 'seEdit', 'archive'], 'Link Elliman', 'Restore']);
     await t.ctx.close();
+    for (const [who, me, say] of [['owner', OWNER, "Link the job's Drive folder to see its photos."], ['ops', OPS, 'No photos to show until its Drive folder is linked.'], ['an agent', AGENT, 'No photos to show until its Drive folder is linked.']]) {
+      t = await seen(me, rowsFor(), '/workspace/job/?listing=20-sample-ave-7b');
+      check('photos with no folder, ' + who + ': told to link it only when they can', await t.page.$eval('#phBody', e => e.textContent.trim()), say);
+      await t.ctx.close();
+    }
     t = await seen(OPS); p = t.page;
     check('More, ops (no StreetEasy link): Link StreetEasy alone, and no link button or Archive is anywhere', [await moreOf(p), await p.$$eval('#link, #linkAsana, #linkDe, #archive', e => e.length)], [['seEdit'], 0]);
     await t.ctx.close();

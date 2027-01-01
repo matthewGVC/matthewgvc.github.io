@@ -334,18 +334,26 @@ check('NJ next', HN.next, { key: 'landClosed', name: 'Close on Property', dueOn:
   const SM = require('../assets/js/stage-moves.js');
   check('exports: norm and the stage table (the move table holds no copy of either)', [typeof M.norm, typeof M.STAGES, M.STAGES['graveyard'], M.norm('🪦 Graveyard'), M.norm('In Prep to List'), M.norm('Accepted Offer/Attorney Review')],
     ['function', 'object', 'Off market', 'graveyard', 'in prep to list', 'accepted offer/attorney review']);
-  check('stage moves: the seventeen moves: six forward, the three reasons into the Graveyard, one back to In Prep to relist, two ways back, one for a deal that fell through, three for how a pitch ended and one that brings it back', Object.keys(SM.MOVES).sort().map(k => [k, SM.MOVES[k].section]),
-    [['back-active', 'active'], ['back-prep', 'in prep to list'], ['closed-done', 'complete'], ['closed-open', 'post-closing'], ['deal-fell-through', 'active'], ['finished', 'complete'], ['go-active', 'active'], ['lost', 'graveyard'], ['offer-in', 'accepted offer/attorney review'], ['paused', 'graveyard'], ['pitch-back', 'leads'], ['pitch-lost', 'graveyard'], ['pitch-mistake', 'graveyard'], ['signed', 'in contract'], ['to-prep', 'in prep to list'], ['withdrawn', 'graveyard'], ['won', 'in prep to list']]);
+  check('stage moves: the nineteen moves: six forward, the three reasons into the Graveyard, one back to In Prep to relist, two ways back, one for a deal that fell through, three for how a pitch ended, one that brings it back, and a new house\'s two', Object.keys(SM.MOVES).sort().map(k => [k, SM.MOVES[k].section]),
+    [['back-active', 'active'], ['back-prep', 'in prep to list'], ['closed-done', 'complete'], ['closed-open', 'post-closing'], ['deal-fell-through', 'active'], ['finished', 'complete'], ['go-active', 'active'], ['lost', 'graveyard'], ['offer-in', 'accepted offer/attorney review'], ['paused', 'graveyard'], ['pitch-back', 'leads'], ['pitch-lost', 'graveyard'], ['pitch-mistake', 'graveyard'], ['ready-to-list', 'in prep to list'], ['signed', 'in contract'], ['still-building', 'tj new dev'], ['to-prep', 'in prep to list'], ['withdrawn', 'graveyard'], ['won', 'in prep to list']]);
   check('stage moves: the menu order names every move once', SM.ORDER.slice().sort(), Object.keys(SM.MOVES).sort());
   const FWD = { 'go-active': ['in prep to list'], 'offer-in': ['active'], signed: ['accepted offer/attorney review', 'accepted offer'], 'closed-open': ['in contract', 'fully executed/board package', 'financing & package'], 'closed-done': ['in contract', 'fully executed/board package', 'financing & package'], finished: ['post-closing'] };
+  const HOUSE = { 'ready-to-list': ['tj new dev'], 'still-building': ['in prep to list'] };
   for (const [k, m] of Object.entries(SM.MOVES)) {
     check('stage move ' + k + ': no status is written, and the section word is a key of the stage table, written as norm() writes it',
       [Object.prototype.hasOwnProperty.call(m, 'status'), Object.prototype.hasOwnProperty.call(M.STAGES, m.section), M.norm(m.section) === m.section], [false, true, true]);
     check('stage move ' + k + ': the section reads back as the stage it ends in (' + m.to + ')', [M.STAGES[m.section], M.stageOf(st(m.section, m.section)).stage], [m.to, m.to]);
     check('stage move ' + k + ': its group, whether it is loud (Asana emails people) and the section a bring-back must start from',
-      [m.group, m.loud, m.fromSection], [{ lost: 'off', withdrawn: 'off', paused: 'off', 'to-prep': 'prep', 'back-active': 'back', 'back-prep': 'back', 'deal-fell-through': 'fell', won: 'pitch', 'pitch-lost': 'pitch', 'pitch-mistake': 'pitch', 'pitch-back': 'back' }[k] || 'forward', !!FWD[k] || ['back-active', 'back-prep', 'deal-fell-through', 'won', 'pitch-back'].indexOf(k) !== -1, FWD[k] ? FWD[k] : k.indexOf('back-') === 0 || k === 'pitch-back' ? ['graveyard'] : k === 'to-prep' ? ['active'] : m.from[0] === 'Pitch' ? ['leads'] : undefined]);
+      [m.group, m.loud, m.fromSection], [{ lost: 'off', withdrawn: 'off', paused: 'off', 'to-prep': 'prep', 'back-active': 'back', 'back-prep': 'back', 'deal-fell-through': 'fell', won: 'pitch', 'pitch-lost': 'pitch', 'pitch-mistake': 'pitch', 'pitch-back': 'back' }[k] || (HOUSE[k] ? 'house' : 'forward'), !!FWD[k] || !!HOUSE[k] || ['back-active', 'back-prep', 'deal-fell-through', 'won', 'pitch-back'].indexOf(k) !== -1, FWD[k] || HOUSE[k] ? FWD[k] || HOUSE[k] : k.indexOf('back-') === 0 || k === 'pitch-back' ? ['graveyard'] : k === 'to-prep' ? ['active'] : m.from[0] === 'Pitch' ? ['leads'] : undefined]);
     check('stage move ' + k + ': every stage it is allowed from is a stored stage the table can produce, and never the one it ends in',
-      m.from.filter(s => Object.values(M.STAGES).concat('Rented', k === 'pitch-back' ? 'Archived' : []).indexOf(s) === -1 || (s === m.to && k !== 'finished')), []);   // (it goes from one Sold section to another)
+      m.from.filter(s => Object.values(M.STAGES).concat('Rented', k === 'pitch-back' ? 'Archived' : []).indexOf(s) === -1 || (s === m.to && k !== 'finished' && !HOUSE[k])), []);   // (it goes from one Sold section to another)
+  }
+  {
+    const TJ = '\u{1F3D7}\uFE0FTJ New Dev', P = '\u{1F6E0}\uFE0F In Prep to List', h = o => SM.houseMove(Object.assign({ market: 'NJ', side: 'list', stage: 'Prep', dev_project_id: 'd' }, o, { asana: { section: o && 'section' in o ? o.section : TJ, leftNewDevAt: o && o.left } }), o && o.named);
+    check('a new house: ready from TJ New Dev, back from In Prep to List; nothing from a blank section, another state, a buyer\'s deal, another stage, a listing of no development (one its development names counts), or a home at In Prep that never came from TJ New Dev',
+      [h(), h({ section: P, left: '2027-01-01T05:00:00Z' }), h({ section: '' }), h({ section: null }), h({ market: 'NYC' }), h({ market: 'FL' }), h({ side: 'buy' }), h({ stage: 'Live', section: 'Active' }), h({ dev_project_id: null }), h({ dev_project_id: null, named: true }), h({ section: P })],
+      ['ready-to-list', 'still-building', null, null, null, null, null, null, null, 'ready-to-list', null]);
+    check('and no listing is offered the two with its other moves', ['Pitch', 'Prep', 'Live', 'Off market', 'Archived'].filter(s => SM.movesFrom(s, TJ).concat(SM.movesFrom(s, P)).some(k => HOUSE[k])), []);
   }
   check('stage moves: a name with an emoji in front matches once normed (made-up emoji but for the Graveyard one)',
     ['🪦 Graveyard', '✅ Active', 'TOTM', 'Listing Removed', '📝 In Prep to List'].map(M.norm), ['graveyard', 'active', 'totm', 'listing removed', 'in prep to list']);
@@ -392,6 +400,12 @@ check('NJ next', HN.next, { key: 'landClosed', name: 'Close on Property', dueOn:
 /* R11: what Asana's own rules do in each market, read 2026-12-21 */
 {
   const MK = require('../assets/js/markets.js');
+  {   // a page that asks markets.js for something it doesn't hand out stops there, with nothing said
+    const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.name === 'node_modules' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : /\.(js|html)$/.test(e.name) ? [path.join(d, e.name)] : []);
+    const asked = ['assets', 'workspace', 'tools', 'helper'].flatMap(d => walk(path.join(__dirname, '..', d))).flatMap(x => [...fs.readFileSync(x, 'utf8').matchAll(/\b(?:MK\(\)|GVC_MARKETS)\.(\w+)/g)].map(m => m[1]));
+    check('every name the pages ask markets.js for is one it has', [asked.length > 50, [...new Set(asked)].filter(k => !(k in MK))], [true, []]);
+    check('who a move to In Prep may email: named in New Jersey, with the task\'s followers; nobody is named where it isn\'t known', ['NJ', 'FL', 'x'].map(MK.prepWho), ['James, Ayuen, Sydney, Eric, Jonathan, Ilin, Matt and anyone following the task', 'people', 'people']);
+  }
   check('markets: In Prep to List brings a checklist in New York and New Jersey and not in Florida, the Graveyard emails nobody, and the team is known to be emailed in New York only',
     ['NYC', 'NJ', 'FL', 'CT', null].map(m => ['prepSteps', 'prepEmails', 'quietOff'].map(k => MK.asanaRule(m, k))), [[true, true, true], [true, null, true], [false, false, true], [null, null, null], [null, null, null]]);
   const T = (market, fields, over) => Object.assign({ market, asana: { fields } }, over || {}), X = '🗓️ Exclusive Date', PT = 'ℹ️ Property Type';

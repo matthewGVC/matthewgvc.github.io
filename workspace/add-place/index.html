@@ -135,7 +135,7 @@
   var preview = false;   // the owner's View as: the page is drawn, nothing is asked for
   // asked: listings and pitches asked for lately and not there yet, so one that waits or fails after the person has left is seen; unsure: the switch could not be read
   var asked = [], unsure = false;
-  var startOn = [], paused = [], known = { buildings: [], places: [], deals: [] }, slow = false;
+  var startOn = [], paused = [], known = { buildings: [], places: [], deals: [], devs: [] }, slow = false;
   // the markets this person may ask in, and the ones where a listing off the market is brought back from its own page
   var mine = [], backOn = [];
   // a fresh folder for the listing the stop names (door A, D166): the one being confirmed, then the one asked for; and each street number's listings, read once
@@ -247,7 +247,7 @@
     var m = /^(\d+)\s+\S/.exec(FR.tidy(f.address)), key = m && f.market + '|' + m[1];
     if (!key || !f.market || there[key]) return;
     there[key] = [];
-    P.call('/rest/v1/properties?select=id,slug,label,drive_folder,folder_state,kind,side,stage,created_at,core->>address,core->>unit,core->>city&market=eq.' + f.market +
+    P.call('/rest/v1/properties?select=id,slug,label,drive_folder,folder_state,kind,side,stage,created_at,core->>address,core->>unit,core->>city,dev_project_id&market=eq.' + f.market +
       '&core->>address=ilike.' + m[1] + encodeURIComponent(' ') + '*&order=created_at.desc&limit=50').then(function (r) { there[key] = r || []; if (!req) refresh(); }, function () { /* the page then promises only the rule's path */ });
   }
   function earlierHere() {
@@ -318,9 +318,24 @@
   var draft = null;   // what was in the form when it was, put back by that way back
   function noTown() { return townAsked() && !home().town; }
   /* what has to be settled about the unit before anything is made: two different units typed, or a last word that may be one */
-  function unitAsk() { var h = home(); return !h.address ? '' : elsewhere(h) ? 'state' : h.clash ? 'clash' : h.townClash ? 'town' : h.maybe ? 'maybe' : h.extra && (starting() || h.mixed) ? 'extra' : starting() && !FR.readsBack(h) ? 'odd' : h.extra ? '' : doubt(h) ? 'sure-' + doubt(h) : ''; }
+  function unitAsk() { var h = home(); return !h.address ? '' : houseHere() ? 'house' : elsewhere(h) ? 'state' : h.clash ? 'clash' : h.townClash ? 'town' : h.maybe ? 'maybe' : h.extra && (starting() || h.mixed) ? 'extra' : starting() && !FR.readsBack(h) ? 'odd' : h.extra ? '' : doubt(h) ? 'sure-' + doubt(h) : ''; }
+  /* a house typed by its number ("(House 2)", or 2 in Unit) at a development of ours: its one Asana task is made and moved on its own page, so a second is
+     never started here. → { n, dev, row: its listing, when it has one }, or null. One that was sold, or taken off, may be listed again as any home may */
+  function houseHere() {
+    var h = home(), t = f.type !== 'rental' && starting() && !req && MK.devHousesOnResale(f.market) ? FR.houseOf(h) : null, m = /^\d+/.exec(FR.tidy(f.address));
+    var dev = t && known.devs.filter(function (d) { return d.market === f.market && WS.homesOf(d) >= t.n && t.n > 0 && (ADDR.sameStreet(d.address || d.label, t.address) || known.deals.some(function (r) { return (r.dev_project_id === d.id || r.id === d.house_listing_id) && !!r.address && ADDR.sameStreet(r.address, t.address); })) && (!d.town || !h.town || GVC_PLACES.sameTown(d.town, h.town)); })[0];
+    if (!dev) return null;
+    var is = function (r) { return r.side !== 'buy' && (r.dev_project_id === dev.id || r.id === dev.house_listing_id) && WS.homeNo(dev, Object.assign({ core: { address: r.address, unit: r.unit } }, r)) === t.n; };
+    var row = known.deals.filter(is)[0];
+    return !row && ((m && there[f.market + '|' + m[0]]) || []).some(function (r) { return is(r) && r.stage !== 'Archived'; }) ? null : { n: t.n, dev: dev, row: row, one: WS.homesOf(dev) === 1, at: t.address };
+  }
+  function houseHtml(x) {
+    var what = x.one ? 'This house' : 'House ' + x.n, go = x.row && x.row.id !== x.dev.house_listing_id ? '?listing=' + encodeURIComponent(x.row.slug || x.row.id) : '?dev=' + encodeURIComponent(x.dev.slug);
+    return '<p class="ap-need" id="apHouse">' + esc(x.row ? what + ' is already here. Carry on with it on its own page.' : what + ' is part of ' + (x.dev.label || x.at) + ', which is already here. Its Asana task is made on that page.') + '</p><div class="ap-sug-list"><a class="b" id="apHouseGo" href="../job/' + esc(go) + '">' + GVC_ICON('arrow') + 'Open ' + esc(x.row && !x.one ? x.at + ', House ' + x.n : x.dev.label || x.at) + '</a></div>';
+  }
   function unitHtml(s) {
     var h = home(), k = s && s.listing ? '' : unitAsk();
+    if (k === 'house') return houseHtml(houseHere());
     if (k === 'state') return '<p class="ap-need">The address is in ' + esc(MK.get(h.state).name) + ', and ' + esc(MK.get(f.market).name) + ' is chosen above. Choose ' + esc(MK.get(h.state).name) + ', or correct the address.</p>';
     if (k === 'clash') return '<p class="ap-need">The address says unit ' + esc(h.clash) + ' and the Unit box says ' + esc(h.unit) + '. Keep one of them.</p>';
     if (k === 'town') return '<p class="ap-need">The address says ' + esc(h.townClash) + ' and the Town box says ' + esc(h.town) + '. Keep one of them.</p>';
@@ -334,7 +349,7 @@
     return '<p class="ap-need" id="apUnitQ">Is ' + esc(h.maybe.unit) + ' the unit?</p><div class="ap-sug-list" role="group" aria-labelledby="apUnitQ"><button class="b" type="button" id="apUnitYes">Yes, unit ' + esc(h.maybe.unit) + '</button><button class="b" type="button" id="apUnitNo">No, it\'s part of the address</button></div>';
   }
   // the button's reason, once the address reads: the town first, then the point person
-  function needWord(w, s) { return pitchOff() ? 'A pitch can\'t be added right now. Try again later, or choose A new listing.' : pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? (unitAsk() === 'town' ? 'Settle the town first.' : ['extra', 'state', 'sure-street'].indexOf(unitAsk()) !== -1 ? 'Settle the address first.' : 'Settle the unit first.') : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
+  function needWord(w, s) { return pitchOff() ? 'A pitch can\'t be added right now. Try again later, or choose A new listing.' : pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? (unitAsk() === 'house' ? 'Open the house\'s own page instead.' : unitAsk() === 'town' ? 'Settle the town first.' : ['extra', 'state', 'sure-street'].indexOf(unitAsk()) !== -1 ? 'Settle the address first.' : 'Settle the unit first.') : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
 
   /* what was asked for and isn't there yet: each opens to where it stands */
   // one that failed and whose home is here now (its page came late, or it was made another way) is no longer missing
@@ -683,8 +698,9 @@
     return Promise.all([
       get('/rest/v1/buildings?select=id,label,market&order=label.asc&limit=1000'),
       houses.length ? get('/rest/v1/places?select=address,town,market&market=in.(' + houses.join(',') + ')&order=address.asc&limit=1000') : [],
-      get('/rest/v1/properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id&stage=not.in.(' + encodeURIComponent(closed) + ')&order=id.asc&limit=1000')
-    ]).then(function (r) { known = { buildings: r[0], places: r[1], deals: r[2] }; });
+      get('/rest/v1/properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id&stage=not.in.(' + encodeURIComponent(closed) + ')&order=id.asc&limit=1000'),
+      houses.length ? get('/rest/v1/dev_projects?select=id,slug,label,market,house_listing_id,homes:facts->homes,address:facts->>address,town:facts->>town&archived_at=is.null&status=eq.active&market=in.(' + houses.join(',') + ')&order=id.asc&limit=1000') : []
+    ]).then(function (r) { known = { buildings: r[0], places: r[1], deals: r[2], devs: r[3] }; });
   }
 
   var wired = false;

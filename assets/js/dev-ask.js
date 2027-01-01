@@ -6,10 +6,13 @@
      GVC_DEV_ASK.get(id)          → Promise<ask | null>
      GVC_DEV_ASK.unfinished()     → Promise<[ask]>: those waiting, working or stopped, newest first, at most 30 ([] before 0054); not a stopped
                                     one whose address has a later one that is done
-     GVC_DEV_ASK.send(form)       → Promise<{ req, joined }>: one row; joined when that address was already asked for
+     GVC_DEV_ASK.send(form, agreed) → Promise<{ req, joined }>: one row; joined when that address was already asked for
+     GVC_DEV_ASK.warn(o)          the warning before a start that copies Asana's template, and the only button that says yes to it (notices_ok). The app
+                                  makes nothing for a dated ask without that yes. o = { after: what it takes the place of, kind, go: the button's
+                                  words, yes(), no() } → { close() }. Nothing is sent by drawing it, by Go back, or by a page loaded again
      GVC_DEV_ASK.forDev(id)       → Promise<[ask] | null>: every ask about one development, newest first; null when they can't be read
-     GVC_DEV_ASK.sendProject(dev, day) → Promise<ask>: Make its Asana project; the one already open when there is one
-     GVC_DEV_ASK.press(what, id)  → Promise<true | false>: 'retry' · 'check' · 'clear' · 'away' (put it away); false when it had already moved
+     GVC_DEV_ASK.sendProject(dev, day, agreed) → Promise<ask>: Make its Asana project; the one already open when there is one
+     GVC_DEV_ASK.press(what, id, agreed) → Promise<true | false>: 'retry' · 'check' · 'clear' · 'away' (put it away); false when it had already moved
      GVC_DEV_ASK.open(req)        → true while something is still to happen (waiting, working, or a check asked for)
      GVC_DEV_ASK.card(host, req, o) draws how it is going, and changes only what moved when drawn again, so a screen reader hears it.
                                   o = { may, retry, owner, mine, away, behind, since, preview, slug, busy, err }: may they press at all, is the switch
@@ -45,6 +48,7 @@
     [/no such development/, function () { return 'This development isn’t here any more. Reload the page.'; }],
     [/no such listing/, function () { return 'The house it was going to use isn’t here any more. Reload the page.'; }],
     [/start date out of range/, function () { return F().SAY.startRange; }],
+    [/notices not agreed/, function () { return F().SAY.unwarned; }],
     [/another ask is open/, function () { return F().SAY.other; }],
     [/pipeline line/, function () { return LINE_TAKEN; }]
   ];
@@ -58,8 +62,8 @@
     if (e && !e.unsent && (!e.status || e.status >= 500)) return new Error(MAYBE);
     return new Error('It could not be sent. Try again in a minute.');
   }
-  function send(form) {
-    var row = F().rowOf(form);
+  function send(form, agreed) {
+    var row = F().rowOf(form); if (row.start_on && agreed === true) row.notices_ok = true;
     return P().call('/rest/v1/dev_requests', { method: 'POST', prefer: 'return=representation', body: JSON.stringify(row) }).then(function (r) { return { req: r && r[0], joined: false }; }, function (e) {
       if (!e || e.status !== 409) throw plain(e);
       return unfinished().then(function (list) {
@@ -70,14 +74,50 @@
     });
   }
   function forDev(id) { return rows('dev_project_id=eq.' + encodeURIComponent(id) + '&order=asked_at.desc&limit=20').then(null, function () { return null; }); }
-  function sendProject(d, startOn) {
-    return P().call('/rest/v1/dev_requests', { method: 'POST', prefer: 'return=representation', body: JSON.stringify({ ask: 'project', market: d.market, dev_project_id: d.id, start_on: startOn, name: d.label }) }).then(function (r) { return r[0]; }, function (e) {
+  function sendProject(d, startOn, agreed) {
+    return P().call('/rest/v1/dev_requests', { method: 'POST', prefer: 'return=representation', body: JSON.stringify(Object.assign({ ask: 'project', market: d.market, dev_project_id: d.id, start_on: startOn, name: d.label }, agreed === true ? { notices_ok: true } : {})) }).then(function (r) { return r[0]; }, function (e) {
       if (!e || e.status !== 409) throw plain(e);
       return forDev(d.id).then(function (list) { var q = (list || []).filter(function (x) { return x.status === 'waiting' || x.status === 'working'; })[0]; if (!q) throw plain(null); return q; });
     });
   }
-  function press(what, id) {
-    return P().call('/rest/v1/rpc/' + { retry: 'retry_dev_request', check: 'check_dev_request', clear: 'clear_dev_request', away: 'put_away_dev_request' }[what], { method: 'POST', body: JSON.stringify({ p_id: id }) }).then(function (r) { return r === true; }, function (e) { throw plain(e); });
+  function press(what, id, agreed) {
+    return P().call('/rest/v1/rpc/' + { retry: 'retry_dev_request', check: 'check_dev_request', clear: 'clear_dev_request', away: 'put_away_dev_request' }[what], { method: 'POST', body: JSON.stringify(Object.assign({ p_id: id }, what === 'retry' && agreed === true ? { p_notices_ok: true } : {})) }).then(function (r) { return r === true; }, function (e) { throw plain(e); });
+  }
+  /* which template the desktop app will copy for a development already here (dev-make.js kindOf); null when its own facts don't say, and then the notices can't be counted */
+  function kindOf(d) {
+    var k = d && (d.facts || {}).kind;
+    return !d ? null : k === 'multi' ? 'building' : k === 'sfh' || global.GVC_WS.homesOf(d) || d.house_listing_id ? 'house' : null;
+  }
+  /* ---------- the warning before the notices ---------- */
+  function warn(o) {
+    var box = document.createElement('div'), born = Date.now(), up = born, over = false, go = null, doc = document;
+    box.className = 'ds-warn'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Before it starts');
+    box.innerHTML = '<p class="ds-hint" role="status" tabindex="-1">Checking how many Asana notices this could send.</p><div class="ds-acts"><button class="b" type="button" data-warn="no">Go back</button></div>';
+    o.after.hidden = true; o.after.insertAdjacentElement('afterend', box); box.querySelector('p').focus({ preventScroll: true });
+    function close() { if (over) return; over = true; doc.removeEventListener('keydown', esc1); box.remove(); o.after.hidden = false; }
+    function back() { close(); if (o.no) o.no(); }
+    // Escape wherever the focus is, but not one that closes something on top of it
+    function esc1(e) { if (!box.isConnected) return doc.removeEventListener('keydown', esc1); if (e.key === 'Escape' && !e.defaultPrevented && !over) back(); }
+    doc.addEventListener('keydown', esc1);
+    P().call('/rest/v1/sync_state?kind=eq.' + F().NOTICE_KIND + '&select=kind,checked_at,ok,detail&limit=1').then(function (r) { return F().noticesOf(r && r[0], o.kind); }, function () { return null; }).then(function (c) {
+      if (over || !box.isConnected) return;
+      var w = F().warning(c);
+      box.innerHTML = '<h3 tabindex="-1">' + esc(w.title) + '</h3>' + (w.who ? '<ul>' + w.who.map(function (x) { return '<li><span>' + esc(x[0]) + '</span><small>' + esc(x[1]) + '</small></li>'; }).join('') + '</ul>' : '') +
+        w.lines.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') +
+        '<div class="ds-acts"><button class="b" type="button" data-warn="no">Go back</button><button class="b primary" type="button" data-warn="yes">' + esc(o.go) + '</button></div>';
+      var sel = global.getSelection && global.getSelection(); if (sel && !/^(INPUT|TEXTAREA)$/.test((doc.activeElement || {}).tagName)) sel.removeAllRanges();   // a double press of the first button would leave it all marked blue
+      up = Date.now(); go = box.querySelector('[data-warn="yes"]');
+      box.querySelector('h3').focus({ preventScroll: true }); box.scrollIntoView({ block: 'nearest' });
+    });
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-warn]'); if (!b || over) return;
+      e.stopPropagation();
+      if (b !== go) { if (Date.now() - born < 400) return; return back(); }   // a double press of the first button never lands on Go back
+      if (Date.now() - up < 700) return;   // the second half of a double press is not a yes
+      close(); o.yes();
+    });
+    box.addEventListener('keydown', function (e) { if (e.repeat && e.key === 'Enter') e.preventDefault(); });
+    return { close: close, holds: function (el) { return box.contains(el); } };
   }
   function open(req) { return !!req && (req.status === 'waiting' || req.status === 'working' || F().checking(req)); }
 
@@ -115,5 +155,5 @@
     return v;
   }
 
-  global.GVC_DEV_ASK = { readSwitch: readSwitch, get: get, unfinished: unfinished, forDev: forDev, send: send, sendProject: sendProject, press: press, open: open, card: card, NOT_YOURS: NOT_YOURS };
+  global.GVC_DEV_ASK = { readSwitch: readSwitch, get: get, unfinished: unfinished, forDev: forDev, send: send, sendProject: sendProject, press: press, kindOf: kindOf, warn: warn, open: open, card: card, NOT_YOURS: NOT_YOURS };
 })(window);

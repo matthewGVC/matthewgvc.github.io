@@ -23,7 +23,8 @@
      keepPost(raw, projectGid?)  → { gid, name, completed, completedAt, dueOn, section,
                                      projectGid, tags, format, stage, link }   (💬 Social Media)
      keepPipelineTask(raw, projectGid, fieldGids) → { gid, name, completed, modifiedAt, startOn, dueOn, section, town,
-                                     state, units, company, estListing, listing }   (ND Pipeline, the daily read;
+                                     state, units, company, estListing, listing, side }   (ND Pipeline, the daily read; side: its Deal Side, or
+                                     undefined when the task has no such field: pipeline.js asks whose it is, and stores none of it;
                                      cfg.asana.pipeline and cfg.asana.pipelineFields { town, state, units, company,
                                      estListing, listing }, each field picked by its Asana gid, so a rename changes nothing)
      (projectGid: the project being read, used when Asana sent no memberships)
@@ -261,7 +262,7 @@ function keepPost(raw, projectGid) {
    membership's own (a task can sit in two projects). Notes and comments are never requested. */
 const PIPELINE_FIELDS = [
   'name', 'completed', 'modified_at', 'start_on', 'due_on', 'memberships.section.name', 'memberships.project.gid',
-  'custom_fields.display_value', 'custom_fields.number_value', 'custom_fields.date_value', 'custom_fields.enum_value.name',
+  'custom_fields.name', 'custom_fields.display_value', 'custom_fields.number_value', 'custom_fields.date_value', 'custom_fields.enum_value.name',
   'custom_fields.multi_enum_values.name'
 ].join(',');
 
@@ -284,7 +285,8 @@ function keepPipelineTask(raw, projectGid, fieldGids) {
     units: pick('units'),
     company: pick('company'),
     estListing: pick('estListing'),
-    listing: pick('listing')
+    listing: pick('listing'),
+    side: (raw.custom_fields || []).filter(cf => cf && spaced(cf.name) === 'Deal Side').map(valueOf)[0]
   };
 }
 

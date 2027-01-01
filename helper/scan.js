@@ -510,7 +510,7 @@ async function ssdgPass(o) {
   const rows = o.devs.filter(d => d.ssdg_folder && !d.archived_at && (!d.status || d.status === 'active' || d.status === 'finished'));
   for (const d0 of rows) {
     const read = SSDG.readProject(d0.ssdg_folder, { driveRoot: o.driveRoot, ssdgRoot: o.ssdgRoot });
-    if (!read.exists) { say('South Street folder not found for ' + (d0.label || d0.slug) + ': ' + d0.ssdg_folder + '.'); continue; }
+    if (!read.exists) { say('South Street folder not found for ' + (d0.label || d0.slug) + '.'); continue; }
     out.ssdg++;
     if (read.unmapped.length) say('South Street folder names with no meaning yet, ' + (d0.label || d0.slug) + ': ' + read.unmapped.length + '.');   // a count only: a folder there can be named after a person
     let d = d0;

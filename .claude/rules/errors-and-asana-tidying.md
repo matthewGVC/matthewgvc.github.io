@@ -34,6 +34,8 @@ Every line's own words say what is wrong, what to do and where ("... Change the 
 check, one for a listing's field: what Asana held then (`had`), what the paper says, what to put. The line shows only while Asana still holds `had`, so it goes by itself once Asana is changed, and it emails nobody.
 Asana is never written. Wrong closing dates are kept off it.
 
+**Sections renamed in Asana.** A development's schedule section with no usual name is hidden from agents and is one line, M46. A listing whose section the workspace doesn't know is M48; above all TJ New Dev, which is matched by those words (`/TJ New Dev/i`) in the pages, the desktop app and the database, so a house being built would otherwise show as a listing of its own. The fix for both is the usual name in Asana.
+
 **Asana project gone** (M47) is for a live development whose linked Asana project was deleted (404) or isn't shared with Matt any more (403). Asana has to say so at two reads, 15 minutes apart or more (the first is kept in `overview.projectLost`). It is Matt's line, it stands alone (no late or open steps beside it), and a deleted
 project's open steps stop counting as late on the board. It goes at the first read that opens the project again, or when another is linked or the development isn't a live one any more. Any other failure to read a project (Asana down) says nothing about it.
 

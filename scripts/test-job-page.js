@@ -1290,7 +1290,7 @@ function part(n) {
   // a unit Elliman has dropped: no page says it is Active or for sale; the day is the recorded one (M44), never worked out from an old read
   {
     const SEEN = '2026-12-04', GONE = { list: [{ code: 'M44', key: 'M44', text: 'Not on Elliman since 4 Dec.', values: { lastSeen: SEEN }, since: SEEN, who: [] }], dismissed: {} };
-    const SAY = d => 'Not on Elliman since ' + d, on = '4 Dec';
+    const SAY = d => 'Not on Elliman since ' + d, on = '4 Dec' + (new Date().getFullYear() === 2026 ? '' : ' 2026');
     const unitPage = async (over, o) => {
       const R = JSON.parse(JSON.stringify(RU)); Object.assign(R.properties.find(p => p.id === 'u3'), { match: GONE, milestones: { listedOn: { on: '2026-06-01' } } }, over); if (o && o.rows) o.rows(R);
       const x = await open(browser, Object.assign({ rows: R, path: '/workspace/job/?listing=200-e-boca-raton-rd-residence-b' }, (o || {}).open));
@@ -1310,7 +1310,7 @@ function part(n) {
     const two = await unitPage({ place_id: 'plU' }, { whole: true, rows: R => { const u = R.properties.find(p => p.id === 'u3'); R.properties.push(Object.assign({}, u, { id: 'u4', slug: 'b-rental', kind: 'rental', de_listing_id: '33', match: { list: [], dismissed: {} } })); } });
     check('a dropped unit with a rental still on: each says its own in Deals here', two.deals.sort(), ['Rental · Live', 'Sale · Not on Elliman This page'].sort());
     check('a dropped unit in contract keeps its stage, with the line beneath', await unitPage({ stage: 'In contract' }).then(r => [r[0], r[2], r[4]]), ['In contract', 1, true]);
-    check('a unit Elliman still shows is as it was', (await unitPage({ match: { list: [], dismissed: {} } })).slice(0, 3), ['Live', 'Live since 1 Jun', 1]);   // words.js says Active on the real page
+    check('a unit Elliman still shows is as it was', (await unitPage({ match: { list: [], dismissed: {} } })).slice(0, 3), ['Live', 'Live since 1 Jun' + on.slice(5), 1]);   // words.js says Active on the real page
     check('a house development\'s home keeps Asana\'s stage', (await unitPage({}, { rows: R => { R.dev_projects.find(d => d.id === 'd2').facts = { homes: 2 }; } }))[0], 'Live');
     const list = async (match, seenOn, more) => {
       const R = JSON.parse(JSON.stringify(RU)); Object.assign(R.properties.find(p => p.id === 'u3'), { match }); R.de_listings.find(d => d.de_listing_id === '3').last_seen = seenOn; if (more) more(R);
@@ -1318,6 +1318,9 @@ function part(n) {
       if (more) got.push(await x.page.$$eval('#unitsCard tbody tr', rs => rs.filter(r => r.cells[0].textContent === 'B').map(r => !!r.querySelector('a[href*="residence-b"]')))); await x.ctx.close(); return got;
     };
     check('the development\'s list: a dropped unit isn\'t for sale', await list(GONE, iso(NOW - 40 * 864e5)), ['1 for sale, 1 in contract, 1 not on Elliman', 'Not on EllimanSince ' + on]);
+    const stageOf = s => R => { R.properties.find(p => p.id === 'u3').stage = s; };
+    check('the development\'s list: in contract here and dropped keeps In contract, with the day', (await list(GONE, iso(NOW - 27 * 864e5), stageOf('In contract'))).slice(0, 2), ['1 for sale, 2 in contract', 'In contract' + SAY(on)]);
+    check('the development\'s list: one back at Prep, still gone from Elliman, says so', /^For saleNot on Elliman since /.test((await list(null, iso(NOW - 10 * 864e5), stageOf('Prep')))[1]), true);
     const again = (drop) => R => { const o = R.de_listings.find(d => d.de_listing_id === '3'); o.property_id = 'u3'; R.de_listings.push(Object.assign({}, o, { de_listing_id: '30', last_seen: drop ? iso(NOW - 27 * 864e5) : iso(NOW) })); };
     check('the development\'s list: put back on under a new number, then dropped: one line, not for sale', await list(GONE, iso(NOW - 60 * 864e5), again(true)), ['1 for sale, 1 in contract, 1 not on Elliman', 'Not on EllimanSince ' + on, [true]]);
     check('the development\'s list: put back on under a new number: one line, for sale, and it opens its page', await list({ list: [], dismissed: {} }, iso(NOW - 60 * 864e5), again(false)), ['2 for sale, 1 in contract', 'For sale', [true]]);

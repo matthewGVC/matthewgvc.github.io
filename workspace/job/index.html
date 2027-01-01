@@ -821,11 +821,12 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         state.houses = r[8] || [];
         state.lot = r[18] || null;
         state.deals = r[13] || [];
-        if (state.unitDev) state.deals.forEach(function (x) { if (x.dev_project_id === state.unitDev.id) x.goneSince = W.droppedOn(x, state.unitDev); });
+        // a unit made from Elliman is always a building's, so its own development needn't have been read
+        state.deals.forEach(function (x) { x.goneSince = W.droppedOn(x, state.unitDev && x.dev_project_id === state.unitDev.id ? state.unitDev : x.stage_source === 'DE' && x.dev_project_id ? {} : null); });
         state.units = JP.units.of(r[9], row);
         // an Elliman unit that is a deal here (helper/dev-units.js, decision 71) opens that deal
         state.units.forEach(function (u) {
-          var deal = state.houses.filter(function (h) { return h.de_listing_id && h.de_listing_id === u.id; })[0] || state.houses.filter(function (h) { return u.prop && h.id === u.prop; })[0];   // put back on under a new number, it is still that deal
+          var deal = state.houses.filter(function (h) { return h.de_listing_id && h.de_listing_id === u.id; })[0] || state.houses.filter(function (h) { return u.prop && h.id === u.prop && (h.kind === 'rental') === !!u.rent; })[0];   // put back on under a new number, it is still that deal
           if (deal) u.jobUrl = '../job/?listing=' + encodeURIComponent(deal.slug);
         });
         // no units on Elliman: the development's own house listings (overhaul 7b-2)

@@ -62,18 +62,21 @@
     var A = global.GVC_ADDR, key = function (u) { return A && A.unitKey ? A.unitKey(u) : String(u || '').toUpperCase(); };
     units = units || [];
     var own = houses(rows), W = global.GVC_WS, building = W && W.isBuilding(dev);
+    var over = function (u) { return u.word === 'Sold' || u.word === 'Rented'; };   // a finished deal's line stays what it was
     // put back on under a new Elliman number, one unit has two lines there: only the one seen last is the unit
-    if (building) units = units.filter(function (u) { return u.word === 'Sold' || u.word === 'Rented' || !u.prop || !units.some(function (x) { return x !== u && x.prop === u.prop && x.rent === u.rent && Date.parse(x.lastSeen) > Date.parse(u.lastSeen); }); });
+    if (building) units = units.filter(function (u) { return over(u) || !u.prop || !units.some(function (x) { return x !== u && !over(x) && x.prop === u.prop && x.rent === u.rent && Date.parse(x.lastSeen) > Date.parse(u.lastSeen); }); });
     var ourRow = function (test) { return building ? (rows || []).filter(function (r) { return r && r.match !== undefined && r.de_listing_id && !W.isArchived(r) && test(r); })[0] : null; };
     // one of our own, dropped: the recorded day, never one worked out from a read that may have failed
     var mark = function (u, row) {
-      var on = W.droppedOn(row, dev), sale = u.word === 'For sale' || u.word === 'For rent';
-      u.off = on ? (sale ? 'Since ' : 'Not on Elliman since ') + W.fmtDay(on) : '';
-      if (on && sale) u.word = 'Not on Elliman';
+      if (over(u) || ['Live', 'Accepted offer', 'In contract'].indexOf(row.stage) === -1) return;   // only these get the recorded day (match-check.js): the rest keep the line's own
+      var on = W.droppedOn(row, dev), open = row.stage === 'Live' && (u.word === 'For sale' || u.word === 'For rent');
+      u.off = on ? (open ? 'Since ' : 'Not on Elliman since ') + W.fmtDay(on) : '';
+      if (on && open) u.word = 'Not on Elliman';
+      else if (on && row.stage !== 'Live') u.word = STAGE[row.stage];   // in a deal here keeps that word, whatever Elliman last said
     };
     units.forEach(function (u) {
       // Elliman's last word on a home that has left it: once its listing here is off the market, so is the line
-      if (own.some(function (h) { return (h.deId && h.deId === u.id || building && !!u.prop && h.pid === u.prop && h.rent === !!u.rent) && h.word === 'Off market'; })) u.word = 'Off market';
+      if (own.some(function (h) { return (h.deId && h.deId === u.id || building && !over(u) && !!u.prop && h.pid === u.prop && h.rent === !!u.rent) && h.word === 'Off market'; })) u.word = 'Off market';
       var ago = u.word !== 'Sold' && u.word !== 'Rented' && u.lastSeen ? (Date.now() - Date.parse(u.lastSeen)) / 864e5 : 0;
       u.off = ago > GONE_DAYS ? 'Not on Elliman since ' + global.GVC_WS.fmtDay(u.lastSeen) : '';
       u.inCount = ago > COUNT_DAYS;

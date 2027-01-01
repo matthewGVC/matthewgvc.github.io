@@ -23,7 +23,7 @@
 
 const path = require('path');
 const { PIECES } = require('./pieces.js');
-const { jobFolderOf, writePiece, capped, fail, localDay, RENDER_MS } = require('./piece.js');
+const { sharedFolder, jobFolderOf, writePiece, capped, fail, localDay, RENDER_MS } = require('./piece.js');
 
 const EVERY_MS = 15 * 1000;
 const KEEP_DAYS = 30;
@@ -72,7 +72,7 @@ function createBuilder(o) {
     const r = await capped(o.render({ tool: req.tool, state: lay.state, paper: lay.paper || null, siteBase: o.siteBase }), o.renderMs || RENDER_MS,
       'The ' + spec.words + ' took too long to draw. Nothing was saved; ask again.');
     // checked again: laying it out and drawing it take minutes, and the folder may lead elsewhere by now
-    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc, today, sleep, driveLink: o.driveLink, linkMs: o.linkMs || LINK_MS });
+    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc, shared: !req.pitch_id && await sharedFolder(db, row), today, sleep, driveLink: o.driveLink, linkMs: o.linkMs || LINK_MS });
     const output = { path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url || null, paper: lay.paper || null,
       madeAt: now().toISOString(), via: 'helper' };
     if (w.left.length) { output.left = w.left; if (w.leftMore) output.leftMore = w.leftMore; }   // the job's page says what stayed in the folder

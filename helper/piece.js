@@ -120,8 +120,17 @@ function jobFolderOf(row, root, noun) {
   return jobAbs;
 }
 
+/* Is this folder another open listing's too? A home with one Asana task for its sale and one for its rental has one folder for both, and each keeps
+   its own current pieces there. When it can't be told, it counts as shared: then only this listing's own earlier pieces are moved. */
+const OVER = ['Sold', 'Rented', 'Off market', 'Archived'];
+async function sharedFolder(client, row) {
+  if (!row || !row.drive_folder) return false;
+  try { return (await client.select('properties', { drive_folder: row.drive_folder }, 'id,stage,side')).some(p => p.id !== row.id && p.side !== 'buy' && OVER.indexOf(p.stage) === -1); } catch (e) { return true; }
+}
+
 /* A drawn piece written into its folder (never overwriting), every older file there moved into
-   Archive\ (archive.js), and its Drive link looked up. file = { pdf, label? }; doc = the piece's record { output, outputs }. */
+   Archive\ (archive.js), and its Drive link looked up. file = { pdf, label? }; doc = the piece's record { output, outputs };
+   shared = sharedFolder(): a rental's file then says it is the rental's, as the two stand side by side. */
 async function writePiece(o) {
   const { jobAbs, spec } = o;
   const { dir, made } = pieceDir(jobAbs, spec);
@@ -133,7 +142,7 @@ async function writePiece(o) {
   const rel = abs => path.relative(jobAbs, abs).split(path.sep).join('/');
   if (rel(dir).split('/').some(s => isPaperworkFolder(s) || hasPaperworkWord(s))) throw fail(403, 'The workspace doesn\'t write into that folder.');
   const core = o.row.core || {};
-  const label = safeLabel([core.address, core.unit].filter(Boolean).join(' ')) || safeLabel(o.row.label) || safeLabel(o.file.label) || 'Job';
+  const label = (safeLabel([core.address, core.unit].filter(Boolean).join(' ')) || safeLabel(o.row.label) || safeLabel(o.file.label) || 'Job') + (o.shared && o.row.kind === 'rental' ? ' rental' : '');
   if (!labelAllowed(label, o.row.drive_folder)) throw fail(403, 'The workspace doesn\'t write a file with that name.');
   const file = await savePdf(o.file.pdf, dir, spec.prefix, label, o.today(), spec.ext);
   if (!insideJobPiece(file, jobAbs, dir)) throw fail(500, 'The helper wrote somewhere it shouldn\'t have: ' + file);
@@ -143,7 +152,7 @@ async function writePiece(o) {
   // only the current version stays at the folder's top (D124); one that couldn't be moved is said (archive.js)
   let moved = [], left = [];
   try {
-    ({ moved, left } = archiveOld({ jobAbs, dir, keep: file, spec, outputs: doc.outputs, allowed: n => labelAllowed(n, o.row.drive_folder) }));
+    ({ moved, left } = archiveOld({ jobAbs, dir, keep: file, spec, outputs: doc.outputs, shared: o.shared, allowed: n => labelAllowed(n, o.row.drive_folder) }));
   } catch (e) { left = [{ name: null, why: 'unread' }]; }   // the folder couldn't be looked through: said, never swallowed
   const leftMore = Math.max(0, left.length - MAX_LEFT);
   left = left.slice(0, MAX_LEFT);
@@ -181,7 +190,7 @@ function pieceRoute(o) {
     const client = db(cfg);
     if (client.ready && !client.ready()) throw fail(503, 'The helper has no account yet, so it can\'t read the job.');
 
-    const row = (await client.select(table, { id: hasQ ? body.pitchId : body.propertyId }, 'id,drive_folder,label,market,core'))[0];
+    const row = (await client.select(table, { id: hasQ ? body.pitchId : body.propertyId }, 'id,drive_folder,label,market,core' + (hasQ ? '' : ',kind')))[0];
     const noun = table === 'pitches' ? 'pitch' : 'listing';
     if (!row) throw fail(404, 'No ' + noun + ' with that id.');
     const jobAbs = jobFolderOf(row, root, noun);
@@ -196,10 +205,10 @@ function pieceRoute(o) {
         'The ' + spec.words + ' took too long to draw. Nothing was saved; try again.');
     }
     // checked again: drawing takes minutes, and the folder may lead elsewhere by now
-    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc, today, sleep, driveLink: o.driveLink });
+    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc, shared: !hasQ && await sharedFolder(client, row), today, sleep, driveLink: o.driveLink });
     return { ok: true, path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url, pages: r.pages,
       archived: w.archived, moved: w.moved, left: w.left, leftMore: w.leftMore, folderMade: w.folderMade };
   };
 }
 
-module.exports = { pieceRoute, labelAllowed, safeLabel, jobFolderOf, writePiece, capped, fail, localDay, RENDER_MS };
+module.exports = { sharedFolder, pieceRoute, labelAllowed, safeLabel, jobFolderOf, writePiece, capped, fail, localDay, RENDER_MS };

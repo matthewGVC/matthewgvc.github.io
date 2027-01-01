@@ -208,6 +208,7 @@
   var DEAL = ['Accepted offer', 'In contract'], OPEN = ['Prep', 'Live'].concat(DEAL);
   var STAGE_FIELD = { 'Accepted offer': ['🗓️ AO Date', 'AO Date'], 'In contract': ['🗓️ CS Date', 'CS Date'] };
   var DE_WORDS = { Active: 'Active', ActiveUnderContract: 'Contract signed', Pending: 'Pending' };
+  function WS() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./workspace-data.js') : window.GVC_WS; }   // which dates a lost deal left behind
   function WD() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : window.GVC_WORDS; }   // writes every date
   var RANK = { 'Prep': 0, 'Live': 1, 'Accepted offer': 2, 'In contract': 3, 'Sold': 4, 'Rented': 4, 'Off market': 5 };
   var PREP_ON = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market'];   // M6 / M18 (D88)
@@ -568,7 +569,7 @@
       /* M21: the deal looks stuck: Closing Date (the day it closed) gone by with the status not moved, or a long time with no date at all.
          Dates are read against `now`, never by the stored planned flag (it goes stale between syncs). */
       var closeOn = ms.closedOn && ms.closedOn.on ? day(ms.closedOn.on) : null;
-      var ccOn = ms.ccOn && ms.ccOn.on ? day(ms.ccOn.on) : null;
+      var ccOn = ms.ccOn && ms.ccOn.on && !WS().leftOver(stage, ms, a.statusSince).ccOn ? day(ms.ccOn.on) : null;   // the last deal's closing isn't this one's
       if (DEAL.indexOf(stage) !== -1) {
         if (closeOn) {
           if (stage === 'In contract' && closeOn < now && days(closeOn, now) > GRACE_CLOSING) {
@@ -593,16 +594,18 @@
         add('M33', 'M33', 'Asana\'s Closing Date is ' + fmtDay(closeOn, now) + ', which hasn\'t come yet. Closing Date is filled on the day it closes; the expected day goes in CC Date.',
           { closedOn: closeOn }, 'Asana', firstFound('M33'));
       }
-      /* M24: an AO / CS Date left behind after the listing went back to Live */
+      /* M24: a deal's dates left behind after the listing went back to Live: AO and CS, and the closing and board days that came with them */
       if (stage === 'Live' && a.statusSince) {
         var ls = a.statusSince, aoD = day(f['🗓️ AO Date']), csD = day(f['🗓️ CS Date']);
         var leftAo = aoD && aoD <= ls ? aoD : null, leftCs = csD && csD <= ls ? csD : null;
-        if ((leftAo || leftCs) && days(ls, now) > GRACE_FELL_BACK) {
-          var kept = [];
+        var left = WS().leftOver(stage, ms, ls), more = [['ccOn', 'a CC Date'], ['boardPackageOn', 'a BPS Date'], ['boardInterviewOn', 'a BI Date'], ['boardApprovedOn', 'a BA Date']].filter(function (k) { return left[k[0]]; });
+        if ((leftAo || leftCs || more.length) && days(ls, now) > GRACE_FELL_BACK) {
+          var kept = [], also = {};
           if (leftAo) kept.push('an AO Date of ' + fmtDay(leftAo, now));
           if (leftCs) kept.push('a CS Date of ' + fmtDay(leftCs, now));
-          add('M24', 'M24', 'Asana still has ' + kept.join(' and ') + ', but the listing went back to Live on ' + fmtDay(ls, now) + '. Clear ' + (kept.length > 1 ? 'them' : 'it') + ' if the deal fell through.',
-            { aoDate: leftAo, csDate: leftCs, liveSince: ls }, 'Asana', ls);
+          more.forEach(function (k) { also[k[0]] = day(ms[k[0]].on); kept.push(k[1] + ' of ' + fmtDay(also[k[0]], now)); });
+          add('M24', 'M24', 'Asana still has ' + (kept.length > 2 ? kept.slice(0, -1).join(', ') + ' and ' + kept[kept.length - 1] : kept.join(' and ')) + ', but the listing went back to Live on ' + fmtDay(ls, now) + '. Clear ' + (kept.length > 1 ? 'them' : 'it') + ' if the deal fell through.',
+            Object.assign({ aoDate: leftAo, csDate: leftCs, liveSince: ls }, more.length ? { also: also } : {}), 'Asana', ls);
         }
       }
     }

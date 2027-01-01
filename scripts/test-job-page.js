@@ -2824,6 +2824,12 @@ function part(n) {
     check('folder: a Prep deal is not asked Sale or Rental; the button is on', [await p.$('#fmkType'), await p.$eval('#fmkGo', b => [b.disabled, b.textContent.trim()])], [null, [false, 'Make its folder']]);
     check('folder: no page errors', t.errors, []);
     await t.ctx.close();
+    // Matt's computer is off: shut, with the reason beside it, and a press the page didn't draw asks for nothing (it would be made days later)
+    { const ago = m => [{ kind: 'start-listing', checked_at: new Date(Date.now() - m * 6e4).toISOString(), ok: true, detail: 'on:NYC' }], gone = async (m, press) => { const R = rowsFor(); R.sync_state = ago(m); t = await open(browser, { path: FOLD, rows: R }); await settle(t.page);
+        if (press) await t.page.evaluate(() => { const g = document.getElementById('fmkGo'); g.disabled = false; g.click(); }); await settle(t.page);
+        const r = [await t.page.$eval('#fmkGo', b => [b.disabled, b.getAttribute('aria-describedby')]), await t.page.$eval('#fmkAway', e => e.textContent).catch(() => null), t.writes.filter(w => /folder_requests/.test(w)).length, t.errors]; await t.ctx.close(); return r; };
+      check('folder: with the computer quiet for 20 minutes the button is shut and says why', await gone(20, true), [[true, 'fmkAway'], 'Matt\'s computer hasn\'t checked in, so a folder can\'t be made right now. Reload this page in a few minutes.', 0, []]);
+      check('folder: heard from five minutes ago, it is open', await gone(5), [[false, null], null, 0, []]); }
     // the building's own folder, spelled another way: the path shown is the one the desktop uses
     { const R = rowsFor(), home = R.properties.find(x => x.slug === '30-first-ave-2c'); R.properties.push(Object.assign({}, home, { id: 'nb', slug: 'nb', label: '30 1st Ave - 9Z', drive_folder: 'GVC - New York/Building Information/30 1st Ave/9Z', folder_state: 'linked', core: Object.assign({}, home.core, { address: '30 1st Ave', unit: '9Z' }) }));
       t = await open(browser, { path: FOLD, rows: R }); await t.page.waitForFunction(() => /1st Ave/.test(document.getElementById('fmkPath').textContent), null, { timeout: 4000 }).catch(() => {});

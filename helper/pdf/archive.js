@@ -1,7 +1,7 @@
 /* ============================================================
    ARCHIVE MOVE: only the current version stays at a piece folder's top (spec S18; D124, Matt 2026-11-02, kept 2026-12-31).
 
-     plan({ jobAbs, dir, keep, spec, outputs, allowed, before? })          reads only
+     plan({ jobAbs, dir, keep, spec, outputs, allowed, before?, shared? })          reads only
        → { move: [name], left: [{ name, why }] }
      archiveOld({ the same })
        → { moved: [{ from, to }], left: [{ name, why }] }   (paths relative to the job folder, '/')
@@ -17,6 +17,8 @@
      - anything named like paperwork, never moved and never named. An address can hold such a word ("510 Deal Lake
        Drive"), so this piece's own file moves when its record (documents.outputs, via 'helper') has that name, size and
        date and allowed(name) says the address may carry it (piece.js)
+     - in a folder another open listing of this home shares (shared: its sale and its rental), everything but this listing's own
+       earlier pieces, as its record has them: a rental's showsheet never archives the sale's
    left: a file that should have gone and didn't, always said. 'stuck' (open on a computer, no permission, no usable Archive)
    is tried again the next time; 'changed' (this piece's own file on such an address, not as the record has it) is a
    person's to move. One file that can't be moved never stops the others.
@@ -58,6 +60,7 @@ function plan(o) {
   const move = [], left = [];
   fs.readdirSync(o.dir, { withFileTypes: true }).forEach(d => {
     const name = d.name, low = name.toLowerCase();
+    if (o.shared && !ours.some(x => same(lastPart(x.path), name))) return;
     if (!d.isFile() || isJunk(name) || same(name, 'Archive') || same(name, path.basename(o.keep)) || others.some(x => low.indexOf(x) === 0)) return;
     // named like paperwork: only this piece's own, by its record, on an address that may carry the word
     const paper = hasPaperworkWord(name);

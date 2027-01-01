@@ -299,7 +299,7 @@
      Only the columns scope and the deal link need: no pitches (an event is tied to a property, never to a pitch), no milestones, scan or Drive state,
      and from the deal's core only the agents' ids. One read of every property, split here into those with a stage and those without. */
   var PROP_COLS = 'id,slug,label,kind,market,stage,side,dev_project_id,asana_gid,unit:core->>unit,agent_ids:core->agentIds,asana_section:asana->>section,gone:asana->>gone';
-  var PHONE_COLS = ',milestones,cover:de->>cover,suggested:core->suggestedAgentIds';   // read on a phone only: a closing or an exclusive's end on its day, the photo, and whom Asana suggests as its agent
+  var PHONE_COLS = ',milestones,status_since:asana->>statusSince,cover:de->>cover,suggested:core->suggestedAgentIds';   // read on a phone only: a closing or an exclusive's end on its day, the photo, and whom Asana suggests as its agent
   var DEV_COLS = 'id,slug,label,market,status,archived_at,house_listing_id,homes:facts->homes';   // status: a possible return or finished development isn't live work (who-sees isLive)
   function readJobs() {
     return Promise.all([

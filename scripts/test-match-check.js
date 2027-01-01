@@ -691,6 +691,15 @@ check('M24: back to Live 5 days ago: grace', has(M.check(fellBack({ '🗓️ AO 
 check('M24: an AO Date after the move to Live: not this check', has(M.check(fellBack({ '🗓️ AO Date': '2026-10-01' }), ctx()), 'M24').length, 0);
 check('M24: no status date: nothing', has(M.check(job({ asana: { statusSince: null, fields: Object.assign({}, job().asana.fields, { '🗓️ AO Date': '2026-08-19' }) } }), ctx()), 'M24').length, 0);
 
+{
+  const f = { '🗓️ AO Date': '2026-08-19', '🗓️ CS Date': '2026-09-01' }, x = fellBack(f);
+  x.milestones = Object.assign({}, x.milestones, { acceptedOfferOn: { on: '2026-08-19' }, contractOn: { on: '2026-09-01' }, ccOn: { on: '2026-12-15' } });
+  check('M24: the closing day is named too', has(M.check(x, ctx()), 'M24').map(m => [m.text, m.values.also]), [['Asana still has an AO Date of Aug 19, a CS Date of Sep 1 and a CC Date of Dec 15, but the listing went back to Live on Sep 16. Clear them if the deal fell through.', { ccOn: '2026-12-15' }]]);
+  const y = job({ stage: 'Accepted offer', asana: { statusSince: '2026-10-05', fields: Object.assign({}, job().asana.fields, f) } });
+  const late = ao => { y.milestones = { acceptedOfferOn: { on: ao }, contractOn: { on: '2026-09-01' }, ccOn: { on: '2026-10-01' } }; return has(M.check(y, ctx()), 'M34').length; };
+  check('M34: a new offer is not late for the last deal\'s closing day; a deal of its own is', [late('2026-10-05'), late('2026-08-19')], [0, 1]);
+}
+
 /* ---------- M43: an open listing with a blank Zip in Asana (R10) ---------- */
 {
   const z43 = (fields, o) => { const x = job(Object.assign({ de: { zip: null } }, o || {})); x.asana.fields = Object.assign({}, x.asana.fields, fields); return has(M.check(x, ctx()), 'M43').map(m => [m.key, m.text, m.fixAt, m.values]); };

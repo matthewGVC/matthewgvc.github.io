@@ -102,6 +102,24 @@ const NJ = 'GVC - New Jersey/1. Residential Sales/1. Resale';
     check('a folder that can\'t be read: the new file is kept, and it is said', [fs.existsSync(path.join(dir, w.name)), w.moved, w.left], [true, [], [{ name: null, why: 'unread' }]]);
   }
 
+  /* one folder for a home's sale and its rental: neither's piece archives the other's (the listings audit, L9) */
+  {
+    const { sharedFolder } = require('../helper/piece.js'), F = NJ + '/Deal/7 A St', wait = () => new Promise(r => setTimeout(r, 30));
+    const both = [{ id: 's', stage: 'Live', side: 'list' }, { id: 'r', stage: 'Live', side: 'list' }], db = rows => ({ select: async (t, m) => t === 'properties' && m.drive_folder === F ? rows : [] });
+    check('shared: another open listing on the folder; not one that is over, a purchase, or itself; unreadable counts as shared', [await sharedFolder(db(both), { id: 'r', drive_folder: F }), await sharedFolder(db([both[1], { id: 's', stage: 'Sold', side: 'list' }, { id: 'b', stage: 'Prep', side: 'buy' }]), { id: 'r', drive_folder: F }),
+      await sharedFolder({ select: async () => { throw new Error('down'); } }, { id: 'r', drive_folder: F })], [true, false, true]);
+    for (const tool of Object.keys(PIECES).filter(k => PIECES[k].owners.indexOf('properties') !== -1)) {
+      const jobAbs = mk('J7-' + tool), spec = PIECES[tool], seen = {};
+      const make = async (kind, day) => {
+        const w = await writePiece({ jobAbs, spec, row: { kind, drive_folder: F, core: { address: '7 A St' } }, shared: true, doc: { outputs: seen[kind] || [] }, file: { pdf: Buffer.from('%PDF') }, today: () => day, driveLink: () => null, sleep: async () => {}, linkMs: 1 });
+        seen[kind] = [{ path: w.path, size: w.size, modified: w.modified, via: 'helper' }].concat(seen[kind] || []); await wait(); return w;
+      };
+      const sale = await make('sale', '2026-12-01'), rent = await make('rental', '2026-12-02'), again = await make('sale', '2026-12-03'), rent2 = await make('rental', '2026-12-04');
+      const here = p => fs.existsSync(path.join(jobAbs, p));
+      check(tool + ': each archives its own earlier one only', [rent.moved, again.moved.map(m => m.from), rent2.moved.map(m => m.from), here(again.path), here(rent2.path), / rental - /.test(rent.name), / rental/.test(sale.name)], [[], [sale.path], [rent.path], true, true, true, false]);
+    }
+  }
+
   /* the drawing step takes a state only (the old file-input path went with POST /pdf) */
   let noState = null;
   try { await require('../helper/pdf/render.js').renderPiece({ tool: 'showsheet', siteBase: 'http://localhost:1' }); } catch (e) { noState = e.status; }

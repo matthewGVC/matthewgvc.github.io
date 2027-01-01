@@ -157,6 +157,18 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
       check('a loose task that is a ' + side + ' deal' + (full ? ', full read' : ', half-hourly read') + ': its line, and whether a development names it', [C(d, 'b1').kind, told === -1 ? -1 : 0], want);
     }
   }
+  // one of our own that left the listings, became a social post on the same run, and came back (the post's line kept what the set-aside line had)
+  for (const full of [true, false]) for (const held of [true, false]) {
+    const { applyPosts } = require('../helper/asana/posts.js'), other = listing('p9', 'g9', '9 Other Rd');
+    const db = fakeDb({ properties: held ? [listing('p1', 'g1', '1 Test St'), other] : [other], asana_tasks: [line('g1', '1 Test St'), line('g9', '9 Other Rd', { property_id: 'p9' })] });
+    const post = { gid: 'g1', projectGid: 'SOCIAL', name: '1 Test St', section: 'In Production', tags: ['9 Other Rd'], format: null, stage: null, link: null, dueOn: null, completedAt: null };
+    await go(db, [task('g9', '9 Other Rd')], { g1: ['SOCIAL'] }); const aside = [C(db, 'g1').ignored, C(db, 'g1').section];
+    await applyPosts({ client: db, posts: [post], now: new Date(NOW) }); const asPost = [C(db, 'g1').kind, C(db, 'g1').property_id];
+    await go(db, (full ? [task('g9', '9 Other Rd')] : []).concat([task('g1', '1 Test St')]), {}, { run: { full } });
+    const mine = db.T.properties.filter(p => p.asana_gid === 'g1');
+    check('set aside, a post, then a listing again: its own line and listing, ' + (held ? 'held' : 'not held') + (full ? ', full read' : ', half-hourly read'),
+      [aside, asPost, C(db, 'g1').kind, C(db, 'g1').ignored, mine.length, C(db, 'g1').property_id === (mine[0] || {}).id], [[true, 'Gone from Asana'], ['post', 'p9'], 'listing', false, 1, true]);
+  }
   /* ================= 4. "[Duplicate]" in a task's name ================= */
   for (const full of [true, false]) {
     const db = fakeDb({ properties: [listing('p1', 'g1', '1 Test St')], asana_tasks: [line('g1', '1 Test St', { property_id: 'p1' })] }), o = { run: { full } };

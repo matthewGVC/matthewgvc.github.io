@@ -292,6 +292,8 @@ async function writeRun(o, sr, out, now) {
   const goneLine = c => !!c.ignored && c.section === GONE_SECTION;
   const readNow = new Set(run.listings.map(t => t.gid));
   cacheRows.forEach(c => { if (goneLine(c) && readNow.has(c.gid)) c.ignored = false; });   // the task is back: its line was set aside by the rule below, not by a person
+  // and one posts.js stored as a social post meanwhile starts again as a listing: neither set aside, nor on the job its post's tag named (a line a person ignored never becomes a post)
+  cacheRows.forEach(c => { if (c.kind === 'post' && readNow.has(c.gid)) { c.ignored = false; c.property_id = null; c.dev_project_id = null; } });
   const cache = new Map(cacheRows.map(r => [r.gid, r]));
   const planBy = o.plan ? new Map(o.plan.rows.map(r => [r.gid, r])) : null;
   const roster = o.roster || require('../roster.js').roster();

@@ -70,6 +70,7 @@ async function open(browser, opts) {
       return answer(200, row);
     }
     if (m !== 'GET') return answer(201, []);
+    if (D.slowReads && /^asana_/.test(table)) await new Promise(res => setTimeout(res, D.slowReads));
     if (D.unread && D.unread.test(table)) return answer(400, { message: 'no such table' });
     const tests = [...u.searchParams].filter(([, v]) => /^(eq|in)\./.test(v)).map(([k, v]) => [k, /^eq/.test(v) ? [v.slice(3)] : v.slice(4, -1).split(',')]);
     return answer(200, (Array.isArray(D[table]) ? D[table] : []).filter(row => tests.every(([k, v]) => v.indexOf(String(row[k])) !== -1)));
@@ -234,6 +235,38 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.$eval('#talkH
     Object.assign(t.D.asana_writes[0], { status: 'failed', done_at: iso(Date.now()), error: T.SAY.cap, value: { print: 'x' } });
     await p.waitForSelector('#commentLine[data-state="failed"]'); await p.click('#commentBtn');
     check('refused by the desktop app: what was typed is there to send again', await p.inputValue('#comment-box'), 'hello'); await t.ctx.close();
+    // that one put right and sent again: its old words are never offered once more
+    t = await open(browser); p = t.page;
+    await p.click('#commentBtn'); await p.fill('#comment-box', 'helo'); await p.click('#commentSave'); await p.waitForFunction(() => !document.getElementById('commentSheet').open);
+    Object.assign(t.D.asana_writes[0], { status: 'failed', done_at: iso(Date.now()), error: T.SAY.cap, value: { print: 'a' } }); await p.waitForSelector('#commentLine[data-state="failed"]');
+    await p.click('#commentBtn'); const offered = await p.inputValue('#comment-box'); await p.fill('#comment-box', 'hello'); await p.click('#commentSave'); await p.waitForFunction(() => !document.getElementById('commentSheet').open);
+    Object.assign(t.D.asana_writes[0], { status: 'done', done_at: iso(Date.now()), value: { print: 'b' } }); await p.waitForSelector('#commentLine[data-state="done"]');
+    await p.click('#commentBtn'); check('put right and sent: the box is empty next time', [offered, await p.inputValue('#comment-box'), t.errors], ['helo', '', []]); await t.ctx.close();
+    // the computer slept while one was on its way: never said to be late, nor offered again, before it has been read
+    for (const k of ['comment', 'assign']) for (const sent of [true, false]) {
+      t = await open(browser); p = t.page;
+      await p.click('#' + k + 'Btn'); if (k === 'comment') await p.fill('#comment-box', 'hello'); else await p.selectOption('#assign-to', '12');
+      await p.click('#' + k + 'Save'); await p.waitForSelector('#' + k + 'Line[data-state="waiting"]');
+      if (sent) Object.assign(t.D.asana_writes[0], { status: 'done', done_at: iso(Date.now() + 19 * 60000) });
+      await p.evaluate(s => {
+        const was = Date.now.bind(Date), look = () => { const e = document.querySelector(s), v = e && e.dataset.state; if (v && window.__seen[window.__seen.length - 1] !== v) window.__seen.push(v); };
+        window.__seen = []; new MutationObserver(look).observe(document.body, { childList: true, subtree: true, attributes: true }); Date.now = () => was() + 20 * 60000;
+      }, '#' + k + 'Line');
+      await p.waitForSelector('#' + k + 'Line[data-state="' + (sent ? 'done' : 'old') + '"]');
+      check('slept, ' + k + ', ' + (sent ? 'sent meanwhile' : 'never sent'), [(await p.evaluate(() => window.__seen)).filter(x => x !== 'waiting'), t.errors], [[sent ? 'done' : 'old'], []]);
+      if (k === 'comment') { await p.click('#commentBtn'); check('slept: the words are offered again only when it never went (' + !sent + ')', await p.inputValue('#comment-box'), sent ? '' : 'hello'); }
+      await t.ctx.close();
+    }
+    // its own button shuts it and opens it again as it was; gone on to another box, a redraw leaves the cursor there; a slow reload never takes it away
+    t = await open(browser); p = t.page;
+    await p.click('#commentBtn'); await p.fill('#comment-box', 'half a sentence'); await p.click('#commentBtn'); const shutNow = await isOpen(p, 'comment'); await p.click('#commentBtn');
+    check('shut by its own button: nothing typed is lost', [shutNow, await p.inputValue('#comment-box')], [false, 'half a sentence']);
+    await p.click('#comment-box'); await p.evaluate(() => { const i = document.createElement('input'); i.id = 'zz'; document.getElementById('page').append(i); i.focus(); });
+    await p.evaluate(() => GVC_JP.redraw()); await wait(p);
+    check('a redraw while typing elsewhere leaves the cursor out of the comment', [await isOpen(p, 'comment'), await p.inputValue('#comment-box'), await focusId(p) === 'comment-box'], [true, 'half a sentence', false]);
+    await p.click('#comment-box'); t.D.slowReads = 500;
+    await p.evaluate(() => { window.__gone = 0; new MutationObserver(() => { if (document.getElementById('talkHost') && !document.getElementById('comment-box')) window.__gone++; }).observe(document.body, { childList: true, subtree: true }); return GVC_JP.reload(); }); await wait(p, 1200);
+    check('a slow reload never takes the form away', [await p.evaluate(() => window.__gone), await p.inputValue('#comment-box'), await focusId(p), t.errors], [0, 'half a sentence', 'comment-box', []]); await t.ctx.close();
     // an earlier one failed, a later one landed: both are said, and the words of the one that failed are there to send again
     t = await open(browser); p = t.page;
     for (const words of ['first words', 'second words']) { await p.click('#commentBtn'); await p.fill('#comment-box', words); await p.click('#commentSave'); await p.waitForFunction(() => !document.getElementById('commentSheet').open); }

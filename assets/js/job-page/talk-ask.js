@@ -22,7 +22,7 @@
   var st = fresh(null);
   /* form: the open one. assign: { k, at: a step's id or '' for the listing, to: an account, '0' for nobody or '', from, touched }; comment: { k, text }.
      parked: one put away, by kind; sent: the words of each comment sent from here, by its row, until it lands; fixed: saves answered here, so a read begun before one never undoes it */
-  function fresh(row) { return { row: row, ctx: null, sw: {}, at: 0, rows: [], users: [], read: false, form: null, parked: {}, why: {}, busy: false, sent: {}, fixed: 0, timer: null, since: 0 }; }
+  function fresh(row) { return { row: row, ctx: null, sw: {}, at: 0, rows: [], readAt: 0, users: [], read: false, form: null, parked: {}, why: {}, busy: false, sent: {}, fixed: 0, timer: null, since: 0 }; }
 
   function $(id) { return document.getElementById(id); }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -34,7 +34,8 @@
   function list() { return T().people(st.users); }
   function stepOf(gid) { return T().steps(st.row).filter(function (s) { return gid && String(s.gid) === String(gid); })[0] || null; }
   function who(step) { return T().whoHas(st.row, step, st.rows, Date.now(), list()); }
-  function linesOf(k) { return k === 'assign' ? T().assignLines(st.rows, st.row, list(), Date.now()) : T().commentLines(st.rows, Date.now()); }
+  /* never said to be late before it has been read again (asana-fix.js asOf): a computer that slept would offer to send a comment twice */
+  function linesOf(k) { var now = global.GVC_ASANA_FIX.asOf(st.rows, st.readAt, Date.now()); return k === 'assign' ? T().assignLines(st.rows, st.row, list(), now) : T().commentLines(st.rows, now); }
   function any(k, kind) { return linesOf(k).some(function (l) { return l.kind === kind; }); }
   function state() { return KINDS.map(function (k) { return linesOf(k).map(function (l) { return l.row.id + l.kind; }).join(); }).join('|'); }
 
@@ -93,8 +94,8 @@
       : T().assignSays({ row: st.row, step: stepOf(f.at), who: has, to: f.to === '0' ? null : T().pick(list(), f.to) || undefined, owner: owner(st.ctx), initials: global.GVC_ROSTER_INITIALS, roster: global.GVC_ROSTER });
     $(f.k + 'Say').innerHTML = all.map(function (s) { return '<p data-say="' + s.id + '">' + st.ctx.esc(s.text) + '</p>'; }).join('');
   }
-  /* the words of the newest comment that didn't land, when it was sent from this page */
-  function lost() { return linesOf('comment').filter(function (l) { return BAD.test(l.kind) && st.sent[l.row.id]; }).map(function (l) { return st.sent[l.row.id]; })[0] || ''; }
+  /* the newest comment that didn't land, when it was sent from this page: its row, whose words st.sent keeps */
+  function lost() { return linesOf('comment').filter(function (l) { return BAD.test(l.kind) && st.sent[l.row.id]; }).map(function (l) { return l.row.id; })[0] || ''; }
   function nowOf(at) { var h = who(stepOf(at)); return h.gid === null ? '0' : h.gid; }
   /* o.draft: a form as it was before the page drew itself again, or was put away; o.keep: it opens by itself, so the focus stays with the person */
   function openForm(k, o) {
@@ -103,7 +104,7 @@
     if (isOpen(other)) { st.parked[other] = st.form; closeForm(false); }
     delete st.parked[k];
     if (st.why[k]) { st.why[k] = ''; if ($(k + 'Why')) $(k + 'Why').remove(); }
-    if (k === 'comment') f = { k: k, text: f ? f.text : lost(), box: f && f.box };
+    if (k === 'comment') f = { k: k, text: f ? f.text : st.sent[lost()] || '', again: f ? f.again : lost(), box: f && f.box };   // again: the one these words are for, so they are not offered once more after it is sent
     else {
       if (f && f.at && !T().stepFits(st.row, stepOf(f.at))) { f = null; note = T().SAID['not this step']; }   // done or gone meanwhile
       if (f && f.touched && f.from !== nowOf(f.at)) note = T().SINCE;
@@ -157,7 +158,8 @@
       out = null;
       if (gone()) return;
       w = Array.isArray(w) ? w[0] : w;
-      st.busy = false; st.fixed++; st.since = Date.now();
+      st.busy = false; st.fixed++; st.since = st.readAt = Date.now();
+      if (f.k === 'comment' && f.again) delete st.sent[f.again];
       if (f.k === 'comment' && w && w.id) st.sent[w.id] = f.text;
       closeForm(false); delete st.parked[f.k];
       if (w && w.id) st.rows = [w].concat(st.rows.filter(function (x) { return x.id !== w.id; }));
@@ -196,13 +198,17 @@
     KINDS.forEach(bind);
     follow();
   }
+  /* shut without Cancel (its own button again, or Escape by mistake): nothing typed is lost, and it opens again as it was. Cancel starts over */
+  function away(k) { if (st.form.touched || st.form.text) st.parked[k] = st.form; closeForm(); }
   function bind(k) {
     var b = $(k + 'Btn'), d = sheet(k);
-    if (b && !b.disabled && !b._tk) { b._tk = true; b.addEventListener('click', function () { if (!st.busy) { if (isOpen(k)) closeForm(); else openForm(k); } }); }
+    if (b && !b.disabled && !b._tk) { b._tk = true; b.addEventListener('click', function () { if (!st.busy) { if (isOpen(k)) away(k); else openForm(k); } }); }
     if (!d || d._tk) return;
     d._tk = true;
     d.addEventListener('submit', function (e) { e.preventDefault(); save(st.ctx); });
     d.addEventListener('focusin', function (e) { if (st.form) st.form.box = /^(assign-|comment-)/.test(e.target.id) ? e.target.id : ''; });
+    // gone on to something else on the page: a redraw never brings the cursor back here
+    d.addEventListener('focusout', function (e) { if (st.form && e.relatedTarget && !d.contains(e.relatedTarget)) st.form.box = ''; });
     d.addEventListener('input', function (e) {
       var f = st.form;
       if (!f) return;
@@ -223,8 +229,7 @@
       e.preventDefault(); e.stopPropagation();
       if (st.busy || !isOpen(k) || Date.now() - last < 50) return;
       last = Date.now();
-      if (st.form.touched || st.form.text) st.parked[k] = st.form;   // Escape by mistake loses nothing: it opens again as it was. Cancel starts over
-      closeForm();
+      away(k);
     };
     d.addEventListener('cancel', esc);
     d.addEventListener('keydown', function (e) { if (e.key === 'Escape') esc(e); });
@@ -237,7 +242,7 @@
     if (!any('assign', 'waiting') && !any('assign', 'done') && !any('comment', 'waiting')) { st.since = 0; return; }
     if (!st.since) st.since = Date.now();
     var gone = Date.now() - st.since, mine = st;
-    if (gone > T().WAIT_MS) return;
+    if (gone > T().WAIT_MS && !any('assign', 'waiting') && !any('comment', 'waiting')) return;
     st.timer = setTimeout(function () { tick(mine); }, global.__talkPollMs || (gone < FAST_MS ? 5000 : 30000));
   }
   function tick(mine) {
@@ -261,7 +266,9 @@
   function readRows() {
     var mine = st, n = st.fixed, at = '/rest/v1/asana_writes?property_id=eq.' + encodeURIComponent(st.row.id) + '&select=*&order=asked_at.desc&limit=10&field=eq.';
     return Promise.all([call(at + 'assign'), global.GVC_PROPS.uid().then(function (u) { return u ? call(at + 'comment&asked_uid=eq.' + encodeURIComponent(u)) : []; })]).then(function (r) {
-      if (st === mine && n === st.fixed) st.rows = (r[0] || []).concat((r[1] || []).filter(function (w) { return !w.task_gid || String(w.task_gid) === String(st.row.asana_gid); }));
+      if (st !== mine || n !== st.fixed) return;
+      st.rows = (r[0] || []).concat((r[1] || []).filter(function (w) { return !w.task_gid || String(w.task_gid) === String(st.row.asana_gid); }));
+      st.readAt = Date.now();
     }, function () {});
   }
   function readAll() {
@@ -292,10 +299,9 @@
       stop();
       st = fresh(ctx.row); st.ctx = ctx;
       // the page read this listing again: a form half filled in opens as it was, and what was known stays until the new answers are in
-      if (same) { st.rows = old.rows; st.users = old.users; st.sw = old.sw; st.at = old.at; st.since = old.since; st.sent = old.sent; st.parked = old.parked; st.kept = draft || old.kept || null; }
+      if (same) { st.rows = old.rows; st.readAt = old.readAt; st.users = old.users; st.sw = old.sw; st.at = old.at; st.since = old.since; st.sent = old.sent; st.parked = old.parked; st.kept = draft || old.kept || null; }
       st.busy = !!out && out.id === ctx.row.id && !out.why;   // one sent before the page read the listing again is still on its way
-      var mine = st;
-      readAll().then(function () {
+      var mine = st, draw = function () {
         if (st !== mine) return;
         var kept = st.kept;
         st.read = true; st.kept = null;
@@ -303,7 +309,9 @@
         if (kept && sheet(kept.k)) openForm(kept.k, { draft: kept, keep: true }); else if (kept) st.parked[kept.k] = kept;
         refused();
         if (st.busy) shut(true);
-      });
+      };
+      if (same && old.read) draw();   // from what was known, at once: nobody waits for the reads in the middle of a sentence
+      readAll().then(draw);
     }
   };
 })(window);

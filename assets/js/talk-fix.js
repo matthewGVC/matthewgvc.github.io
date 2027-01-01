@@ -163,9 +163,10 @@
      Once our copy says the same as a change that landed, Asana has been read back and there is nothing to say */
   function assignLines(rows, row, list, now) {
     var all = steps(row), stepOf = function (w) { return all.filter(function (x) { return x.gid && String(x.gid) === String(w.task_gid); })[0]; };
-    var ours = (rows || []).filter(function (x) { return x && x.field === ASSIGN && x.value && own(x.value, 'from') && own(x.value, 'to') && (String(x.task_gid) === String(row.asana_gid) || stepOf(x)); });
+    // a step that has gone since still has its refusal said, by the name it had; an earlier task of this listing has nothing said
+    var ours = (rows || []).filter(function (x) { return x && x.field === ASSIGN && x.value && own(x.value, 'from') && own(x.value, 'to') && (String(x.task_gid) === String(row.asana_gid) || stepOf(x) || (x.status !== 'done' && !!x.asana_field && x.asana_field !== 'Assignee')); });
     return firstOfEach(newest(ours), function (w) { return String(w.task_gid); }).map(function (w) {
-      var step = String(w.task_gid) === String(row.asana_gid) ? null : stepOf(w), copy = id((step || row.asana)[step ? 'whoGid' : 'assigneeGid']), it = step ? '\u201c' + step.name + '\u201d' : 'this';
+      var step = String(w.task_gid) === String(row.asana_gid) ? null : stepOf(w) || { name: w.asana_field }, copy = id((step || row.asana)[step ? 'whoGid' : 'assigneeGid']), it = step ? '\u201c' + step.name + '\u201d' : 'this';
       var aim = id(w.value.to), p = aim === null ? null : pick(list, aim), to = aim === null ? '' : p ? p.name : 'somebody';
       if (w.status === 'done') return copy !== aim && whoHas(row, step, rows, now, list).gid === aim ? { kind: 'done', text: (to ? to.charAt(0).toUpperCase() + to.slice(1) : 'Nobody') + ' has ' + it + ' in Asana now.', row: w } : null;
       if (w.status === 'failed' && copy === aim) return null;   // Asana says it already

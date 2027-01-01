@@ -31,6 +31,7 @@ function check(name, got, want) {
 /* ---------- what is already written out, or isn't a street, stays ---------- */
 ['999 East 57th Street', '9999 Fifth Avenue', '9999 Fifth Avenue, Apt. 2E', '6-16 West 99th Street', '999 East 4th Street 10th Floor', '999 Broadway', '9999 Pheasant Lane #204', 'EXAMPLE ESTATE', '999 West Broadway', '']
   .forEach(a => check('stays: ' + a, S.out(a, 'NYC'), a));
+['12 Saint Nicholas Avenue', '1 Saint Marks Place'].forEach(a => check('Saint stays Saint: ' + a, S.out(a, 'NYC'), a));
 check('nothing given', [S.out(null, 'NYC'), S.out(undefined)], ['', '']);
 check('New Jersey and Florida are never changed', [S.out('9 Example Ave', 'NJ'), S.out('999 E Example Rd', 'FL')], ['9 Example Ave', '999 E Example Rd']);
 check('isNY: the state says so, else a borough', [{ state: 'NY' }, { state: 'NJ', borough: 'x' }, { borough: 'Manhattan' }, {}, { zip: '07000' }].map(S.isNY), [true, false, true, false, false]);

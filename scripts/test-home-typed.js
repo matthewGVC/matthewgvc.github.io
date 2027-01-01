@@ -29,6 +29,8 @@ check('a street called Penthouse or Ph is a street', ['1 Old Penthouse Rd', '22 
 check('a unit with a dash, or after a direction, is asked about', ['3000 S Ocean Blvd PH-A', '4001 N Ocean Blvd B-505', '15 Union Sq W 7', '120 Broadway 1201', '1 Test Plaza 48'].map(maybe),
   [['3000 S Ocean Blvd', 'PH-A'], ['4001 N Ocean Blvd', 'B-505'], ['15 Union Sq W', '7'], ['120 Broadway', '1201'], ['1 Test Plaza', '48']]);
 check('the same unit in both boxes is one unit', T('1 Test St #12B', '12b'), ['1 Test St', '12b', '']);
+check('a dash with no spaces after a street known by its letters', ['565 WEA-3G', '100 CPW-4A', '40 PAS-12'].map(a => T(a).slice(0, 2).join('|')), ['565 WEA|3G', '100 CPW|4A', '40 PAS|12']);
+check('what a paste carries unseen, and emoji, go', [T('\u200E565 W\u200BEA \uD83C\uDFE0 - 3G\u200F').slice(0, 2), T('565 WEA', '3\u00ADG').slice(0, 2), FR.tidy('12 #3 \u00A0St')], [['565 WEA', '3G'], ['565 WEA', '3G'], '12 #3 St']);
 const two = FR.homeTyped({ address: '1 Test St #12B', unit: '8F' });
 check('two different units: said, and nothing is changed', [two.clash, two.address, two.unit], ['12B', '1 Test St #12B', '8F']);
 check('left as typed: nothing in them is a unit', ['153 E57', '200 E 57th', '200 E 57', '123 Route 35', '123 Route 35N', '5 Avenue B', '12 Elm St, Brick', '12 Elm St (House 1)', '12 Elm St'].map(a => T(a)[0] + '|' + T(a)[1] + '|' + maybe(a)),

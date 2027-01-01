@@ -1,4 +1,4 @@
-/* A blank Listing Status filled in from the Errors page: ask_fix() as supabase/migrations/0068_blank_listing_status.sql leaves it, and its undo, in a
+/* A blank Listing Status filled in from the Errors page: ask_fix() as supabase/migrations/0068_blank_listing_status.sql made it (0085 keeps it), its undo, in a
    local Postgres with every migration on it. The page's half is test-asana-fix.js, the desktop app's test-asana-write.js. Nothing live is read.
      node scripts/test-blank-status-db.js */
 'use strict';
@@ -27,7 +27,8 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   };
   const SET = { listingStatus: { from: null, to: 'TJ New Dev' } }, YES = ['fix', 'waiting', SET];
 
-  const keys = [...SQL.matchAll(/^\s+'(\w+)',\s+'([^']+)'[,)]/gm)].map(m => [m[1], m[2]]);
+  const newest = read(path.join(DIR, files.filter(f => /create or replace function public\.ask_fix\(/.test(read(path.join(DIR, f)))).pop()));
+  const keys = [...newest.matchAll(/^\s+'(\w+)',\s+'([^']+)'[,)]/gm)].map(m => [m[1], m[2]]);
   check('the SQL\'s keys and fields are asana-fix.js\'s', keys, FX.KEYS.map(k => [k, FX.asanaField(k)]));
   const h = await home();
   const got = {}; for (const w of Object.keys(PEOPLE).concat('anon')) got[w] = typeof (await ask(w, h, SET)) !== 'string';

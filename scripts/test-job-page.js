@@ -2598,9 +2598,9 @@ function part(n) {
   { const R = E0(); R.properties[0].stage = 'Archived'; t = await open(browser, { path: LISTING, rows: R });
     check('showings: an archived listing takes no new one', await t.page.$('#shwAdd'), null); await t.ctx.close(); }
   { const R = E0({ calendar_events: [pastEv()], typed_showings: [typed('w1', etDay(-4))] }); R.properties[0].dev_project_id = 'd1'; t = await open(browser, { path: LISTING, rows: R });
-    check('showings: a development\'s unit keeps the calendar\'s card: no add, no mark, no written ones read', [await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#shwAdd, #showingsWait, .shw-wait', e => e.length), t.reads.filter(x => /typed_showings/.test(x))], [1, 0, []]); await t.ctx.close(); }
+    check('showings: a development\'s unit takes them like any listing, written ones and marks too, without the update for the owner', [await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#shwAdd', e => e.length), await t.page.$$eval('.shw-wait', e => e.length), await t.page.$('#shwUp')], [2, 1, 2, null]); await t.ctx.close(); }
   { const R = E0(); R.properties[0].dev_project_id = 'd1'; t = await open(browser, { path: LISTING, rows: R });
-    check('showings: a unit with nothing has no card', await t.page.$('#showingsCard'), null); await t.ctx.close(); }
+    check('showings: a unit with nothing yet has the card, to add the first', [await t.page.$$eval('#shwAdd', e => e.length), /No showings recorded yet/.test(await card(t.page, '#showingsCard'))], [1, true]); await t.ctx.close(); }
   { const R = E0(); R.properties[0].dev_project_id = 'd1'; R.dev_projects[0].house_listing_id = 'p1'; t = await open(browser, { path: '/workspace/job/?dev=619-example-ave', rows: R });
     check('showings: a one-house development\'s listing is no unit: it takes showings', await t.page.$$eval('#shwAdd', e => e.length), 1); await t.ctx.close(); }
 

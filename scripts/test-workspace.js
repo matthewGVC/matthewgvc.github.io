@@ -2727,7 +2727,7 @@ function part(n) {
     await t.ctx.close();
 
     const unit = house => { const R = SW({ calendar_events: [], typed_showings: [wrote('w2', 'p3', -3)] }); R.properties[2].dev_project_id = 'd1'; if (house) R.dev_projects[0].house_listing_id = 'p3'; return R; };
-    check('showings line: a development\'s unit is not counted', (await see(unit(false)))[0], null);
+    check('showings line: a development\'s unit counts like any listing', (await see(unit(false)))[0], 'z 1 showing needs feedback');
     t = await open(browser, { rows: unit(true) });
     check('showings line: a one-house development is, and links to its page', [(await said(t))[0], /dev=619-example-ave/.test(await t.page.getAttribute('a#fbWait', 'href') || '')], ['619 Example Ave 1 showing needs feedback', true]);
     await t.ctx.close();

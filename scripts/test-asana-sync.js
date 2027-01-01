@@ -395,6 +395,9 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
 
   /* ================= development hints from the land row (D65) ================= */
   let db3 = fakeDb({ dev_projects: [Object.assign({}, DEVROW, { asana_project_gid: DEV })], asana_tasks: [{ gid: 'marker', project_gid: NYC, kind: 'listing', ignored: true }] });
+  { const o = await applyRun({ client: db3, run: await read(world()), now: NOW });   // nobody has said whose it is: no listing, one question, no name
+    check('30 Lot Rd: unanswered, the Active Buy Side makes no listing and is asked about by our own street', [db3.T.properties.some(p => p.asana_gid === '9000000000211'), o.unlinked.filter(u => u.gid === '9000000000211').map(u => [u.name, u.why, u.at])], [false, [[null, 'ours or a client', '30 Lot Rd']]]); }
+  db3.T.buy_side_answers = [{ task_gid: '9000000000211', ours: true }];
   await applyRun({ client: db3, run: await read(world()), now: NOW });
   const hints = db3.T.dev_projects[0].milestone_hints || [];
   // new developments (2026-12): the hint fills the milestone itself, from Asana, and is no longer a suggestion
@@ -1006,6 +1009,7 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   const pdJob = (d, gid) => omJob(d, gid) || { core: {} };
   const NYCX = { projectGid: NYC, market: 'NYC' };
   const BUY = { fields: { 'Deal Side': 'Buy Side' } };
+  const OURS = gid => ({ task_gid: gid, ours: true });   // somebody said on Errors that it is our own purchase
   const RENT = { fields: { 'Sale/Rent': 'For Rent', '💵 Current Price': 9500 } };
   const placeRow = (id, core, market, extra) => Object.assign({ id, slug: id, key: keyOfCore(core, market), address: core.address, town: core.city || null,
     label: core.address, market, building_id: null, dev_project_id: null }, extra);
@@ -1171,7 +1175,7 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   // the house's own List-Side task sits in the TJ New Dev section, as 401 Brown St's does: that is how the purchase beside it is ours
   dPD = pdDb({ dev_projects: [brownDev({ house_listing_id: 'p-pd16' })], places: [placeRow('pl-16', BROWN, 'NJ', { dev_project_id: 'dev-brown' })],
     properties: [deal('p-pd16', 'g-pd16l', Object.assign({ beds: 5 }, BROWN), { stage: 'Prep', place_id: 'pl-16', dev_project_id: 'dev-brown', drive_folder: 'GVC - New Jersey/New Development/401 Brown St', folder_state: 'linked' })],
-    asana_tasks: [{ gid: 'g-pd16l', project_gid: NJ, kind: 'listing', name: '401 Brown St, Brielle', section: 'TJ New Dev', fields: { 'Deal Side': 'List Side' }, property_id: 'p-pd16' }] });
+    asana_tasks: [{ gid: 'g-pd16l', project_gid: NJ, kind: 'listing', name: '401 Brown St, Brielle', section: 'TJ New Dev', fields: { 'Deal Side': 'List Side' }, property_id: 'p-pd16' }], buy_side_answers: [OURS('g-pd16b')] });
   const oPD16 = await pdApply(dPD, [pdTask('g-pd16b', '401 Brown st, Brielle', 'Active', BUY)], { full: false });
   const buy16 = pdJob(dPD, 'g-pd16b') || { core: {} };
   check('PD our own purchase is a buy deal on the place', [dPD.T.properties.length, buy16.side, buy16.stage, buy16.place_id, buy16.dev_project_id, oPD16.unlinked.length],
@@ -1180,21 +1184,21 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   check('PD the list-side deal is untouched, and stays the development\'s house', [asanaNotes(dPD, 'p-pd16').length, pdJob(dPD, 'g-pd16l').stage, dPD.T.dev_projects[0].house_listing_id],
     [0, 'Prep', 'p-pd16']);
 
-  dPD = pdDb({ dev_projects: [brownDev()] });
+  dPD = pdDb({ dev_projects: [brownDev()], buy_side_answers: [OURS('g-pd17b')] });
   const oPD17 = await pdApply(dPD, [pdTask('g-pd17b', '401 Brown st, Brielle', 'Active', BUY), pdTask('g-pd17l', '401 Brown St, Brielle', 'TJ New Dev')]);
   const buy17 = pdJob(dPD, 'g-pd17b') || {}, list17 = pdJob(dPD, 'g-pd17l') || {};
   check('PD a listing arriving after the purchase is created, not refused, and becomes the development\'s house',
     [buy17.side, list17.side, list17.stage, !!buy17.place_id && buy17.place_id === list17.place_id, dPD.T.dev_projects[0].house_listing_id === list17.id, oPD17.unlinked.length],
     ['buy', 'list', 'Prep', true, true, 0]);
 
-  dPD = pdDb({ dev_projects: [brownDev()], places: [placeRow('pl-18', BROWN, 'NJ', { dev_project_id: 'dev-brown' })] });
+  dPD = pdDb({ dev_projects: [brownDev()], places: [placeRow('pl-18', BROWN, 'NJ', { dev_project_id: 'dev-brown' })], buy_side_answers: [OURS('g-pd18')] });
   await pdApply(dPD, [pdTask('g-pd18', '401 Brown St, Brielle', 'Accepted Offer', BUY)]);
   check('PD a purchase never becomes the development\'s house', [(pdJob(dPD, 'g-pd18') || {}).side, (pdJob(dPD, 'g-pd18') || {}).dev_project_id, dPD.T.dev_projects[0].house_listing_id || null],
     ['buy', 'dev-brown', null]);
   check('PD a purchase at a development\'s street is logged as ours, not as joining it', asanaNotes(dPD, pdJob(dPD, 'g-pd18').id).filter(c => c.field === 'dev_project_id').map(c => c.note),
     ['Our own purchase for the development 401 Brown St']);
 
-  dPD = pdDb({ dev_projects: [brownDev()], places: [placeRow('pl-19', BROWN, 'NJ', { dev_project_id: 'dev-brown' })] });
+  dPD = pdDb({ dev_projects: [brownDev()], places: [placeRow('pl-19', BROWN, 'NJ', { dev_project_id: 'dev-brown' })], buy_side_answers: [OURS('g-pd19')] });
   const oPD19 = await pdApply(dPD, [pdTask('g-pd19', '401 Brown St, Brielle', 'Complete', BUY)]);
   check('PD a closed Buy Side task stays out', [dPD.T.properties.length, oPD19.unlinked.length], [0, 0]);
 
@@ -1286,7 +1290,7 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     ((new25.match || {}).list || []).some(m => m.code === 'M29')], ['pl-25', 'dev-oak', true, false]);
 
   // run twice, nothing new; two new tasks at one new address share a place in one run
-  dPD = pdDb({ dev_projects: [brownDev()] });
+  dPD = pdDb({ dev_projects: [brownDev()], buy_side_answers: [OURS('g-pd22b')] });
   const twice = [pdTask('g-pd22s', '88 New Rd - 1A', 'Active', NYCX), pdTask('g-pd22r', '88 New Rd - 1A', 'Active', Object.assign({}, NYCX, RENT)),
     pdTask('g-pd22p', '90 New Rd, Rumson', 'Lead'), pdTask('g-pd22b', '401 Brown st, Brielle', 'Active', BUY), pdTask('g-pd22l', '401 Brown St, Brielle', 'TJ New Dev')];
   await pdApply(dPD, twice);

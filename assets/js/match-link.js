@@ -39,7 +39,7 @@
          its feedback follows; a refusal for the person's role says words.js's one plain sentence.
      openForJob({ row, type: 'asana'|'de', name }) → Promise<boolean>  the other way
          round, from a job page's Link Asana / Link DE (tune-ups 3): the job's
-         candidates (Asana listing tasks not ignored, not another job's and not marked "[Duplicate]"; DE
+         candidates (Asana listing tasks on our side of the deal, never a buyer's or a tenant's or one with no Deal Side, not ignored, not another job's and not marked "[Duplicate]"; DE
          listings seen in the last 30 days, featured or the team's, same kind),
          same street first, then the same house number. A job already linked is relinked: the old task or
          listing lets go of it (replace).
@@ -63,6 +63,8 @@
   var KIND = { sale: 'sale', rental: 'rental' };
   var SIGN_IN = 'Sign in first.';
   // the plain sentence for a change the database refused for the person's role (words.js; stage 5, decision 43)
+  function MAP() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./asana-map.js') : global.GVC_ASANA; }   // a listing's page loads it after this file
+  var NOT_OURS = 'That task isn\'t on our side of the deal in Asana, so it can\'t be linked to a listing.';
   var WORDS = typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : global.GVC_WORDS;
 
   function addressOf(row) { var core = row.core || {}; return String(core.address || row.label || ''); }
@@ -91,6 +93,7 @@
       }
       return null;
     }
+    if (link.theirs) return NOT_OURS;
     if (row.asana_gid && row.asana_gid !== link.gid) return 'That listing is already linked to another Asana task. A listing has only one.';
     return null;
   }
@@ -100,7 +103,7 @@
   function linkTo(api, row, link, opts) {
     if (!api.signedIn()) return Promise.reject(new Error(SIGN_IN));
     var replace = !!(opts && opts.replace);
-    var no = replace ? null : refusal(row, link);
+    var no = replace ? (link.theirs ? NOT_OURS : null) : refusal(row, link);
     if (no) return Promise.reject(new Error(no));
     var de = link.type === 'de', value = de ? link.id : link.gid, field = de ? 'de_listing_id' : 'asana_gid';
     var patch = {}; patch[field] = value;
@@ -273,7 +276,7 @@
     (list || []).forEach(function (x) {
       var c;
       if (type === 'asana') {
-        if (x.ignored || x.kind !== 'listing' || (x.property_id && x.property_id !== row.id) || DUPLICATE.test(x.name || '')) return;
+        if (x.ignored || x.kind !== 'listing' || (x.property_id && x.property_id !== row.id) || DUPLICATE.test(x.name || '') || !MAP().isGvcListing({ fields: { 'Deal Side': x.side } })) return;
         c = { link: { type: 'asana', gid: x.gid, name: x.name || null, market: row.market || null }, title: x.name || 'Asana task ' + x.gid, sub: x.section || '', street: x.name || '', current: x.gid === row.asana_gid };
       } else {
         var raw = x.raw || {};
@@ -296,7 +299,7 @@
   function openForJob(o) {
     var doc = global.document, P = global.GVC_PROPS, A = global.GVC_ADDR, esc = global.GVC_ESC, row = o.row, de = o.type === 'de';
     var read = de ? '/rest/v1/de_listings?select=de_listing_id,feed,kind,raw,gvc_listed,property_id,ignored,last_seen&ignored=is.false'
-      : '/rest/v1/asana_tasks?select=gid,kind,name,section,property_id,ignored&kind=eq.listing&ignored=is.false';
+      : '/rest/v1/asana_tasks?select=gid,kind,name,section,property_id,ignored,side:fields->>Deal%20Side&kind=eq.listing&ignored=is.false';
     return P.call(read).then(function (list) {
       var all = jobCandidates(row, o.type, list, A);
       return new Promise(function (resolve) {

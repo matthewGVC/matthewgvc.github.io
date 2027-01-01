@@ -67,17 +67,22 @@ check('fixture: no unknown stages', nyc.filter(t => M.stageOf(t).unknown).map(t 
   check('not gvc ' + v, M.isGvcListing(task({ fields: { 'Deal Side': v } })), false));
 check('not gvc: no field', M.isGvcListing(task({})), false);
 
-/* ---------- ownPurchase (decision 5): our own purchase of a lot or house, never a client's buy side ---------- */
+/* ---------- maybeOurs (decision 5): a Buy Side task to ask about, our own purchase of a lot or house or a client's; never an answer by itself (0091) ---------- */
 const buyTask = (name, status) => task({ name, fields: { 'Deal Side': 'Buy Side', 'Listing Status': status } });
 const LOT = { id: 'pl-lot', address: '30 Lot Rd', town: 'Rumson', key: 'NJ|30 lot|', dev_project_id: 'd-lot' };
-check('ownPurchase: a lot at a development', M.ownPurchase(buyTask('30 Lot Rd, Rumson', 'Active'), { places: [LOT] }), true);
-check('ownPurchase: a client\'s buy side of a development\'s unit', M.ownPurchase(buyTask('200 E Boca Raton Rd - D', 'In Contract'),
-  { places: [{ id: 'pl-d', address: '200 E Boca Raton Rd', key: 'FL|200 e boca raton|D', dev_project_id: 'd-lr' }] }), false);
-check('ownPurchase: a buyer of our listed house', M.ownPurchase(buyTask('30 Lot Rd, Rumson', 'Active'),
-  { places: [LOT], deals: [{ place_id: 'pl-lot', side: 'list', stage: 'Live' }] }), false);
-check('ownPurchase: a Lead on the lot is no listing yet', M.ownPurchase(buyTask('30 Lot Rd, Rumson', 'Active'),
-  { places: [LOT], deals: [{ place_id: 'pl-lot', side: 'list', stage: 'Pitch' }, { place_id: 'pl-lot', side: 'list', stage: 'Sold' }] }), true);
-check('ownPurchase: a borough spelling is the same town', M.ownPurchase(buyTask('30 Lot Rd, Rumson Borough', 'Active'), { places: [LOT] }), true);
+check('maybeOurs: a lot at a development', M.maybeOurs(buyTask('30 Lot Rd, Rumson', 'Active'), { places: [LOT] }), { at: '30 Lot Rd' });
+check('maybeOurs: a client\'s buy side of a development\'s unit', M.maybeOurs(buyTask('200 E Boca Raton Rd - D', 'In Contract'),
+  { places: [{ id: 'pl-d', address: '200 E Boca Raton Rd', key: 'FL|200 e boca raton|D', dev_project_id: 'd-lr' }] }), null);
+check('maybeOurs: a buyer of our listed house', M.maybeOurs(buyTask('30 Lot Rd, Rumson', 'Active'),
+  { places: [LOT], deals: [{ place_id: 'pl-lot', side: 'list', stage: 'Live' }] }), null);
+check('maybeOurs: a Lead on the lot is no listing yet', M.maybeOurs(buyTask('30 Lot Rd, Rumson', 'Active'),
+  { places: [LOT], deals: [{ place_id: 'pl-lot', side: 'list', stage: 'Pitch' }, { place_id: 'pl-lot', side: 'list', stage: 'Sold' }] }), { at: '30 Lot Rd' });
+check('maybeOurs: a borough spelling is the same town', M.maybeOurs(buyTask('30 Lot Rd, Rumson Borough', 'Active'), { places: [LOT] }), { at: '30 Lot Rd' });
+
+check('maybeOurs: said by our own street, never by what else is in the task\'s name', M.maybeOurs(buyTask('30 Lot Rd, Rumson (Sample Client)', 'Active'), { places: [LOT] }), { at: '30 Lot Rd' });
+check('maybeOurs: beside a TJ New Dev listing, by that listing\'s street', M.maybeOurs(buyTask('30 Lot rd, Rumson', 'Active'), { tasks: [task({ gid: 'tj', name: '30 Lot Rd, Rumson', section: 'TJ New Dev', fields: { 'Deal Side': 'List Side' } })] }), { at: '30 Lot Rd' });
+['Tenant', 'Buy (Direct)', 'List Side', null].forEach(v => check('maybeOurs: never ' + v, M.maybeOurs(task({ name: '30 Lot Rd, Rumson', fields: { 'Deal Side': v, 'Listing Status': 'Active' } }), { places: [LOT] }), null));
+check('isClientSide: a buyer\'s and a tenant\'s, and not one of ours or one with nothing in it', ['Buy Side', 'Buy (Direct)', 'Tenant', 'List Side', 'Direct', 'Landlord', '', ' ', null].map(v => M.isClientSide(task({ fields: { 'Deal Side': v } }))), [true, true, true, false, false, false, false, false, false]);
 
 /* ---------- factsOf ---------- */
 const stats = M.factsOf(task({ fields: { 'ℹ️ Property Stats': ['🛏️ 3 Bedrooms', '🚿 2 Full Baths', '🧼 1 Half Bath'] } }));

@@ -5664,6 +5664,9 @@ function part(n) {
     };
     // no showsheet anywhere: no record, none in last night's scan, and none in Drive (noSheet)
     const none = more => { const r = rowsFor(); r.documents = (r.documents || []).filter(d => d.tool !== 'showsheet'); delete r.properties[0].scan.pieces.showsheet; return Object.assign(r, more || {}); };
+    // a showsheet the app made and recorded
+    const recorded = r => { const PJ = require('../assets/js/piece-job.js'), d = { property_id: 'p1', tool: 'showsheet', version: 2, built_from: PJ.builtFrom('showsheet', {}, r.properties[0], { photos: [] }), built_at: '2026-10-22T14:00:00.000Z',
+      output: { name: 'showsheet.pdf', url: 'https://drive.google.com/file/d/showsheet/view', paper: 'letter', madeAt: '2026-10-22T14:00:00.000Z', via: 'helper' } }; r.documents = [d]; return d; };
     const sends = x => x.writes.filter(w => /piece_requests/.test(w));
     const shot = async (x, name) => { if (process.env.SHOTS) await x.page.screenshot({ path: process.env.SHOTS + '/' + name + '.png', fullPage: true }); };
 
@@ -5711,9 +5714,9 @@ function part(n) {
     check('ops: one press reads Drive afresh, once, with the keyboard in the confirm', [await x.page.evaluate(() => [window.__fresh, window.__driveLog.piece, !!document.activeElement.closest('#makeSheet')])], [[1, 1, true]]); await x.ctx.close();
     { const r = none(); r.properties[0].folder_state = 'broken'; x = await go(OPS, { rows: r }); await x.press(); check('ops: a broken folder link says so, with no Connect Drive', [/link to this listing's Drive folder is broken/.test(await x.sheet()), !!(await x.page.$('#makeSheet [data-connect-drive]'))], [true, false]); await x.ctx.close(); }
     // one of ours at an address with a paperwork word in it: the app knows it by its size and date, the page only by its name
-    { const r = rowsFor(), SH = 'Showsheet - 510 Deal Lake Drive - 2026-10-01.pdf', d = r.documents.filter(y => y.tool === 'showsheet')[0];
+    { const r = rowsFor(), SH = 'Showsheet - 510 Deal Lake Drive - 2026-10-01.pdf', d = recorded(r);
       r.properties[0].core = Object.assign({}, r.properties[0].core, { address: '510 Deal Lake Drive', unit: null });
-      d.output = { via: 'added', name: 'Flyer.pdf', files: [{ id: 'FLY' + LOW, name: 'Flyer.pdf' }] }; d.outputs = [{ via: 'helper', name: SH, path: 'Showsheet/' + SH }, d.output];
+      d.built_from = null; d.output = { via: 'added', name: 'Flyer.pdf', files: [{ id: 'FLY' + LOW, name: 'Flyer.pdf' }] }; d.outputs = [{ via: 'helper', name: SH, path: 'Showsheet/' + SH }, d.output];
       x = await go(OPS, { rows: r }, ONE([F('FLY', 'Flyer.pdf'), F('OURS', SH)])); await x.press();
       check('ops: one that moves unless somebody changed it is said apart', /This moves to ArchiveFlyer\.pdfThis moves too, unless it was changed by hand since it was madeShowsheet - 510 Deal Lake Drive - 2026-10-01\.pdf/.test(await x.sheet()), true); await x.ctx.close(); }
     x = await go(OPS, { rows: none(), sheet: true });
@@ -5727,7 +5730,7 @@ function part(n) {
     x = await go(null, { rows: none() }); await x.press();
     check('the owner: no confirm, one ask with no list', [await x.page.$('#makeSheet'), sends(x).map(w => JSON.parse(w.replace('POST piece_requests ', '')))], [null, [{ tool: 'showsheet', property_id: 'p1' }]]); await x.ctx.close();
     // one that came while it was being made
-    { const r = rowsFor(), d = r.documents.filter(y => y.tool === 'showsheet')[0]; d.output = Object.assign({}, d.output, { left: [{ name: 'Came in.pdf', why: 'new' }] });
+    { const r = rowsFor(), d = recorded(r); d.output = Object.assign({}, d.output, { left: [{ name: 'Came in.pdf', why: 'new' }] });
       x = await go(null, { rows: r }); const t = await x.page.$$eval('[data-piece-left="showsheet"]', e => e.map(n => n.textContent));
       check('a file that came meanwhile: said, not called untidy', [t, /Old one not archived/.test(await text(x.page, '#kitCard'))], [['Saved after it was asked for, so it stayed: Came in.pdf.'], false]); await x.ctx.close(); }
 

@@ -1,7 +1,8 @@
 /* ============================================================
    JOB PAGE: the line at the top of Marketing after a price change, and the pieces it is about (assets/js/old-price.js decides which).
 
-     GVC_JP.oldPrice.html(ctx, x)     the line, or '' ; x: what kit.js knows of the pieces it is drawing { pieces, live, withDev, judge, docOf }
+     GVC_JP.oldPrice.html(ctx, x)     the line, or '' ; x: what kit.js knows of the pieces it is drawing { pieces, live, lost, withDev, judge, docOf };
+                                     lost: the linked folder can't be found in Drive
      GVC_JP.oldPrice.wire(body, ctx)  its buttons (after each paint of the rows)
      GVC_JP.oldPrice.failed(body, ctx)  Drive couldn't be read: the line says so
 
@@ -31,7 +32,7 @@
     var m = JP.drive.mode(ctx), r = null;
     try {
       r = global.GVC_OLD_PRICE.list(Object.assign({ row: ctx.row, changes: ctx.changes, posts: ctx.posts, docsUnread: ctx.docsUnread,
-        noFolder: m === 'none', pending: !x.live && !failed && (m === 'checking' || m === 'live') }, x));
+        noFolder: m === 'none' || !!x.lost, pending: !x.live && !x.lost && !failed && (m === 'checking' || m === 'live') }, x));
     } catch (e) { return ''; }   // a record it can't read never takes the card down
     last = x;
     if (!r) return '<div id="oldPrice" hidden></div>';

@@ -579,7 +579,8 @@
     if (slots.files) last.push(row(ctx, { key: 'files', title: 'More in the Drive folder', val: slots.filesWord || '', slot: slots.files }));
     var isPic = function (k) { return PICS.indexOf(k) !== -1 && /\bkt-tile\b/.test(by[k] || ''); };
     var pics = PICS.filter(isPic).map(function (k) { return by[k]; }).join('');
-    var old = JP.oldPrice ? JP.oldPrice.html(ctx, { pieces: pieces, live: live, withDev: !!withDev(ctx), judge: function (tool) { return judgeTool(ctx, tool, pieces, live); }, docOf: function (tool) { return docOf(ctx, tool); } }) : '';
+    var lost = live && !!lastTree && !!lastTree.broken, read = live && !lost;   // the linked folder isn't there any more: nothing was read, which is not the same as an empty folder
+    var old = JP.oldPrice ? JP.oldPrice.html(ctx, { pieces: pieces, live: read, lost: lost, withDev: !!withDev(ctx), judge: function (tool) { return judgeTool(ctx, tool, pieces, read); }, docOf: function (tool) { return docOf(ctx, tool); } }) : '';
     return { html: old + (pics ? '<div class="kit-pics">' + pics + '</div>' : '') + columns(Object.keys(ICON).filter(function (k) { return by[k] && !isPic(k); }).map(function (k) { return by[k]; })) + (last.length ? '<div class="kit-last">' + last.join('') + '</div>' : ''),
       made: made, all: judgeAll(ctx, pieces, live) };
   }

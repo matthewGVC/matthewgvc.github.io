@@ -167,6 +167,7 @@ const FAKE_DRIVE = `(function () {
     tree: function () {
       log.tree++;
       var t = JSON.parse(JSON.stringify(tree));
+      if (cfg.refused) return Promise.reject(new Error('Drive said no.'));
       if (cfg.broken) t = { broken: true };
       if (cfg.noDoc) t.children = t.children.filter(function (c) { return !/docx$/.test(c.name); });
       if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
@@ -5749,11 +5750,13 @@ function part(n) {
     await x.ctx.close();
 
     // the folder can't be read: with no scan to fall back on it says so, and the keyboard stays where it was
-    const dark = cut(); dark.documents = []; delete dark.properties[0].scan;
-    x = await go(null, dark, { drive: { web: true, broken: true } }); q = x.page;
-    await q.waitForFunction(() => /We couldn't check the folder/.test((document.querySelector('#oldPrice') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
-    check('old price: a read that fails is said', [/We couldn't check the folder/.test(await text(q, '#oldPrice')), x.errors], [true, []]);
-    await x.ctx.close();
+    for (const [what, drive, doc] of [['a read that fails', { web: true, refused: true }], ['a folder that is gone', { web: true, broken: true }], ['a folder that is gone, and a brochure we made', { web: true, broken: true }, true]]) {
+      const dark = cut(); if (!doc) dark.documents = []; delete dark.properties[0].scan;
+      x = await go(null, dark, { drive }); q = x.page;
+      await q.waitForFunction(() => /We couldn't check the folder/.test((document.querySelector('#oldPrice') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+      check('old price: ' + what + ' is said', [/We couldn't check the folder/.test(await text(q, '#oldPrice')), await q.$eval('#oldPrice', e => e.hidden), (await lines(q)).length, x.errors], [true, false, doc ? 1 : 0, []]);
+      await x.ctx.close();
+    }
 
     // read live from Drive: the line is drawn again with the rows
     x = await go(null, cut(), { drive: { web: true } }); q = x.page; await openKit(q, 'brochure');

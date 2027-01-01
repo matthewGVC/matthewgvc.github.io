@@ -90,14 +90,15 @@
   }
 
   /* ---------- who may add or remove ---------- */
-  /* who-sees.js holds the roles (addFeedback, removeFeedback, calendarReview); a showing's own agents add to theirs */
-  function can(me, cap) { return !!(global.GVC_SEES && me && global.GVC_SEES.can(me, cap)); }
+  /* who-sees.js holds the roles (addFeedback, removeFeedback, calendarReview); a showing's own agents add to theirs, and the listing's (GVC_SEES.onListing) */
+  function can(me, cap, market) { return !!(global.GVC_SEES && me && global.GVC_SEES.can(me, cap, market)); }
   function canAdd(who, ev, deal) {
     if (!who || !who.me || !who.me.role) return false;
     if (who.me.role === 'shared') return false;   // read-only (Q17)
-    if (can(who.me, 'addFeedback')) return true;
+    if (can(who.me, 'addFeedback')) return can(who.me, 'addFeedback', (deal && deal.market) || ev.market || undefined);   // an ops manager in their own markets, as in the database
     var id = who.rosterId;
-    return !!id && ((ev.agent_ids || []).indexOf(id) !== -1 || !!(deal && (deal.agentIds || []).indexOf(id) !== -1));
+    if (deal && who.me.role !== 'team') deal = { agentIds: deal.agentIds };   // a name Asana only suggests counts for an agent alone, as in the database (0093)
+    return !!id && ((ev.agent_ids || []).indexOf(id) !== -1 || !!(global.GVC_SEES && global.GVC_SEES.onListing && global.GVC_SEES.onListing(deal, id)));
   }
   function canRemove(who, fb) { return !!who && !!who.me && (can(who.me, 'removeFeedback') || (!!who.uid && fb.by_user === who.uid)); }
 
@@ -298,8 +299,8 @@
      an event on a closed deal is hidden for an agent by inList, and stays for people who see archived work).
      Only the columns scope and the deal link need: no pitches (an event is tied to a property, never to a pitch), no milestones, scan or Drive state,
      and from the deal's core only the agents' ids. One read of every property, split here into those with a stage and those without. */
-  var PROP_COLS = 'id,slug,label,kind,market,stage,side,dev_project_id,asana_gid,unit:core->>unit,agent_ids:core->agentIds,asana_section:asana->>section,gone:asana->>gone';
-  var PHONE_COLS = ',milestones,cover:de->>cover,suggested:core->suggestedAgentIds';   // read on a phone only: a closing or an exclusive's end on its day, the photo, and whom Asana suggests as its agent
+  var PROP_COLS = 'id,slug,label,kind,market,stage,side,dev_project_id,asana_gid,unit:core->>unit,agent_ids:core->agentIds,suggested:core->suggestedAgentIds,asana_section:asana->>section,gone:asana->>gone';
+  var PHONE_COLS = ',milestones,cover:de->>cover';   // read on a phone only: a closing or an exclusive's end on its day, and the photo
   var DEV_COLS = 'id,slug,label,market,status,archived_at,house_listing_id,homes:facts->homes';   // status: a possible return or finished development isn't live work (who-sees isLive)
   function readJobs() {
     return Promise.all([
@@ -310,7 +311,7 @@
       jobsById = {}; deals = {}; unbuilt = {}; jobList = [];
       all.forEach(function (p) {
         byId[p.id] = p;
-        deals[p.id] = { id: p.id, slug: p.slug, label: p.label, agentIds: p.agent_ids || [], suggested: p.suggested || [], cover: p.cover };
+        deals[p.id] = { id: p.id, slug: p.slug, label: p.label, market: p.market, agentIds: p.agent_ids || [], suggestedAgentIds: p.suggested || [], stage: p.stage || null, cover: p.cover };
       });
       global.GVC_WS.buildJobs({ properties: props, pitches: [], devProjects: r[1] || [] }, today, { archived: true }).forEach(function (j) {
         jobsById[j.id] = j; jobList.push(j);
@@ -376,7 +377,7 @@
     var seen = {};
     events.forEach(function (e) { if (!e.cancelled) (e.agent_ids || []).forEach(function (a) { seen[a] = 1; }); });
     // a phone's days hold closings and exclusives too, so whoever has one can be picked
-    if (PHONE.matches && S) listingDates(nyToday(), dayAt(nyToday(), AHEAD_DAYS), true).forEach(function (x) { deals[x.job.id].agentIds.concat(deals[x.job.id].suggested).forEach(function (a) { seen[a] = 1; }); });
+    if (PHONE.matches && S) listingDates(nyToday(), dayAt(nyToday(), AHEAD_DAYS), true).forEach(function (x) { deals[x.job.id].agentIds.concat(deals[x.job.id].suggestedAgentIds).forEach(function (a) { seen[a] = 1; }); });
     var list = Object.keys(seen).map(function (id) { var a = global.GVC_AGENT && GVC_AGENT(id); return a ? { id: id, name: a.name } : null; }).filter(Boolean)
       .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
     var sel = $('agent');
@@ -425,7 +426,7 @@
   function dateRow(x) {
     var d = deals[x.job.id] || {};
     return '<li class="cal-row end"><a class="cp" href="../job/?listing=' + encodeURIComponent(d.slug || '') + '">' + global.GVC_PHOTO.html({ name: x.job.name, cover: d.cover }, { w: 240 }) +
-      '<span><b data-raw>' + esc(x.job.name) + '</b><small>' + (x.label === 'Contract closing' ? 'Closes' : 'Exclusive ends') + '</small></span>' + (d.agentIds.length || d.suggested.length ? GVC_FACES(d.agentIds.length ? d.agentIds : d.suggested) : '') + '</a></li>';
+      '<span><b data-raw>' + esc(x.job.name) + '</b><small>' + (x.label === 'Contract closing' ? 'Closes' : 'Exclusive ends') + '</small></span>' + (d.agentIds.length || d.suggestedAgentIds.length ? GVC_FACES(d.agentIds.length ? d.agentIds : d.suggestedAgentIds) : '') + '</a></li>';
   }
   function dayAt(k, n) { return new Date(Date.parse(k + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
   function dayName(k, o) { return GVC_WORDS.date(k, Object.assign({ long: true }, o)); }
@@ -435,7 +436,7 @@
   /* the listings whose dates go on the days: the ones the Overview lists (never finished, archived or a purchase; a development's home only with
      an exclusive of its own). Their agents come from `deals`: this page reads the agents' ids, not the whole core a job takes them from */
   function listingDates(today, last, anyone) {
-    var jobs = jobList.filter(function (j) { return j.type !== 'development' && !j.closed && j.stage !== 'Archived' && j.side !== 'buy' && (!j.devProjectId || j.ownListing) && S.inList(j) && (!f.market || j.market === f.market) && (anyone || !f.agent || deals[j.id].agentIds.concat(deals[j.id].suggested).indexOf(f.agent) !== -1); });   // an agent Asana only suggests counts, as on the Overview (who-sees.js, isMine)
+    var jobs = jobList.filter(function (j) { return j.type !== 'development' && !j.closed && j.stage !== 'Archived' && j.side !== 'buy' && (!j.devProjectId || j.ownListing) && S.inList(j) && (!f.market || j.market === f.market) && (anyone || !f.agent || deals[j.id].agentIds.concat(deals[j.id].suggestedAgentIds).indexOf(f.agent) !== -1); });   // an agent Asana only suggests counts, as on the Overview (who-sees.js, isMine)
     return global.GVC_WS.comingUp(jobs, today, Math.round((Date.parse(last) - Date.parse(today)) / 864e5)).soon.filter(function (x) { return x.label === 'Contract closing' || global.GVC_WS.DATE_KEY[x.label] === 'exclusiveExpiresOn'; });
   }
   /* the two weeks, then the days from the one tapped: shows and dates on each */

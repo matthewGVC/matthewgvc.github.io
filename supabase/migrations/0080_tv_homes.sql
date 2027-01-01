@@ -89,7 +89,10 @@ begin
   -- down, its kind and its unit counts, the fields GVC_DEVMS.stageWord reads (never the schedule, hints, dates or facts)
   select coalesce(jsonb_agg(jsonb_build_object(
       'id', d.id, 'slug', d.slug, 'label', d.label, 'market', d.market, 'archived_at', d.archived_at, 'size_band', d.size_band,
-      'status', d.status, 'house_listing_id', d.house_listing_id,
+      'status', d.status,
+      -- only for a house development, as above: on any other the page would take the listing off its stage
+      'house_listing_id', case when d.facts -> 'homes' in ('1'::jsonb, '2'::jsonb)
+        or d.slug in ('304-union-ln', '405-old-bridge-rd', '315-foreman-ave', '308-south-st', '366-north-3rd-street', '401-brown-st', '610-agnes', '619-bradley', '806-riverview-drive') then d.house_listing_id end,
       'milestones', (
         -- done as 0034 gives it; off and inProgress only when true, so an ordinary entry is still { done }
         select coalesce(jsonb_object_agg(k, jsonb_build_object('done', (d.milestones -> k -> 'done') = 'true'::jsonb)

@@ -143,7 +143,7 @@ async function writePiece(o) {
   // only the current version stays at the folder's top (D124); one that couldn't be moved is said (archive.js)
   let moved = [], left = [];
   try {
-    ({ moved, left } = archiveOld({ jobAbs, dir, keep: file, spec, outputs: doc.outputs, allowed: n => labelAllowed(n, o.row.drive_folder) }));
+    ({ moved, left } = archiveOld({ jobAbs, dir, keep: file, spec, tool: o.tool, home: { address: core.address, unit: core.unit, label }, outputs: [doc.output].concat(doc.outputs || []), allowed: n => labelAllowed(n, o.row.drive_folder) }));
   } catch (e) { left = [{ name: null, why: 'unread' }]; }   // the folder couldn't be looked through: said, never swallowed
   const leftMore = Math.max(0, left.length - MAX_LEFT);
   left = left.slice(0, MAX_LEFT);
@@ -196,7 +196,7 @@ function pieceRoute(o) {
         'The ' + spec.words + ' took too long to draw. Nothing was saved; try again.');
     }
     // checked again: drawing takes minutes, and the folder may lead elsewhere by now
-    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc, today, sleep, driveLink: o.driveLink });
+    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, tool: body.tool, row, file: r, doc, today, sleep, driveLink: o.driveLink });
     return { ok: true, path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url, pages: r.pages,
       archived: w.archived, moved: w.moved, left: w.left, leftMore: w.leftMore, folderMade: w.folderMade };
   };

@@ -1,7 +1,7 @@
 /* ============================================================
    ARCHIVE MOVE: only the current version stays at a piece folder's top (spec S18; D124, Matt 2026-11-02, kept 2026-12-31).
 
-     plan({ jobAbs, dir, keep, spec, outputs, allowed, before? })          reads only
+     plan({ jobAbs, dir, keep, spec, outputs, allowed, before?, tool?, home? })   reads only
        → { move: [name], left: [{ name, why }] }
      archiveOld({ the same })
        → { moved: [{ from, to }], left: [{ name, why }] }   (paths relative to the job folder, '/')
@@ -17,6 +17,8 @@
      - anything named like paperwork, never moved and never named. An address can hold such a word ("510 Deal Lake
        Drive"), so this piece's own file moves when its record (documents.outputs, via 'helper') has that name, size and
        date and allowed(name) says the address may carry it (piece.js)
+   A file a person added and marked as current (documents.outputs, via 'added') is known by its Drive id and goes whatever its
+   date, ending or address, unless it has since been given a paperwork or private name: then it stays ('private', never named).
    left: a file that should have gone and didn't, always said. 'stuck' (open on a computer, no permission, no usable Archive)
    is tried again the next time; 'changed' (this piece's own file on such an address, not as the record has it) is a
    person's to move. One file that can't be moved never stops the others.
@@ -26,9 +28,12 @@
 
 const fs = require('fs'), path = require('path');
 const { insideJobPiece } = require('./guard.js');
+const { driveLink } = require('../drive-link.js');
+const { held } = require('../../assets/js/file-marks.js');
 
 const SAME_MS = 2000;   // Drive for Desktop keeps a file's date to within a few milliseconds
 
+function idOf(abs) { const m = /\/file\/d\/([^/]+)/.exec(driveLink(abs, false) || ''); return m ? m[1] : null; }
 function relOf(jobAbs, abs) { return path.relative(jobAbs, abs).split(path.sep).join('/'); }
 function same(a, b) { return String(a || '').toLowerCase() === String(b || '').toLowerCase(); }
 function ms(v) { return typeof v === 'number' ? v : Date.parse(v); }
@@ -55,10 +60,17 @@ function plan(o) {
   const others = siblingPrefixes(o.spec), prefix = (o.spec.prefix + ' - ').toLowerCase(), ext = '.' + o.spec.ext;
   const ours = (o.outputs || []).filter(x => x && x.via === 'helper' && x.path);
   const before = o.before == null ? fs.statSync(o.keep).mtimeMs : o.before;
+  const added = new Set();
+  (o.outputs || []).forEach(x => { if (x && x.via === 'added') (x.files || []).forEach(f => { if (f && f.id) added.add(f.id); }); });
   const move = [], left = [];
   fs.readdirSync(o.dir, { withFileTypes: true }).forEach(d => {
     const name = d.name, low = name.toLowerCase();
-    if (!d.isFile() || isJunk(name) || same(name, 'Archive') || same(name, path.basename(o.keep)) || others.some(x => low.indexOf(x) === 0)) return;
+    if (!d.isFile() || isJunk(name) || same(name, path.basename(o.keep))) return;
+    if (added.size && added.has((o.idOf || idOf)(path.join(o.dir, name)))) {
+      if (held(name, o.home, o.tool) === 'private') left.push({ name: null, why: 'private' }); else move.push(name);
+      return;
+    }
+    if (same(name, 'Archive') || others.some(x => low.indexOf(x) === 0)) return;
     // named like paperwork: only this piece's own, by its record, on an address that may carry the word
     const paper = hasPaperworkWord(name);
     const mine = !paper ? [] : low.indexOf(prefix) === 0 && path.extname(low) === ext && o.allowed && o.allowed(name) ? ours.filter(x => same(lastPart(x.path), name)) : [];

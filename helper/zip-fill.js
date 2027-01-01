@@ -481,7 +481,7 @@ function runOf(d, kind, cmd) {
       const pair = pairOf(e.gid, want);
       if (how === 'fill' && written[pair]) return 'This zip was sent before';
       // asked here, before it is counted, listed or logged as sent: a refusal leaves no trace, and the zip can still go another day
-      try { await r.tells({ method: 'PUT', path: '/tasks/' + e.gid, body: {} }, p => d.call('GET', p)); } catch (x) { throw new Stop('"' + e.label + '" was not sent: ' + (x.said || x.message) + '. Nothing more is sent.'); }
+      try { await r.tells({ path: '/tasks/' + e.gid, body: {} }, p => d.call('GET', p)); } catch (x) { throw new Stop('"' + e.label + '" was not sent: ' + (x.said || x.message) + '. Nothing more is sent.'); }
       count();
       if (how === 'fill') addWritten(d.dir, written, pair, clock().toISOString());   // before the log and the write: at worst a zip is never sent
       log({ event: 'writing', gid: e.gid, name, old: want === null ? ours : null, want, ours, own });

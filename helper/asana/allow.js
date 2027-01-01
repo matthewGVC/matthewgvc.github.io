@@ -237,6 +237,7 @@ function keepPost(raw, projectGid) {
   (raw.custom_fields || []).forEach(cf => {
     const name = spaced(cf.name), v = valueOf(cf);
     if (PROPERTY_TAG.test(name) && v !== null) out.tags = out.tags.concat(Array.isArray(v) ? v : [String(v)]);
+    else if (name === 'Deal Side' && v) out.side = String(v);   // a deal's task put in this project too: posts.js asks whose it is
     else if (name === 'Post Format' && typeof v === 'string') out.format = v;
     else if (name === 'Production Stage' && typeof v === 'string') out.stage = v;
     else if (name === 'Post Link' && typeof v === 'string' && /^https:\/\/\S+$/.test(v.trim())) out.link = v.trim();

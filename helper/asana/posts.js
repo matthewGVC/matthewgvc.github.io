@@ -104,8 +104,10 @@ async function applyPosts(o) {
   // (one of our own side's that left the listing projects, set aside by apply.js, is a post like any other)
   const deals = new Set((await client.select('asana_tasks', { kind: 'listing' }, 'gid,kind,section,fields', { keep: true }))
     .filter(c => c.kind === 'listing' && !(c.section === 'Gone from Asana' && MAP.isGvcListing(c))).map(c => c.gid));
+  // nor is a buyer's or tenant's task a post when no listing line says so but the task does: a line an earlier read stored for it loses its name
+  const clients = new Set(posts.filter(p => p.side && !MAP.isGvcListing({ fields: { 'Deal Side': p.side } })).map(p => p.gid));
   const unlinked = new Set();
-  const rows = posts.filter(p => !deals.has(p.gid)).map(p => {
+  const rows = posts.filter(p => !deals.has(p.gid) && !clients.has(p.gid)).map(p => {
     let job = (p.completedAt && had.get(p.gid)) || null, dev = null;
     const open = p.completedAt && !job ? props.filter(x => !x.created_at || Date.parse(x.created_at) < Date.parse(p.completedAt)) : props;
     if (!job) for (const tag of p.tags) { job = jobFor(tag, open); if (job) break; }
@@ -116,11 +118,13 @@ async function applyPosts(o) {
       due_on: p.dueOn, completed_at: p.completedAt, last_seen: now, property_id: job ? job.id : null, dev_project_id: dev ? dev.id : null };
   });
   const seen = new Set(rows.map(r => r.gid));
-  const gone = cached.filter(c => !seen.has(c.gid) && (c.property_id || c.dev_project_id))
+  const hushed = cached.filter(c => clients.has(c.gid) && c.name !== 'Asana task ' + c.gid)
+    .map(c => ({ gid: c.gid, project_gid: c.project_gid, kind: 'post', name: 'Asana task ' + c.gid, fields: {}, property_id: null, dev_project_id: null }));
+  const gone = cached.filter(c => !seen.has(c.gid) && !clients.has(c.gid) && (c.property_id || c.dev_project_id))
     .map(c => ({ gid: c.gid, project_gid: c.project_gid, kind: 'post', property_id: null, dev_project_id: null }));
   const line = new Map(cached.map(c => [c.gid, c])), changed = rows.filter(r => !sameTask(line.get(r.gid), r));   // each post was written again every half hour
-  // two writes: one upsert must send the same columns on every row
-  for (const set of [changed, gone]) {
+  // three writes: one upsert must send the same columns on every row
+  for (const set of [changed, gone, hushed]) {
     for (let i = 0; i < set.length; i += 500) await client.upsert('asana_tasks', set.slice(i, i + 500), 'gid', { quiet: true });
   }
   return { linked: rows.filter(r => r.property_id || r.dev_project_id).length, unlinked: [...unlinked].sort(), rows };

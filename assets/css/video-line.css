@@ -1,5 +1,6 @@
 /* The shoot, the footage and the video's OK, at the foot of a listing's Photos and Video rows (job-page/video-line.js) */
 .vl:empty{display:none}
+.vl:not(:first-child){margin-top:12px}   /* clear of the buttons above it */
 .vl .d{overflow-wrap:anywhere}
 .vl-note{white-space:pre-line}
 .vl .soon{font-weight:700;color:var(--gvc-warn-ink)}
@@ -9,6 +10,7 @@
 .vl-f label{display:grid;gap:6px;align-content:start;justify-items:start}
 .vl-f .inp{width:100%;min-height:44px}
 .vl-f .vl-wide{grid-column:1/-1}
+.vl-f p.soft{margin:0;font-size:14px}
 .vl-f .fbtn{margin-top:0}
 .vl-f .fbtn .b{min-height:40px}
 @media (max-width:720px){

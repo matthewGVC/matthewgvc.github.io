@@ -5649,6 +5649,7 @@ function part(n) {
     await q.fill('#vlDay', ymd(NOW - 864e5)); await q.click('#vlSave'); await settle(q);
     check('video line: saved, and it reads back', [await say(q, 'video'), sent(x).map(b => [b.p_property, b.p_footage, b.p_note, b.p_ok_by, b.p_seen])], ['A video shoot was on the calendar for DAYFootage: Drive A, folder 3Jonathan Conlon OK\'d the video on DAY, noted by XX.Change', [['p1', 'Drive A, folder 3', null, 'jonathan-conlon', null]]]);
     check('video line: the keyboard is on Change, and no error', [await q.evaluate(() => document.activeElement.id), x.errors], ['vlOpenForm', []]);
+    check('video line: clear of the buttons above it', await q.$$eval('.vl', v => v.filter(e => e.getClientRects().length && e.previousElementSibling).every(e => e.getBoundingClientRect().top - e.previousElementSibling.getBoundingClientRect().bottom >= 8)), true);
     if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/video-saved.png', fullPage: true });
     await x.ctx.close();
 

@@ -453,7 +453,7 @@ function createWriter(o) {
     if (a.kind === 'step') {
       const hit = madeSince(await named(await placeOf(await devOf(a), a.value), a.value.name), a.sent_at);
       if (hit.length && !hit[0].completed) await keepNew(a, a.value, hit[0].gid, datesOf(hit[0]));
-      return hit.length ? done(a, added(hit[0])) : failed(a, S.maybeAdded);
+      return hit.length ? done(a, added(hit[0], hit[0].completed)) : failed(a, S.maybeAdded);   // found: the page doesn't draw a finished one as open
     }
     if (a.kind === 'line') {
       const t = await call('GET', '/tasks/' + enc(a.task_gid) + '?opt_fields=' + LINE_READ), now = lineOf(t);

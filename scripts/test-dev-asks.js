@@ -227,7 +227,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
 
   for (const completed of [false, true]) {
     const k = set({ asks: [Object.assign({}, N, { status: 'working', sent_at: new Date(NOW - 8000).toISOString() })], dev: KD() }); k.A.tasks.z = { gid: 'z', name: 'Order tile', parent: { gid: 'ph' }, created_at: new Date(NOW - 7000).toISOString(), due_on: '2027-02-05', completed }; await k.w.run();
-    check('a new step found after a restart, ' + (completed ? 'finished already: not kept as open' : 'still open: on our copy'), [k.row().status, k.db.tables.dev_projects[0].schedule.tasks.some(t => t.gid === 'z')], ['done', !completed]);
+    check('a new step found after a restart, ' + (completed ? 'finished already: not kept as open' : 'still open: on our copy'), [k.row().status, k.row().result, k.db.tables.dev_projects[0].schedule.tasks.some(t => t.gid === 'z')], ['done', completed ? { gid: 'z', found: true } : { gid: 'z' }, !completed]);
   }
   /* the restart, the age, the switch, the caps */
   const half = (o, x) => go(Object.assign({ asks: [Object.assign({ status: 'working', started_at: new Date(NOW - 9000).toISOString() }, o)] }, x)), SENT = new Date(NOW - 8000).toISOString();

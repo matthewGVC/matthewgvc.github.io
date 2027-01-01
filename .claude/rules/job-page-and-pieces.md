@@ -82,3 +82,5 @@ where it is put right, and are never repeated in the Facts card. `GVC_WS.elliman
 gone from there); that page only shows the listing, so its link says "See it on Elliman", never "change it". Nothing is written to Elliman.
 On a listing linked to Elliman its price, beds, baths and size follow Elliman (`GVC_FACTS.homeOf`), so the row and the Errors line (M3, M4) give the same instruction: change Asana to match,
 and if Elliman is the wrong one, change it there first. Those two lines carry both links.
+
+A home for sale and for rent at once has one task in Asana: when its Sale/Rent is the other deal, its Current Price is said as that deal's ("Asana has the rent, $29,995 a month") and is never counted or offered to be changed (`otherDeal`, as the Errors page's price line has it).

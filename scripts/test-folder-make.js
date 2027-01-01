@@ -6,6 +6,7 @@
      node scripts/test-folder-make.js
    ============================================================ */
 'use strict';
+require('./pretend-clock.js').pin('2026-12-21T15:00:05Z');   // the words below hold fixed dates, so the day is fixed too
 
 const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
 

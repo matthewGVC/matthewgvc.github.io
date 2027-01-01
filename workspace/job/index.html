@@ -497,6 +497,9 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
   #stagesCard > .card-h > .sa{order:4;grid-column:1/-1;justify-self:start}
   #stagesCard .sa-trig{min-height:44px;padding-left:0;color:var(--gvc-link);font-size:1rem;font-weight:600}
   #stagesCard > .bars ~ *{order:5}
+  #stagesCard:has(#stageAway) > #stageLineHost{order:4;margin:0 0 6px}   /* a shut button's reason is right under it */
+  #stagesCard:has(#stageAway) > .card-h > #allDates{order:5}
+  #stagesCard .sa-trig[disabled]{color:var(--ink-soft)}
   #stagesCard > .bars-f{order:3;margin:8px 0 4px;font-size:.875rem}
   #firstStage{display:none}   /* its day is on its own line */
   .h-s{font-size:1rem}

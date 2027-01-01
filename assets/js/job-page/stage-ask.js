@@ -46,7 +46,7 @@
    alone). An archived pitch then offers "Bring the pitch back" (to Leads, loud), unless Matt archived it or its home is live again. With only the second offered the sheet still opens on its row, never straight on the
    confirm step, and the card's own "Moved on? Change the stage in Asana" stays; it is hidden only while "We won it" is offered here.
 
-   Is it ready to list? (0078, ask_house): a new house in New Jersey has one Asana task, in TJ New Dev until it is finished. This moves that task to In Prep to
+   Is it ready to list? (0079, ask_house): a new house in New Jersey has one Asana task, in TJ New Dev until it is finished. This moves that task to In Prep to
    List; no second one is made. It is the only move a house being built has, so the sheet opens on its confirm step. A house of a two-house lot has it in its
    Stages and dates card; a development that is one house has no such card yet, so its page draws a small box by the schedule (houseBox) with the same hosts.
    Afterwards the other moves come, with "It's still being built" last: the way back to TJ New Dev. Its stage is In Prep before and after, so the
@@ -131,7 +131,7 @@
     'pitch-lost': { label: 'We didn\'t get it', says: function (n) { return 'We didn\'t get ' + n + '. It is archived here.'; }, yes: 'Yes, we didn\'t get it', did: 'said we didn\'t get it', trigger: 'How did the pitch go?' },
     'pitch-mistake': { label: 'It was added by mistake', says: function (n) { return n + ' was added by mistake. It is archived here and nothing is deleted. In a few minutes the same home can be added again.'; }, yes: 'Yes, it was a mistake', did: 'said it was added by mistake', trigger: 'How did the pitch go?' },
     'pitch-back': { label: 'Bring the pitch back', says: function (n) { return n + ' is a pitch again. Its task goes back to Leads in Asana, and Asana may add teammates to it and email them.'; }, yes: 'Yes, bring it back', did: 'brought the pitch back', trigger: 'Bring the pitch back' },
-    /* a new house (0078): out of TJ New Dev once it is ready, and back there when that was too soon */
+    /* a new house (0079): out of TJ New Dev once it is ready, and back there when that was too soon */
     'ready-to-list':  { label: 'It\'s ready to list', small: 'It goes to In Prep to List.', says: function (n) { return n + ' is ready to list. Its task in Asana goes from TJ New Dev to In Prep to List.'; }, yes: 'Yes, it\'s ready', did: 'said it\'s ready to list', trigger: 'Is it ready to list?' },
     'still-building': { label: 'It\'s still being built', small: 'It goes back to TJ New Dev.', says: function (n) { return n + ' is still being built. Its task goes back to TJ New Dev in Asana. We don\'t know yet whether Asana emails anyone or changes its checklist when that happens.'; }, yes: 'Yes, put it back', did: 'put it back with the houses being built' },
     'deal-fell-through': { label: 'The deal fell through', small: 'It goes back to Active.', trigger: 'Did the deal fall through?', yes: 'Yes, the deal fell through', did: 'marked the deal as fallen through',

@@ -51,7 +51,7 @@
        Three refusals are theirs alone, before anything is sent: the market is off, the house is still being built, or its task is on ND
        Pipeline too. (A task that is not in its market's own listings project is refused in every market.) That last one of
        the three is let through once the file also says "pipeline": true (row 'stage-write-pipeline').
-       A new house's own two moves ('ready-to-list' and 'still-building', migration 0078) are the exception to the second: they move its one task
+       A new house's own two moves ('ready-to-list' and 'still-building', migration 0079) are the exception to the second: they move its one task
        between TJ New Dev and In Prep to List, tested on the task as Asana has it now, and only for a house of a New Jersey development.
      - Back to In Prep to be relisted (R11b, migration 0053): 'to-prep' moves an Active listing's task into In Prep to List, only where the file
        also says "prep": ["NYC"] (row 'stage-write-prep', 'on:NYC'), and only while Asana adds no second checklist: its Exclusive Date is

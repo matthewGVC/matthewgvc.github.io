@@ -5399,7 +5399,7 @@ function part(n) {
     check('steps: a refusal is one plain sentence, with the step still open', [await text(p, '.st-bad'), await circles().then(c => c.length)], ['That is a lot of steps in an hour. Try again later, or tick it in Asana.', 3]);
     await t.ctx.close();
     t = await open(browser, { path: DEV, rows: R({ rows: [ROW({ id: 'f', status: 'failed', value: { done: false }, seen: null, error: 'someone has changed it in Asana since. Change it there' }), ROW({ asked_at: iso(now - 9e4), done_at: iso(now - 8e4) })] }) }); p = t.page;
-    await p.click('[data-phase="__finished"]');
+    check('steps: an Undo that failed opens the finished steps, so that it is seen', await p.$eval('[data-phase="__finished"]', b => b.getAttribute('aria-expanded')), 'true');
     check('steps: an Undo that failed says why, under Finished steps', (await lines()).slice(-1), ['Asana could not be updated: someone has changed it in Asana since. Change it there.']);
     await t.ctx.close();
 

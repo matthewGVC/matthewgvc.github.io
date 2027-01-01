@@ -198,7 +198,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   t.asks[0].status = 'working'; t.asks[0].step = 'folder'; await p.waitForTimeout(300);
   check('it moves by itself', await p.$$eval('.ds-steps li', x => x.map(e => e.dataset.state)), ['done', 'doing', 'later']);
   Object.assign(t.asks[0], { status: 'done', dev_project_id: 'x' }); await p.waitForTimeout(300);
-  check('done, no date, two houses', [await text(p, '#dsAsk'), await p.$eval('#dsAsk a.b', a => a.getAttribute('href'))], ['30 Sample Ln is ready Its Asana project waits. Make it from its page when the schedule is ready. Add the two houses to TJ New Dev in Asana, as “30 Sample Ln - 1” and “30 Sample Ln - 2”. They join this page by themselves. Open its page', '../job/?dev=12-sample-st']);
+  check('done, no date, two houses', [await text(p, '#dsAsk'), await p.$eval('#dsAsk a.b', a => a.getAttribute('href'))], ['30 Sample Ln is ready Its Asana project waits. Make it from its page when the schedule is ready. Then make each house’s task in TJ New Dev, also from its page. Open its page', '../job/?dev=12-sample-st']);
   check('no page errors after all of it', t.errors, []);
   await t.ctx.close();
 
@@ -275,8 +275,8 @@ const FINE = { wide: false, small: [], narrow: [] };
   const states = [
     ['11-working', ask({ status: 'working', step: 'folder', start_on: '2027-03-01' }), {}, '12 Sample St You can leave this page. Its page Made Its folder Being made Its Asana project Next'],
     ['12-asana-slow', ask({ status: 'working', step: 'making', start_on: '2027-03-01', sent_at: ago(4 * 60000) }), {}, '12 Sample St Asana is still making the project. This can take a while. You can leave this page. Its page Made Its folder Made Its Asana project Being made'],
-    ['13-done', ask({ status: 'done', step: 'making', start_on: '2027-03-01', project_gid: '1', dev_project_id: 'x' }), {}, '12 Sample St is ready Add it to Single Family Homes in Asana. Add the house to TJ New Dev in Asana. It joins this page by itself. Open its page'],
-    ['14-done-no-date', ask({ status: 'done', step: 'folder', dev_project_id: 'x' }), {}, '12 Sample St is ready Its Asana project waits. Make it from its page when the schedule is ready. Add the house to TJ New Dev in Asana. It joins this page by itself. Open its page'],
+    ['13-done', ask({ status: 'done', step: 'making', start_on: '2027-03-01', project_gid: '1', dev_project_id: 'x' }), {}, '12 Sample St is ready Add it to Single Family Homes in Asana. Then make the house’s task in TJ New Dev, also from its page. Open its page'],
+    ['14-done-no-date', ask({ status: 'done', step: 'folder', dev_project_id: 'x' }), {}, '12 Sample St is ready Its Asana project waits. Make it from its page when the schedule is ready. Then make the house’s task in TJ New Dev, also from its page. Open its page'],
     ['15-refused', ask({ status: 'failed', step: 'ready', start_on: '2027-03-01', sent_at: ago(60000), message: R.refusedBy[403] }), {}, '12 Sample St Asana refused, so no project was made. Asana doesn’t let this account use the template. Ask Matt. Its page Made Its folder Made Its Asana project Not made Try again Put this away'],
     ['16-stopped', stopped(), {}, '12 Sample St Nothing was sent to Asana. Google Drive isn’t there, so its folder wasn’t made. Try again later. Its page Made Its folder Not made Its Asana project Not made Try again Put this away'],
     ['17-cap', ask({ status: 'failed', step: 'check', start_on: '2027-03-01', message: R.cap }), {}, '12 Sample St Nothing was sent to Asana. Three projects were made today, which is the limit. Try again tomorrow. Its page Not made Its folder Not made Its Asana project Not made Try again Put this away'],

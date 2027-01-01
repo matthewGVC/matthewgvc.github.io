@@ -66,6 +66,8 @@
       '<button class="b sm primary" type="button" data-step-yes="' + ctx.esc(t.gid) + '"' + (st.away ? ' disabled aria-describedby="dvAway"' : st.busy || preview(ctx) ? ' disabled' : '') + '>Mark it done</button><button class="b sm" type="button" data-step-no>Cancel</button>' +
       (preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : '') + '</div>' + (st.msg[t.gid] ? standing(ctx, t.gid) : '');
   }
+  /* something to say under this step that a shut phase would hide */
+  function news(ctx, t) { return isDev(ctx) && ready(ctx) && !(t.completed && st.undoing === t.gid) ? standing(ctx, t.gid) : ''; }
   function said(ctx) {
     if (!isDev(ctx) || !ready(ctx)) return '';
     if (st.undoing) {   // the step is among the finished ones, in a shut band: how its Undo goes is said up here
@@ -130,6 +132,23 @@
     }, was ? global.__stepPollMs || 5000 : global.__stepSlowMs || MIN);
   }
 
+  /* no answer heard, or the server in trouble: the ask may be saved, and the desktop app works it. Stopped before it was sent: the reason */
+  function lost(e) { return !(e && e.signIn) && !/^Couldn't reach sign-in/.test((e && e.message) || '') && !(e && e.status && e.status < 500); }
+  function why(e) { return lost(e) ? 'No answer came back, so it may have been sent. Load the page again to see.' : e.status ? global.GVC_ASANA_FIX.stepSaid(e) : e.message; }
+  /* after a lost answer the asks are read once more: one that did arrive is followed like any other */
+  function found(ctx, gid, redraw) {
+    var mine = st, was = newest(gid);
+    return reads(ctx).then(function (rows) {
+      if (st !== mine || st.busy) return;
+      var w = (rows || []).filter(function (x) { return String(x.task_gid) === String(gid); })[0];
+      if (!w || (was && w.id === was.id)) return;
+      mine.rows = rows; delete mine.msg[gid]; if (mine.open === gid) mine.open = null;
+      if (w.status === 'done') { mine.last = w; if (isDev(ctx)) lay(ctx, w); }
+      if (isDev(ctx) && JP.redraw) JP.redraw(); else redraw();
+      follow(ctx, redraw);
+    }, function () { /* still no answer: what was said stays */ });
+  }
+
   function send(ctx, gid, fn, args, redraw) {
     if (st.busy || preview(ctx)) return Promise.resolve();
     var mine = st;
@@ -141,7 +160,8 @@
       if (w) mine.rows.unshift(w);
       redraw(); follow(ctx, redraw); if (ok) land(ctx);
     }, function (e) {
-      var ok = still(); st.busy = null; st.msg[gid] = global.GVC_ASANA_FIX.stepSaid(e); redraw(); if (ok) land(ctx);
+      var ok = still(); st.busy = null; st.msg[gid] = why(e); redraw(); if (ok) land(ctx);
+      if (lost(e)) return found(ctx, gid, redraw);
     });
   }
   /* a slow reply takes the focus only from nowhere: the page, a card's own button (where it went as the pressed one was drawn again), or a line like its own */
@@ -189,9 +209,9 @@
   /* drawn shut because the desktop app is quiet: the card says why, once */
   function quiet(ctx) { return isDev(ctx) && ready(ctx) && st.away && ((ctx.row.schedule || {}).tasks || []).some(function (t) { return !t.completed || undoable(t.gid); }); }
   function live(ctx) { return isDev(ctx) && ready(ctx) && st.on; }
-  return { mark: mark, under: under, said: said, quiet: quiet, live: live, wire: wire, folder: folder, wireFolder: wireFolder };
+  return { mark: mark, under: under, news: news, said: said, quiet: quiet, live: live, wire: wire, folder: folder, wireFolder: wireFolder };
   }
 
   var dev = unit(), home = unit();
-  JP.stepAsk = { mark: dev.mark, under: dev.under, said: dev.said, quiet: dev.quiet, live: dev.live, wire: dev.wire, folder: home.folder, wireFolder: home.wireFolder };
+  JP.stepAsk = { mark: dev.mark, under: dev.under, news: dev.news, said: dev.said, quiet: dev.quiet, live: dev.live, wire: dev.wire, folder: home.folder, wireFolder: home.wireFolder };
 })(window);

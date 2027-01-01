@@ -199,6 +199,7 @@ function createDevMaker(o) {
   }
   /* whoever asked may still ask: a request can wait for days while the computer is off. Try again makes it the ask of whoever presses it (0081) */
   async function asker(req) {
+    mayGo(req);   // switched off is said first: it is so whoever asked
     let ok; try { ok = !!req.asked_by && await stillMay(db, { user_id: req.asked_by }, req.market); } catch (e) { throw stop(F.SAY.noRecords); }
     if (!ok) throw stop(F.SAY.person);
   }

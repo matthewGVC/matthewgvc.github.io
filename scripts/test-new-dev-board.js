@@ -51,7 +51,7 @@ const DEVS = [
   { id: 'd4', slug: 'union', label: '304 Test St', market: 'NJ', status: 'active', version: 1, folder_state: 'linked', facts: { kind: 'sfh' }, milestones: {}, overview: {} },
   { id: 'd5', slug: 'south', label: '308 Test St', market: 'NJ', status: 'finished', version: 1, folder_state: 'unlinked', facts: { kind: 'sfh' },
     milestones: { landClosed: done(), closedOut: done('2026-08-01') }, overview: {} },
-  { id: 'd6', slug: 'amalfi', label: 'Amalfi Test', market: 'NJ', status: 'dormant', version: 1, folder_state: 'linked', facts: {}, milestones: {}, overview: {} },
+  { id: 'd6', slug: 'amalfi', label: 'Amalfi Test', market: 'NJ', status: 'dormant', version: 1, folder_state: 'linked', facts: {}, milestones: {}, overview: { open: [{ on: dayOff(-20), label: 'Permits' }, { on: dayOff(-10), label: 'Plans' }] } },
   { id: 'd7', slug: 'westwood', label: 'Westwood Test', market: 'NJ', status: 'active', archived_at: '2026-06-01T00:00:00Z', version: 1, folder_state: 'linked', facts: {}, milestones: {}, overview: {} }
 ];
 const mon = d => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1] + ' ' + d.slice(0, 4);
@@ -183,6 +183,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('no units: says so', union.units, 'Units not set');
 
     const south = await rowOf(p, 'south');
+    check('paused or finished: nothing is called late', await page.evaluate(() => [...document.querySelectorAll('[data-group="paused"] .nd-row, [data-group="finished"] .nd-row')].filter(r => /overdue|steps late/.test(r.textContent)).map(r => r.dataset.slug)), []);
     check('308 South: finished (in its state, folded), and Done', [south.state, south.group, south.segs[5]], ['NJ', 'finished', 'done']);
 
     check('each state\'s under-way list is open and visible (a titled card would fold, and these never do)', await p.evaluate(() => [...document.querySelectorAll('.nd-group[data-group="active"]')].map(g => [g.classList.contains('cz-shut'), g.getBoundingClientRect().height > 100])), [[false, true], [false, true]]);

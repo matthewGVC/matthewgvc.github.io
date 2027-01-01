@@ -264,8 +264,9 @@
     var out = [], house = req.kind === 'house' || req.kind === 'two';
     if (req.project_gid) out.push('Add it to ' + (house ? 'Single Family Homes in Asana.' : req.kind ? 'Multi-Unit in Asana.' : 'Single Family Homes or Multi-Unit in Asana, whichever it is.'));
     else out.push('Its Asana project waits. Make it from its page when the schedule is ready.');
-    if (req.ask === 'new' && req.kind === 'house' && !req.listing_id) out.push('Add the house to TJ New Dev in Asana. It joins this page by itself.');
-    if (req.ask === 'new' && req.kind === 'two') out.push('Add the two houses to TJ New Dev in Asana, as “' + req.address + ' - 1” and “' + req.address + ' - 2”. They join this page by themselves.');
+    // the house's own task is made on the development's page, which looks for one in Asana first; only New Jersey has a list for them
+    if (req.ask === 'new' && req.market === 'NJ' && req.kind === 'house' && !req.listing_id) out.push('Then make the house’s task in TJ New Dev, also from its page.');
+    if (req.ask === 'new' && req.market === 'NJ' && req.kind === 'two') out.push('Then make each house’s task in TJ New Dev, also from its page.');
     return out;
   }
   function stateOf(req, o) {

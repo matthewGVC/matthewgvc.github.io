@@ -15,7 +15,7 @@ function page(o) {
   const calls = [], drawn = { n: 0 }, w = { document: { querySelector: () => null, getElementById: () => null }, GVC_ASANA_FIX: FX, __stepPollMs: 15, __stepSlowMs: o.slow, GVC_JP: { redraw: () => { drawn.n++; } }, setTimeout, clearTimeout, Promise };
   w.GVC_PROPS = { call: (p, init) => { calls.push([p, init]);
     if (o.down && /asana_writes/.test(p)) { o.down--; return Promise.reject(new Error('offline')); }
-    if (/\/rpc\//.test(p)) return o.refuse ? Promise.reject(new Error(o.refuse)) : Promise.resolve(o.answer);
+    if (/\/rpc\//.test(p)) return o.refuse ? Promise.reject(o.refuse.message ? o.refuse : Object.assign(new Error(o.refuse), { status: 400 })) : Promise.resolve(o.answer);
     const ans = (/sync_state/.test(p) ? [o.sw === undefined ? { kind: 'step-write', ok: true, checked_at: ago(1), detail: 'on:NYC,NJ' } : o.sw].filter(Boolean) : /sync_runs/.test(p) ? [{ started_at: o.read || ago(20) }] : JSON.parse(JSON.stringify(o.rows || [])));
     return /asana_writes/.test(p) && o.hold ? o.hold.then(() => ans) : Promise.resolve(ans); } };
   w.window = w; vm.runInNewContext(SRC, w);
@@ -54,6 +54,15 @@ const press = (p, k) => { const h = host(p.A, p.c); p.A.wire(h, p.c, p.draw); if
 
   p = await open({ refuse: 'busy' }); press(p, 'data-step:5'); await press(p, 'data-step-yes:5');
   check('a refusal is said in plain words', /on its way to Asana already/.test(p.A.under(p.c, p.t[0])), true);
+  // no answer to the press: it may have been sent, so never "did not go through", and one that did arrive is found and followed
+  for (const [name, e] of [['the line dropped', new TypeError('Failed to fetch')], ['the server in trouble', Object.assign(new Error('x'), { status: 504 })]]) {
+    p = await open({ refuse: e, rows: [] }); press(p, 'data-step:5'); await press(p, 'data-step-yes:5');
+    check('no answer, ' + name + ': it may have been sent', [/it may have been sent\. Load the page again/.test(p.A.under(p.c, p.t[0])), /did not go through/.test(p.A.under(p.c, p.t[0]))], [true, false]); }
+  { const q = { refuse: new TypeError('Failed to fetch'), rows: [] }; p = await open(q); press(p, 'data-step:5'); q.rows = [row]; await press(p, 'data-step-yes:5'); await wait(5);
+    check('no answer, but the ask is there: it says where it is', [/Going to Asana/.test(p.A.under(p.c, p.t[0])), /may have been sent/.test(p.A.under(p.c, p.t[0]))], [true, false]);
+    q.rows = [tick({ done_at: ago(0), asked_at: ago(0) })]; await wait(50); check('...and is followed until it is done', p.t[0].completed, true); }
+  p = await open({ refuse: Object.assign(new Error('You were signed out. Sign in again.'), { signIn: true }) }); press(p, 'data-step:5'); await press(p, 'data-step-yes:5');
+  check('signed out: it says so', /You were signed out\. Sign in again\./.test(p.A.under(p.c, p.t[0])), true);
   p = await open({}, dev({ me: { role: 'owner', preview: 'ops' } })); press(p, 'data-step:5'); press(p, 'data-step-yes:5'); await wait(5);
   check('View as sends nothing', [p.calls.some(c => /rpc/.test(c[0])), /Preview only/.test(p.A.under(p.c, p.t[0]))], [false, true]);
 

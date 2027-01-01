@@ -60,10 +60,13 @@
     // an optional step ("… (if applicable)") is never overdue and never what's next (as GVC_WS.devJob)
     var open = (ov.open || []).filter(function (x) { return x && x.on && x.label && !/\(if applicable\)/i.test(x.label); });
     var ahead = open.filter(function (x) { return day(x.on) >= today; })[0];
+    // paused, finished or archived: nothing is late there, as the headline and the emails have it
+    var still = !!row.archived_at || !!j.status && j.status !== 'active';
+    if (still && j.next && j.next.overdue) j.next = Object.assign({}, j.next, { overdue: false });
     return Object.assign(j, {
       status: row.archived_at ? 'archived' : j.status, closed: false, phases: M.phases(row),
       town: (row.facts || {}).town || '', unitsWord: unitsWord(row, j.units),
-      overdue: open.length ? open.filter(function (x) { return day(x.on) < today; }).length : j.next && j.next.overdue ? 1 : 0,
+      overdue: still ? 0 : open.length ? open.filter(function (x) { return day(x.on) < today; }).length : j.next && j.next.overdue ? 1 : 0,
       upcoming: ahead ? { label: String(ahead.label).trim(), on: day(ahead.on) } : j.next && j.next.on && !j.next.overdue ? j.next : null
     });
   }

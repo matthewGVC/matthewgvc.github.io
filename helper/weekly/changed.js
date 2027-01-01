@@ -79,20 +79,30 @@ function cleanNames(jobs, rows) {
     : flagged[j.id] && / - /.test(j.name || '') ? Object.assign({}, j, { name: j.name.split(' - ')[0] }) : j);
 }
 /* one street name in two towns: each says its town. Where the town doesn't tell homes apart (New York) or only one is known, nothing is added.
-   A development, its house and its homes are one place, so they share its town; one town spelled two ways is written one way, the shortest */
+   A development, its house and its homes are one place, so they share its town; one town spelled two ways is written one way, the shortest.
+   What follows the address in a task's name is saved as its city when Asana's own field is empty, and that can be a person's name: it counts only when it is a town we
+   already hold, from that field, from Elliman (a home with no task) or on a development */
+const HOOD = '\ud83d\udccd City/Hood';
+/* a town as it is written: no state, zip or stray marks, and not in capitals; '' when nothing is left */
+function townName(t) {
+  const x = String(t == null ? '' : t).replace(/\b(?:N\.?\s?J|N\.?\s?Y|F\.?\s?L)\b\.?|\b(?:new jersey|new york|florida)\b|\b\d{5}(?:-\d{4})?\b/gi, ' ').replace(/\s+/g, ' ').replace(/^[^A-Za-z]+|[^A-Za-z.)]+$/g, '').replace(/^\.+$/, '');
+  return !/[A-Za-z]/.test(x) ? '' : x === x.toUpperCase() || x === x.toLowerCase() ? x.toLowerCase().replace(/(^|[\s-])[a-z]/g, c => c.toUpperCase()) : x;
+}
 function ownNames(jobs, rows) {
   const core = {}, kin = {}, devOf = {}, facts = {}, by = {}, key = n => String(n || '').trim().toLowerCase();
-  const real = t => { const x = String(t || '').trim(); return /^(NJ|NY|FL)\.?$/i.test(x) ? '' : x; };   // a state is no town
-  const own = id => real((core[id] || {}).town) || real((core[id] || {}).city);
+  const known = [].concat((rows.properties || []).map(p => ((p.asana || {}).fields || {})[HOOD] || (p.asana_gid || (p.asana || {}).name ? '' : (p.core || {}).town || (p.core || {}).city)),
+    (rows.devProjects || []).map(d => (d.facts || {}).town), jobs.map(j => j.type === 'development' ? (j.facts || {}).town : '')).map(townName).filter(Boolean);
+  const held = t => { const x = townName(t); return x && known.some(k => PL.sameTown(k, x)) ? x : ''; };
+  const own = id => held((core[id] || {}).town) || held((core[id] || {}).city);
   const ties = (dev, id) => { devOf[id] = dev; (kin[dev] = kin[dev] || []).push(id); };
   jobs.forEach(j => { if (j.type === 'development') facts[j.id] = j.facts || {}; });
   (rows.devProjects || []).forEach(d => { facts[d.id] = facts[d.id] || d.facts || {}; if (d.house_listing_id) ties(d.id, d.house_listing_id); });   // its own house speaks first
-  (rows.properties || []).forEach(p => { core[p.id] = p.core || {}; if (p.dev_project_id && !devOf[p.id]) ties(p.dev_project_id, p.id); });
-  const devTown = id => real((facts[id] || {}).town) || (kin[id] || []).map(own).filter(Boolean)[0] || '';
+  (rows.properties || []).forEach(p => { core[p.id] = p.core || {}; if (p.dev_project_id && devOf[p.id] !== p.dev_project_id) ties(p.dev_project_id, p.id); });
+  const devTown = id => townName((facts[id] || {}).town) || (kin[id] || []).map(own).filter(Boolean)[0] || '';
   const townOf = (j, dev) => !MK.townMatters(j.market || (dev || {}).market) ? '' : dev ? devTown(dev.id) || own(j.id) : j.type === 'development' ? devTown(j.id) : (devOf[j.id] && devTown(devOf[j.id])) || own(j.id);
   const note = (j, dev) => { const t = townOf(j, dev); if (t) (by[key(j.name)] = by[key(j.name)] || []).push(t); };
   jobs.forEach(j => { note(j); (j.homes || []).forEach(h => note(h, j)); });
-  const plain = (a, b) => /^[a-z]/.test(a) - /^[a-z]/.test(b) || a.length - b.length || (b !== b.toUpperCase()) - (a !== a.toUpperCase()) || (a < b ? -1 : a > b ? 1 : 0);
+  const plain = (a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
   const named = (j, dev) => {
     const t = townOf(j, dev), l = by[key(j.name)] || [];
     return t && l.some(x => !PL.sameTown(x, l[0])) ? Object.assign({}, j, { name: j.name + ', ' + l.filter(x => PL.sameTown(x, t)).sort(plain)[0], baseName: j.name }) : j;

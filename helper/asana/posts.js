@@ -21,6 +21,7 @@
    Every post is cached in asana_tasks as kind 'post' (only read here; D77 was lifted 2026-11-03 and edits go through asana-write.js): name, section,
    due_on, completed_at and { tags, format, stage, link } in fields. A post that has left
    the project keeps its row but loses its job, so it stops being counted.
+   A task that is a listing project's too is no post here: its listing line stays as it is.
    Writes nothing to Asana; touches no job row.
    ============================================================ */
 'use strict';
@@ -29,6 +30,7 @@ const allow = require('./allow.js');
 const { sameTask } = require('./same-task.js');
 const A = require('../../assets/js/address-aliases.js');
 const GP = require('../../assets/js/places.js');
+const MAP = require('../../assets/js/asana-map.js');
 
 const ROUTINES = /tasks?\s*&\s*routines/i;
 
@@ -98,8 +100,12 @@ async function applyPosts(o) {
   const devs = await client.select('dev_projects', {}, 'id,label');
   const cached = await client.select('asana_tasks', { kind: 'post' }, 'gid,project_gid,kind,section,name,fields,due_on,completed_at,property_id,dev_project_id', { keep: true });
   const had = new Map(cached.filter(c => c.property_id).map(c => [c.gid, props.find(p => p.id === c.property_id)]));
+  // a listing project's task that is also in this project keeps its listing line, and its Deal Side with it: a buyer's or tenant's task can carry a client's name
+  // (one of our own side's that left the listing projects, set aside by apply.js, is a post like any other)
+  const deals = new Set((await client.select('asana_tasks', { kind: 'listing' }, 'gid,kind,section,fields', { keep: true }))
+    .filter(c => c.kind === 'listing' && !(c.section === 'Gone from Asana' && MAP.isGvcListing(c))).map(c => c.gid));
   const unlinked = new Set();
-  const rows = posts.map(p => {
+  const rows = posts.filter(p => !deals.has(p.gid)).map(p => {
     let job = (p.completedAt && had.get(p.gid)) || null, dev = null;
     const open = p.completedAt && !job ? props.filter(x => !x.created_at || Date.parse(x.created_at) < Date.parse(p.completedAt)) : props;
     if (!job) for (const tag of p.tags) { job = jobFor(tag, open); if (job) break; }

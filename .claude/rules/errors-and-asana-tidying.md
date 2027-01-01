@@ -53,3 +53,5 @@ and checklist until the new task has its own. The app never moves a listing to a
 A listing tied to the wrong Elliman listing has **Unlink from Elliman** in the Relink Elliman picker (`untie` in `assets/js/match-link.js`). It clears what came from that
 listing and remembers the pair in `core.notDe`, so no sync ties the two again (`untied` in `helper/de/apply.js`, and `helper/dev-units.js`). A listing given another Asana task is read at the
 next half-hourly sync (`relinked` in `helper/asana-sync.js`, 20 at most).
+
+**Client names and the sync's record**: marketing can read a run's record, and a buyer's or tenant's task can carry a client's name. The unlinked list and the two "development not sure" notes name only our own side's tasks. A buyer's or tenant's task of a home we know is said by our own home and the task's number; any other by its number, with no town read from its name. Such a task keeps its listing line, and its Deal Side, when it is also in a loose-task project or the Social Media one, and is never a development's loose task (`otherSide` in `apply.js`, `deals` in `posts.js`).

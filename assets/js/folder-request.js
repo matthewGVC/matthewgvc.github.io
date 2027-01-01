@@ -197,6 +197,12 @@
     return tail || address.slice(street.length).replace(/^[\s-]+/, '') || spare.join(' ');
   }
   // what to do about it, the same words on the page and from the desktop app. It never says only to take the words out: they may be the unit
+  /* a house said by its number, wherever it was typed: "12 Elm St (House 2)", "12 Elm St - House 2", "House 2" or a bare "2" in Unit →
+     { n, address: the street without it, said: the word was written }, else null. A bare number may be an apartment: only a place known to have houses tells */
+  function houseOf(h) {
+    var IN = /[\s,(-]*\bhouse\s*#?\s*(\d{1,2})\b\s*\)?\s*$/i, a = tidy(h && h.address), m = IN.exec(a), u = m ? null : /^(house\s*)?#?\s*(\d{1,2})$/i.exec(tidy(h && h.unit));
+    return m ? { n: +m[1], address: a.slice(0, m.index), said: true } : u && a ? { n: +u[2], address: a, said: !!u[1] } : null;
+  }
   function isHouse(extra) { return /^\(\s*house\b/i.test(extra || ''); }
   function extraSay(extra, town) {
     if (/\(\s*rental\s*\)/i.test(extra)) return 'The address says Rental. Choose Rental, or take (Rental) out.';
@@ -272,6 +278,6 @@
 
   var STATES = { waiting: 'Waiting to be made', working: 'Making the folder', done: 'Made', failed: 'Not made' };
 
-  return { tidy: tidy, rowOf: rowOf, unsure: unsure, isHouse: isHouse, extraSay: extraSay, homeTyped: homeTyped, readsBack: readsBack, readings: readings, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
+  return { tidy: tidy, rowOf: rowOf, unsure: unsure, isHouse: isHouse, houseOf: houseOf, extraSay: extraSay, homeTyped: homeTyped, readsBack: readsBack, readings: readings, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
     fits: fits, nyYear: nyYear, onThisYears: onThisYears, PITCH_KIND: PITCH_KIND, STEPS: STEPS, PITCH_STEPS: PITCH_STEPS, stepsOf: stepsOf, isPitch: isPitch, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
 });

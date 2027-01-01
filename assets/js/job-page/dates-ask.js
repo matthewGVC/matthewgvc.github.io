@@ -204,7 +204,7 @@
     var o = out;
     if (!o || !o.why || !st.read) return;
     out = null;
-    if (!$('datesBtn')) {   // the listing's dates can't be changed any more (another change is on its way, say): the reason goes under the page's buttons
+    if (!sheet()) {   // the link is gone, or shut: the listing's dates can't be changed any more (another change is on its way, say): the reason goes under the page's buttons
       if ($('actMsg')) $('actMsg').textContent = 'The dates weren\'t changed. ' + o.why;
       return;
     }

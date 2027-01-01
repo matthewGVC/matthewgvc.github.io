@@ -51,12 +51,12 @@
       (l.kind === 'newer' && a.on ? ' <button class="lnk do" type="button" data-heredo' + (pre ? ' disabled' : '') + '>Look again</button>' + (pre ? ' <span class="pre">Preview only</span>' : '') : '');
   }
   function parts(it) {
-    var a = about(it), none = { btn: '', form: '', status: '' };
+    var a = about(it), none = { btn: '', form: '', status: '', away: false };
     if (!a) return none;
     kinds[keyOf(it)] = { it: it, kind: a.line && a.line.kind };
     var open = !(a.line && (a.line.kind === 'waiting' || a.line.kind === 'done')), free = a.on && open, pre = C.me && C.me.preview;
     if (a.away && open) C.gone = true;
-    return { status: statusHtml(it, a),
+    return { status: statusHtml(it, a), away: !!a.away && open,
       btn: !free ? '' : pre ? '<button class="b sm" type="button" data-here disabled>Fix it here</button><span class="pre">Preview only</span>' : '<button class="b sm" type="button" data-here aria-expanded="false">Fix it here</button>',
       form: free && !pre ? '<div class="fxf" hidden></div>' : '' };
   }
@@ -203,9 +203,9 @@
   global.GVC_ERRORS_FIX = {
     read: read,
     readSwitch: function () { return global.GVC_PROPS.call('/rest/v1/sync_state?kind=eq.fix-write&select=kind,checked_at,ok,detail').then(function (r) { return (r || [])[0] || null; }, function () { return null; }); },
-    set: function (ctx) { C = ctx; C.at = Date.now(); kinds = {}; },   // the switch is judged as it stood when the page read it
+    set: function (ctx) { C = ctx; C.at = ctx.at || Date.now(); kinds = {}; },   // the switch is judged as it stood when the page read it: `at`, for a page that sets this again on each draw
     /* why no line has Fix it here, when it is only that the desktop app has gone quiet; '' otherwise */
-    awayNote: function () { return C && C.gone ? 'Matt\'s computer hasn\'t checked in, so dates and zips can\'t be fixed from here right now. Reload this page in a few minutes, or use Fix in Asana.' : ''; },
+    awayNote: function () { return C && C.gone ? 'Matt\'s computer hasn\'t checked in, so dates, zips and Elliman links can\'t be fixed from here right now. Reload this page in a few minutes, or use Fix in Asana.' : ''; },
     parts: parts, click: click, busy: function () { return busy; },
     brief: function (it) {
       var row = it.id && C && C.rowOf(it.id), m = row && ((row.match || {}).list || []).filter(function (x) { return (x.key || x.code) === it.key; })[0];

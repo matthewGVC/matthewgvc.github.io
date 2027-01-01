@@ -151,7 +151,7 @@
   var UNSURE = / Check Asana$/;
   /* ask_stage's refusals, in plain words */
   var SAID = {
-    'switched off': 'This can\'t be changed from here right now. Reload the page to see why, or change it in Asana.',
+    'switched off': 'This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.',
     'busy': 'Asana is being updated for this listing right now. Try again in a few minutes.',
     'too many': 'That is ten changes in an hour. Try again later, or change it in Asana.',
     'not from this stage': 'This listing has moved on since the page loaded. Reload the page.',
@@ -483,9 +483,11 @@
       }
       out += '<p class="sa-line' + (l.kind === 'failed' || l.kind === 'late' ? ' bad' : '') + '" id="stageLine" tabindex="-1" data-state="' + l.kind + '">' + esc(l.text) + retry + '</p>';
     }
-    if (awayMoves(ctx).length) out += '<p class="sa-line sa-quiet" id="stageAway">' + esc(global.GVC_ASANA_FIX.awaySays('the stage')) + '</p>';
+    // the app gone quiet: the shut control's reason, with the way to Asana where the card has no link of its own. It takes the quiet lines' place: one reason, never two
+    var gone = awayMoves(ctx).length > 0;
+    if (gone) out += '<p class="sa-line sa-quiet" id="stageAway">' + (SM().ASANA_ONLY.indexOf(ctx.row.stage) !== -1 ? esc(global.GVC_ASANA_FIX.awaySays('the stage')).replace('change it in Asana', asanaLink(ctx, 'change it in Asana')) : esc(global.GVC_ASANA_FIX.awaySays('the stage'))) + '</p>';
     // the quiet line only when no control is drawn and no line is drawn under the name
-    return l || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || pipelineHtml(ctx) || bringBackHtml(ctx) || noTaskHtml(ctx));
+    return l || gone || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || pipelineHtml(ctx) || bringBackHtml(ctx) || noTaskHtml(ctx));
   }
 
   /* ---------- the sheet (a phone) or the popover (wider): one <dialog> ---------- */

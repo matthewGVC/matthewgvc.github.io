@@ -266,7 +266,7 @@
     wrong: 'something went wrong. Tell Matt'
   };
   var SAID = {
-    'switched off': 'This can\'t be changed from here right now. Reload the page to see why, or change it in Asana.',
+    'switched off': 'This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.',
     'busy': 'Asana is being updated for this listing right now. Try again in a few minutes.',
     'too many': 'That is a lot of changes in an hour. Try again later, or change it in Asana.',
     'not your market': 'You can change dates on listings in your own market.',

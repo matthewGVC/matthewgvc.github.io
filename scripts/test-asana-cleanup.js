@@ -11,7 +11,7 @@ const NYC = '1209188026968555', NJ = '1209188026968552', PIPE = '120919761887770
 const NOW = '2026-12-22T08:00:00.000Z', GONE = 'Gone from Asana';
 
 function fakeDb(seed) {
-  const T = { properties: [], pitches: [], dev_projects: [], changes: [], sync_runs: [], asana_tasks: [], places: [], buildings: [], asana_writes: [] };
+  const T = { properties: [], pitches: [], dev_projects: [], changes: [], sync_runs: [], asana_tasks: [], places: [], buildings: [], asana_writes: [], buy_side_answers: [] };
   Object.keys(seed).forEach(k => { T[k] = seed[k].map(r => Object.assign(k === 'asana_tasks' ? {} : { version: 1 }, copy(r))); });
   let n = 0;
   const hit = (r, m) => Object.keys(m || {}).every(k => String(r[k]) === String(m[k]));
@@ -175,6 +175,9 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     const was = copy(P(db, 'p1')), tasks = [task('g1', '1 Test St [duplicate]', { section: 'Graveyard', fields: { 'Listing Status': 'Graveyard', '📍 Zip': '00001' } }), task('g2', '[Duplicate] 2 Test St'), task('g3', '1 Test St')];
     const r = await go(db, tasks, {}, o), now = copy(P(db, 'p1'));
     const how = full ? ' (full read)' : ' (half-hourly read)';
+    check('...and why, for the page' + how, P(db, 'p1').asana.goneWhy, 'duplicate');
+    { const g = fakeDb({ properties: [listing('p1', 'g1', '1 Test St')], asana_tasks: [line('g1', '1 Test St', { property_id: 'p1' })] }); P(g, 'p1').asana = Object.assign({}, P(g, 'p1').asana, { gid: 'g1', gone: '2026-12-01T00:00:00Z' }); await go(g, tasks, {}, o);
+      check('gone already, and marked since: the reason is kept, with no second line in the log' + how, [P(g, 'p1').asana.goneWhy, notes(g, 'p1').length], ['duplicate', 0]); }
     check('a listing whose task is a duplicate freezes and is marked gone' + how, [isGone(db, 'p1'), notes(db, 'p1'), ['label', 'core', 'stage', 'milestones'].filter(k => JSON.stringify(now[k]) !== JSON.stringify(was[k]))], [true, ['Asana task gone (marked as a duplicate)'], []]);
     check('a duplicate with no listing makes nothing, is not stored as ignored, and is on no list' + how, [db.T.properties.length, C(db, 'g2').ignored, C(db, 'g2').property_id, r.unlinked], [1, false, null, [['g3', 'same address', 'p1']]]);
     await go(db, tasks, {}, o);
@@ -510,7 +513,13 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
       await go(db, [task('b1', '30 Lot Rd', { fields: { 'Deal Side': 'Buy Side', 'Listing Status': 'In Contract' } })], {}, half); check('...and it follows Asana from then on', db.T.properties[0].stage, 'In contract'); }
     for (const [side, status] of [['Tenant', 'Active'], ['Buy (Direct)', 'Active'], ['Buy Side', 'Complete']]) { const db = seed({ buy_side_answers: [{ task_gid: 'b1', ours: true }] }); await go(db, [buy(side, status)], {}); check('an answer makes no listing of a ' + side + ' task, ' + status, [db.T.properties.length, has(db)], [0, false]); }
     { const db = seed({ buy_side_answers: [{ task_gid: 'b1', ours: true }] }); await go(db, [buy('Buy Side', 'Active', '99 Elsewhere Rd (' + NAME + ')')], {}); check('...nor of one at no street of ours', [db.T.properties.length, has(db)], [0, false]); }
-    { const db = seed(), sel = db.select; db.select = async (t, ...a) => { if (t === 'buy_side_answers') throw new Error('not there yet'); return sel(t, ...a); }; await go(db, [buy('Buy Side')], {}); check('the answers can\'t be read: nothing is ours', [db.T.properties.length, has(db)], [0, false]); }
+    { const db = seed(), sel = db.select; db.select = async (t, ...a) => { if (t === 'buy_side_answers') throw new Error('not there yet'); return sel(t, ...a); }; await go(db, [buy('Buy Side')], {}); const sr = db.T.sync_runs[0]; check('the answers can\'t be read: nothing is ours, nobody is asked, and the run says so', [db.T.properties.length, has(db), sr.totals.unlinked, sr.ok, (sr.errors || []).map(e => e.what + ': ' + e.detail)], [0, false, [], true, ['warning: What was answered about Buy Side tasks couldn\'t be read, so each was taken for a client\'s and nothing was changed for it.']]); }
+    // and a development keeps what it has: a task on its street nobody can place is not read as its land
+    { const site = async bad => { const db = seed({ dev_projects: [Object.assign({}, dev, { asana_project_gid: 'proj1' })] }), sel = db.select, was = JSON.stringify(db.T.dev_projects[0]);
+        if (bad) db.select = async (t, ...a) => { if (t === 'buy_side_answers') throw new Error('down'); return sel(t, ...a); };
+        await go(db, [buy('Buy Side', 'Complete', '30 Lot Rd')], {}, { run: { full: true, devs: [{ project: { gid: 'proj1', name: '30 Lot Rd' }, tasks: [task('s1', 'Pour slab', { projectGid: 'proj1' })] }] } });
+        return JSON.stringify(db.T.dev_projects[0]) === was; };
+      check('the answers can\'t be read: the development is as it was; read, it follows Asana', [await site(true), await site(false)], [true, false]); }
     check('our side still makes a listing, as before', await (async () => { const o = []; for (const s of ['List Side', 'List (Direct)', 'Direct', 'Both Sides', 'Landlord']) { const db = seed({ dev_projects: [], places: [] }); await go(db, [task('n1', '5 New Rd', { fields: { 'Deal Side': s } })], {}); o.push(db.T.properties.map(p => p.label).join()); } return o; })(), Array(5).fill('5 New Rd'));
 
     // behind a listing: linked by hand, or its Deal Side changed since
@@ -542,7 +551,29 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
 
     // the half-hourly read asks for a task just answered, and for a listing just pointed at another
     { const { relinked } = require('../helper/asana-sync.js'), rows = [{ asana_gid: '5', was: '5' }, { asana_gid: '6', was: '4' }], c = ans => ({ select: async t => (t === 'properties' ? rows : ans()) });
-      check('answered ours and not a listing yet: read at the next update', [await relinked(c(async () => [{ task_gid: '5' }, { task_gid: '7' }])), await relinked(c(async () => { throw new Error('no table'); }))], [['6', '7'], ['6']]); }
+      check('answered ours and not a listing yet: read at the next update', [await relinked(c(async () => [{ task_gid: '5' }, { task_gid: '7' }])), await (async () => { const w = []; return [await relinked(c(async () => { throw new Error('no table'); }), w), w.length]; })()], [['6', '7'], [['6'], 1]]); }
+  }
+  /* ================= a price emptied in Asana goes here too ================= */
+  {
+    const CUR = '💵 Current Price', ORI = '💵 Original Price', f = (c, o) => ({ fields: { [CUR]: c, [ORI]: o } });
+    const row = (price, by, source, snap, x) => listing('p1', 'g1', '1 Test St', '1A', { core: { address: '1 Test St', unit: '1A', price, facts: { price: { value: price, source, bySource: by } } },
+      asana: Object.assign({ gid: 'g1', name: '1 Test St - 1A', projectGid: NJ, checklist: [], fields: snap }, x || {}) });
+    const after = async (r, t) => { const db = fakeDb({ properties: [r], asana_tasks: [line('g1', '1 Test St - 1A', { property_id: 'p1' })] }); await go(db, [task('g1', '1 Test St - 1A', t)]);
+      const c = P(db, 'p1').core; return [c.price === undefined ? null : c.price, ((c.facts || {}).price || {}).source || null, db.T.changes.filter(x => x.field === 'price').map(x => [x.old_value, x.new_value, x.note])]; };
+    const held = { [CUR]: 500, [ORI]: null }, none = { [CUR]: null, [ORI]: null }, gone = [null, null, [[500, null, 'Emptied in Asana']]];
+    check('emptied since the last read: no price left, and the log says why', await after(row(500, { Asana: 500 }, 'Asana', held), f(null, null)), gone);
+    check('0 is empty too', await after(row(500, { Asana: 500 }, 'Asana', held), f(0, 0)), gone);
+    check('set from the listing\'s page and emptied in Asana before any read', await after(row(500, { Asana: 500 }, 'Asana', none, { priceAsk: { field: 'original', to: 500 } }), f(null, null)), gone);
+    check('Elliman\'s price shows instead when it has one', await after(row(500, { Asana: 500, DE: 480 }, 'Asana', held), f(null, null)), [480, 'DE', [[500, 480, 'Emptied in Asana']]]);
+    { const r = row(500, { Asana: 500 }, 'Asana', held); r.core.price = 470; const g = await after(r, f(null, null)); check('one typed in a tool since the last read is the team\'s: it stays', g[0], 470); }
+    check('a document\'s or an earlier tool\'s older price doesn\'t come back', [await after(row(500, { Asana: 500, legacy: 900 }, 'Asana', held), f(null, null)), await after(row(500, { Asana: 500, doc: 800 }, 'Asana', held), f(null, null))], [gone, gone]);
+    check('Elliman\'s own, or one the team typed, stays', [await after(row(480, { Asana: 500, DE: 480 }, 'DE', held), f(null, null)), await after(row(470, { Asana: 500, Matt: 470 }, 'Matt', held), f(null, null))], [[480, 'DE', []], [470, 'Matt', []]]);
+    check('Current emptied with an Original left: that one shows', (await after(row(500, { Asana: 500 }, 'Asana', { [CUR]: 500, [ORI]: 600 }), f(null, 600))).slice(0, 2), [600, 'Asana']);
+    check('never held by this task, a field the read left out, or another task behind the listing: it stays', [await after(row(500, { Asana: 500 }, 'Asana', none), f(null, null)), await after(row(500, { Asana: 500 }, 'Asana', held), {}),
+      await after(row(500, { Asana: 500 }, 'Asana', held, { gid: 'g0' }), f(null, null))].map(x => x[0]), [500, 500, 500]);
+    const db = fakeDb({ properties: [row(500, { Asana: 500 }, 'Asana', { [CUR]: null, [ORI]: 500 })], asana_tasks: [line('g1', '1 Test St - 1A', { property_id: 'p1' })] }); P(db, 'p1').core.originalPrice = 500; P(db, 'p1').core.facts.originalPrice = { value: 500, source: 'Asana', bySource: { Asana: 500 } };
+    for (const i of [1, 2]) await go(db, [task('g1', '1 Test St - 1A', f(null, null))]);
+    check('the original price goes with it, once', ['price' in P(db, 'p1').core, 'originalPrice' in P(db, 'p1').core, db.T.changes.filter(x => /rice$/.test(x.field)).length], [false, false, 2]);
   }
   /* NEXT */
   console.log(pass + ' passed, ' + fail + ' failed');

@@ -291,6 +291,16 @@ check('starting a development, by market: the owner and an admin everywhere; an 
 check('a development\'s facts, by market: the same people (save_dev_fact, 0076)',
   [P.matt, P.jonathan, P.ayuen, P.james, P.karl, P.sydney, P.katie, P.marli, P.tj, P.shared, P.helper].map(w => ['NYC', 'NJ', 'FL'].map(m => Number(w.can('editDevFacts', m))).join('')),
   ['111', '111', '100', '011', '001', '000', '000', '000', '000', '000', '000']);
+check('feedback and a showing, by market: the same people (guard_ops_market, 0059)',
+  [P.matt, P.jonathan, P.ayuen, P.james, P.karl, P.sydney, P.katie, P.marli, P.tj, P.shared, P.helper].map(w => ['NYC', 'NJ', 'FL'].map(m => Number(w.can('addFeedback', m))).join('')),
+  ['111', '111', '100', '011', '001', '000', '000', '000', '000', '000', '000']);
+{ // GVC_CAL.canAdd on its own: a page with nothing on it
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../assets/js/calendar-page.js'), 'utf8'), a = src.indexOf('  function can(me, cap'), b = src.indexOf('  function canRemove(');
+  const canAdd = new Function('global', src.slice(a, b) + '; return canAdd;')({ GVC_SEES: SEES }), ops = { me: { role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] } }, own = { me: { role: 'owner' } };
+  check('canAdd: an ops manager gets the box in their own markets only, by the listing\'s market, then the event\'s; the owner everywhere',
+    [canAdd(ops, {}, { market: 'FL' }), canAdd(ops, {}, { market: 'NYC' }), canAdd(ops, { market: 'NYC' }, { market: 'NJ' }), canAdd(ops, { market: 'NYC' }), canAdd(ops, { market: 'NJ' }), canAdd(ops, {}), canAdd(own, { market: 'NYC' }, { market: 'NYC' })],
+    [true, false, true, false, true, true, true]);
+}
 check('its page: the owner, an admin, and an ops manager with New Jersey or Florida; never marketing, an agent or a New York ops manager',
   [P.matt, P.jonathan, P.james, P.karl, P.ayuen, P.sydney, P.katie, P.marli, P.tj, P.shared, P.helper, P.nullRole].map(w => w.pageAllowed('start-dev')), [true, true, true, true, false, false, false, false, false, false, false, false]);
 check('its page is in no one\'s nav', [P.matt, P.jonathan, P.james].map(w => w.nav.indexOf('start-dev')), [-1, -1, -1]);
@@ -370,6 +380,13 @@ check('errors: an agent\'s own unit of a development shows no line', P.katie.err
 // a won pitch is not live work: opened by link it is closed to agents and shared, whatever its listing's stage
 const wonPitch = job({ id: 'w', type: 'pitch', market: 'NYC', stage: 'Pitch', outcome: 'won', agentIds: ['katie-cook'] });
 const wonById = job({ id: 'w2', type: 'pitch', market: 'NYC', stage: 'Pitch', won_property_id: 'l', agentIds: ['katie-cook'] });
+{ const on = (a, s, id) => SEES.onListing({ agentIds: a, suggestedAgentIds: s }, id);
+  check('whose listing to add to: the confirmed; the suggested only while nobody is confirmed; no id or no listing is nobody',
+    [on(['a'], ['b'], 'a'), on(['a'], ['b'], 'b'), on([], ['b'], 'b'), on(null, ['b'], 'b'), on(undefined, undefined, 'b'), on([], ['b'], null), SEES.onListing(null, 'b')], [true, false, true, true, false, false, false]);
+  check('onListing: a list that isn\'t one names nobody', [on(null, 'xbx', 'b'), on('abc', ['b'], 'b'), on({}, ['b'], 'b'), on('b', null, 'b'), on('', ['b'], 'b')], [false, false, false, false, false]);
+  const st = (a, s, stage) => SEES.onListing({ agentIds: a, suggestedAgentIds: s, stage }, 'b');
+  check('a suggested agent adds to an open listing only; a confirmed one as before, whatever its stage',
+    [['Prep', 'Live', 'In contract', 'Archived', 'Off market', 'Not won', 'Sold', 'Rented', null].map(x => st([], ['b'], x)), st(['b'], [], 'Sold')], [[true, true, true, false, false, false, false, false, false], true]); }
 check('won pitch: not live', [require('../assets/js/who-sees.js').isLive(wonPitch), require('../assets/js/who-sees.js').isLive(wonById), require('../assets/js/who-sees.js').isLive(nycPitchSuggested)], [false, false, true]);
 check('won pitch: inScope false for an agent and shared, true for owner and ops',
   [P.katie.inScope(wonPitch), P.shared.inScope(wonPitch), P.matt.inScope(wonPitch), P.ayuen.inScope(wonPitch), P.katie.inScope(wonById)], [false, false, true, true, false]);

@@ -220,7 +220,7 @@
       // a site lead (0041) has one page: any other address takes him there, not to a refusal
       if (sees.view === 'site') { global.location.replace(root + 'site/'); return; }
       refuse = doc.createElement('div'); refuse.className = 'wrap ws-refuse'; refuse.setAttribute('role', 'status');
-      refuse.innerHTML = '<div class="card empty"><p><b>This page isn\'t part of your workspace.</b></p><p>If you need it, ask Matt.</p><p><a class="b" href="' + root + '">Go to the Overview</a></p></div>';
+      refuse.innerHTML = '<div class="card empty"><p><b>This page isn\'t part of your workspace.</b></p><p>' + (pageKey === 'add-place' ? 'Matt, admins and the ops managers add properties and pitches. Ask one of them to add yours.' : 'If you need it, ask Matt.') + '</p><p><a class="b" href="' + root + '">Go to the Overview</a></p></div>';
       main.after(refuse);
     }
     var searchBtn = doc.getElementById('wsSearchBtn');

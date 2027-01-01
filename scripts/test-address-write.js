@@ -111,7 +111,8 @@ async function go(o) {
   const result = await run();
   return { result, row: T.asana_writes[0], T, a, db, logs, sent, dir, run, is: [T.asana_writes[0].status, T.asana_writes[0].error || null, a.puts.length] };
 }
-const refused = async (name, said, o) => { const r = await go(o); check(name, [r.is, r.T.changes.length], [['failed', said, 0], 0]); return r; };
+const AFX = require('../assets/js/address-fix.js');
+const refused = async (name, said, o) => { const r = await go(o), e = String(r.is[1]); if (said === S.taken && / on .+ \(.+\)\. Ask Matt$/.test(e) && AFX.isSaid(e)) said = e; check(name, [r.is, r.T.changes.length], [['failed', said, 0], 0]); return r; };
 const passes = async (name, o) => { const r = await go(o); check(name, [r.is, r.T.changes.length], [['done', null, 1], 1]); return r; };
 
 (async () => {
@@ -202,6 +203,9 @@ const passes = async (name, o) => { const r = await go(o); check(name, [r.is, r.
     ['only Asana\'s name says it', { address: '1 Elsewhere St', unit: null, label: 'x' }]]) await refused('already a home: ' + name, S.taken, { props: [other(o)] });
   await refused('already a home: a sale, for a rental', S.taken, { kind: 'rental', props: [other({})] });
   await refused('already a home: a pitch of the old kind', S.taken, { T: { pitches: [{ id: 'q1', market: 'NYC', label: 'x', address: '7 Made Up Rd', unit: '2' }] } });
+  for (const [o, at] of [[{ stage: 'Live' }, '7 Made Up Rd - 2 (an Active listing)'], [{ stage: 'Pitch' }, '7 Made Up Rd - 2 (a pitch)'], [{ stage: 'Sold' }, '7 Made Up Rd - 2 (an old deal)'], [{ side: 'buy', stage: 'In contract' }, '7 Made Up Rd - 2 (our own purchase)']])
+    check('which one has it, never by a name: ' + at, (await go({ props: [other(Object.assign({ label: 'Mx Seller' }, o))] })).is[1], 'we already have that address, on ' + at + '. Ask Matt');
+  check('a made-up reason is not one of ours', [AFX.isSaid('we already have that address, x'), AFX.isSaid('x'), AFX.isSaid(S.many)], [false, false, true]);
   await passes('another unit is another home', { props: [other({ name: '7 Made Up Rd - 3', unit: '3' })] });
   for (const market of ['NYC', 'NJ']) await refused('already a home: an old row that names no market (' + market + ')', S.taken, { market, p: { city: 'Oakton' }, props: [other({ market: null, city: 'Oakton' })] });
   for (const [typed, there] of [['PHA', 'Penthouse A'], ['PH', 'Penthouse'], ['TH', 'Townhouse'], ['Penthouse A', 'PHA']]) {

@@ -163,6 +163,9 @@ async function prove(o) {
   return { ok, made: true, looks, differences: found };
 }
 
+/* the proof's own count is the one that holds: createListingTask would put a person's press in its place */
+const own = call => (...a) => call(...a);
+
 async function main(argv, deps) {
   const d = deps || {};
   const gid = gidOf(argv);
@@ -170,11 +173,11 @@ async function main(argv, deps) {
   if (!d.call) {
     cfg = require('./config.js').loadConfig();
     home = home || cfg.home || require('./config.js').home();
-    call = require('./notices.js').proof(AW.creatorCaller(cfg), cfg, 'a proof by hand', { writes: 1, extra: 20 });
+    call = own(require('./notices.js').proof(AW.creatorCaller(cfg), cfg, 'a proof by hand', { writes: 1, extra: 20 }));
   }
   return prove({ gid, market: argv[1] === 'pitch' ? undefined : argv[1], pitch: argv[argv.length - 1] === 'pitch', cfg, call, home, say: d.say, sleep: d.sleep, now: d.now });
 }
 
 if (require.main === module) main(process.argv.slice(2)).then(r => process.exit(r.ok ? 0 : 1)).catch(e => { console.log(e.message); process.exit(1); });
 
-module.exports = { prove, main, gidOf, everyValue, mask, LOOKS };
+module.exports = { prove, main, own, gidOf, everyValue, mask, LOOKS };

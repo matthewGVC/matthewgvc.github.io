@@ -51,6 +51,11 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
     const m = await make(JIM, { properties: [prop({ id: 'u1', slug: 'palm-b', label: '10 Palm Rd - B', market: 'FL', dev_project_id: 'd1' }), prop({ id: 'f1', slug: '12-palm', label: '12 Palm Rd', market: 'FL' })], events: [at('u1'), at('f1')] });
     check('ops: how the showings went is asked of the listing, never of a building\'s unit', group(m, 'feedback').rows.map(r => r.name), ['12 Palm Rd']);
   }
+  /* ---------- an agent Asana only suggests: asked while nobody is confirmed, and not after ---------- */
+  {
+    const asked = async core => group(await make(ANN, { properties: [prop({ id: 'n1', slug: '10-a', label: '10 Apple St - 1A', core })] }), 'feedback').rows.map(r => r.name);
+    check('a suggested agent is asked how the showings went only while nobody is confirmed', [await asked({ agentIds: [], suggestedAgentIds: ['ann-ny'] }), await asked({ agentIds: ['someone-else'], suggestedAgentIds: ['ann-ny'] })], [['10 Apple St - 1A'], []]);
+  }
   /* ---------- an agent ---------- */
   const ann = await make(ANN);
   check('an agent: what is late, then the showing that waits for feedback', groups(ann), [['exclusive', [['10 Apple St - 1A', 'ended Dec 20']]], ['feedback', [['10 Apple St - 1A', 'shown Dec 23']]]]);

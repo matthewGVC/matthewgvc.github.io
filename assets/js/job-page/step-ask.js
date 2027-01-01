@@ -50,7 +50,7 @@
     var w = newest(gid), esc = ctx.esc, m = st.msg[gid];
     if (m) return line('<span class="st-bad">' + esc(m) + '</span>', '', 'alert');
     if (going(w)) return line(age(w.asked_at) > 10 * MIN ? 'This is taking longer than it should. Check Asana.' : w.value.done ? 'Going to Asana' : 'Taking the tick off in Asana', '', 'status');
-    if (w && w.status === 'failed' && age(w.done_at || w.asked_at) < SHOW_FAIL) return line('<span class="st-bad">' + (w.error === STEP().SAY.maybe ? 'Asana did not answer, so it may have been changed. Check Asana.' : 'Asana could not be updated: ' + esc(w.error || STEP().SAY.away) + '.') + '</span>');
+    if (w && w.status === 'failed' && age(w.done_at || w.asked_at) < SHOW_FAIL) return line('<span class="st-bad">' + (w.error === STEP().SAY.maybe ? 'Asana did not answer, so it may have been changed. Check Asana before you try again.' : 'Asana could not be updated: ' + esc(w.error || STEP().SAY.away) + '.') + '</span>');
     return '';
   }
 

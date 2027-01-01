@@ -94,6 +94,8 @@ const why = b => b.held.map(h => h.why);
   check('relisted: a Point Person put right the week after the sale is the sale\'s', back([was('2025-06-09'), ch('suggestedAgentIds', ['jamie-lister'], ['robin-seller'], '2025-06-15')]), [['sale', '2025-06-09', 'robin-seller']]);
   b = story('sold, then let within days of coming back', { skipCount: true, tasks: [open('2026-10-08', { status: 'Complete', history: [SOLD, BACK, mv('2026-10-09', 'Pending', 'Complete')] })], properties: [{ id: 'p1' }], changes: [was('2025-06-09', '2026-10-08', '2026-10-09')] });
   check('let or sold again within two weeks: both stay', rows(b).map(r => r[1]).sort(), ['2025-06-09', '2026-10-08']);
+  b = story('sold, let within days of coming back, then back again', { skipCount: true, tasks: [open(null, { history: [SOLD, BACK, mv('2026-10-09', 'Pending', 'Complete'), mv('2027-03-01', 'Complete', 'Active')] })], properties: [{ id: 'p1', kind: 'sale' }], changes: [was('2025-06-09', '2026-10-08', '2026-10-09'), was('2026-10-08', null, '2027-03-01'), ch('suggestedAgentIds', ['jamie-lister'], ['robin-seller'], '2026-10-01')] });
+  check('each of the two deals stays, with the agent it had', b.own.map(r => [r.closed_on, r.agents.join()]).sort(), [['2025-06-09', 'jamie-lister'], ['2026-10-08', 'robin-seller']]);
   const TWICE = [SOLD, BACK, mv('2026-12-10', 'Pending', 'Complete')];
   b = story('sold twice on one task', { skipCount: true, tasks: [open('2026-12-09', { status: 'Complete', history: TWICE })], properties: [{ id: 'p1' }], changes: [was('2025-06-09', '2026-12-09', '2026-12-10')] });
   check('sold twice: both sales', rows(b).map(r => r[1]).sort(), ['2025-06-09', '2026-12-09']);

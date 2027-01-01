@@ -245,11 +245,11 @@ function build(o) {
     before.forEach((b, i) => {
       // the closing date as it stood when the home came back: a corrected one, never the slip it replaced, nor a day long after it was marked sold
       // (the next deal's plan); cleared a little sooner, the last it had
-      const after = i ? before[i - 1].to : '', fits = d => d && d > after && d <= b.to && (!b.from || daysFrom(b.from, d) <= NEAR), n = closings.findIndex(c => day(c.at) >= b.to), then = n === -1 ? closings : closings.slice(0, n);
+      const after = i ? before[i - 1].to : '', fits = d => d && d > after && d <= b.to && (!b.marked || daysFrom(b.marked, d) <= NEAR), n = closings.findIndex(c => day(c.at) >= b.to), then = n === -1 ? closings : closings.slice(0, n);
       const on = [n === -1 ? it.on : dayIn(closings[n].old_value)].concat(then.slice().reverse().reduce((l, c) => l.concat(dayIn(c.new_value), dayIn(c.old_value)), [])).find(fits);
       if (!on) return hold(t, 'sold before on the same task, and no closing date is known');
       // its agents and its kind as they were then: the first change since says what it was (Asana's Point Person is logged as suggestedAgentIds)
-      const settled = b.from && daysFrom(b.from, b.to) > NEAR ? NEAR : null, since = x => (settled === null ? day(x.at) >= b.to : daysFrom(b.from, day(x.at)) > settled);   // a fix just after the sale is its own
+      const settled = b.marked && daysFrom(b.marked, b.to) > NEAR ? NEAR : null, since = x => (settled === null ? day(x.at) >= b.to : daysFrom(b.marked, day(x.at)) > settled);   // a fix just after the sale is its own
       const was = (k, ok) => { const c = log.find(x => x.field === k && since(x) && ok(x.old_value)); return c ? c.old_value : null; }, agents = was('suggestedAgentIds', Array.isArray) || was('agentIds', Array.isArray), real = v => v === 'sale' || v === 'rental', now = (props.get(t.property_id) || {}).kind, kind = was('kind', real) || (real(now) ? now : null);   // past Pitch the workspace's own kind never follows the task's name
       closed.push(Object.assign({}, it, { on, signed: null }, agents ? { agents } : {}, kind ? { kind } : {}));
     });

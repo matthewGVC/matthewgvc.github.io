@@ -70,7 +70,7 @@ check('pressed: on its way, why not, and nothing an hour later or once it went',
   await draw({ task: T('sent', { gid: null }) }, 'agent'); check('no link without it: who to ask', [/app\.asana/.test(card.innerHTML), /Ask Matt or Sydney/.test(card.innerHTML)], [false, true]);
 
   await draw({ task: T('sent') }, 'works'); answer = { ok: true, ask: ask({ asked_at: ago(6e4), task: T('sent', { press: { action: 'done', by: 'Blake Sample', state: 'waiting', at: ago(0) } }) }) }; rows = [answer.ask]; await press('press-done');
-  check('Done: one press sent, no question first, and the ask still reads open', [sent, /Blake Sample pressed Done\. Sent to Asana\./.test(card.innerHTML), /Done by/.test(card.innerHTML), buttons(), timers.length], [[['press_ask', { p_id: 'a', p_action: 'done' }]], true, false, [], 1]);
+  check('Done: one press sent, no question first, and the ask still reads open', [sent, /Blake Sample pressed Done\. Sent to Asana\./.test(card.innerHTML), /Done by/.test(card.innerHTML), buttons(), timers.length], [[['press_ask', { p_id: 'a', p_action: 'done', p_status: 'open', p_taken: null }]], true, false, [], 1]);
   doc.hidden = true; timers.pop()(); await tick(); const hid = timers.length; doc.hidden = false; rows = [ask({ asked_at: ago(6e4), status: 'done', ended_name: 'Blake Sample', ended_at: ago(0), task: T('sent', { press: { action: 'done', by: 'Blake Sample', state: 'done', at: ago(0) } }) })];
   timers.pop()(); await tick(); await tick(); check('read again until Asana has answered, waiting while the tab is hidden, then no more', [hid, /Done by Blake Sample/.test(card.innerHTML), timers.length], [1, true, 0]);
   await draw({ task: T('sent', { press: { action: 'take', by: 'B', state: 'working', at: ago(1000) } }) }, 'works'); gone = true; timers.pop()(); await tick(); check('the card gone: the reading stops', timers.length, 0);
@@ -79,6 +79,12 @@ check('pressed: on its way, why not, and nothing an hour later or once it went',
   await draw({ task: T('sent') }, 'agent', 'Avery Sample'); answer = { ok: true, ask: ask({ unwanted_at: '2020-10-12T15:00:00Z', unwanted_name: 'Avery Sample', task: T('sent') }) }; await press('unwant');
   check('no longer needed: kept here, said, and it can be taken back', [sent, /No longer needed, says Avery Sample on Oct 12, 2020\./.test(card.innerHTML), buttons()], [[['want_ask', { p_id: 'a', p_wanted: false }]], true, ['want']]);
   for (const [w0, want] of [['on', /This also goes to Asana\./], ['late', /This goes to Asana when the office computer is back\./], ['off', null]]) { word = w0; await draw({}, 'agent'); onClick({ target: { closest: () => ({ id: 'askOpenForm', disabled: false, hasAttribute: () => false, getAttribute: () => null }) } }); await tick(); check('the form, ' + w0, want ? want.test(card.innerHTML) : /goes to Asana/.test(card.innerHTML), !!want); }
+
+  // the Overview's card: where each ask stands, its link, and the mark
+  const host = {}, got = [], list = [ask({ id: 'x', job_name: 'J', properties: { slug: 's' }, unwanted_at: '2020-10-12T15:00:00Z', unwanted_name: 'Avery Sample' }), ask({ id: 'y', job_name: 'K' })], o = { GVC_ASKS: A, GVC_PROPS: { call: async (p, q) => { got.push(p.split('?')[0]); return /asks_tasks/.test(p) ? { x: T('sent'), y: T('lost', { gid: null, say: 'Asana didn\'t take this.' }) } : JSON.parse(JSON.stringify(list)); } } };
+  o.window = o; vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'asks-card.js'), 'utf8'), o);
+  await o.GVC_ASKS_CARD.mount(host, { me: { name: 'B' }, see: { can: () => true } });
+  check('the Overview: one that is in Asana, with its link; one that isn\'t; the mark', [/2 open/.test(host.innerHTML), (host.innerHTML.match(/Open in Asana/g) || []).length, /Asana didn't take this\. It's saved here\./.test(host.innerHTML.replace(/&#39;/g, '\'')), /No longer needed, says Avery Sample/.test(host.innerHTML)], [true, 1, true, true]);
 
 console.log(pass + ' passed' + (bad.length ? ', ' + bad.length + ' failed\n\n  ' + bad.join('\n\n  ') : ''));
 process.exit(bad.length ? 1 : 0);

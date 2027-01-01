@@ -112,8 +112,8 @@
     var S = st(ctx);
     if (S.busy || preview(ctx)) return;
     S.busy = true; S.msg = ''; S.at = id; paint();
-    var press = /^press-(.*)$/.exec(act);
-    (press ? rpc('press_ask', { p_id: id, p_action: press[1] }) : act === 'want' || act === 'unwant' ? rpc('want_ask', { p_id: id, p_wanted: act === 'want' }) : rpc('work_piece_ask', { p_id: id, p_action: act, p_answer: answer || null })).then(function (x) {
+    var press = /^press-(.*)$/.exec(act), row = (S.rows || []).filter(function (x) { return x.id === id; })[0] || {};
+    (press ? rpc('press_ask', { p_id: id, p_action: press[1], p_status: row.status, p_taken: row.taken_name || null }) : act === 'want' || act === 'unwant' ? rpc('want_ask', { p_id: id, p_wanted: act === 'want' }) : rpc('work_piece_ask', { p_id: id, p_action: act, p_answer: answer || null })).then(function (x) {
       done(ctx, S); S.end = null; put(S, x.ask);
       if (S.already && S.already.id === id) S.already = null;
       if (!x.ok) S.msg = !press && act !== 'want' && act !== 'unwant' && /^(asana|between)$/.test(A.at(x.ask)) ? 'It has gone to Asana since. This is how it stands now.' : A.going(x.ask) ? 'Somebody got there first. This is how it stands now.' : 'It had already ended.';

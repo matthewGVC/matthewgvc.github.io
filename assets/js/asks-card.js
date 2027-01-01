@@ -18,7 +18,8 @@
   }
   function item(a) {
     var to = href(a), t = '<b>' + esc(a.job_name) + '</b><span class="ask-w">' + esc(A.title(a)) + (A.late(a) ? ' <span class="soon">Late</span>' : '') + '</span>';
-    return '<li class="ask' + (A.going(a) ? '' : ' over') + '">' + (to ? '<a class="ask-j" href="' + esc(to) + '">' + t + '</a>' : '<div class="ask-j">' + t + '</div>') + '<p class="ask-n">' + esc(a.note) + '</p><p class="ask-w">' + esc(A.line(a) + (A.going(a) ? '' : ' ' + A.ended(a))) + (A.unwanted(a) ? ' <b>' + esc(A.unwanted(a)) + '</b>' : '') + '</p></li>';
+    return '<li class="ask' + (A.going(a) ? '' : ' over') + '">' + (to ? '<a class="ask-j" href="' + esc(to) + '">' + t + '</a>' : '<div class="ask-j">' + t + '</div>') + '<p class="ask-n">' + esc(a.note) + '</p><p class="ask-w">' + esc(A.line(a) + (A.going(a) ? '' : ' ' + A.ended(a))) + (A.unwanted(a) ? ' <b>' + esc(A.unwanted(a)) + '</b>' : '') + '</p>' +
+      (A.where(a) && (A.going(a) || A.at(a) === 'asana') ? '<p class="ask-w">' + esc(A.where(a)) + (a.task.gid ? ' <a href="https://app.asana.com/0/0/' + esc(a.task.gid) + '" target="_blank" rel="noopener">Open in Asana</a>' : '') + '</p>' : '') + '</li>';
   }
   function mount(host, o) {
     if (!host || !A || !o.see || !o.see.can('askPiece')) return Promise.resolve();
@@ -27,7 +28,10 @@
     return Promise.all([call('&status=in.(open,taken)&order=asked_at&limit=200'),
       takes ? [] : call('&status=in.(done,closed)&ended_at=gte.' + encodeURIComponent(new Date(Date.now() - DAYS * 864e5).toISOString()) + '&order=ended_at.desc&limit=50')]).then(function (r) {
       var xs = A.order(r[0] || []).concat(r[1] || []);
-      host.innerHTML = xs.length ? '<div class="card asks-c" id="askedCard"><div class="card-h"><div><h2>' + (takes ? 'Asked for' : 'Your asks') + '</h2></div><span class="card-n">' + (r[0] || []).length + ' open</span></div><ul class="asks">' + xs.map(item).join('') + '</ul></div>' : '';
+      if (!xs.length) return xs;
+      return global.GVC_PROPS.call('/rest/v1/rpc/asks_tasks', { method: 'POST', body: JSON.stringify({ p_ids: xs.map(function (a) { return a.id; }) }) }).then(function (by) { xs.forEach(function (a) { a.task = (by || {})[a.id] || null; }); xs.open = (r[0] || []).length; return xs; });
+    }).then(function (xs) {
+      host.innerHTML = xs.length ? '<div class="card asks-c" id="askedCard"><div class="card-h"><div><h2>' + (takes ? 'Asked for' : 'Your asks') + '</h2></div><span class="card-n">' + xs.open + ' open</span></div><ul class="asks">' + xs.map(item).join('') + '</ul></div>' : '';
     }, function () { host.innerHTML = '<div class="card asks-c" id="askedCard"><div class="card-h"><div><h2>' + (takes ? 'Asked for' : 'Your asks') + '</h2></div></div><p class="soft" role="status">This couldn\'t be read. Open the page again to try once more.</p></div>'; });
   }
   global.GVC_ASKS_CARD = { mount: mount };

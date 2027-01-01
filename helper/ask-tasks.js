@@ -110,6 +110,7 @@ function createWorker(o) {
   }
   async function press(p) {
     let want = null, say = SAY.unsent;
+    const late = +clock() + 10 * MINUTE - (Number(p.age) || 0) * 1000;   // ten minutes from the press itself: the PC may sleep between here and the change
     if (!p.task_gid) { await db.update('piece_ask_presses', { id: p.id, state: 'working' }, { state: 'failed', say: SAY.unsent, ended_at: iso() }); return; }
     try {
       if (isOff()) throw stop(SAY.off);
@@ -118,6 +119,7 @@ function createWorker(o) {
       takePress();
       const last = async () => {
         if (isOff()) throw stop(SAY.off);
+        if (+clock() > late) throw stop(SAY.unsent);
         const r = await look(p.task_gid);
         if (met(want, r)) return true;
         if (r.gid !== ((p.seen && p.seen.gid) || null) || r.completed !== !!(p.seen && p.seen.completed)) throw stop(SAY.changed);
@@ -156,6 +158,7 @@ function createWorker(o) {
     try { await db.rpc('sent_ask', { p_ask: ask, p_gid: gid }); return true; }
     catch (e) { const v = readFile(file(KEPT), {}); v[ask] = gid; writeFile(file(KEPT), v); return false; }
   }
+  const writeBack = at => { try { writeFile(file(MADE), { at }); } catch (e) { /* counted: the limit is only reached sooner */ } };   // nothing was made, so it doesn't count
   const row = (ask, state, patch) => db.update('piece_ask_tasks', { ask_id: ask, state }, patch);
   /* → true when the next one may follow */
   async function make() {
@@ -173,7 +176,7 @@ function createWorker(o) {
       t = await post('POST', '/tasks', { data: taskOf(c, project, sorted) });
       if (!t || !t.gid) throw new Error('Asana\'s answer named no task');
     } catch (e) {
-      if (!sent || e.notSent || [401, 403, 429].indexOf(e.status) !== -1) { await row(id, 'sending', { state: 'waiting', sent_at: null }); log('ask tasks: nothing was made, so it waits: ' + e.message); return pause(); }
+      if (!sent || e.notSent || [401, 403, 429].indexOf(e.status) !== -1) { writeBack(at); await row(id, 'sending', { state: 'waiting', sent_at: null }); log('ask tasks: nothing was made, so it waits: ' + e.message); return pause(); }
       if (e.status === 400 && Object.keys(sorted).length) { fields = null; await row(id, 'sending', { state: 'waiting', plain: true, sent_at: null }); return pause(); }
       if (refused(e)) { await row(id, 'sending', { state: 'lost', say: SAY.refused, sent_at: null }); log('ask tasks: Asana refused a new task (' + e.status + ')'); return true; }
       await row(id, 'sending', { state: 'unsure' }); log('ask tasks: no answer for a new task, so it is looked for'); return true;
@@ -211,8 +214,10 @@ function createWorker(o) {
     let n = 0;
     try {
       for (const x of ((await db.rpc('asks_to_read')) || {}).asks || []) {
-        try { if (await copied(x.ask_id, await look(x.task_gid))) n++; }
-        catch (e) { if (e.status === 404) await gone(x.ask_id, ['sent'], SAY.gone); else if (!e.status || e.status === 429 || e.status === 401) throw e; }
+        let r;
+        try { r = await look(x.task_gid); }
+        catch (e) { if (e.status === 429 || e.status === 401) throw e; if (e.status === 404) await gone(x.ask_id, ['sent'], SAY.gone); else log('ask tasks: how one ask stands could not be read: ' + e.message); continue; }
+        if (await copied(x.ask_id, r)) n++;
       }
     } catch (e) { log('ask tasks: how the asks stand could not be read: ' + e.message); }
     finally { copying = false; }

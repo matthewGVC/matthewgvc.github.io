@@ -75,7 +75,8 @@ language sql stable security invoker set search_path = '' as $$
     'marks',   exists (select 1 from public.file_marks      where status in ('waiting', 'working'))
   ) end
 $$;
-drop function if exists public.press_ask(uuid, text);
+drop function if exists public.press_ask(uuid, text, text, text);
+drop function if exists public.asks_tasks(uuid[]);
 drop function if exists public.want_ask(uuid, boolean);
 drop function if exists public.sent_ask(uuid, text);
 drop function if exists public.asks_to_read();

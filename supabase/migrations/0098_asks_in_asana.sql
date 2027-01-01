@@ -4,7 +4,8 @@
 --   piece_ask_presses   a button pressed on an ask in Asana: take, back, done, undo. The desktop app sends it, and what Asana says back is copied
 --   asks_word()         'on', 'late' (on, but the app hasn't said so for ten minutes) or 'off': the app's own word in sync_state, kind 'ask-tasks'
 --   ask_view(ask)       the ask with its task and its latest press, as every page is given it
---   press_ask(ask, action)     a button: the owner, admins and marketing. It never changes the ask itself
+--   asks_tasks(asks)    the same for the Overview's card: { ask's id: its task }, for asks the caller may read
+--   press_ask(ask, action, status, who has it)     a button: the owner, admins and marketing. It never changes the ask itself
 --   want_ask(ask, wanted)      the asker's own mark, "no longer needed", kept here alone
 --   claim_ask_task(), sent_ask(), claim_ask_press(), copy_ask(), lose_ask(), asks_to_read(), asks_half_done()     the desktop app's
 --   ask_piece, work_piece_ask, asks_of (0097) and helper_look (0096) again, with the task in them; admins may work an ask too
@@ -75,7 +76,7 @@ language sql stable security definer set search_path = public as $$
         'state', case when t.state in ('sending', 'unsure') and t.sent_at < now() - interval '1 day' then 'lost' else t.state end,
         'say', case when t.state in ('sending', 'unsure') and t.sent_at < now() - interval '1 day' then 'It may not be in Asana. Ask Matt or Sydney to look.' else t.say end,
         'read_at', t.read_at, 'mine', coalesce(a.taken_by = auth.uid(), false),
-        'gid', case when public.member_role() in ('owner', 'admin', 'marketing') then t.task_gid end,
+        'gid', case when public.member_role() in ('owner', 'admin', 'marketing') and t.say is distinct from 'This was deleted in Asana.' then t.task_gid end,
         'press', (select jsonb_build_object('action', p.action, 'by', p.asked_name, 'at', p.asked_at,
             'state', case when p.state in ('waiting', 'working') and p.asked_at < now() - interval '10 minutes' then 'failed' else p.state end,
             'say', case when p.asked_at < now() - interval '10 minutes' and p.state = 'waiting' then 'This didn''t go to Asana. Press again.'
@@ -84,6 +85,15 @@ language sql stable security definer set search_path = public as $$
       from public.piece_ask_tasks t where t.ask_id = a.id and t.state <> 'none'))
 $$;
 revoke execute on function public.ask_view(public.piece_asks) from public, anon, authenticated;
+
+create or replace function public.asks_tasks(p_ids uuid[]) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(x.id, public.ask_view(x) -> 'task'), '{}'::jsonb) from (
+    select a.* from public.piece_asks a where a.id = any (p_ids) and public.is_member()
+       and (public.member_role() in ('owner', 'admin', 'marketing') or (a.asked_by = auth.uid() and public.member_role() in ('ops', 'team'))) limit 300) x
+$$;
+revoke execute on function public.asks_tasks(uuid[]) from public, anon;
+grant  execute on function public.asks_tasks(uuid[]) to authenticated;
 
 create or replace function public.ask_piece(p_id uuid, p_property uuid, p_pitch uuid, p_development uuid, p_what text, p_change boolean, p_note text, p_need_by date) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -163,8 +173,9 @@ $$;
 revoke execute on function public.asks_of(uuid, uuid, uuid) from public, anon;
 grant  execute on function public.asks_of(uuid, uuid, uuid) to authenticated;
 
+-- p_status and p_taken: how the page showed it, so nobody presses on something they haven't seen
 -- a button on an ask that is in Asana → { ok, ask }; not ok: it doesn't fit how the ask stands, or another press is on its way. 'off': nothing is being sent
-create or replace function public.press_ask(p_id uuid, p_action text) returns jsonb
+create or replace function public.press_ask(p_id uuid, p_action text, p_status text, p_taken text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v public.piece_asks%rowtype; t public.piece_ask_tasks%rowtype;
 begin
@@ -177,7 +188,7 @@ begin
   update public.piece_ask_presses set state = 'failed', ended_at = now(),
          say = case state when 'waiting' then 'This didn''t go to Asana. Press again.' else 'Asana hasn''t confirmed this. Look before you press again.' end
    where ask_id = p_id and state in ('waiting', 'working') and asked_at < now() - interval '10 minutes';
-  if t.state is distinct from 'sent' or exists (select 1 from public.piece_ask_presses where ask_id = p_id and state in ('waiting', 'working'))
+  if t.state is distinct from 'sent' or v.status is distinct from p_status or v.taken_name is distinct from p_taken or exists (select 1 from public.piece_ask_presses where ask_id = p_id and state in ('waiting', 'working'))
      or not (case p_action when 'take' then not t.completed and t.assignee_gid is null
                            when 'back' then not t.completed and v.taken_by is not distinct from auth.uid()
                            when 'done' then not t.completed
@@ -189,8 +200,8 @@ begin
     values (p_id, p_action, auth.uid(), coalesce((select name from public.members where user_id = auth.uid()), 'Someone'), jsonb_build_object('gid', t.assignee_gid, 'completed', t.completed));
   return jsonb_build_object('ok', true, 'ask', public.ask_view(v));
 end $$;
-revoke execute on function public.press_ask(uuid, text) from public, anon;
-grant  execute on function public.press_ask(uuid, text) to authenticated;
+revoke execute on function public.press_ask(uuid, text, text, text) from public, anon;
+grant  execute on function public.press_ask(uuid, text, text, text) to authenticated;
 
 -- the asker: no longer needed, or needed after all. Nothing goes to Asana: marketing sees the mark and closes it
 create or replace function public.want_ask(p_id uuid, p_wanted boolean) returns jsonb
@@ -235,7 +246,7 @@ begin
   if p_gid is null or p_gid !~ '^[0-9]+$' then raise exception 'bad value'; end if;
   perform 1 from public.piece_asks where id = p_ask for update;
   update public.piece_ask_tasks set task_gid = p_gid, state = case when state in ('sending', 'unsure') then 'sent' else state end,
-         say = case when state in ('sending', 'unsure') then null else say end where ask_id = p_ask and task_gid is null and state in ('sending', 'unsure', 'lost');
+         say = case when state in ('sending', 'unsure') then null else 'This is in Asana too, but a change to one doesn''t show on the other.' end where ask_id = p_ask and task_gid is null and state in ('sending', 'unsure', 'lost');
   return found;
 end $$;
 
@@ -272,7 +283,7 @@ begin
   if p.id is null then return null; end if;
   update public.piece_ask_presses set state = 'working' where id = p.id returning * into p;
   select * into m from public.members where user_id = p.asked_by and active and role in ('owner', 'admin', 'marketing');
-  return to_jsonb(p) || jsonb_build_object('may', m.user_id is not null, 'email', m.email, 'task_gid', (select task_gid from public.piece_ask_tasks where ask_id = p.ask_id and state = 'sent'));
+  return to_jsonb(p) || jsonb_build_object('age', extract(epoch from now() - p.asked_at), 'may', m.user_id is not null, 'email', m.email, 'task_gid', (select task_gid from public.piece_ask_tasks where ask_id = p.ask_id and state = 'sent'));
 end $$;
 
 -- what Asana says → whether it was newer than what is here. A press that it settles is ended in the same step. p_task: { completed, completed_at, completed_by,
@@ -330,7 +341,7 @@ language sql stable security invoker set search_path = '' as $$
     'writes',  exists (select 1 from public.asana_writes    where status in ('waiting', 'working')),
     'named',   exists (select 1 from public.changes where at > now() - interval '15 minutes' and field in ('label', 'asana name')),
     'marks',   exists (select 1 from public.file_marks      where status in ('waiting', 'working')),
-    'asks',    exists (select 1 from public.piece_ask_presses where state in ('waiting', 'working')) or exists (select 1 from public.piece_ask_tasks where state = 'waiting')
+    'asks',    exists (select 1 from public.piece_ask_presses where state in ('waiting', 'working')) or (public.asks_word() <> 'off' and exists (select 1 from public.piece_ask_tasks where state = 'waiting'))
   ) end
 $$;
 revoke execute on function public.helper_look() from public, anon;

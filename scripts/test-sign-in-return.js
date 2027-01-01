@@ -136,7 +136,15 @@ const tick = () => new Promise(r => setTimeout(r, 20));
     {
       const b = browser(), t = b.tab(HOME + '/workspace/'); t.P.googleSignIn(); const p = b.tab(back(t) + TOK('me')); await tick(); p.calls.length = 0; p.answer = () => ({ http: 500 });
       const both = [p.P.signOut(), p.P.signOut()]; check('pressed twice: one request, and both are told', [await Promise.all(both), p.calls.length], [[false, false], 1]);
-      p.answer = () => ({}); check('signing out again really tries again, and then there is nothing left', [await p.P.signOut(), p.calls.length, await p.P.signOut(), p.calls.length, b.kept()], [true, 2, true, 2, null]);
+      p.answer = () => ({}); const other = b.tab(HOME + '/workspace/'); other.P.googleSignIn(); b.tab(back(other) + TOK('new')); await tick();
+      check('trying again really does, then nothing is left, and whoever signed in since stays in', [await p.P.endRest(), p.calls.map(c => c[1].headers.authorization), await p.P.endRest(), p.calls.length, b.kept()], [true, ['Bearer me', 'Bearer me'], true, 2, 'new']);
+    }
+    {
+      // the pass had run out, its renewal worked and the logout didn't: the next try uses the new pass
+      const b = browser(), t = b.tab(HOME + '/workspace/'); t.P.googleSignIn(); b.tab(back(t) + TOK('me')); await tick();
+      const KEY = [...b.all.keys()].find(k => /props\.session/.test(k)), s = JSON.parse(b.all.get(KEY)); s.expires_at = 0; b.all.set(KEY, JSON.stringify(s));
+      const p = b.tab(HOME + '/workspace/'); p.P.signedIn(); p.calls.length = 0; p.answer = x => /logout/.test(x) ? { http: 500 } : NEW; const first = await p.P.signOut(); p.answer = () => ({});
+      check('a renewed pass is used for the next try, and kept nowhere', [first, await p.P.endRest(), p.calls.map(c => c[0].split('/v1/')[1].split('?')[0] + ' ' + (c[1].headers.authorization || '')), b.kept()], [false, true, ['token ', 'logout Bearer renewed', 'logout Bearer renewed'], null]);
     }
     { const b = browser(), t = b.tab(HOME + '/workspace/'); check('nobody signed in: nothing to tell', [await t.P.signOut(), t.calls.length], [true, 0]); }
   }

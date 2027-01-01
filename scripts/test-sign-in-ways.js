@@ -64,7 +64,7 @@ async function outServer() {
   const o = { heard: [], wait: 200, status: 204 };
   const srv = http.createServer((q, r) => setTimeout(() => {
     if (q.method === 'POST') o.heard.push([q.url, decodeURIComponent((q.headers.authorization || '').split('pass-')[1] || '').split('|')[0]]);
-    r.writeHead(q.method === 'OPTIONS' ? 200 : o.status, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey', 'Access-Control-Allow-Methods': 'POST' }); r.end();
+    r.writeHead(q.method === 'OPTIONS' ? 200 : o.status, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey', 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Max-Age': '0' }); r.end();
   }, o.wait));
   await new Promise(r => srv.listen(0, 'localhost', r));
   const CFG = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'supabase-config.js'), 'utf8').replace(/url: '[^']+'/, "url: 'http://localhost:" + srv.address().port + "'");
@@ -171,7 +171,7 @@ const marks = p => p.evaluate(() => Object.keys(localStorage).filter(k => /signi
       srv.close(); await me.ctx.close();
     },
     async 'the Sign out button'() {
-      const me = await person(browser), srv = await outServer(); await srv.take(me.ctx);
+      const me = await person(browser), srv = await outServer(); await srv.take(me.ctx); srv.wait = 800;   // slow, so a button that didn't wait is back long before it is heard
       const a = await me.tab('/workspace/'), said = []; let then = d => d.dismiss();
       a.on('dialog', d => { const ours = /^You're signed out/.test(d.message()); said.push(ours ? d.message() : '?'); return ours ? then(d) : d.accept(); });
       const out = async () => { await google(a); await isIn(a); said.length = 0; await a.click('#wsMe'); await Promise.all([a.waitForEvent('load', { timeout: 9000 }), a.locator('#wsMenu button', { hasText: 'Sign out' }).click()]);

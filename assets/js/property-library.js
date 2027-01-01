@@ -132,8 +132,8 @@
     ['gvc.drive.web.token', 'gvc.ws.panel'].forEach(function (k) { try { global.sessionStorage.removeItem(k); } catch (e) { /* no storage */ } });
   }
   /* Signed out here at once, whatever the server says. Resolves true once the server has ended that sign-in, or false when it couldn't be confirmed in a few
-     seconds. What it couldn't end stays in this page's memory alone, so signOut() again tries again. The request outlives the page (keepalive); only a sign-in
-     whose hour has run out needs the page to stay, as it is renewed first */
+     seconds. What it couldn't end stays in this page's memory alone, and endRest() tries that again, touching nothing else: someone may have signed in since.
+     The request outlives the page (keepalive); only a sign-in whose hour has run out, by the server's clock, needs the page to stay, as it is renewed first */
   var unended = [];
   function signOut() {
     var mine = session, kept = loadSession(), ends = [kept || mine];
@@ -141,18 +141,21 @@
     ends.forEach(function (s) { if (s && s.access_token) unended.push({ at: s.access_token, rt: s.refresh_token, until: s.expires_at }); });
     forgetTab(); keepSession(null);
     try { global.localStorage.setItem(CHOOSE, String(Date.now())); } catch (e) { /* no storage: Google decides */ }
+    return endRest();
+  }
+  function endRest() {
     return Promise.race([Promise.all(unended.map(function (s) {
       return s.going = s.going || endOnServer(s).then(function (ok) { s.going = null; if (ok) unended = unended.filter(function (x) { return x !== s; }); return ok; });   // one that is on its way is waited for, never sent twice
     })), wait(4000)]).then(function (all) { return Array.isArray(all) && all.every(Boolean); });
   }
   var UNHEARD = 'You\'re signed out on this device, but we couldn\'t confirm it with the sign-in service.';
   /* a Sign out button: out, a way to try again if the server couldn't be told, then the page again */
-  function leave() {
-    var again = function () { global.location.reload(); };
-    return signOut().catch(function () { return false; }).then(function (heard) {
-      if (heard) return again();
+  function leave(again) {
+    var back = function () { global.location.reload(); };
+    return (again === true ? endRest() : signOut()).catch(function () { return false; }).then(function (heard) {
+      if (heard) return back();
       global.document.documentElement.style.visibility = 'hidden';   // what was on the page isn't left showing behind the question
-      return wait(60).then(function () { return global.confirm(UNHEARD + ' Check the internet connection, then press OK to try again.\n\nCancel leaves it there. If this device isn\'t yours, tell Matt.') ? leave() : again(); });
+      return wait(60).then(function () { return global.confirm(UNHEARD + ' Check the internet connection, then press OK to try again.\n\nCancel leaves it there. If this device isn\'t yours, tell Matt.') ? leave(true) : back(); });
     });
   }
   function endOnServer(s) {
@@ -1155,7 +1158,7 @@
   global.GVC_PROPS = {
     asMe: asMe,
     TOOLS: TOOLS, STATUSES: STATUSES,
-    signIn: signIn, signOut: signOut, leave: leave, UNHEARD: UNHEARD, signedIn: signedIn, whoAmI: whoAmI, realName: realName, VIEW_AS: VIEW_AS, askSignIn: askSignIn, googleSignIn: googleSignIn, googleFailed: googleFailed, takeGoogleReturn: takeGoogleReturn, siteReturned: siteReturned,
+    signIn: signIn, signOut: signOut, endRest: endRest, leave: leave, UNHEARD: UNHEARD, signedIn: signedIn, whoAmI: whoAmI, realName: realName, VIEW_AS: VIEW_AS, askSignIn: askSignIn, googleSignIn: googleSignIn, googleFailed: googleFailed, takeGoogleReturn: takeGoogleReturn, siteReturned: siteReturned,
     drivePass: function () { return fresh().then(function (s) { return driveToken({ action: 'mint' }, s.access_token); }); },
     list: list, load: load, create: create, findByAddress: findByAddress,
     saveCore: saveCore, saveLabel: saveLabel, mergeCore: mergeCore, saveDoc: saveDoc, saveDocument: saveDocument,

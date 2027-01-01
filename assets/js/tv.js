@@ -101,7 +101,7 @@
           say('Signing out');
           P.signOut().then(function (heard) {
             if (heard) return go();
-            say(P.UNHEARD + ' Sign in tries once more.', 'Sign in', function () { say('Signing out'); P.signOut().then(go, go); });
+            say(P.UNHEARD + ' Sign in tries once more.', 'Sign in', function () { say('Signing out'); P.endRest().then(go, go); });
           });
         });
         return;

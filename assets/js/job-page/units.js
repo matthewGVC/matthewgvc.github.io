@@ -75,6 +75,7 @@
 
   /* the nightly count (helper/dev-overview.js unitsOf): "8 units: 2 sold, 1 in contract, 5 left. 1 has no listing yet, so it isn't shown." The homes that aren't are named
      in the list below, so only those with no line there are counted here ("2 have no listing yet, so they aren't shown."). */
+  function now(ctx) { return global.GVC_DEVMS.unitsNow(ctx.row); }   // the morning's count, by the number of units its facts say now
   function line(u, rows) {
     if (!u || !(u.total > 0)) return '';
     var parts = [];
@@ -94,7 +95,7 @@
 
   function short(s, n) { return s.replace(new RegExp('^' + n + ' units?: '), '').replace(/\.$/, ''); }   // the rows below, when all are there, are the count
   function html(ctx) {
-    var esc = ctx.esc, I = ctx.I, units = ctx.units || [], counted = line(((ctx.row || {}).overview || {}).units, units);
+    var esc = ctx.esc, I = ctx.I, units = ctx.units || [], counted = line(now(ctx), units);
     if (!units.length && !counted) return '';
     if (!units.length) return '<div class="card" id="unitsCard"><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(short(counted, 0)) + '</span></div><p class="soft">None listed on Elliman yet.</p></div>';
     var count = {}; units.forEach(function (u) { count[u.word] = (count[u.word] || 0) + 1; });
@@ -117,7 +118,7 @@
 
   /* a phone's: a row each with its photo, all of it one tap; the same words as the table */
   function phoneHtml(ctx, units, counted, rowLine) {
-    var esc = ctx.esc, ov = ((ctx.row || {}).overview || {}).units || {}, note = ov.total === units.length && counted.indexOf('. ') === -1 ? '' : counted;   // with every home a row, the rows are the count
+    var esc = ctx.esc, ov = now(ctx) || {}, note = ov.total === units.length && counted.indexOf('. ') === -1 ? '' : counted;   // with every home a row, the rows are the count
     return '<div class="card" id="unitsCard" data-open><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(ov.total > 0 && ov.left != null ? ov.left + ' of ' + ov.total + ' left' : rowLine) + '</span></div><div class="u-rows">' +
       units.map(function (u) {
         var n = String(u.unit || ''), home = /^[a-z0-9-]{1,4}$/i.test(n) ? 'Residence ' + n : n || 'Residence', web = !u.jobUrl && /^https:\/\//.test(u.listingUrl || ''), href = u.jobUrl || (web ? u.listingUrl : '');

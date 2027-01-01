@@ -38,7 +38,7 @@
      seesStep(name, section) the same rule for one step, by its name and its section when known
      mayEdit(job) the edit buttons of a listing's own facts: editFacts, and for an ops manager a listing in their own markets (save_job, 0051)
      can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
-               can('folders', market), can('startDev', market), can('tickSteps', market): in that market; with no market, in any.
+               can('folders', market), can('startDev', market), can('tickSteps', market), can('editDevFacts', market): in that market; with no market, in any.
 
    Capabilities. Every page and script that needs to know whether a person may act asks can(); none keeps a role
    list of its own. Each row is the database's own rule (the migration that enforces it is named), so the button is
@@ -58,7 +58,7 @@
      folders      owner, admin, ops              ask the helper for a Drive folder or a new listing, an ops manager in their own markets only: may_ask_folder_for()
                                                  (0055; it also lets the helper in)
      markFiles    owner, admin, marketing, ops   say which files in a piece's folder are current (Add files on a listing's page), an ops manager in their own
-                                                 markets only: may_mark_files() (0076)
+                                                 markets only: may_mark_files() (0078)
      fixErrors    owner, admin, marketing        claim and fix ANY Errors line: can_fix_errors() (0011). Dismiss is not this: whoever sees a line may dismiss it
      linkErrors   owner, admin, ops              link an Errors line to a job by hand: writes a job's links, so editFacts' rule (0028)
      addNote      owner, admin, marketing, ops, team   add a note to a job's log: "members add changes" policy (0034, not the shared sign-in)
@@ -81,6 +81,8 @@
                                                  ops manager to their own markets (the page asks mayEdit(job) too); behind a switch
      startDev     owner, admin, ops              start a development, or have its Asana project made, an ops manager in their own markets only: may_start_dev()
                                                  (0054); behind a switch, and only where markets.js names a usual kind (usualDev)
+     editDevFacts owner, admin, ops              change one of a development's nine facts, an ops manager in their own markets only: save_dev_fact() (0076). What it
+                                                 is, its status and its Asana project stay editJob's
      readDeals    owner, admin, ops              read a past deal's sheet on screen (workspace/deals/, and its line on a listing's page): the private
                                                  deal tables (0040). An ops manager's reads are narrowed to their own markets by the page
      readTrack    owner, admin, marketing, ops, team   read the track record of closed deals (same page). Without readDeals it comes from a database
@@ -126,6 +128,8 @@
     startDev: EDITORS,
     /* 0070: a finished step ticked in Asana (and a tick taken back), an ops manager in their own markets */
     tickSteps: EDITORS,
+    /* 0076: a development's own facts, an ops manager in their own markets */
+    editDevFacts: EDITORS,
     /* R5: the private deal tables (0040) */
     readDeals: EDITORS, readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'],
     /* the Overview's "To make next" card */
@@ -153,7 +157,7 @@
   /* `market` is for folders (R11), startDev (R12), tickSteps, markFiles and makeShowsheet alone: the owner and an admin in every market, an ops manager in their own; with none given it means "in any market" */
   function can(who, cap, market) {
     if (!who || !Object.prototype.hasOwnProperty.call(CAPS, cap) || !has(CAPS[cap], who.role)) return false;
-    if ((cap !== 'folders' && cap !== 'startDev' && cap !== 'tickSteps' && cap !== 'markFiles' && cap !== 'makeShowsheet') || who.role !== 'ops') return true;
+    if ((cap !== 'folders' && cap !== 'startDev' && cap !== 'tickSteps' && cap !== 'markFiles' && cap !== 'editDevFacts' && cap !== 'makeShowsheet') || who.role !== 'ops') return true;
     var own = marketsOf(who, 'ops');
     return market === undefined ? !!own.length : has(own, market);
   }

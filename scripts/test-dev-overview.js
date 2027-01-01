@@ -62,6 +62,7 @@ const rent = O.unitsOf({ facts: { units: 2 } }, { deRows: [row(1, 'p1', 'B', 'Re
 check('rental rows never count', rent.seen, 0);
 
 /* ---------- two houses on one lot, neither listed: the lot's own number of homes (R12: from its facts, or the list in code) ---------- */
+check('a typed total says so, a counted one doesn\'t', [lr.typed, O.unitsOf({ facts: {} }, { deRows: [], houses: [], changes: [], now: NOW }).typed === undefined], [true, true]);
 check('two homes in the facts count as two', O.unitsOf({ slug: '12-sample-ln', facts: { homes: 2 } }, { deRows: [], houses: [], changes: [], now: NOW }).total, 2);
 check('a lot in the list still counts as two', O.unitsOf({ slug: '304-union-ln', facts: {} }, { deRows: [], houses: [], changes: [], now: NOW }).total, 2);
 

@@ -38,6 +38,7 @@ const SH = require('./backfill/sheet.js');
 const R = require('./backfill/run.js');
 const { planBackfill } = require('./backfill/plan.js');
 const AB = require('./asana-backfill.js');
+const NT = require('./notices.js');
 const CK = require('./backfill/check.js');
 
 const { MAIN_EXPORTS } = require('./config.js');   // the main checkout's exports, even from a worktree
@@ -161,6 +162,21 @@ function helperAnswering(port) {
   });
 }
 
+/* one run tells 50 people at most, counted and taken before its first change (notices.js): `ops` are its writes to Asana, { gid } or { projectGid } */
+async function takeFor(deps, ops, job) {
+  const counts = {}, read = p => deps.call('GET', p);
+  for (const op of ops) {
+    const gid = String(op.gid || op.projectGid), t = await NT.told({ path: (op.gid ? '/tasks/' : '/projects/') + gid, body: {} }, read);
+    if (t.n === null) throw new Error('The people who follow task ' + gid + ' could not be read. Nothing was changed.');
+    counts[gid] = (counts[gid] || 0) + t.n;
+  }
+  if (!ops.length) return deps.call;
+  const got = await NT.chunk(deps.db, job, counts);
+  if (got.tooMany) throw new Error('That would tell ' + got.tooMany + ' people at once, and the limit is ' + NT.LIMIT + '. Nothing was changed. Pick fewer rows with --rows.');
+  if (got.held) throw new Error('Automatic changes are stopped at ' + NT.LIMIT + ' people in an hour. Matt starts them again on the Errors page. Nothing was changed.');
+  return NT.telling(deps.call, got.tells);
+}
+
 async function runCommand(o) {
   const out = o.out || MAIN_EXPORTS, s = stampOf(o.now), say = o.say || console.log;
   const driveRoot = o.driveRoot || DRIVE_ROOT;
@@ -177,7 +193,9 @@ async function runCommand(o) {
   if (o.only && o.only.length) { ok = {}; o.only.forEach(id => { if (Object.prototype.hasOwnProperty.call(dec.ok, id)) ok[id] = dec.ok[id]; }); }
   fs.mkdirSync(out, { recursive: true });
   const logFile = path.join(out, 'backfill-log-' + s.date + '-' + s.time + '.jsonl');
-  const res = await R.runRows({ rows: plan.rows, ok, driveRoot, db: o.deps.db, call: o.deps.call, log: R.fileLog(logFile), now: o.now, priorLogs: input.priorLogs });
+  const has = id => Object.prototype.hasOwnProperty.call(ok, id);
+  const call = await takeFor(o.deps, [].concat(...plan.rows.filter(r => r && has(r.id)).map(r => r.ops || [])).filter(op => /^asana-/.test(op.op)), 'the backfill');
+  const res = await R.runRows({ rows: plan.rows, ok, driveRoot, db: o.deps.db, call, log: R.fileLog(logFile), now: o.now, priorLogs: input.priorLogs });
   say(res.applied.length + ' applied, ' + res.skipped.filter(x => x.why !== 'Not ticked').length + ' skipped, ' + res.failed.length + ' failed. Log: ' + logFile);
   res.failed.forEach(f => say('  failed ' + f.id + ': ' + f.why));
   Object.keys(res.notes || {}).forEach(id => res.notes[id].forEach(t => say('  ' + id + ': ' + t)));
@@ -196,7 +214,7 @@ async function undoCommand(o) {
   if (!fs.existsSync(driveRoot)) throw new Error(driveRoot + " isn't there: is Google Drive for Desktop running?");
   fs.mkdirSync(out, { recursive: true });
   const ufile = path.join(out, 'backfill-undo-' + s.date + '-' + s.time + '.jsonl');
-  const res = await R.undo({ logFile, driveRoot, db: o.deps.db, call: o.deps.call, log: R.fileLog(ufile), now: o.now });
+  const res = await R.undo({ logFile, driveRoot, db: o.deps.db, call: o.deps.call, rows: o.only && o.only.length ? o.only : null, take: ops => takeFor(o.deps, ops, 'the backfill undo'), log: R.fileLog(ufile), now: o.now });
   if (res.rows.length) {
     saveSheetBefore(out, await o.door.read(o.sheetId), o.now);
     await o.door.untick(o.sheetId, res.rows, UNDONE);
@@ -226,7 +244,7 @@ async function checkCommand(o) {
 const USAGE = [
   'node helper/backfill.js plan [--sheet <id>] [--out <dir>]',
   'node helper/backfill.js run --sheet <id> [--rows P:x,B:y] [--out <dir>]',
-  'node helper/backfill.js undo <log> --sheet <id> [--out <dir>]',
+  'node helper/backfill.js undo <log> --sheet <id> [--rows P:x,B:y] [--out <dir>]',
   'node helper/backfill.js check [--out <dir>]'
 ].join('\n');
 
@@ -252,11 +270,11 @@ async function main(argv) {
     const r = realDeps(), rows = arg('--rows');
     return runCommand({ deps: r.deps, door: r.door, sheetId, out, only: rows ? rows.split(',').map(x => x.trim()).filter(Boolean) : null });
   }
-  if (cmd === 'undo') { const r = realDeps(); return undoCommand({ deps: r.deps, door: r.door, sheetId, out, logFile: a[0] && !/^--/.test(a[0]) ? a[0] : null }); }
+  if (cmd === 'undo') { const r = realDeps(), rows = arg('--rows'); return undoCommand({ only: rows ? rows.split(',').map(x => x.trim()).filter(Boolean) : null, deps: r.deps, door: r.door, sheetId, out, logFile: a[0] && !/^--/.test(a[0]) ? a[0] : null }); }
   if (cmd === 'check') { const r = realDeps({ check: true }); return checkCommand({ deps: r.deps, out }); }
   throw new Error(USAGE);
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.log(e.message); process.exit(1); });
 
-module.exports = { planCommand, runCommand, undoCommand, checkCommand, gather, marketOfProjects, foundByAddress, helperAnswering, saveSheetBefore, stampOf, realDeps, MAIN_EXPORTS, UNDONE };
+module.exports = { takeFor, planCommand, runCommand, undoCommand, checkCommand, gather, marketOfProjects, foundByAddress, helperAnswering, saveSheetBefore, stampOf, realDeps, MAIN_EXPORTS, UNDONE };

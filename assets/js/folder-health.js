@@ -113,7 +113,7 @@
     return end ? (/^b/i.test(end[1]) ? 'brochure' : 'showsheet') : null;
   }
 
-  /* files a person marked as one version (a PDF and its design file, a front and a back: output.files of an added piece, 0076)
+  /* files a person marked as one version (a PDF and its design file, a front and a back: output.files of an added piece, 0078)
      count as one. together: [[name, …], …] */
   function oneVersion(list, together) {
     var seen = {};

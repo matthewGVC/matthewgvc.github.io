@@ -105,6 +105,13 @@ async function page(browser, who, token, server) {
   check('Google is asked when each file came to Drive', t.asked.some(a => / \+made/.test(a)), true);
   check('a paperwork file is refused before Google is asked', await p.evaluate(() => GVC_DRIVE.readJobFile('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', 'Contracts/contract.pdf').then(() => 'read', e => 'refused')), 'refused');
   check('a missing job folder is "broken", as with the local folder', await p.evaluate(() => GVC_DRIVE.tree('GVC - New York/ACTIVE LISTINGS & DEALS/Gone St').then(t => t.broken)), true);
+  { const no = (path, how) => p.evaluate(([j, h]) => (h === 'tree' ? GVC_DRIVE.tree(j) : h === 'job' ? GVC_DRIVE.listJob(j, 'Photos') : GVC_DRIVE.listFinishes(j, 'Finishes')).then(() => 'read', e => [e.name, e.message]), [path, how]);
+    const says = (where, who) => ['NoDriveError', `You don't have access to the shared drive this folder is in (${where}). ${who}`];
+    check('a shared drive the person isn\'t on: said so with who can add them, never "moved" or empty, each way a page reads a folder',
+      [await no('GVC - New Jersey/Rentals/1 Test St', 'tree'), await no('GVC - Florida/Resale/1 Test St', 'job'), await no('GVC - New Jersey/New Development/1 Test St', 'finishes'), await no('GVC - Marketing/02 - Assets/Pitches/1 Test St', 'tree'), await no('South Street Development Docs/1. Projects/1 Test St', 'tree')],
+      [says('New Jersey', 'James Huber can add you.'), says('Florida', 'James Huber can add you.'), says('New Jersey', 'James Huber can add you.'), says('Marketing', 'Sydney Manno can add you.'), says('South Street Development Docs', 'Ask Matt who can add you.')]);
+    const before = t.asked.filter(a => /\/drives/.test(a)).length; await no('GVC - New Jersey/Rentals/1 Test St', 'tree'); await p.evaluate(() => GVC_DRIVE.list('GVC - New York'));
+    check('the drives are asked for again after that, since somebody may have added them, and one they are on still reads', [t.asked.filter(a => /\/drives/.test(a)).length > before, await p.evaluate(() => GVC_DRIVE.list('GVC - New York').then(x => x.length > 0))], [true, true]); }
   check('Google is only ever asked to read', t.asked.every(a => !/POST|PATCH|DELETE/.test(a)), true);
   await t.ctx.close();
 

@@ -53,6 +53,7 @@
 const fs = require('fs'), path = require('path');
 const AB = require('./asana-backfill.js');
 const AW = require('./asana-write.js');
+const NT = require('./notices.js');
 const FP = require('./fix-prove.js');
 const FX = require('../assets/js/asana-fix.js');
 const L = require('./asana/link.js');
@@ -479,6 +480,8 @@ function runOf(d, kind, cmd) {
       name = field.name;
       const pair = pairOf(e.gid, want);
       if (how === 'fill' && written[pair]) return 'This zip was sent before';
+      // asked here, before it is counted, listed or logged as sent: a refusal leaves no trace, and the zip can still go another day
+      try { await r.tells({ path: '/tasks/' + e.gid, body: {} }, p => d.call('GET', p)); } catch (x) { throw new Stop('"' + e.label + '" was not sent: ' + (x.said || x.message) + '. Nothing more is sent.'); }
       count();
       if (how === 'fill') addWritten(d.dir, written, pair, clock().toISOString());   // before the log and the write: at worst a zip is never sent
       log({ event: 'writing', gid: e.gid, name, old: want === null ? ours : null, want, ours, own });
@@ -486,7 +489,8 @@ function runOf(d, kind, cmd) {
       return null;
     };
     const op = { op: 'asana-field', gid: e.gid, field: ZIP, value: want };
-    try { res = want === null ? await AB.undoAsana(op, { value: null }, { call: d.call, after: { value: ours }, check }) : await AB.applyAsana(op, { call: d.call, check }); }
+    const call = NT.telling(d.call, async () => {});   // check, above, has asked already
+    try { res = want === null ? await AB.undoAsana(op, { value: null }, { call, after: { value: ours }, check }) : await AB.applyAsana(op, { call, check }); }
     catch (x) {
       if (sent) err = x;
       else if (x.message === AB.CHANGED) return skip('the zip in Asana is not ours any more');
@@ -594,6 +598,19 @@ function runOf(d, kind, cmd) {
       if (gone.length >= BLANKS) throw keptNone(gone.length);
     }
   }
+  /* a run sends only what could tell 50 people at most, and takes the whole of it first (notices.js); the rest waits for the next run */
+  r.took = 0;
+  r.take = async (list, job) => {
+    if (!list.length) return list;
+    const some = await NT.fit(p => d.call('GET', p), list, { room: NT.LIMIT - r.took });
+    if (!some.part.length && some.unread) throw new Stop('The people who follow "' + list[0].label + '" could not be read. Nothing was sent.');
+    const got = await NT.chunk(d.db, job, some.counts);
+    if (got.tooMany) throw new Stop('That would tell ' + got.tooMany + ' people at once, and the limit is ' + NT.LIMIT + '. Nothing was sent.');
+    if (got.held) throw new Stop('Automatic changes are stopped at ' + NT.LIMIT + ' people in an hour. Matt starts them again on the Errors page. Nothing was sent.');
+    r.tells = got.tells; r.took += got.n;
+    if (some.left) say('  This run stops after ' + some.part.length + ', so that no more than ' + NT.LIMIT + ' people are told. ' + some.left + ' more wait: run it again in an hour.');
+    return some.part;
+  };
   return Object.assign(r, { record, send, fourLooks, resume, batches, away, keptNone });
 }
 
@@ -687,6 +704,7 @@ async function prove(d) {
   say('The proof, on "' + base.name + '" (task ' + FP.TASK + '). Its zip is ' + (noted || 'blank') + '. Followers: ' + (base.followers.map(f => f.name).join(', ') || 'nobody') + '.');
   // [what to write, what must be there first]: clear a zip that is there, write the proof's, put back what was there
   const steps = (noted ? [[null, noted]] : []).concat([[put, null], [null, put]], noted ? [[noted, null]] : []);
+  r.tells = NT.whole(d.db, 'the zip proof', { writes: 4 });
   let stories = [];   // the Zip stories this proof made that still stand
   try {
     for (const s of steps) {
@@ -765,14 +783,20 @@ async function first(d, state, group, o) {
   if (passed(r.known, state, group)) throw new Stop(state + ' ' + group + ' has passed already: go on with rest.');
   await r.resume(o && o.mattSaw);
   let landed = landedIn(r.known, state, group), blanks = 0;
-  for (const e of landed >= FIRST ? [] : work()) {
-    if (landed >= FIRST) break;
-    const w = await r.send(e, e.zip, 'fill');
-    if (!w) continue;
-    r.say('  Sent ' + e.label + ': ' + e.zip + '.');
-    if (await r.fourLooks(w) === 'landed') landed++;
-    else if (++blanks >= BLANKS) throw r.keptNone(blanks);
+  let all = landed >= FIRST ? [] : work(), short = false;
+  while (all.length && landed < FIRST && !short) {
+    const few = all.slice(0, FIRST - landed + 1), part = await r.take(few, 'the zip fill');   // what it may send and no more, so rest has the hour to itself
+    for (const e of part) {
+      if (landed >= FIRST) break;
+      const w = await r.send(e, e.zip, 'fill');
+      if (!w) continue;
+      r.say('  Sent ' + e.label + ': ' + e.zip + '.');
+      if (await r.fourLooks(w) === 'landed') landed++;
+      else if (++blanks >= BLANKS) throw r.keptNone(blanks);
+    }
+    short = part.length < few.length; all = all.slice(part.length);
   }
+  if (landed < FIRST && short) { r.say(state + ' ' + group + ': ' + landed + ' landed so far. Run first again in an hour.'); return { landed, file: r.file }; }
   const none = !landed && (r.sent || tried(r.known, state, group).length);
   r.log({ event: 'first-done', state, group, landed, why: landed >= FIRST ? 'five' : none ? 'none landed' : later ? 'plan again' : 'ran out' });
   if (none) r.say(state + ' ' + group + ': zips were sent and none of them landed, so this group is not finished and the ones after it wait. Tell Matt. The way on: undo ' + tried(readLogs(d.dir, LOG), state, group).pop().file + ' (it clears nothing here and closes the trial), then plan again.');
@@ -797,7 +821,9 @@ async function rest(d, state, group, o) {
   const { r, work } = await start(d, 'rest', state, group);
   if (!passed(r.known, state, group)) throw new Stop(state + ' ' + group + ' has not passed: run first, then pass.');
   await r.resume(o && o.mattSaw);
-  await r.batches(work(), e => r.send(e, e.zip, 'fill'));
+  const all = work(), part = await r.take(all, 'the zip fill');
+  await r.batches(part, e => r.send(e, e.zip, 'fill'));
+  if (part.length < all.length) { r.say(state + ' ' + group + ': ' + r.sent + ' sent, each read again. ' + (all.length - part.length) + ' more wait. Log: ' + r.file); return { sent: r.sent, file: r.file }; }
   r.log({ event: 'rest-done', state, group, sent: r.sent });
   r.say(state + ' ' + group + ': ' + r.sent + ' sent, each read again. Log: ' + r.file);
   return { sent: r.sent, file: r.file };
@@ -831,6 +857,8 @@ async function undo(d, name, o) {
   // one checked and not there was never ours: a zip there now is somebody else's. One nobody checked may be ours, so it stays in
   const list = mine.filter(w => !w.checked || w.landed).map(w => ({ gid: w.gid, id: w.id, label: w.label, state: w.state, group: w.group, zip: w.want, had: w.base && w.base.had, at: w.at })), left = mine.length - list.length;
   const r = runOf(d, 'undo', ['undo']), gids = new Set(list.map(e => e.gid));
+  // what it can send is taken before the pass is cancelled: a refusal changes nothing
+  const gone = new Set(newestWrites(r.known).filter(w => w.want === null && w.landed).map(w => w.gid)), part = await r.take(list.filter(e => !gone.has(e.gid)), 'the zip undo'), mayGo = new Set(part.map(e => e.gid));
   // first of all, so an undo that stops halfway has cancelled the pass too
   new Set(mine.map(w => w.state + ' ' + w.group)).forEach(k => r.log({ event: 'unpass', state: k.split(' ')[0], group: k.split(' ')[1] }));
   // cleared by an earlier undo that stopped before the listing was put right
@@ -841,7 +869,7 @@ async function undo(d, name, o) {
   }
   await r.resume(o && o.mattSaw, w => gids.has(w.gid) && ((w.want === null && !w.checked) || w.gid === String((o && o.mattSaw) || '')));
   const cleared = new Set(newestWrites(r.known).filter(w => w.want === null && w.landed).map(w => w.gid));
-  await r.batches(list.filter(e => !cleared.has(e.gid)), e => r.send(e, null, 'undo', e.zip), async (w, l) => { if (l.landed) await forgetZip(d, r, w); });
+  await r.batches(list.filter(e => !cleared.has(e.gid) && mayGo.has(e.gid)), e => r.send(e, null, 'undo', e.zip), async (w, l) => { if (l.landed) await forgetZip(d, r, w); });
   r.log({ event: 'undo-done', of: file, sent: r.sent });
   r.say('Undone: ' + r.sent + ' cleared of ' + list.length + (left ? ', ' + left + ' left alone (it never landed)' : '') + '. The trial is closed: run plan again before anything else, and this group needs a new first and pass if it has more to fill. The permanent list stays, so none is sent again. Log: ' + r.file);
   return { cleared: r.sent, file: r.file };

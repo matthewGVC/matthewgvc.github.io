@@ -23,6 +23,7 @@ const { build, nyDay } = require('./person.js');
 const SHOW = require('../../assets/js/showings.js');
 const { teamWeeklySlot } = require('../schedule.js');
 const PH = require('./photos.js');
+const NT = require('../notices.js');
 const DRIVE = 'G:\\Shared drives';   // the photos our team picked, read only
 
 const MOST = 25, TEAM = /^[^@\s,<>]+@gvcrealestateteam\.com$/i, ROLES = ['team', 'ops', 'marketing', 'admin'];
@@ -95,12 +96,15 @@ async function sendTeam(o) {
   if (!set.on || nyDay(now) < set.from) return { ok: true, off: true, sent: 0, quiet: 0, failed: 0 };
   const open = o.clock || (() => o.now || new Date()), late = { ok: false, sent: 0, quiet: 0, failed: 0, aborted: 'Too late for this Sunday\'s team emails' };
   if (!teamWeeklySlot(open())) return late;   // jobs run one after another, so this one can start long after it was due
+  if (await NT.holding(o.client)) return { ok: true, held: true, sent: 0, quiet: 0, failed: 0 };   // stopped at 50 in an hour: this slot isn't used up
   const has = [].concat(o.cfg.weeklyTo || []).join(',').toLowerCase().split(/[\s,;<>]+/);   // whoever already gets the every-market email
   const week = weekOf(now), was = readSent(home), sent = was.week === week ? was : { week, names: [] };
   const save = () => { const f = file(home, 'team-emails-sent.json'); fs.writeFileSync(f + '.tmp', JSON.stringify(Object.assign(sent, { at: now.toISOString() }))); fs.renameSync(f + '.tmp', f); };
   const members = await o.client.select('members'), people = recipients(members, set).filter(m => !sent.names.includes(m.name) && !(m.role === 'admin' && has.includes(m.email.toLowerCase()))).slice(0, MOST);
   const out = { ok: true, sent: 0, quiet: 0, failed: 0 };
   if (!people.length) { save(); return out; }
+  const got = await NT.chunk(o.client, 'the Sunday emails', { emails: people.length }, true);   // the whole list, before anything is saved
+  if (got.held) return Object.assign(out, { held: true });
   const roster = o.roster || require('../roster.js').roster();
   const rows = people.some(m => m.role !== 'admin') ? await readRows(o.client, now) : null;
   const ops = opsOf(members), photos = await PH.load(rows ? rows.properties : (await o.client.select('properties')), { driveRoot: DRIVE, fetch: o.fetch });
@@ -117,7 +121,7 @@ async function sendTeam(o) {
     if (!mail) { out.quiet++; continue; }
     if (!teamWeeklySlot(open())) { out.ok = false; out.aborted = late.aborted + ' after ' + out.sent + ' went'; return out; }
     sent.names.push(m.name); save();
-    try { await o.mail.send({ to: m.email, subject: mail.subject, html: mail.html, images: mail.images }); out.sent++; } catch (e) { out.failed++; }
+    try { await o.mail.send({ to: m.email, subject: mail.subject, html: mail.html, images: mail.images, tells: got.tells }); out.sent++; } catch (e) { out.failed++; }
   }
   out.ok = !out.failed;
   if (out.failed) out.aborted = out.failed + ' of the team\'s weekly emails didn\'t go';

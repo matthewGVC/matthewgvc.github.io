@@ -86,7 +86,7 @@ const short = o => o && { pick: !!o.pick, off: !!o.off, options: o.options.map(x
 ['M9', 'M27'].forEach(c => check(c + ': a new end date, and the way to take it off the market', short(offer(c, { exclusiveExpiresOn: '2026-12-20' }, row({ [F.exclusiveExpiresOn]: '2026-12-20' }))),
   { pick: false, off: true, options: [['New end date', 'exclusiveExpiresOn', null]] }));
 check('M34: it closed, or a new expected closing, nothing picked', short(offer('M34', { ccOn: '2026-12-01' })), { pick: true, off: false, options: [['It closed on', 'closedOn', null], ['New expected closing', 'ccOn', null]] });
-check('M34 says the stage is not changed', offer('M34', { ccOn: '2026-12-01' }).note, 'This fills in the date. The stage is still changed in Asana.');
+check('M34 says the stage is not changed', offer('M34', { ccOn: '2026-12-01' }).note, 'This fills in the date only. Once it has closed, change its stage too, on its page or in Asana.');
 check('M33 with contract closing empty: move it, in one write', short(offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-03-03' }))),
   { pick: false, off: false, options: [['Move 3 Mar 2027 to Contract closing', null, { closedOn: null, ccOn: '2027-03-03' }]] });
 const both = offer('M33', { closedOn: '2027-03-03' }, row({ [F.closedOn]: '2027-03-03', [F.ccOn]: '2027-02-15' }));

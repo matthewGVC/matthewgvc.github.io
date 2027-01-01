@@ -315,12 +315,14 @@
     var where = SM().of(k).group === 'back' && ((from === 'Prep' && k === 'back-prep') || (from === 'Live' && k === 'back-active'));
     return wordOf(k, ctx).label + (where ? ' (where it was)' : '');
   }
+  /* an ask the quiet app never sent says so itself, so that line is the reason and no second one is drawn */
+  function isLate(ctx) { return (lineOf(ctx) || {}).kind === 'late'; }
   /* the trigger and its (closed, empty) dialog; nothing at all when there is no move to offer */
   function controlHtml(ctx) {
     var list = movesOf(ctx, !!(ctx.me && ctx.me.preview));
     if (!list.length) {
       var gone = awayMoves(ctx);
-      return gone.length ? '<button class="sa-trig" type="button" id="stageAskBtn" disabled aria-describedby="stageAway">' + ctx.esc(triggerWord(ctx, gone)) + '</button>' : '';
+      return gone.length ? '<button class="sa-trig" type="button" id="stageAskBtn" disabled aria-describedby="' + (isLate(ctx) ? 'stageLine' : 'stageAway') + '">' + ctx.esc(triggerWord(ctx, gone)) + '</button>' : '';
     }
     var word = ctx.esc(triggerWord(ctx, list));
     if (ctx.me && ctx.me.preview) {
@@ -485,7 +487,7 @@
     }
     // the app gone quiet: the shut control's reason, with the way to Asana where the card has no link of its own. It takes the quiet lines' place: one reason, never two
     var gone = awayMoves(ctx).length > 0;
-    if (gone) out += '<p class="sa-line sa-quiet" id="stageAway">' + (SM().ASANA_ONLY.indexOf(ctx.row.stage) !== -1 ? esc(global.GVC_ASANA_FIX.awaySays('the stage')).replace('change it in Asana', asanaLink(ctx, 'change it in Asana')) : esc(global.GVC_ASANA_FIX.awaySays('the stage'))) + '</p>';
+    if (gone && !isLate(ctx)) out += '<p class="sa-line sa-quiet" id="stageAway">' + (SM().ASANA_ONLY.indexOf(ctx.row.stage) !== -1 ? esc(global.GVC_ASANA_FIX.awaySays('the stage')).replace('change it in Asana', asanaLink(ctx, 'change it in Asana')) : esc(global.GVC_ASANA_FIX.awaySays('the stage'))) + '</p>';
     // the quiet line only when no control is drawn and no line is drawn under the name
     return l || gone || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || pipelineHtml(ctx) || bringBackHtml(ctx) || noTaskHtml(ctx));
   }

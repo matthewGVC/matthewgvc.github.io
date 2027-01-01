@@ -172,7 +172,7 @@
   }
   /* what isn't surely a street, or surely a unit, is asked about once (FR.unsure). `agreed` keeps what the person has said yes to; a change to it is asked about
      again. A building or a house we already have is a street. Nothing is asked while the box is still being typed in: leaving it, or a press anywhere, asks */
-  var agreed = { street: '', unit: '', other: '' }, typing = false;
+  var agreed = { street: '', unit: '', other: {} }, typing = false;
   function here(a) { a = a.toLowerCase(); return known.buildings.some(function (b) { return b.market === f.market && String(b.label || '').toLowerCase() === a; }) || known.places.some(function (q) { return q.market === f.market && String(q.address || '').toLowerCase() === a; }); }
   function doubt(h) { var d = /^\d/.test(h.address) ? FR.unsure(h.address, h.unit, split === 'no' || agreed.street === h.address || here(h.address)) : ''; return d === 'unit' && agreed.unit === h.unit ? '' : d; }
   function elsewhere(h) { return !!h.state && h.state !== f.market; }   // "Hoboken, NJ" with New York chosen
@@ -302,7 +302,7 @@
     var town = townAsked() && starting() && !req ? home().town : '', kind = f.type === 'rental' ? 'rental' : 'sale', typed = town ? readings() : [];
     return known.deals.filter(function (r) {
       return !!town && r.market === f.market && r.side !== 'buy' && (r.kind || 'sale') === kind && FR.LIVE_STAGES.indexOf(r.stage) !== -1 && (r.stage !== 'Pitch' || !!r.asana_gid) &&
-        !GVC_PLACES.sameTown(r.city, town) && agreed.other !== otherKey(r, town) && FR.readings({ address: r.address, unit: r.unit }).some(function (u) {
+        !GVC_PLACES.sameTown(r.city, town) && !agreed.other[otherKey(r, town)] && FR.readings({ address: r.address, unit: r.unit }).some(function (u) {
           return !!u.address && typed.some(function (h) { return ADDR.sameStreet(u.address, h.address) && ADDR.unitKey(u.unit) === ADDR.unitKey(h.unit); });
         });
     })[0] || null;
@@ -614,7 +614,7 @@
       if (e.target.closest('#apSureYes')) {
         var hs = home(), dt = doubt(hs);
         if (dt) agreed[dt] = dt === 'street' ? hs.address : hs.unit;
-        else if (unitAsk() === 'sure-other') agreed.other = otherKey(inOtherTown(), hs.town);
+        else if (unitAsk() === 'sure-other') agreed.other[otherKey(inOtherTown(), hs.town)] = true;   // several towns can hold it: each is asked once
         settle(); refresh();
         var on2 = $('apSureYes') || $('apUnit'); if (on2) on2.focus();
         return;

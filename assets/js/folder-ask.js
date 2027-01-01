@@ -39,6 +39,7 @@
   var NO_LINK = 'The Drive link isn\'t ready yet.';
 
   var LOST = 'No answer came back, so it may have been sent. ';
+  var STILL_OFF = 'Matt\'s computer is still off, or only just back on. Try again in a few minutes.';   // the old ask holds this home's place until it is
   var ANOTHER = 'Another folder is being made for this address. Try again in a few minutes.';
 
   function fresh(row, existing) {
@@ -72,7 +73,7 @@
     return [req.message, res.url ? '' : NO_LINK].filter(Boolean);
   }
   /* one nobody began in time reads as not made from then on, also while Matt's computer is still off (the desktop app marks the row when it is back) */
-  function asNow(r) { return r && FR().lapsed(r) ? Object.assign({}, r, { status: 'failed', message: FR().lapsedSay(r), lapsed: true }) : r || null; }
+  function asNow(r) { return r && FR().lapsed(r) ? Object.assign({}, r, { status: 'failed', message: FR().lapsedSay(r, true), lapsed: true }) : r || null; }
   function get(id) {
     return P().call('/rest/v1/folder_requests?id=eq.' + encodeURIComponent(id) + '&select=*&limit=1').then(function (r) { return asNow(r && r[0]); }, function () { return null; });
   }
@@ -134,6 +135,7 @@
       // one open ask per place: show where that one stands
       if (e && e.status === 409 && row.fresh_folder) {
         return find({ propertyId: row.property_id }).then(function (q) {
+          if (q && q.lapsed) throw new Error(STILL_OFF);
           if (open(q) && q.fresh_folder === true) return { req: q, joined: true };
           throw new Error(ANOTHER);
         });
@@ -141,6 +143,7 @@
       if (e && e.status === 409) return find({ propertyId: row.property_id, market: row.market, address: row.address, unit: row.unit, town: row.town }).then(function (q) {
         // the one open ask is for the same street and unit in another town
         if (!q) throw new Error('The same address was just asked for in another town. Try again in a few minutes.');
+        if (q.lapsed) throw new Error(STILL_OFF);
         return { req: q, joined: true };
       });
       if (e && e.status === 401) throw new Error('Your sign-in has ended. Reload the page, sign in, and try again.');

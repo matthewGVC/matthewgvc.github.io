@@ -1093,6 +1093,9 @@ function part(n) {
       check('pitch: ...Yes lets it go; another town asks again', [yes, (await put3('12 Test Elm St', 'Middletown'))[1]], [['', false], true]);
       await put3('12 Test Elm St', 'Fair Haven'); if (await p.$('#apSureYes')) await p.click('#apSureYes'); await p.click('#apGo'); await p.waitForSelector('#apSteps');
       check('pitch: ...and it is asked for in the town typed', t.writes.map(w => [w.address, w.town]), [['12 Test Elm St', 'Fair Haven']]); await t.ctx.close();
+      await go({ member: OWN, props: [at(), at({ id: 'o2', city: 'Middletown' })] }, { market: 'NJ' }); await p.selectOption('#apLead', { index: 1 });
+      await put3('12 Test Elm St', 'Fair Haven'); await p.click('#apSureYes'); const second = await text(p, '#apUnitAsk'); await p.click('#apSureYes');
+      check('pitch: in two other towns: each is asked about once, then it goes', [/ in (Rumson|Middletown) is already a pitch/.test(second), await text(p, '#apUnitAsk'), (await goState(p))[0]], [true, '', false]); await t.ctx.close();
       for (const [name, o] of [['an archived one', { stage: 'Archived' }], ['a rental', { kind: 'rental' }], ['another unit', { unit: '2B' }], ['another street', { address: '12 Test Oak St' }], ['a buyer\'s', { side: 'buy', stage: 'In contract' }]]) {
         await go({ member: OWN, props: [at(o)] }, { market: 'NJ' }); await p.selectOption('#apLead', { index: 1 });
         check('pitch: in another town, ' + name + ' asks nothing', await put3('12 Test Elm St', 'Fair Haven'), ['', false]); await t.ctx.close();
@@ -1119,6 +1122,8 @@ function part(n) {
     check('pitch: ...with its borough, in a box that can be seen', await townIn(p), 'Brooklyn');
     await p.click('[data-ask="a9"]'); await p.waitForSelector('#apSteps'); const late = await text(p, '#apSteps'); await p.click('#apAgain');
     check('pitch: one asked for while the computer was off, days ago: it says so, and nothing typed is lost', [/was off for too long after this was asked for\. Nothing was made/.test(late), await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), t.writes.length], [true, '1 Test St', '11H', SOON, 0]);
+    await p.click('#apGo'); await p.waitForFunction(() => (document.getElementById('apErr') || {}).textContent);
+    check('pitch: ...asked again before the computer has let the old one go: it says to wait, never that it is on its way', [await text(p, '#apErr'), t.T.folder_requests.length], ['Matt\'s computer is still off, or only just back on. Try again in a few minutes.', 9]);
     await p.click('[data-ask="a2"]'); await p.waitForSelector('#apSteps'); await p.click('#apAgain');
     for (const [id, what] of [['a1', 'a waiting one'], ['a8', 'one that may have been made']]) {
       await p.click('[data-ask="' + id + '"]'); await p.waitForSelector('#apSteps'); const back = await text(p, '#apAgain'); await p.click('#apAgain');

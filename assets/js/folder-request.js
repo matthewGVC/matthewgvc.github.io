@@ -243,9 +243,10 @@
     return !isNaN(t) && n - t > WAIT_LEAST && DAY.format(new Date(n)) > DAY.format(new Date(t));
   }
   function lapsed(req, now) { return !!req && req.status === 'waiting' && !req.task_gid && req.step !== 'sending' && tooLate(req, now); }
-  /* what is said of it then. A folder made before it stopped is named, so nobody looks for a mistake in Drive */
-  function lapsedSay(req) {
-    return 'Matt\'s computer was off for too long after this was asked for. ' + (req && req.start_listing === true && req.step === 'folder' ? 'Its folder was made. No Asana task was.' : 'Nothing was made.') + ' Ask again when you\'re ready.';
+  /* what is said of it then; `off`: on a page, where the computer may still be off, and a new ask for the same home can't go in until it is back.
+     A folder made before it stopped is named, and a folder alone is never said not to be there: nothing records how far it got */
+  function lapsedSay(req, off) {
+    return 'Matt\'s computer was off for too long after this was asked for' + (!req || req.start_listing !== true ? ', so it was stopped.' : req.step === 'folder' ? '. Its folder was made. No Asana task was.' : '. Nothing was made.') + (off ? ' Once it is back on, ask again.' : ' Ask again when you\'re ready.');
   }
   function onThisYears(row, year) {
     var R = rules(), last = String((row && row.drive_folder) || '').split(/[\\/]/).pop();

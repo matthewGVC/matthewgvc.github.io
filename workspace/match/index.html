@@ -372,7 +372,7 @@
     // M35: where its folder request stands, and Make it for the owner, admins and ops managers
     var note = '', info = '';
     if (it.code === 'M35' && it.id && data.folders) {
-      var rq = data.folders[it.id] || null, rs = rq && rq.status, res = (rq && rq.result) || {};
+      var rq = data.folders[it.id] || null; if (rq && FR.lapsed(rq)) rq = Object.assign({}, rq, { status: 'failed', message: FR.lapsedSay(rq, true) }); var rs = rq && rq.status, res = (rq && rq.result) || {};
       if (rs === 'waiting' || rs === 'working') st.unshift('<span class="claim">' + esc(FR.STATES[rs]) + '</span>');
       else if (rs === 'done') {
         st.unshift('<span class="claim">' + esc(FR.STATES.done) + '</span>');

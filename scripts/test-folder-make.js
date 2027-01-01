@@ -204,11 +204,11 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
   /* asked for while Matt's computer was off (folder-request.js lapsed): until the end of that New York day, and two hours at least */
   {
     const at = (asked, now, more) => { const root = drive(), T = baseTables(), before = tree(root); return run(root, T, Object.assign({ market: 'NYC', address: '200 Fresh St', unit: '3C', asked_at: asked }, more), { now: () => new Date(now) }).then(r => [r.req.status, newOnes(before, tree(root)).length > 0, r.req.message || null]); };
-    const SAY = 'Matt\'s computer was off for too long after this was asked for. Nothing was made. Ask again when you\'re ready.';
+    const SAY = 'Matt\'s computer was off for too long after this was asked for';
     check('late: the same New York evening it is still made', await at('2026-12-20T15:00:00Z', '2026-12-21T04:59:00Z').then(x => x.slice(0, 2)), ['done', true]);
-    check('late: past that midnight it is not, and it says so', await at('2026-12-20T15:00:00Z', '2026-12-21T05:01:00Z'), ['failed', false, SAY]);
+    check('late: past that midnight it is not, and it says so', await at('2026-12-20T15:00:00Z', '2026-12-21T05:01:00Z'), ['failed', false, SAY + ', so it was stopped. Ask again when you\'re ready.']);
     check('late: asked just before midnight, it has two hours', [(await at('2026-12-21T04:50:00Z', '2026-12-21T06:49:00Z'))[0], (await at('2026-12-21T04:50:00Z', '2026-12-21T06:51:00Z'))[0]], ['done', 'failed']);
-    check('late: five days later a listing and a pitch are stopped too', [await at('2026-12-15T15:00:00Z', '2026-12-20T15:00:00Z', { start_listing: true, point_person: 'x' }), await at('2026-12-15T15:00:00Z', '2026-12-20T15:00:00Z', { start_listing: true, pitch: true, point_person: 'x' })], Array(2).fill(['failed', false, SAY]));
+    check('late: five days later a listing and a pitch are stopped too', [await at('2026-12-15T15:00:00Z', '2026-12-20T15:00:00Z', { start_listing: true, point_person: 'x' }), await at('2026-12-15T15:00:00Z', '2026-12-20T15:00:00Z', { start_listing: true, pitch: true, point_person: 'x' })], Array(2).fill(['failed', false, SAY + '. Nothing was made. Ask again when you\'re ready.']));
     check('late: one whose folder was made says that', (await at('2026-12-15T15:00:00Z', '2026-12-20T15:00:00Z', { start_listing: true, step: 'folder', point_person: 'x' }))[2], 'Matt\'s computer was off for too long after this was asked for. Its folder was made. No Asana task was. Ask again when you\'re ready.');
   }
     const r2 = await run(root, T, { market: 'FL', type: 'rental', address: '10 Palm Way' });

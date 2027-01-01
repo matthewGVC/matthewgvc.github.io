@@ -941,7 +941,7 @@
       ],
       bucketLede: 'a show, an inventor\'s lab, a towpath walk, a Rutgers game, Oak Tree Road and the bay shore',
       bucket: [
-        { title: 'Catch a show at the State Theatre', note: 'Opened on December 26, 1921, the New Brunswick theater now hosts Broadway tours, orchestras, comedy and rock.', source: 'stateTheatreWiki' },
+        { title: 'Catch a show at the State Theatre', note: 'Opened in December 1921, the New Brunswick theater now hosts Broadway tours, orchestras, comedy and rock.', source: 'stateTheatreWiki' },
         { title: 'See where Edison worked at Menlo Park', note: 'Edison set up his laboratory in 1876. A museum and the 1938 Edison Memorial Tower mark the site.', source: 'poi47' },
         { title: 'Walk the Delaware & Raritan Canal towpath', note: 'The canal opened in 1834 and runs from Bordentown to New Brunswick; most of it is now a state park.', source: 'canal' },
         { title: 'Eat your way down Oak Tree Road', note: 'A 1.5-mile South Asian shopping and dining strip across Edison and Iselin.', source: 'wikiEdison' },

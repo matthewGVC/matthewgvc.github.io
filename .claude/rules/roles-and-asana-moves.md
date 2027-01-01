@@ -69,4 +69,5 @@ read it, never at the press, so a page left open doesn't open a sheet with no ch
 What a page hides or refuses, the database refuses too. **When a page starts changing a new column** on `properties`, `dev_projects`, `asana_tasks` or `de_listings`,
 add it to that role's list in `guard_member_writes()` in a new migration, or the save is refused for everyone but the owner ("You can't change this from here.").
 **A new table that hangs from a listing** needs the "agents read their own" rule. An agent reads only live listings in their own markets, open pitches and developments, and what
-hangs from those. Photo files are written by the owner and the desktop app only. `node scripts/test-locks-db.js` checks it; the way back is `supabase/undo/0058_undo.sql`.
+hangs from those. A buyer's or a tenant's Asana task (and one with no Deal Side, or a word we don't know there) is read and changed only by the owner, admins, ops and the desktop app (`client deals for admin and ops`
+on `asana_tasks`; `node scripts/test-client-tasks-db.js`): a client's name can be in it. The five sides it lets through are `LIST_SIDES` in `asana-map.js`: change both together. Photo files are written by the owner and the desktop app only. `node scripts/test-locks-db.js` checks it; the way back is `supabase/undo/0058_undo.sql`.

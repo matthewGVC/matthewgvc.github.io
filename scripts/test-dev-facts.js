@@ -202,6 +202,13 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     await paste(q, 'https://app.asana.com/1/9/project/123456/list/77');
     check('Asana is asked for that one, and its name is shown first', [o.asked, await q.$eval('[data-fact="asana"]', e => e.innerText.replace(/\s+/g, ' ')), o.links], [[['POST', '/asana/project', { gid: '123456' }]], 'Asana project Asana calls it “610 Test Ave”. Link it Cancel', []]);
     if (process.env.SHOTS) { await q.screenshot({ path: process.env.SHOTS + '/41-owner-link-confirm.png', fullPage: true }); await q.setViewportSize({ width: 390, height: 844 }); await q.screenshot({ path: process.env.SHOTS + '/41-owner-link-confirm-390.png', fullPage: true }); }
+    // Enter checks the link; kept down, it goes no further: linking is a press of its own (M6)
+    { const h = await open(browser, { row: PLAIN, canEdit: true }); await h.page.click('#dfLink'); await h.page.fill('#dfUrl', 'https://app.asana.com/0/123456/list');
+      for (let i = 0; i < 12; i++) { await h.page.keyboard.down('Enter'); await h.page.waitForTimeout(40); }
+      await h.page.keyboard.up('Enter'); await h.page.waitForTimeout(150);
+      check('a held Enter asks Asana once, shows the name and links nothing', [h.asked.length, !!(await h.page.$('#dfLinkYes')), h.links], [1, true, []]);
+      check('the focus is on what Asana calls it, not on the button', await h.page.evaluate(() => [document.activeElement.id, document.activeElement.textContent]), ['dfAsk', 'Asana calls it “610 Test Ave”.']);
+      await h.page.keyboard.press('Tab'); await h.page.keyboard.press('Enter'); await h.page.waitForFunction(() => window.__reloads > 0); check('Tab, then Enter, links it', h.links.length, 1); await h.ctx.close(); }
     await q.click('#dfLinkYes'); await q.waitForFunction(() => window.__reloads > 0);
     check('linked at the row\'s version', o.links, [{ p_id: 'd3', p_version: 2, p_gid: '123456' }]); await o.ctx.close();
     for (const [app, want] of [[{ ok: false, why: 'none' }, 'Asana has no project with that link, or doesn’t show it to this account.'], [{ ok: false, why: 'archived' }, 'That project is archived in Asana.'], [{ ok: false, why: 'ours' }, 'That is one of the team’s own lists, not a development’s project.'],

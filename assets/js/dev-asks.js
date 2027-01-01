@@ -199,6 +199,13 @@
     });
     return open.concat(over);
   }
+  /* the step whose day is the completion date shown (overview.asanaOpen.tco, kept by the Asana read): the one open certificate of occupancy. null with
+     more than one open step of such a name, or a day that isn't that step's: the next read says which counts */
+  var CO = /\btco\b|substantial completion|certificate of occupancy|^co\b/i;   // as asana-map.js reads one
+  function completionStep(tasks, asanaOpen) {
+    var cos = (tasks || []).filter(function (t) { return t && !t.completed && CO.test(String(t.name || '').trim()); });
+    return asanaOpen && 'tco' in asanaOpen && cos.length === 1 && (cos[0].dueOn ? String(cos[0].dueOn).slice(0, 10) : null) === asanaOpen.tco ? cos[0] : null;
+  }
   function taskLink(gid) { return 'https://app.asana.com/0/0/' + gid; }
   function houseName(address, lot) { return tidy(address) + (blank(lot) ? '' : ' (House ' + lot + ')'); }
 
@@ -225,5 +232,5 @@
   }
 
   return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, LEAVES: LEAVES, SAY: SAY, SAID: SAID, NOTHING: NOTHING, MANY: MANY, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX, PART: PART, dateIn: dateIn, dateOut: dateOut, emptied: emptied,
-    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchAway: switchAway, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, near: near, tidy: tidy };
+    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchAway: switchAway, switchWord: switchWord, phasesOf: phasesOf, completionStep: completionStep, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, near: near, tidy: tidy };
 });

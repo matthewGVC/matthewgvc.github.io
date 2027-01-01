@@ -85,7 +85,7 @@
     }).join('') + '</div>' + (src ? '<small>' + esc(src) + '</small>' : '') + '</div></li>' +
       '<li data-fact="asana"' + (gid ? '' : ' class="unset"') + '>' + (!on ? '<span class="df-k">Asana project</span><div class="df-v">' + (gid ? '<a href="https://app.asana.com/0/' + gid + '" target="_blank" rel="noopener">Linked</a>' : '<span class="soft">Not linked</span>') +
           '</div><button class="b sm" type="button" id="dfLink" aria-label="' + (gid ? 'Change' : 'Link') + ' its Asana project">' + (gid ? 'Change' : 'Link') + '</button>'
-        : on.gid ? '<span class="df-k">Asana project</span><div class="df-v">Asana calls it “<span data-raw>' + esc(on.name) + '</span>”.</div><span class="df-edit"><button class="b primary sm" type="button" id="dfLinkYes">Link it</button><button class="b sm" type="button" id="dfLinkNo">Cancel</button></span>'
+        : on.gid ? '<span class="df-k">Asana project</span><div class="df-v" id="dfAsk" tabindex="-1">Asana calls it “<span data-raw>' + esc(on.name) + '</span>”.</div><span class="df-edit"><button class="b primary sm" type="button" id="dfLinkYes">Link it</button><button class="b sm" type="button" id="dfLinkNo">Cancel</button></span>'
         : '<label for="dfUrl">Asana project</label><span class="df-edit"><input class="inp" id="dfUrl" type="url" placeholder="https://app.asana.com/…" value="' + esc(on.value) + '"><button class="b primary sm" type="button" id="dfCheck">Check</button><button class="b sm" type="button" id="dfLinkNo">Cancel</button></span>') + '</li>';
   }
 
@@ -161,7 +161,7 @@
     var inp = host.querySelector('#dfIn');
     if (inp && editing) {
       inp.addEventListener('input', function () { editing.value = inp.value; });
-      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') host.querySelector('#dfSave').click(); if (e.key === 'Escape') host.querySelector('#dfCancel').click(); });
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.repeat) host.querySelector('#dfSave').click(); if (e.key === 'Escape') host.querySelector('#dfCancel').click(); });
       host.querySelector('#dfCancel').addEventListener('click', function () { var k = editing.key; editing = null; redraw(); back(k); });
       host.querySelector('#dfSave').addEventListener('click', function () {
         var k = editing.key, raw = inp.value.trim(), v = raw === '' ? null : raw;
@@ -213,7 +213,7 @@
     on('#dfLinkNo', function () { editing = null; draw('#dfLink'); });
     var url = host.querySelector('#dfUrl');
     if (url) url.addEventListener('input', function () { editing.value = url.value; });
-    if (url) url.addEventListener('keydown', function (e) { if (e.key === 'Enter') host.querySelector('#dfCheck').click(); if (e.key === 'Escape') host.querySelector('#dfLinkNo').click(); });
+    if (url) url.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.repeat) host.querySelector('#dfCheck').click(); if (e.key === 'Escape') host.querySelector('#dfLinkNo').click(); });
     on('#dfCheck', function () {
       var p = projectOf(url.value), mine = editing; mine.value = url.value;
       if (p.say) { msg.textContent = p.say; return; }
@@ -221,7 +221,7 @@
       global.GVC_SHELL.helper('POST', '/asana/project', { gid: p.gid }).then(function (a) { return a && (a.ok === true || a.why) ? a : { why: 'app' }; }, function () { return { why: 'app' }; }).then(function (a) {
         if (editing !== mine) return;
         if (!a.ok) { mine.msg = LINK[a.why] || LINK.app; draw('#dfUrl'); return; }
-        mine.msg = ''; mine.gid = p.gid; mine.name = String(a.name || '').replace(/^[^A-Za-z0-9]+/, ''); draw('#dfLinkYes');
+        mine.msg = ''; mine.gid = p.gid; mine.name = String(a.name || '').replace(/^[^A-Za-z0-9]+/, ''); draw('#dfAsk');   // what it is called, not its button: a held Enter links nothing
       });
     });
     on('#dfLinkYes', function () {
@@ -253,7 +253,7 @@
 
   function inner(ctx) { var own = html(ctx); return (own ? '<div id="devFactsHost">' + own + '</div>' : '') + '<div id="msHost">' + JP.dev.html(ctx) + '</div>'; }
   function card(ctx, who) {
-    var f = ctx.row.facts || {}, W = ctx.W, X = JP.facts, job = ctx.job, u = (global.GVC_DEVMS.unitsNow(ctx.row) || {}).total || f.units;
+    var f = ctx.row.facts || {}, W = ctx.W, X = JP.facts, job = W.devJob(ctx.row, W.today()), u = (global.GVC_DEVMS.unitsNow(ctx.row) || {}).total || f.units;
     var rows = function (list) { return list.filter(function (x) { return x[1]; }).slice(0, 4).map(function (x) { return X.line(x[0], x[1]); }); };
     var sum = X.columns(rows([['Address', [who.street, who.town].filter(Boolean).join(', ')], ['Units', u ? String(u) : ''], ['Completion', job.completion ? String(job.completion) : '']]),
       rows((ctx.shared ? [] : [['Developer', f.developer], ['Architect', f.architect]]).filter(function (x) { return x[1]; }).slice(0, 1).concat(who.days)));

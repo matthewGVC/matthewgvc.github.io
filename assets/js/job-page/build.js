@@ -111,6 +111,7 @@
   function saidOf(ctx) { return (JP.stepAsk ? JP.stepAsk.said(ctx) : '') + edit('said', ctx) + edit('house', ctx); }
   /* what is changed in Asana from here: a step's dates, a new step, a house's own task (dev-edit.js) */
   function edit(part, ctx, t, word) { return JP.devEdit ? JP.devEdit[part](ctx, t, word) : word || ''; }
+  function headNote(ctx) { return edit('headNote', ctx) || asks('headNote', ctx); }   // said once, whichever of the two has it
   function asks(part, ctx, t) { return JP.stepAsk ? JP.stepAsk[part](ctx, t) : ''; }
 
   function gantt(ctx, rows, today) {
@@ -188,10 +189,10 @@
       '<input class="inp" type="search" id="schedQ" placeholder="Find a step" aria-label="Find a step" value="' + esc(view.q) + '">' +
       '<button class="b sm" type="button" id="schedCsv">Export CSV</button></div>', filtered);
     // on a phone it starts folded: how far along it is sits in its heading, since when under the page's name (the bar is for the people who run the build)
-    if (PHONE.matches) return '<div class="card" id="schedCard"><div class="card-h"><div><h2>Schedule</h2></div><span class="card-n">' + esc(edit('headNote', ctx) + all + ' of ' + items.length + ' done') + '</span>' +
+    if (PHONE.matches) return '<div class="card" id="schedCard"><div class="card-h"><div><h2>Schedule</h2></div><span class="card-n">' + esc(headNote(ctx) + all + ' of ' + items.length + ' done') + '</span>' +
       (ctx.slim ? '' : meter(pctOf(all, items.length))) + '</div>' + saidOf(ctx) + tools + edit('addForm', ctx) +
       (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
-    return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(edit('headNote', ctx) + all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done') + saidOf(ctx) + tools + edit('addForm', ctx) +
+    return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(headNote(ctx) + all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done') + saidOf(ctx) + tools + edit('addForm', ctx) +
       (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
   }
 

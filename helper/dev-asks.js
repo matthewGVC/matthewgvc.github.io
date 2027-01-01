@@ -38,7 +38,6 @@ const TICK_MS = 60 * 1000, SAME_MS = 3 * 60 * 1000, SETTLE_MS = 5000, EARLY_MS =
 const NEW_DEV = 'TJ New Dev', IMMINENT = 'Imminent';
 const FIELD_READ = 'custom_fields.gid,custom_fields.name,custom_fields.display_value,custom_fields.number_value,custom_fields.date_value';
 const SETTING_READ = ['gid', 'name', 'resource_subtype', 'enum_options.gid', 'enum_options.name', 'enum_options.enabled'].map(k => 'custom_field.' + k).join(',');
-const CO = /\btco\b|substantial completion|certificate of occupancy|^co\b/i;   // as assets/js/asana-map.js reads one
 const STEP_READ = '?opt_fields=name,completed,start_on,due_on,due_at,resource_subtype,num_subtasks,parent.gid,memberships.project.gid';
 
 const S = D.SAY;
@@ -168,7 +167,7 @@ function createWriter(o) {
       if (step && !next.some(t => t && String(t.gid) === String(step.gid))) next.push(step);
       const schedule = Object.assign({}, d.schedule, { tasks: next });
       // the completion date New Dev and the Overview show is the open certificate of occupancy's own day. With more than one open step of such a name, the next read says which counts
-      const due = t => (t.dueOn ? String(t.dueOn).slice(0, 10) : null), ahead = (d.overview || {}).asanaOpen, cos = tasks.filter(t => t && !t.completed && CO.test(String(t.name || '').trim())), co = ahead && 'tco' in ahead && cos.length === 1 && on.has(String(cos[0].gid)) && due(cos[0]) === ahead.tco && cos[0];
+      const ahead = (d.overview || {}).asanaOpen, it = D.completionStep(tasks, ahead), co = it && on.has(String(it.gid)) && it;
       const overview = Object.assign({}, d.overview || {}, { open: OV.openOf(schedule), steps: OV.stepsOf(schedule), askedAt: iso() }, co ? { asanaOpen: Object.assign({}, ahead, { tco: on.get(String(co.gid)).due || null }) } : {});   // askedAt: a read that began before this leaves it alone (asana/apply.js)
       await db.update('dev_projects', { id: d.id }, { schedule, overview }, { version: d.version });
       return;

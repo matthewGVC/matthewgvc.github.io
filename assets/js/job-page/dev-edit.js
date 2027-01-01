@@ -189,7 +189,12 @@
   }
 
   /* ---------- what was done here since Asana was last read ---------- */
-  function setDates(ctx, gid, d) { var t = task(ctx, gid); if (t) { t.startOn = d.start || null; t.dueOn = d.due || null; } }
+  function setDates(ctx, gid, d) {
+    var t = task(ctx, gid), ahead = (ctx.row.overview || {}).asanaOpen;
+    if (!t) return;
+    if (D().completionStep(tasks(ctx), ahead) === t) ahead.tco = d.due || null;   // the completion date in Facts is this step's day
+    t.startOn = d.start || null; t.dueOn = d.due || null;
+  }
   function lay(ctx, a) {
     var r = a.result || {}, v = a.value || {};
     if (a.kind === 'dates') { setDates(ctx, a.task_gid, r); (r.moved || []).forEach(function (m) { setDates(ctx, m.gid, m); }); }

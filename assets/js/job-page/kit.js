@@ -545,11 +545,12 @@
   }
 
   /* slots: the sections that open inside a row. A repaint passes none ({}): wire() then puts the ones already on the page back in place */
+  var drawn = null;   // the pieces the rows were last drawn from: last night's, or Drive's own
   function rowsHtml(pieces, ctx, live, slots) {
     var r = ctx.row, esc = ctx.esc, I = ctx.I;
     slots = slots || {};
     var t = global.GVC_KIT.track({ kind: r.kind, market: r.market, pieces: pieces, checklist: (r.asana || {}).checklist, match: r.match, fresh: global.GVC_DRIVE_RULES.freshOf(r) });
-    current = {};
+    current = {}; drawn = { id: r.id, pieces: pieces };
     var by = {}, made = 0, steps = [];
     var add = function (key, row, counts) { if (!row) return; by[key] = row.html(slots[key]); if (row.has) made++; if (counts) steps.push({ name: row.title, done: row.done }); };
     t.rows.forEach(function (x) {
@@ -692,12 +693,18 @@
 
   /* a piece's name in plain words, for the header's Update button */
   function nameOf(tool) { return tool === 'showsheet' ? 'showsheet' : NAME[tool] || tool; }
-  /* the Marketing checklist's row alone, after a step was ticked on the page (step-ask.js): drawn in a page of its own, so no picture is asked for again */
+  /* after a step was ticked on the page (step-ask.js): the Marketing checklist's row and each row's own Asana line. Drawn in a page of its own, so no
+     picture is asked for again, and from the files the card shows now, which its buttons go on opening */
   function recount(ctx) {
-    var was = global.document.querySelector('#kitHost [data-kit="checklist"]');
-    if (!was) return;
-    var now = new global.DOMParser().parseFromString(html(ctx, {}), 'text/html').querySelector('[data-kit="checklist"]');
+    var host = global.document.getElementById('kitHost'), was = host && host.querySelector('[data-kit="checklist"]');
+    if (!was || !drawn || drawn.id !== ctx.row.id) return;
+    var files = current, page = new global.DOMParser().parseFromString(rowsHtml(drawn.pieces, ctx, false, {}).html, 'text/html'), now = page.querySelector('[data-kit="checklist"]');
+    current = files;
     if (!now) return;
+    page.querySelectorAll('[data-kit]').forEach(function (k) {
+      var a = k.querySelector('[data-step]'), b = host.querySelector('[data-kit="' + k.dataset.kit + '"] [data-step]');
+      if (a && b) b.innerHTML = a.innerHTML;
+    });
     was.querySelector('#kitCount').textContent = now.querySelector('#kitCount').textContent;
     was.querySelector('.ck-block').innerHTML = now.querySelector('.ck-block').innerHTML;
   }

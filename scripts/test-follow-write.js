@@ -81,7 +81,7 @@ const BOTH = (a, b) => ({ stageFromStatus: a, stageFromSection: b });
     const db = { select: async (t, m) => (T[t] || []).filter(r => hit(r, m)).map(r => Object.assign({}, r)), update: async (t, m, p) => (T[t] || []).filter(r => hit(r, m)).map(r => Object.assign(r, p)), upsert: async () => [], insert: async () => [] };
     const sent = [], task = { gid: '77', memberships: [{ project: { gid: 'NY' } }], custom_fields: [{ gid: 'f1', name: 'ℹ️ Acreage', type: 'number', number_value: null }] };
     let refuse = false;
-    const fetch = async (u, q) => { const put = q && q.method === 'PUT', bad = put && refuse; if (put) sent.push(1); const b = JSON.stringify(bad ? { errors: [{ message: 'no' }] } : { data: task }); return { ok: !bad, status: bad ? 500 : 200, headers: { get: () => null }, json: async () => JSON.parse(b), text: async () => b }; };
+    const fetch = async (u, q) => { const put = q && q.method === 'PUT', bad = put && refuse; if (put) sent.push(1); const b = JSON.stringify(bad ? { errors: [{ message: 'no' }] } : { data: /\/dependents\?/.test(u) ? [] : task }); return { ok: !bad, status: bad ? 500 : 200, headers: { get: () => null }, json: async () => JSON.parse(b), text: async () => b }; };
     const { asanaJobs } = require('../helper/runner.js'), reads = [];
     const jobs = asanaJobs({ asanaToken: 'tok', home, asana: { listings: { NYC: 'NY' } } }, db, async o => { reads.push([o.kind, Object.keys(o.gids || {})]); return { ok: true, report: { ok: true } }; }, { fetch, settleMs: 0 });
     const r = await jobs.asanaWrite();

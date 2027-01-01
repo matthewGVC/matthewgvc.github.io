@@ -81,7 +81,9 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
   check('keepTask shape', Object.keys(t), ['gid', 'name', 'completed', 'completedAt', 'dueOn', 'modifiedAt', 'createdAt', 'assignee', 'section', 'projectGid', 'parentGid', 'permalink', 'fields']);
   check('keepTask assignee is a name', t.assignee, 'Agent A');
   check('keepSubtask has no fields it was not given', Object.keys(allow.keepSubtask({ gid: '2', name: 's', completed: true, completed_at: 'x', due_on: null, parent: { gid: '1' }, notes: 'secret' })),
-    ['gid', 'name', 'completed', 'completedAt', 'dueOn', 'assignee', 'parentGid']);
+    ['gid', 'name', 'completed', 'completedAt', 'dueOn', 'assignee', 'parentGid', 'under', 'fixed']);
+  check('a step that is ticked in Asana only says why, and no project is kept with it', [{}, { resource_subtype: 'approval' }, { num_subtasks: 3, memberships: [{ project: { gid: '701', name: 'secret' } }] }, { memberships: [] }].map(o => { const k = allow.keepSubtask(Object.assign({ gid: '2', name: 's' }, o)); return [k.under, k.fixed, /701|secret/.test(JSON.stringify(k))]; }),
+    [[0, null, false], [0, 'approval', false], [3, 'elsewhere', false], [0, null, false]]);
   check('every opt_fields entry avoids notes and text', /notes|html_text|\btext\b|attachments/.test(allow.TASK_FIELDS + allow.SUBTASK_SCHEDULE_FIELDS), false);
 
   /* ---------- keepScheduleTask (D110) ---------- */

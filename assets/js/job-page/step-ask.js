@@ -199,7 +199,7 @@
     var its = function (x) { return STEP().FOLDER.test(String(x.asana_field || '')); };   // the listing's other steps are on its checklist
     var w = st.rows.filter(its)[0], gid = w && w.task_gid;
     if (!w) return '';
-    var u = st.away && !can(ctx) ? null : undoable(gid);   // shut, and no checklist below to say why
+    var u = st.away && !/id="stepAway"/.test(list(ctx)) ? null : undoable(gid);   // shut, and no line on the checklist to say why: left off
     return (st.last && its(st.last) && st.last.value.done === false ? line('Open again in Asana: ' + ctx.esc(st.last.asana_field), '', 'status') : '') + (u ? line('Ticked in Asana: ' + ctx.esc(u.asana_field), undoBtn(ctx, u)) : '') + (going(w) || st.msg[gid] || (w.status === 'failed' && !w.value.done) ? standing(ctx, gid) : '');
   }
   function wireFolder(host, ctx) {

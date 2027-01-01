@@ -2,7 +2,11 @@
 -- 0085 UNDO: a listing's checklist is ticked in Asana again. ask_listing_step goes, and ask_step and queue_folder_step are 0070's. What was ticked stays
 --   ticked in Asana. Only once the pages and the desktop app are back on the older code. Owner SQL, in the Supabase SQL editor. Safe to run more than once.
 -- ============================================================
+-- The older Folder card names a listing's newest tick, whatever step it is, so what is kept of the others loses its Undo. Where one of them was undone,
+-- 0070's queue_folder_step leaves that listing's folder step for a person to tick.
 drop function if exists public.ask_listing_step(uuid, text);
+update public.asana_writes set seen = null
+ where field = 'step' and property_id is not null and status = 'done' and seen is not null and coalesce(asana_field, '') !~* 'create new folder in teams files';
 update public.asana_writes set status = 'failed', done_at = now(), error = 'this is switched off right now. Change it in Asana'
  where field = 'step' and property_id is not null and asked_by is not null and status = 'waiting';
 

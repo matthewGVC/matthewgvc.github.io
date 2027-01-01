@@ -2583,7 +2583,7 @@ function part(n) {
   t = await open(browser, Object.assign({ path: LISTING, rows: mineRows({ typed_showings: [typed('w1', etDay(-3)), typed('w2', etDay(-5), { by_user: 'u1', shown_by: null })] }) }, agentK)); p = t.page;
   check('showings: the listing\'s agent may add, and removes only what they wrote; a blank name reads Showing', [await p.$$eval('#shwAdd', e => e.length), await p.$$eval('[data-shrm]', e => e.map(x => x.dataset.shrm)), await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent))], [1, ['w2'], ['Pat Example, Example Realty', 'Showing']]);
   await t.ctx.close();
-  // an agent only suggested in Asana: the same form and boxes while nobody is confirmed, never the owner's update (0085)
+  // an agent only suggested in Asana: the same form and boxes while nobody is confirmed, never the owner's update (0088)
   for (const unit of [false, true]) for (const [what, core, stage, want] of [['nobody confirmed', { agentIds: [], suggestedAgentIds: ['katie-cook'] }, 'Live', [1, 1, 0]], ['somebody else confirmed', { agentIds: ['elyse-gutman'], suggestedAgentIds: ['katie-cook'] }, 'Live', [0, 0, 0]],
     ['suggested, and sold', { agentIds: [], suggestedAgentIds: ['katie-cook'] }, 'Sold', [0, 0, 0]], ['confirmed', { agentIds: ['katie-cook'] }, 'Live', [1, 1, unit ? 0 : 1]]]) {
     const R = E0({ calendar_events: [pastEv()] }), x = R.properties[0]; x.stage = stage; x.core = Object.assign({}, x.core, { suggestedAgentIds: [] }, core); R.calendar_events[0].agent_ids = []; if (unit) x.dev_project_id = 'd1';

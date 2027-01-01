@@ -2726,7 +2726,8 @@ function part(n) {
     check('showings line: an ops manager, their own states only', (await see(SW(), [{ name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC', markets: ['NYC'] }])).slice(0, 2), ['100 Example St 4A 2 showings need feedback', []]);
     const named = f => { const R = SW({ typed_showings: [wrote('w1', 'p1', -4), wrote('w2', 'p2', -3)] }); R.properties[0].core = Object.assign({}, R.properties[0].core, f); return R; };
     check('showings line: an agent, the listings that name them', (await see(named({ agentIds: ['katie-cook'] }), katie)).slice(0, 2), ['100 Example St 4A 2 showings need feedback', []]);
-    check('showings line: a listing that only suggests them is not theirs to answer, and nothing is asked', await see(named({ suggestedAgentIds: ['katie-cook'] }), katie), [null, [], 0]);
+    check('showings line: a listing Asana only suggests them on is theirs to answer while nobody is confirmed (0088)', (await see(named({ suggestedAgentIds: ['katie-cook'] }), katie)).slice(0, 2), ['100 Example St 4A 2 showings need feedback', []]);
+    check('showings line: and once somebody else is, it is not, and nothing is asked', await see(named({ agentIds: ['gary-kasparov'], suggestedAgentIds: ['katie-cook'] }), katie), [null, [], 0]);
     for (const role of ['marketing', 'shared']) check('showings line: ' + role + ' sees nothing and nothing is asked', await see(SW(), [{ name: 'Some One', initials: 'SO', role }]), [null, [], 0]);
 
     const heard = SW({ showing_feedback: [{ event_key: 'e"1', created_at: iso(NOW) }, { event_key: 'typed:w1', created_at: iso(NOW) }, { event_key: 'typed:w2', created_at: iso(NOW) }] });

@@ -2,7 +2,7 @@
    An agent Asana names on a listing, while nobody here has confirmed its agents, adds its showings and feedback; nobody else gains
    by it. In a local Postgres (PGlite) with every migration in it, through the same functions the pages call; made-up rows only.
    `node scripts/run-tests.js test-showings-db.js`
-   Covers supabase/migrations/0085_showings_for_suggested.sql and supabase/undo/0085_undo.sql.
+   Covers supabase/migrations/0088_showings_for_suggested.sql and supabase/undo/0088_undo.sql.
    ============================================================ */
 'use strict';
 const fs = require('fs'), path = require('path');

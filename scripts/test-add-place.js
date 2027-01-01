@@ -502,6 +502,11 @@ function part(n) {
     await x.ctx.close();
   }
   check('stop: a live listing of that kind at that address and unit: said, linked, and cannot go', await stopFor([deal({ id: 'live1' })]), ['This property already exists. 1 Test St - 4A \u00b7 Sale \u00b7 Live', true, ['Open 1 Test St - 4A', '../job/?listing=slug-live1']]);
+  { const unit = o => deal(Object.assign({ id: 'live1', stage_source: 'DE', dev_project_id: 'd1', found: [{ code: 'M44', values: { lastSeen: '2026-12-01' } }] }, o)), said = async o => (await stopFor([unit(o)]))[0].split(' \u00b7 ').pop();
+    check('stop: a unit Elliman has dropped is never said to be active; one still there, or a listing of its own, is', [await said({}), await said({ found: [] }), await said({ found: null }), await said({ stage_source: 'Asana' })], ['Not on Elliman', 'Live', 'Live', 'Live']); }
+  for (const u of ['Penthouse A', 'PH-A', 'PH A', 'Apt PHA', '#PHA', 'Unit PH A']) check('stop: a penthouse we have, typed as ' + u, (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { unit: u }))[2], ['Open 1 Test St - 4A', '../job/?listing=slug-live1']);
+  for (const a of ['1 Test St, Penthouse A', '1 Test St - PH A', '1 Test St #PHA']) check('stop: the same in the address box: ' + a, (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { address: a, unit: '' }))[2], ['Open 1 Test St - 4A', '../job/?listing=slug-live1']);
+  check('no stop: another penthouse there', (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { unit: 'Penthouse B' }))[2], null);
   check('stop: the address and unit are compared as the sync compares them (spelling, "Apt")', await stopFor([deal({ id: 'live2', address: '1 Test Street', unit: 'Apt 4A', stage: 'In contract' })]).then(r => r[2]), ['Open 1 Test St - 4A', '../job/?listing=slug-live2']);
   check('stop: an older row that keeps its unit in the address line still counts', (await stopFor([deal({ id: 'live3', address: '1 Test St, Apt 4A', unit: null, stage: 'Prep' })]))[1], true);
   check('stop: another unit, the other kind, another market, our own purchase and a closed deal stop nothing',

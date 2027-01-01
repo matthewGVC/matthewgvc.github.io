@@ -185,11 +185,14 @@
   }
 
   /* "11B Rental" → "11B", "Apt 4A - Lawson" → "4A", "18 19E" → "1819E",
-     "6 Floor" / "6FL" → "6" */
+     "6 Floor" / "6FL" → "6", "Penthouse A" / "PH-A" / "PH - A" → "PHA", "Townhouse" → "TH".
+     Stored places are found by this key (places.js): before a change here, look that no stored key would read otherwise */
   function unitKey(s) {
-    var t = String(s || '').toUpperCase()
-      .replace(/\b(APT|APARTMENT|RESIDENCE|UNIT|NO)\b\.?/g, ' ')
-      .replace(/#/g, ' ')
+    var t = String(s || '').toUpperCase().replace(/[\u2010-\u2015]/g, '-')
+      .replace(/\b(APT|APARTMENT|RESIDENCE|UNIT|SUITE|STE|NO)\b\.?/g, ' ')
+      .replace(/\bPENT\s*-?\s*HOUSE\b/g, 'PH').replace(/\bTOWN\s*-?\s*HOUSE\b/g, 'TH')
+      .replace(/#/g, ' ').trim()
+      .replace(/^(PH|TH)\s+-\s+(?=(?:[A-Z]|\d{1,3}[A-Z]?)$)/, '$1').replace(/^(\d+)\s+-\s+(?=[A-Z]$)/, '$1')
       .split(/\s+-\s+|\s+(?=RENTAL\b)/)[0];
     var floor = /\b(FLOOR|FL)\b|^\d+FL$/.test(t.trim());
     t = t.replace(/\bRENTAL\b/g, '').replace(/\s*\b(FLOOR|FL)\b/g, '').replace(/^(\d+)FL$/, '$1');

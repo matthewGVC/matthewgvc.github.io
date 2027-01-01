@@ -37,6 +37,12 @@ check('unit 6th Floor', A.unitKey('6th Floor'), '6');
 check('unit 10th Floor', A.unitKey('10th Floor'), '10');
 check('unit 6FL',A.unitKey('6FL'), '6');
 check('unit #10', A.unitKey('#10'), '10');
+[['PHA', ['PHA', 'pha', 'PH A', 'PH-A', 'PH - A', 'PH \u2013 A', 'Ph. A', '#PHA', '# PH A', 'Apt PHA', 'Unit PH-A', 'Apt. PH A', 'Penthouse A', 'PENTHOUSE-A', 'Penthouse - A', 'Pent House A', 'Apt Penthouse A', 'Residence PHA', 'PHA Rental']],
+  ['PH', ['PH', 'Penthouse', 'penthouse', 'Apt PH', '#PH']], ['TH', ['TH', 'Townhouse', 'Town House', 'town-house', 'Unit TH']], ['THB', ['TH-B', 'TH B', 'Townhouse B', 'TH - B']], ['PH2', ['PH2', 'PH 2', 'Penthouse 2']],
+  ['4A', ['4A', '4 A', '4-A', '4 - A', '#4A', '# 4 A', 'Apt 4A', 'Apt. 4-A', 'Unit 4A', 'Suite 4A', 'Ste. 4A', 'Apartment 4 A', 'Apt #4A', 'No. 4A', '4a', 'Apt 4A - Lawson']]
+].forEach(([want, all]) => check('one unit, however it is written: ' + want, all.map(u => A.unitKey(u)), all.map(() => want)));
+check('a name after the dash is never part of a penthouse\'s letter', ['PH - Lee', 'PH - Li', 'PH A - Lee', '4A - Li'].map(u => A.unitKey(u)), ['PH', 'PH', 'PHA', '4A']);
+check('and these stay apart', ['PHB', 'PH', 'TH', 'A', '4', '14A', 'Tower 15'].map(u => A.unitKey(u)), ['PHB', 'PH', 'TH', 'A', '4', '14A', 'TOWER15']);
 check('floor folder', A.matchFolder('347 W BROADWAY', '6', [{ name: '6 Floor', path: 'x/6 Floor' }]).path, 'x/6 Floor');
 check('normalize',A.normalize('347 W BROADWAY'), '347 west broadway');
 

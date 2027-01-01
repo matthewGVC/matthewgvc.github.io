@@ -55,8 +55,9 @@
   var TYPE_WORDS = /\s(?:avenue|ave|road|rd|lane|ln|place|pl|drive|dr|court|ct|boulevard|blvd|way|terrace|ter|circle|cir|parkway|pkwy|square|sq|plaza|highway|hwy)$/;
 
   /* the unit words property-library.js's splitUnit takes as the start of a unit */
-  var UNIT_WORD = '(?:residence|apartment|apt\\.?|unit|suite|ste\\.?|penthouse|ph)';
+  var UNIT_WORD = '(?:residence|apartment|apt\\.?|unit|suite|ste\\.?)';
   var WORD_TAIL = new RegExp(',\\s*' + UNIT_WORD + '\\s*([\\w-]+)\\s*$', 'i');
+  var PH_TAIL = /,\s*((?:penthouse|ph)[\s-]*\w*)\s*$/i;   // the word is part of the unit: "PH B" is never B
   var BARE_TAIL = /,\s*([0-9]+[A-Za-z]?)\s*$/;
   var HASH_TAIL = /\s*#\s*([\w-]+)\s*$/;
   var FLOOR_TAIL = /[\s,]+(\d+)(?:st|nd|rd|th)\s+floor\s*$/i;
@@ -67,7 +68,7 @@
     var s = String(address || '').trim(), m;
     if ((m = FLOOR_TAIL.exec(s))) return { street: s.slice(0, m.index).trim(), unit: m[1] + 'FL' };
     if ((m = HASH_TAIL.exec(s))) return { street: s.slice(0, m.index).trim(), unit: m[1] };
-    if ((m = WORD_TAIL.exec(s)) || (m = BARE_TAIL.exec(s))) return { street: s.slice(0, m.index).trim(), unit: m[1] };
+    if ((m = PH_TAIL.exec(s)) || (m = WORD_TAIL.exec(s)) || (m = BARE_TAIL.exec(s))) return { street: s.slice(0, m.index).trim(), unit: m[1] };
     return { street: s, unit: '' };
   }
 

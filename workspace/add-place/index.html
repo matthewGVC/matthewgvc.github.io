@@ -303,7 +303,7 @@
     if (!s) return '';
     var l = s.listing, name = l && (l.label || 'This one');
     return !l ? esc(s.text) : sure ? '<b>Start a fresh folder for ' + esc(name) + '?</b>'
-      : '<b>' + (s.pitch ? 'This address is already a pitch.' : 'This property already exists.') + '</b> ' + esc([name, l.kind === 'rental' ? 'Rental' : 'Sale'].concat(s.pitch ? [] : WS.stageWord(l.stage, l.kind)).join(' · '));
+      : '<b>' + (s.pitch ? 'This address is already a pitch.' : 'This property already exists.') + '</b> ' + esc([name, l.kind === 'rental' ? 'Rental' : 'Sale'].concat(s.pitch ? [] : WS.stageShown(l)).join(' · '));
   }
   /* what can be done about a listing already here: open it, or give a new listing there a clean folder (its question takes both lines' place) */
   function waysHtml(s) {
@@ -698,9 +698,13 @@
     return Promise.all([
       get('/rest/v1/buildings?select=id,label,market&order=label.asc&limit=1000'),
       houses.length ? get('/rest/v1/places?select=address,town,market&market=in.(' + houses.join(',') + ')&order=address.asc&limit=1000') : [],
-      get('/rest/v1/properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id&stage=not.in.(' + encodeURIComponent(closed) + ')&order=id.asc&limit=1000'),
+      get('/rest/v1/properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id,stage_source,found:match->list&stage=not.in.(' + encodeURIComponent(closed) + ')&order=id.asc&limit=1000'),
       houses.length ? get('/rest/v1/dev_projects?select=id,slug,label,market,house_listing_id,homes:facts->homes,address:facts->>address,town:facts->>town&archived_at=is.null&status=eq.active&market=in.(' + houses.join(',') + ')&order=id.asc&limit=1000') : []
-    ]).then(function (r) { known = { buildings: r[0], places: r[1], deals: r[2], devs: r[3] }; });
+    ]).then(function (r) {
+      known = { buildings: r[0], places: r[1], deals: r[2], devs: r[3] };
+      // a development's unit Elliman has dropped is never said to be active here, as on its own page (one made from Elliman is always a building's)
+      known.deals.forEach(function (x) { x.goneSince = WS.droppedOn({ side: x.side, match: { list: x.found } }, x.stage_source === 'DE' && x.dev_project_id ? {} : null); });
+    });
   }
 
   var wired = false;

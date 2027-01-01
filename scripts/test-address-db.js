@@ -82,7 +82,9 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   const q = await home();
   await sw('name-write', 'on:NJ'); check('off in this market', await ok('matthew', q, ...RD), 'switched off');
   await sw('name-write', 'on:NYC', '16 minutes'); check('the app gone quiet', await ok('matthew', q, ...RD), 'switched off');
-  await sw('name-write', 'off'); check('off', await ok('matthew', q, ...RD), 'switched off'); await sw('name-write', 'on:NYC');
+  await sw('name-write', 'off'); check('off', await ok('matthew', q, ...RD), 'switched off');
+  await db.query(`delete from public.sync_state where kind = 'name-write'`); check('never switched on (no row, as on the day it goes live): refused for the owner, an admin and ops, and nothing is left behind', [await ok('matthew', q, ...RD), await ok('admin', q, ...RD), await ok('opsnyc', q, ...RD),
+    (await db.query(`select count(*)::int n from public.asana_writes where property_id = $1`, [q])).rows[0].n], ['switched off', 'switched off', 'switched off', 0]); await sw('name-write', 'on:NYC');
 
   /* one kind at a time, every way round */
   const KIND = { name: p => ok('matthew', p, ...RD), fix: async p => word(await fix(p)), stage: async p => word(await stage(p)) };

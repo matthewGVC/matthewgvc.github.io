@@ -58,6 +58,11 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   check('being built, in any state\'s TJ New Dev', await ok('matthew', await home({ market: 'NJ' }, { section: '🏗️TJ New Dev' }), ...RD), 'not this listing');
   const hh = await home(); await db.query("insert into public.dev_projects (slug, label, house_listing_id) values ('s-h', 'H', $1)", [hh]); check('a development\'s own house', await ok('matthew', hh, ...RD), 'not this listing');
 
+  const pp = await home({ market: 'NJ' }), pg = (await rowOf(pp)).asana_gid, need = (await db.query("select column_name c from information_schema.columns where table_schema = 'public' and table_name = 'dev_pipeline' and is_nullable = 'NO' and column_default is null")).rows.map(r => r.c).filter(c => c !== 'asana_gid');
+  await db.query('insert into public.dev_pipeline (asana_gid' + need.map(c => ', ' + c).join('') + ') values ($1' + need.map((_, i) => ', $' + (i + 2)).join('') + ')', [pg].concat(need.map(c => (c === 'market' ? 'NJ' : 'x'))));
+  check('on ND Pipeline', await ok('matthew', pp, ...RD), 'not this listing');
+  await db.query('update public.dev_pipeline set gone_at = now() where asana_gid = $1', [pg]); check('off it again', await ok('matthew', pp, ...RD), 'asked');
+
   /* the name's shape */
   const s = await home(), bad = async (m, a) => ok('matthew', s, a || '7 Made Up Rd', '2', m);
   check('a name that isn\'t the two put together', [await bad({ to: '7 Made Up Rd - 3' }), await bad({ to: '7 Made Up Rd' }), await bad({ to: '7 Made Up Rd - 2 (Rental)' }), await bad({ address: '8 Made Up Rd' })], Array(4).fill('bad value'));

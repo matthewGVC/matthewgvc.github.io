@@ -132,6 +132,7 @@ const DEVMS = require('../../assets/js/dev-milestones.js');
 const { openOf, stepsOf, lastDoneOf } = require('../dev-overview.js');
 const { DEV_LABEL } = require('../../assets/js/workspace-data.js');
 const { nameFlow } = require('../name-flow.js');
+const AF = require('../../assets/js/address-fix.js');
 
 const ACTIVE = L.ACTIVE;
 const WON = ACTIVE.concat(['Sold', 'Rented']);
@@ -232,6 +233,7 @@ function snapshotOf(t, prev, at) {
     const sec = t.section ? MAP.norm(t.section) : '';
     if (!sec || sec === 'in prep to list' || (sec === 'active' && (at === undefined ? Date.now() : at) - relist < WHY_FRESH_MS)) out.relistAt = prev.relistAt;
   }
+  if (prev && prev.gid === t.gid && prev.nameAsk) out.nameAsk = prev.nameAsk;   // the "Fix the address" this listing has used: kept while it is the same task, so it is never used twice
   if (prev && prev.gid === t.gid) {
     const here = s => /TJ New Dev/i.test(String(s || '')), prep = s => /In Prep to List/i.test(String(s || ''));   // once it goes on, to Active say, the day is dropped: relisted later, it is no house being built
     const was = here(prev.section) || prev.wasNewDev === true;   // a read with no section in between must not lose where it came from
@@ -288,6 +290,15 @@ async function writeRun(o, sr, out, now) {
   if (!o.plan && !cacheRows.length) { out.stopped = true; out.errors.push({ what: 'no plan', detail: NO_PLAN }); return; }
 
   // one run's places and buildings (place-store.js): a place made here is pushed into it
+  // "Fix the address": the newest ask for each task that landed, is being sent, or got no answer, from the last day (address-fix.js). The sync uses one
+  // once: its id goes into the listing's stored copy in the same save as the address. A day and ten minutes: one may have waited that long to be sent
+  const nameAsks = new Map();
+  (await client.select('asana_writes', { field: AF.FIELD }, 'id,property_id,task_gid,status,error,value,asked_at,done_at', { order: 'asked_at.desc', limit: 200,
+    where: ['asked_at=gt.' + new Date(Date.parse(now) - AF.DAY_MS - AF.WAIT_MS).toISOString()] }) || []).forEach(w => {
+    const sent = w.status === 'done' || w.status === 'working' || (w.status === 'failed' && (w.error === AF.SAY.maybe || w.error === AF.SAY.unsure));
+    if (sent && Date.parse(now) - Date.parse(w.done_at || w.asked_at) < AF.DAY_MS && !nameAsks.has(String(w.task_gid))) nameAsks.set(String(w.task_gid), w);
+  });
+  const askOf = (p, t) => { const w = nameAsks.get(String(t.gid)); return w && w.property_id === p.id && w.value && w.value.to === t.name && !(p.asana && p.asana.gid === t.gid && String(p.asana.nameAsk || '') === String(w.id)) ? w : null; };
   const places = { places: await client.select('places', null, null, keep), buildings: await client.select('buildings', null, null, keep) };
   const goneLine = c => !!c.ignored && c.section === GONE_SECTION;
   const readNow = new Set(run.listings.map(t => t.gid));
@@ -648,8 +659,10 @@ async function writeRun(o, sr, out, now) {
     // the task's name is the deal's name; a rename to a new unit or street moves the deal, and its place (stage 2)
     // (a pipeline task of a known home names it only when it reads exactly "House <lot>" on the listing's own street, D167)
     const home = homes.of(t.gid);
-    const nf = home && !homes.names(home, t.name, core) ? { label: p.label, core, changes: [], moved: false } : nameFlow(Object.assign({}, p, { core }), t.name);
+    const ask = askOf(p, t);
+    const nf = home && !homes.names(home, t.name, core) ? { label: p.label, core, changes: [], moved: false } : nameFlow(Object.assign({}, p, { core }), t.name, ask);
     core = nf.core;
+    if (ask && nf.changes.some(c => c.field === 'unit' && !c.new) && (p.units || []).length) patch.units = [];   // the posts look there when the address names no unit
     // a client's name can be in a buyer's or a tenant's task, as it was or as it is now: the log says it was renamed, not from what to what
     // (nor the old one of a listing a client's task held until now, or until its side was put right: the snapshot remembers, until the name changes)
     const ours = MAP.isGvcListing(t), wasTheirs = !!(p.asana && p.asana.fields && (!MAP.isGvcListing(p.asana) || p.asana.wasTheirs));
@@ -673,6 +686,7 @@ async function writeRun(o, sr, out, now) {
     if (kept.checklist) snap.checklist = kept.checklist;
     if (Object.keys(kept).length) snap.kept = kept;
     if (ours && wasTheirs && nf.label === p.label) snap.wasTheirs = true;
+    if (ask) snap.nameAsk = String(ask.id);
     if (p.asana && p.asana.gone) changes.push(log(own, null, null, null, 'Asana task back'));
     if (!eq(snap, p.asana)) patch.asana = snap;
     if (!eq(ms, old)) {

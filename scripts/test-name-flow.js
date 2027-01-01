@@ -52,6 +52,28 @@ row = { core: { address: '315 Foreman Ave', unit: 'House 1' } };
 r = nameFlow(row, '315 Foreman Ave (House 1)');
 check('a house keeps its house', [r.core, r.changes, r.moved, r.label], [row.core, [], false, '315 Foreman Ave (House 1)']);
 
+/* "Fix the address": what the person typed is taken, and only the part they changed */
+const AF = require('../assets/js/address-fix.js');
+const by = (from, address, unit) => ({ id: 'w', value: AF.valueOf({ kind: 'sale', asana: { name: from } }, address, unit) });
+const ask = (core, from, address, unit) => { const w = by(from, address, unit); return nameFlow({ core }, w.value.to, w); };
+r = ask({ address: '7 Made Up', unit: '2' }, '7 Made Up - 2', '7 Made Up Rd', '2');
+check('a street type added', [r.label, r.core.address, r.core.unit, r.changes, r.moved], ['7 Made Up Rd - 2', '7 Made Up Rd', '2', [{ field: 'address', old: '7 Made Up', new: '7 Made Up Rd', note: 'Renamed in Asana' }], true]);
+check('the same by hand changes the label only', (x => [x.label, x.core.address, x.moved])(nameFlow({ core: { address: '7 Made Up', unit: '2' } }, '7 Made Up Rd - 2')), ['7 Made Up Rd - 2', '7 Made Up', false]);
+r = ask({ address: '435 East 57th Street', unit: '12B' }, '435 E57 - 12B', '435 E57', '12C');
+check('only the unit: the long street stays', [r.core.address, r.core.unit, r.changes.map(c => c.field)], ['435 East 57th Street', '12C', ['unit']]);
+r = ask({ address: '7 Made Up Rd', unit: '2', facts: { unit: { value: '2', source: 'Asana', bySource: { Asana: '2', Matt: '3' } }, beds: { value: 1, source: 'Matt', bySource: { Matt: 1 } } } }, '7 Made Up Rd - 2', '7 Made Up Rd', '');
+check('a unit taken away, its record too', [r.core, r.changes, r.moved], [{ address: '7 Made Up Rd', facts: { beds: { value: 1, source: 'Matt', bySource: { Matt: 1 } } } }, [{ field: 'unit', old: '2', new: null, note: 'Renamed in Asana' }], true]);
+r = ask({ address: '69 West 9th Street, Residence 12E', unit: null }, '69 W9 - 12E', '69 W9', '');
+check('a unit taken out of the address line', [r.core, r.changes], [{ address: '69 West 9th Street' }, [{ field: 'unit', old: '12E', new: null, note: 'Renamed in Asana' }]]);
+r = ask({ address: '69 West 9th Street, Residence 12E', unit: null }, '69 W9 - 12E', '69 W10', '');
+check('both at once', [r.core.address, 'unit' in r.core, r.changes.map(c => [c.field, c.new])], ['69 W10', false, [['unit', null], ['address', '69 W10']]]);
+r = ask({ address: '7 Made Up Rd' }, '7 Made Up Rd', '7 Made Up Rd', '2b');
+check('a unit added', [r.core.unit, r.moved], ['2b', true]);
+r = ask({ address: '7 Made Up Rd', unit: '2b' }, '7 Made Up Rd - 2b', '7 Made Up Rd', '2B');
+check('its letters put right', r.core.unit, '2B');
+r = nameFlow({ core: { address: '7 Made Up', unit: '2' } }, '7 Made Up Road - 2', by('7 Made Up - 2', '7 Made Up Rd', '2'));
+check('renamed by hand since: the ask says nothing', [r.core.address, r.moved], ['7 Made Up', false]);
+
 r = nameFlow({ label: 'Kept', core: { address: '9 Elm St' } }, '');
 check('an empty name keeps the label', [r.label, r.moved], ['Kept', false]);
 

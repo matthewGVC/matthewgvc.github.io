@@ -3443,7 +3443,11 @@ const UNCONFIRMED = ['tvfake'];
     const undo50 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0051_undo.sql'), 'utf8');
     const FX = require('../assets/js/asana-fix.js');
     const A = k => FX.asanaField(k);
-    await db.exec(SQL50);
+    // ask_fix() is rebuilt by later files (0068, 0083): the newest goes on top, and is what these checks run and read
+    const FASK = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && f.slice(0, 4) <= UPTO && /create or replace function public\.ask_fix\(/.test(fs.readFileSync(path.join(DIR, f), 'utf8'))).sort().pop();
+    const SQLASK = fs.readFileSync(path.join(DIR, FASK), 'utf8');
+    const put51 = async () => { await db.exec(SQL50); await db.exec(SQLASK); };
+    await put51();
     for (const [k, role, mk] of [['ops50', 'ops', ['NYC']], ['opsnj50', 'ops', ['NJ']], ['opsnone50', 'ops', null], ['agent50', 'team', ['NYC']]]) {
       id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [k + '@example.com'])).rows[0].id;
       await db.query(`insert into public.members (user_id, name, initials, role, markets) values ($1, $2, 'XX', $3, $4)`, [id[k], k + ' person', role, mk]);
@@ -3469,12 +3473,12 @@ const UNCONFIRMED = ['tvfake'];
     const END = to => ({ exclusiveExpiresOn: { from: '2026-07-05', to } });
 
     /* the SQL's lists are asana-fix.js's */
-    const sqlFields = Object.fromEntries([...SQL50.matchAll(/^\s+'(\w+)',\s+'([^']+)'[,)]/gm)].map(m => [m[1], m[2]]));
-    const list = v => [...((new RegExp(v + '\\s+text\\[\\] := array\\[([^\\]]*)\\]').exec(SQL50) || [])[1] || '').matchAll(/'([^']+)'/g)].map(m => m[1]);
-    check('0051: the SQL\'s keys and fields are asana-fix.js\'s', sqlFields, Object.fromEntries(FX.KEYS.filter(k => k !== 'listingStatus').map(k => [k, A(k)])));   // that one came with 0068: test-blank-status-db.js
+    const sqlFields = Object.fromEntries([...SQLASK.matchAll(/^\s+'(\w+)',\s+'([^']+)'[,)]/gm)].map(m => [m[1], m[2]]));
+    const list = v => [...((new RegExp(v + '\\s+text\\[\\] := array\\[([^\\]]*)\\]').exec(SQLASK) || [])[1] || '').matchAll(/'([^']+)'/g)].map(m => m[1]);
+    check('0051: the SQL\'s keys and fields are asana-fix.js\'s', sqlFields, Object.fromEntries(FX.KEYS.map(k => [k, A(k)])));
     check('0051: so are the dates that may not be ahead, those that may be cleared, and those a rental lacks', [list('v_past'), list('v_clear'), list('v_sale')], ['past', 'clear', 'sale'].map(w => FX.DATES.filter(k => FX.TABLE[k][w])));
-    check('0051: every refusal the SQL gives has its words', [...new Set([...SQL50.slice(SQL50.indexOf('function public.ask_fix'), SQL50.indexOf('revoke execute on function public.ask_fix')).matchAll(/raise exception '([^']+)'/g)].map(m => m[1]))].filter(m => m !== 'not allowed' && !FX.SAID[m]), []);
-    check('0051: two asks at the same instant take turns (read in the SQL: this database has one connection)', /pg_advisory_xact_lock\(hashtext\('ask_fix:' \|\| p_id::text\)\)/.test(SQL50), true);
+    check('0051: every refusal the SQL gives has its words', [...new Set([...SQLASK.slice(SQLASK.indexOf('function public.ask_fix'), SQLASK.indexOf('revoke execute on function public.ask_fix')).matchAll(/raise exception '([^']+)'/g)].map(m => m[1]))].filter(m => m !== 'not allowed' && !FX.SAID[m]), []);
+    check('0051: two asks at the same instant take turns (read in the SQL: this database has one connection)', /pg_advisory_xact_lock\(hashtext\('ask_fix:' \|\| p_id::text\)\)/.test(SQLASK), true);
 
     const p1 = await mk50(), nj1 = await mk50({ market: 'NJ' });
     check('0051: before the desktop app has said anything, every ask is "switched off"', await once('matt', p1, CC), 'switched off');
@@ -3501,7 +3505,7 @@ const UNCONFIRMED = ['tvfake'];
       const b = await q(); await ask('matt', p1, CC); const a = await q(); await clear(); return a === b; })(), true);
 
     /* the keys */
-    check('0051: an unknown key, none, more than six, extra words, a number, no from', [await once('matt', p1, { listedOn: { from: null, to: '2026-01-01' } }), await once('matt', p1, {}), await once('matt', p1, Object.fromEntries(FX.KEYS.map(k => [k, { from: null, to: null }]))),
+    check('0051: an unknown key, none, more keys than a press may hold, extra words, a number, no from', [await once('matt', p1, { listedOn: { from: null, to: '2026-01-01' } }), await once('matt', p1, {}), await once('matt', p1, Object.fromEntries(FX.KEYS.map(k => [k, { from: null, to: null }]))),
       await once('matt', p1, { ccOn: { from: null, to: '2027-03-01', note: 'x' } }), await once('matt', p1, { ccOn: { from: null, to: 5 } }), await once('matt', p1, { ccOn: { to: '2027-03-01' } }), await once('matt', p1, [1]), await once('matt', p1, { ccOn: '2027-03-01' })], Array(8).fill('bad value'));
     check('0051: a change to the same value is no change', await once('matt', p1, END('2026-07-05')), 'bad value');
 
@@ -3558,7 +3562,7 @@ const UNCONFIRMED = ['tvfake'];
       await val(KEEP2, Object.assign({ kind: 'rental' }, BOTH)), await val(Object.assign({ exclusiveOn: { from: '2026-01-05', to: '2026-01-05' } }, GONE), BOTH)], Array(5).fill('bad value'));
     const FULL = Object.fromEntries(FX.DATES.map(k => [A(k), '2026-05-05']));
     const cl = {}; for (const k of FX.DATES) cl[k] = await val({ [k]: { from: '2026-05-05', to: null } }, { fields: FULL });
-    check('0051: cleared: the four deal dates, never the exclusive\'s', cl, Object.fromEntries(FX.DATES.map(k => [k, FX.TABLE[k].clear ? 'asked' : 'bad date'])));
+    check('0051: cleared: every date but the exclusive\'s two', cl, Object.fromEntries(FX.DATES.map(k => [k, FX.TABLE[k].clear ? 'asked' : 'bad date'])));
     check('0051: the zip is five digits; the Elliman link is Elliman\'s and only fills a blank', [await val({ zip: { from: '10012', to: '10021' } }), await val({ zip: { from: '10012', to: '1002' } }), await val({ zip: { from: '10012', to: null } }),
       await val({ listingUrl: { from: null, to: 'https://www.elliman.com/a' } }), await val({ listingUrl: { from: null, to: 'https://www.elliman.com.example/a' } }), await val({ listingUrl: { from: 'https://www.elliman.com/b', to: 'https://www.elliman.com/a' } }, { fields: { [A('listingUrl')]: 'https://www.elliman.com/b' } })],
       ['asked', 'bad value', 'bad value', 'asked', 'bad value', 'bad value']);
@@ -3567,6 +3571,29 @@ const UNCONFIRMED = ['tvfake'];
     for (let i = 0; i < 20; i++) await put(nj1, CC, { by: mattName50, mins: 50, doneMins: 49 });
     check('0051: the twenty-first ask in an hour is refused, for that person only', [said(await ask('matt', p1, CC)), said(await ask('adminu', p1, CC))], ['too many', 'asked']);
     await clear();
+
+    /* 0083: the pitch, est. listing and board dates */
+    if (UPTO >= '0083') {
+      const QUIET = ['pitchedOn', 'estListingOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'], blank = Object.fromEntries(QUIET.map(k => [A(k), null]));
+      const each = async (from, to, o) => { const got = []; for (const k of QUIET) got.push(await val({ [k]: { from, to } }, o)); return got; };
+      const held = { fields: Object.fromEntries(QUIET.map(k => [A(k), '2026-05-05'])) };
+      check('0083: each of the five is set, on a sale and on a rental', [await each(null, '2026-12-01', { fields: blank }), await each(null, '2026-12-01', { fields: blank, kind: 'rental' })], Array(2).fill(Array(5).fill('asked')));
+      check('0083: none is refused for being ahead or back, within 2010 to ten years on', [await each(null, NYT.t, { fields: blank }), await each(null, '2010-01-01', { fields: blank }), await each(null, '2009-12-31', { fields: blank }), await each(null, NYT.far, { fields: blank })],
+        [Array(5).fill('asked'), Array(5).fill('asked'), Array(5).fill('bad date'), Array(5).fill('bad date')]);
+      check('0083: each is cleared, and from must be what Asana holds', [await each('2026-05-05', null, held), await each('2026-05-06', null, held)], [Array(5).fill('asked'), Array(5).fill('changed')]);
+      check('0083: a task without the field says so', await each(null, '2026-12-01'), Array(5).fill('no field'));
+      const every = Object.fromEntries(FX.DATES.map(k => [k, { from: '2026-05-05', to: '2026-05-06' }]));
+      check('0083: one press may hold all eleven dates, and not a twelfth thing', [FX.DATES.length, await val(every, { fields: FULL }), await val(Object.assign({ zip: { from: '10012', to: '10021' } }, every), { fields: FULL })], [11, 'asked', 'bad value']);
+      check('0083: a home still under its development is refused for them as for the rest', await each(null, '2026-12-01', { dev: dev50, stage: 'Prep', asana: { section: '🏗️TJ New Dev' }, fields: blank }), Array(5).fill('not this listing'));
+      const undo83 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0083_undo.sql'), 'utf8'), SQL68 = fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(x => /^0068_/.test(x))), 'utf8');
+      const fn = t => { t = t.replace(/\r\n/g, '\n'); return t.slice(t.indexOf('create or replace function public.ask_fix')).trim(); };
+      check('0083: the undo is 0068\'s function and grants, word for word', fn(undo83), fn(SQL68));
+      await db.exec(undo83); await db.exec(undo83);
+      const back = [await each(null, '2026-12-01', { fields: blank }), await val(CC)];
+      await db.exec(SQLASK); await db.exec(SQLASK);
+      check('0083: after the undo the five are refused and the rest still go; then it goes on again, twice', [back, await each(null, '2026-12-01', { fields: blank })], [[Array(5).fill('bad value'), 'asked'], Array(5).fill('asked')]);
+      await clear();
+    }
 
     /* `seen` on the six facts, and the ops market rule */
     const seenOf = async pid => (await db.query(`select field, value, seen from public.asana_writes where property_id = $1 and field <> 'fix' order by field`, [pid])).rows;
@@ -3598,7 +3625,7 @@ const UNCONFIRMED = ['tvfake'];
     const sig50 = async () => JSON.stringify([(await db.query(`select p.proname, md5(p.prosrc) h, p.prosecdef, p.proconfig, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' order by 1, 2`)).rows,
       (await db.query(`select column_name, data_type from information_schema.columns where table_name = 'asana_writes' order by 1`)).rows]);
     const s50 = await sig50();
-    await db.exec(SQL50);
+    await put51();
     check('0051: running it again changes nothing', await sig50() === s50, true);
     check('0051: ask_fix is security definer with its search path pinned; a signed-in person runs it, anon does not', (await db.query(`select p.prosecdef sd, p.proconfig cfg, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p where p.proname = 'ask_fix'`)).rows,
       [{ sd: true, cfg: ['search_path=public'], a: true, n: false }]);
@@ -3614,9 +3641,8 @@ const UNCONFIRMED = ['tvfake'];
     // rolled back part-way, nothing of it stays
     await db.exec('begin'); await db.exec(SQL50); await db.exec('rollback');
     check('0051: run inside one transaction and rolled back, it leaves nothing', await sig50() === s50u, true);
-    let b50 = null; try { await db.exec(SQL50); } catch (e) { b50 = e.message; }
+    let b50 = null; try { await put51(); } catch (e) { b50 = e.message; }
     check('0051: it applies again after the undo', [b50, await sig50() === s50], [null, true]);
-    await db.exec(fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(x => /^0068_/.test(x))), 'utf8'));   // the newest ask_fix goes back on top
     check('0051: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
     // with nothing but 0051's own lines taken out, each rebuilt body is the older one: no other line moved
     const added = (now, was) => { const a = now.split('\n'), b = was.split('\n'); let i = 0; const extra = []; a.forEach(l => { if (l === b[i]) i++; else extra.push(l); }); return [i === b.length, extra.length > 0]; };

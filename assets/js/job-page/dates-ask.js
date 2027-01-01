@@ -7,8 +7,8 @@
      GVC_JP.datesAsk.wire(ctx)  → reads the listing's last five changes and, for a person who may change them, the switch (once per
                                   page load), draws, wires
 
-   Asana stays the master of these dates. The form asks the database (ask_fix, migration 0051) for up to six of them at once; the
-   desktop app compares Asana with what the person saw, writes once and marks the row; the normal read brings the date back. What each
+   Asana stays the master of these dates. The form asks the database (ask_fix, migrations 0051 and 0083) for any number of them at once;
+   the desktop app compares Asana with what the person saw, writes once and marks the row; the normal read brings the date back. What each
    date may be and every sentence are assets/js/asana-fix.js.
 
    The link is drawn only when the listing fits (GVC_ASANA_FIX.fits), the person may change it (GVC_SEES 'fixInAsana' and mayEdit) and the
@@ -18,7 +18,9 @@
 
    The form is one <dialog>: on a phone (640px and under) a sheet from the bottom, opened as a modal; wider, a panel under the link that
    the card grows around, so it covers nothing. A redraw of the page keeps an open form and what was typed. Its dates are Asana's own, never `milestones` (a milestone can be one kept from
-   an earlier task: that shows as a hint with Use it). Clearing a date asks once, and so does a date whose year may be a slip (GVC_ASANA_FIX.yearOdd). A refusal is said in the form, which keeps what was typed.
+   an earlier task: that shows as a hint with Use it, never for the pitch, est. listing or board dates).
+   Which boxes show is GVC_ASANA_FIX.formParts: the stage's own and any date Asana holds, the rest behind "More dates", which opens by itself
+   for a date inside it that was asked for, typed, just cleared or focused from elsewhere, and stays open over a redraw. Clearing a date asks once, and so does a date whose year may be a slip (GVC_ASANA_FIX.yearOdd). A refusal is said in the form, which keeps what was typed.
 
    While a change is on its way the page asks every 5 seconds for 2 minutes, then every 30, and stops at 10 minutes. "Look again" waits
    the same way until the workspace holds the newer date Asana gave, then opens the form with Asana's date and the person's own beside it.
@@ -31,7 +33,7 @@
   var again = null;   // "Look again" across the page's own reload: { id, row, since, late, ready }
   var out = null;     // a change on its way, across the page's own reload: { id, set, seen, mine, why }; why: it was refused, and the form that says so isn't open yet
   var st = fresh(null);
-  function fresh(row) { return { row: row, ctx: null, added: null, sw: null, at: 0, rows: [], read: false, seen: {}, mine: {}, draft: null, sure: {}, asking: '', askedAt: 0, busy: false, timer: null, since: 0 }; }
+  function fresh(row) { return { row: row, ctx: null, added: null, sw: null, at: 0, rows: [], read: false, seen: {}, mine: {}, draft: null, more: false, sure: {}, asking: '', askedAt: 0, busy: false, timer: null, since: 0 }; }
 
   function $(id) { return document.getElementById(id); }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -46,9 +48,9 @@
   function laid(ctx) { return fits(ctx) && st.row === ctx.row ? FX().overlay(st.rows, held(ctx), Date.now()) : {}; }
   /* the dates as the person sees them now: Asana's, with their own change laid over it until it is read back */
   function seenNow(ctx) { return Object.assign(held(ctx), laid(ctx)); }
-  /* the form's dates: the ones this kind of deal has and this task has a field for */
-  /* a pitch has no deal yet, so no deal dates: its exclusive's two only */
-  function keys(ctx) { var h = held(ctx), pitch = ctx.row.stage === 'Pitch'; return FX().formKeys(kind(ctx)).filter(function (k) { return h[k] !== undefined && (!pitch || /^exclusive/.test(k)); }); }
+  /* the form's dates: the ones this stage and this kind of deal have and this task has a field for (asana-fix.js: formParts) */
+  function parts(ctx, h) { return FX().formParts(ctx.row.stage, kind(ctx), h); }
+  function keys(ctx) { var p = parts(ctx, held(ctx)); return p.main.concat(p.more); }
   function canAsk(ctx) { return free(ctx) && FX().isOn(st.sw, ctx.row.market, st.at); }
   function away(ctx) { return free(ctx) && FX().isAway(st.sw, ctx.row.market, st.at); }
   function free(ctx) { var l = line(ctx); return may(ctx) && keys(ctx).length > 0 && !(l && l.kind === 'waiting'); }
@@ -108,19 +110,33 @@
     var F = FX(), esc = ctx.esc, out = '', v = st.seen[k], kept = ((((ctx.row.asana || {}).kept) || {}).dates || {})[k];
     if (F.HINTS[k]) out += '<small id="dah-' + k + '">' + esc(k === 'closedOn' && kind(ctx) === 'rental' ? 'Only once the lease has started.' : F.HINTS[k]) + '</small>';
     var other = k in st.mine && !F.same(st.mine[k], v) ? { on: st.mine[k], says: st.mine[k] ? 'You asked for ' + F.words(st.mine[k]) + '.' : 'You asked to clear it.' }
-      : !v && kept ? { on: String(kept).slice(0, 10), says: 'An earlier task had ' + F.words(kept) + '.' } : null;
+      : !v && kept && !F.TABLE[k].quiet ? { on: String(kept).slice(0, 10), says: 'An earlier task had ' + F.words(kept) + '.' } : null;
     if (other) out += '<small>' + esc(other.says) + ' <button class="linkb" type="button" data-use-date="' + esc(other.on || '') + '" data-for="' + k + '" aria-label="Use it for ' + esc(F.label(k, kind(ctx))) + '">Use it</button></small>';
     return out;
+  }
+  /* did a change of ours, on its way or landed in the last ten minutes, clear this date? */
+  function cleared(k) {
+    return st.rows.some(function (w) {
+      var p = w.field === 'fix' && w.status !== 'failed' && w.value && w.value[k];
+      return !!p && p.to === null && p.from !== null && Date.now() - Date.parse(w.asked_at) < FX().WAIT_MS;
+    });
+  }
+  function field(ctx, k) {
+    var F = FX(), esc = ctx.esc;
+    return '<div class="da-f"><label for="da-' + k + '">' + esc(F.label(k, kind(ctx))) + '</label><input class="inp" type="date" id="da-' + k + '" data-key="' + k + '" value="' + esc(st.seen[k] || '') + '"' +
+      (F.HINTS[k] ? ' aria-describedby="dah-' + k + '"' : '') + '>' + hint(ctx, k) + '</div>';
+  }
+  function boxesHtml(ctx) {
+    var p = parts(ctx, st.seen), grid = function (list) { return '<div class="da-grid">' + list.map(function (k) { return field(ctx, k); }).join('') + '</div>'; };
+    // asked for, typed or just cleared: never out of sight. Once open it stays so over a redraw (st.more)
+    if (p.more.some(function (k) { return k in st.mine || (k in st.draft && !FX().same(st.draft[k], st.seen[k])) || cleared(k); })) st.more = true;
+    return grid(p.main) + (p.more.length ? '<details class="da-more" id="datesMore"' + (st.more ? ' open' : '') + '><summary>More dates</summary>' + grid(p.more) + '</details>' : '');
   }
   function formHtml(ctx) {
     var F = FX(), esc = ctx.esc;
     return '<form id="datesForm" novalidate><h3 class="sa-h" id="datesH" tabindex="-1">' + esc($('datesBtn').textContent) + '</h3><p class="sa-note">' + esc(F.WHERE) + '</p>' +
       (datesOf(ctx).some(function (d) { return d.key === 'listedOn'; }) ? '<p class="sa-note" id="datesListed">Is the Listed date wrong? ' + asanaLink(ctx, 'Change its Listing Date in Asana') + '.</p>' : '') +
-      (ctx.row.stage === 'Pitch' ? '<p class="sa-note" id="datesPitch">The pitch date: ' + asanaLink(ctx, 'change its Pitch field in Asana') + '.</p>' : '') + '<div class="da-grid">' +
-      keys(ctx).map(function (k) {
-        return '<div class="da-f"><label for="da-' + k + '">' + esc(F.label(k, kind(ctx))) + '</label><input class="inp" type="date" id="da-' + k + '" data-key="' + k + '" value="' + esc(st.seen[k] || '') + '"' +
-          (F.HINTS[k] ? ' aria-describedby="dah-' + k + '"' : '') + '>' + hint(ctx, k) + '</div>';
-      }).join('') + '</div><div class="da-foot"><p class="fmsg" id="datesErr" role="alert"></p><div class="sa-yn"><button class="b primary" type="submit" id="datesSave" disabled>Save to Asana</button>' +
+      boxesHtml(ctx) + '<div class="da-foot"><p class="fmsg" id="datesErr" role="alert"></p><div class="sa-yn"><button class="b primary" type="submit" id="datesSave" disabled>Save to Asana</button>' +
       '<button class="b ghost" type="button" id="datesCancel">Cancel</button></div></div></form>' +
       '<div id="datesSure" hidden><p class="sa-say" id="datesSureText" tabindex="-1"></p><div class="sa-yn"><button class="b primary" type="button" id="datesYes"></button><button class="b ghost" type="button" id="datesBack">Back</button></div></div>';
   }
@@ -162,7 +178,7 @@
   }
   function closeForm(focus) {
     var d = sheet(), btn = $('datesBtn');
-    st.draft = null;
+    st.draft = null; st.more = false;
     if (d) { if (d.open) d.close(); d.innerHTML = ''; }
     if (btn) { btn.setAttribute('aria-expanded', 'false'); if (focus !== false) btn.focus(); }
   }
@@ -265,6 +281,8 @@
         if (d.matches(':modal') && e.clientY < r.top && !st.busy && !changed(ctx)) closeForm();
         return;
       }
+      var sum = e.target.closest && e.target.closest('summary');   // "More dates" opened or shut by hand: kept over a redraw
+      if (sum) { st.more = !sum.parentNode.open; return; }
       var b = e.target.closest && e.target.closest('button');
       if (!b || b.disabled) return;
       if (b.id === 'datesCancel') closeForm();
@@ -330,7 +348,12 @@
   JP.datesAsk = {
     /* for the stage sheet (R11b): would this person's form open now, with a box for the day the exclusive started; and open it on one box */
     can: function (ctx) { return st.row === ctx.row && st.read && canAsk(ctx) && !preview(ctx) && keys(ctx).indexOf('exclusiveOn') !== -1 && !!$('datesBtn'); },
-    open: function (ctx, key) { openForm(ctx); var i = isOpen() && $('da-' + key); if (i) i.focus(); },
+    open: function (ctx, key) {
+      openForm(ctx);
+      var i = isOpen() && $('da-' + key), m = i && i.closest('details');
+      if (m) { m.open = true; st.more = true; }
+      if (i) i.focus();
+    },
     html: function (ctx) {
       return '<div id="dealDatesHost">' + listHtml(ctx) + '</div>' + (may(ctx) ? '<div class="da" id="datesAskHost"><div id="datesControl"></div></div>' : '');
     },
@@ -347,12 +370,12 @@
       }
       stop();
       // the page read this listing again (something else on it was saved): a form half filled in opens as it was
-      var was = st.since, kept = st.row && st.row.id === ctx.row.id && st.draft && !st.busy ? { draft: st.draft, seen: st.seen, mine: st.mine } : null;
+      var was = st.since, kept = st.row && st.row.id === ctx.row.id && st.draft && !st.busy ? { draft: st.draft, seen: st.seen, mine: st.mine, more: st.more } : null;
       st = fresh(ctx.row); st.ctx = ctx;
       st.busy = !!out && out.id === ctx.row.id && !out.why;   // one sent before the page read the listing again is still on its way
       if (looking(ctx)) st.since = was; else again = null;
       var mine = st;
-      Promise.all([readRows(ctx), may(ctx) ? readSwitch() : null]).then(function () { if (st === mine) { st.read = true; paint(ctx); if (kept && $('datesBtn')) { st.seen = kept.seen; st.mine = kept.mine; openForm(ctx, null, kept.draft); } refused(ctx); if (st.busy) off(true); } });
+      Promise.all([readRows(ctx), may(ctx) ? readSwitch() : null]).then(function () { if (st === mine) { st.read = true; paint(ctx); if (kept && $('datesBtn')) { st.seen = kept.seen; st.mine = kept.mine; st.more = kept.more; openForm(ctx, null, kept.draft); } refused(ctx); if (st.busy) off(true); } });
     }
   };
 })(window);

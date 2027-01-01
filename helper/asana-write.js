@@ -100,7 +100,7 @@
        The proof, helper/start-prove.js, runs createListingTask in a private project of its own and makes at most one task a run.
 
    A listing's dates, zip and Elliman link (R9, migration 0051's ask_fix; docs/superpowers/plans/2026-12-21-2330-r9-dates-and-fixes-to-asana.md):
-   a row whose field is 'fix' holds { "<key>": { "from", "to" } } for up to six fields of ONE listing (the keys, their Asana fields and every
+   a row whose field is 'fix' holds { "<key>": { "from", "to" } } for fields of ONE listing (the keys, their Asana fields and every
    sentence are assets/js/asana-fix.js). All of them go in one PUT of custom_fields and nothing else: no comment, follower, status, section.
      - The switch is fix-write.json in the desktop app's home, { "on": true, "markets": ["NYC"] }, read strictly before each row; off by default (no code
        makes it). Its word ('on:NYC' or 'off') goes to sync_state (kind 'fix-write') at most once a minute; the pages and ask_fix need it.
@@ -1171,7 +1171,7 @@ function fixParts(w, task) {
     return { k, field, from: v[k].from, to: v[k].to, now: valueOf(field) };
   });
 }
-/* what goes to Asana for one key. Clearing is allowed for the four deal dates only */
+/* what goes to Asana for one key. Clearing is allowed only where asana-fix.js says so (every date but the exclusive's two) */
 function fixValue(p) {
   if (p.to !== null && p.to !== undefined && p.to !== '') return toSend(p.field, p.to);
   if (!FIX.TABLE[p.k].clear) throw stop('Asana\'s ' + p.field.name + ' can not be cleared from here', FIX_SAY.no);

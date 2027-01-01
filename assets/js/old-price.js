@@ -18,9 +18,9 @@
    ============================================================ */
 (function (global, factory) {
   'use strict';
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./piece-job.js'), require('./sheet-job.js'), require('./piece-stale.js'), require('./workspace-data.js'));
-  else global.GVC_OLD_PRICE = factory(global.GVC_PIECEJOB, global.GVC_SHEETJOB, global.GVC_STALE, global.GVC_WS);
-})(typeof window !== 'undefined' ? window : globalThis, function (PJ, SJ, ST, W) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./piece-job.js'), require('./sheet-job.js'), require('./piece-stale.js'), require('./workspace-data.js'), function () { return require('./drive-rules.js'); });
+  else global.GVC_OLD_PRICE = factory(global.GVC_PIECEJOB, global.GVC_SHEETJOB, global.GVC_STALE, global.GVC_WS, function () { return global.GVC_DRIVE_RULES; });
+})(typeof window !== 'undefined' ? window : globalThis, function (PJ, SJ, ST, W, rules) {
   'use strict';
   var DAYS = 90, DAY = 24 * 3600 * 1000, FILE = /\.(pdf|jpe?g|png|webp)$/i;   // a design or working file never stands for the piece
   var PIECES = [['showsheet', 'showsheet', 'Showsheet'], ['brochure', 'brochure', 'Brochure'], ['postcard', 'postcard-listed', 'Just Listed postcard']];
@@ -30,9 +30,10 @@
   function rental(row) { return row.kind === 'rental'; }
   function today(row) { return num(PJ.value('brochure', row, rental(row) ? 'rent' : 'price')); }
   function prints(tool, row) { return (tool === 'showsheet' ? SJ.FIELDS(row) : PJ.FIELDS(tool, row)).some(function (f) { return f === 'price' || f === 'rent'; }); }
-  /* a PDF, or a picture in the piece's own folder: one further down (Links, Design) is what the piece was made with */
+  /* a finished piece: a PDF, or a picture in the piece's own folder. Nothing in Links, Design or an old folder is one: that is what the piece was made with.
+     The nightly scan keeps no path, so it marks them (work, under) */
   function isPiece(f, key) {
-    if (!FILE.test(f.name || '')) return false;
+    if (!FILE.test(f.name || '') || f.work || f.under || rules().inWorkFolder(f.path)) return false;
     var up = String(f.path || '').split('/').slice(-2, -1)[0];
     return /\.pdf$/i.test(f.name) || !up || up.toLowerCase().replace(/[^a-z]/g, '').indexOf(key) !== -1;
   }
@@ -76,20 +77,24 @@
     if (row.stage !== 'Prep' && row.stage !== 'Live') return null;
     var c = change(o.changes, row), at = c && now - ms(c.at) <= DAYS * DAY ? c.at : null, end = at ? dayEnd(at) : 0, old = [], check = [];
     var scan = (row.scan && row.scan.pieces) || null, seen = !o.noFolder && (!!o.live || !!scan);
+    var blind = !o.live && !o.pending && !!scan && row.scan.marks !== 1;   // a scan from before the marks: it can't tell a piece from what it was made with
     if (!o.withDev) PIECES.forEach(function (p) {
       var key = p[0], tool = p[1];
       if (!prints(tool, row) || (key === 'postcard' && rental(row))) return;
       var s = o.judge(tool), doc = o.docOf(tool), out = (doc && doc.output) || {}, rec = !!s && (s.state === 'fresh' || s.state === 'stale'), made = rec ? ms(out.madeAt || doc.built_at) : 0;
       var sold = key === 'postcard' ? ((o.docOf('postcard-sold') || {}).output || {}).name : null;
       var files = ((o.pieces || {})[key] || []).filter(function (f) { return f && !f.archived && isPiece(f, key) && f.name !== sold; }).sort(function (a, b) { return ms(b.modified) - ms(a.modified); });
-      var f = files[0];
+      var f = files[0], other = !!s && (s.changes || []).some(function (x) { return (x.field === 'price' || x.field === 'rent') && num(x.was) !== null; });
       var gone = !!o.live && !!out.name && !files.some(function (x) { return x.name === out.name; });   // read from Drive just now, and it isn't there: archived or deleted
       if (rec && !gone && !(f && f.name !== out.name && ms(f.modified) > made)) {   // the one the workspace made is the current one
-        if (s.changes.some(function (x) { return (x.field === 'price' || x.field === 'rent') && num(x.was) !== null; })) old.push({ tool: tool, label: p[2], at: made || null });
+        if (other) old.push({ tool: tool, label: p[2], at: made || null });
         return;
       }
-      if (!at || !f) return;
-      var d = handDate(f, end, scan && scan[key]);
+      if (!at) return;
+      // five files at most are kept: when none of them is a piece, there may be one behind them
+      if (!f) { if (blind && ((o.pieces || {})[key] || []).filter(function (x) { return x && !x.archived; }).length >= 5) check.push({ tool: tool, label: p[2], at: null }); return; }
+      var d = handDate(f, end, ((scan && scan[key]) || []).filter(function (x) { return x && isPiece(x, key); }));
+      if (d === undefined && blind && !f.top && !(rec && !other)) d = null;   // newer than the change, but it may only be a part of the old one
       if (d !== undefined) check.push({ tool: tool, label: p[2], at: d });
     });
     var differ = W.activeMatch(row.match).some(function (x) { return x.code === 'M3'; });

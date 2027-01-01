@@ -57,6 +57,19 @@ check('one postcard line, never the sold card\'s file', [said(run({ pieces: { po
 check('a rental has no postcard', run({ pieces: { postcard: [f('card.pdf', BEFORE)] } }, rent(), [ch(AT, 5000, 4500)]), null);
 check('a sign prints no price', run({ pieces: { signage: [f('sign.pdf', BEFORE)] } }), null);
 
+/* ---------- what it was made with never stands for it ---------- */
+const old1 = f('brochure.pdf', BEFORE, { path: 'Brochure/brochure.pdf' }), later = p => f(p.split('/').pop(), AFTER, { path: p });
+check('a newer PDF in Links, Design or an old folder: the old one is still said, ours and a hand-made one', ['Brochure/Links/logo.pdf', 'Brochure/Design/draft.pdf', 'Brochure/2 - Design/v2/draft.pdf', 'Marketing/Brochure/Working Files/a.pdf', 'Brochure/Old/b.pdf'].map(p =>
+  [said(run({ docs: [made('brochure', was)], pieces: { brochure: [old1, later(p)] } })).old, said(run({ pieces: { brochure: [old1, later(p)] } })).check]), Array(5).fill([['brochure'], ['brochure']]));
+check('a newer finished one still takes its place, also one folder down or in a Design folder that holds the brochure folder', ['Brochure/new.pdf', 'Brochure/Final/new.pdf', 'Design/Brochure/new.pdf'].map(p => run({ pieces: { brochure: [old1, later(p)] } })), [null, null, null]);
+const night = (list, o, r) => run(Object.assign({ live: false, pieces: { brochure: list } }, o), r || row({ scan: { pieces: { brochure: list }, marks: 1 } })), blind = (list, o) => night(list, o, row({ scan: { pieces: { brochure: list } } }));
+const B = f('brochure.pdf', BEFORE), N = (n, o) => f(n, AFTER, o), ours = { docs: [made('brochure', was)] };
+check('last night\'s scan marks them: the old one is said', [night([B, N('logo.pdf', { work: true })]), night([B, N('p.jpg', { under: true })]), night([B, N('logo.pdf', { work: true })], ours)].map(said), [0, 1].map(() => ({ old: [], check: ['brochure'], unread: false })).concat([{ old: ['brochure'], check: [], unread: false }]));
+check('a newer finished one in a marked scan: nothing to say', night([B, N('new.pdf')]), null);
+check('a scan from before the marks can\'t tell, and says so: ours, a hand-made one, and five files that hide it', [blind([B, N('logo.pdf')], ours), blind([B, N('logo.pdf')]), blind(['a', 'b', 'c', 'd', 'e'].map(n => N(n + '.ai')))].map(x => said(x).check), [['brochure ?'], ['brochure ?'], ['brochure ?']]);
+check('but not of one at the top of the folder, one made at today\'s price, four design files, or while Drive is being read', [blind([N('Brochure.pdf', { top: true })]), blind([B, N('logo.pdf')], { docs: [made('brochure', row())] }), blind(['a', 'b', 'c', 'd'].map(n => N(n + '.ai'))), blind([B, N('logo.pdf')], { pending: true })], [null, null, null, null]);
+check('Google\'s later date isn\'t backed by a file of that name in Links', said(run({ pieces: { brochure: [f('mine.pdf', AFTER, g)] } }, scanned([f('mine.pdf', AFTER, { work: true })]))).check, ['brochure ?']);
+
 /* ---------- when it shows ---------- */
 const hand = { pieces: { brochure: [f('mine.pdf', BEFORE)] } };
 check('Prep and Active only', ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Off market', 'Archived'].map(s => !!run(hand, row({ stage: s }))), [true, true, false, false, false, false, false]);

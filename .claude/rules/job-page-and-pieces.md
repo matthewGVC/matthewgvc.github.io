@@ -82,4 +82,5 @@ At the top of a listing's Marketing card, one line says which pieces still show 
 - A cut made in Asana on a listing linked to Elliman writes no row until Elliman has it. Until then the line only says the two have different prices (the stored line M3), never which one is behind.
 - It makes and sends nothing. The owner's button goes to the piece's own row, where Update is; everyone else is told to ask Matt. No price and no file name is on it.
 
+Only a finished piece counts as the newer one: nothing in the piece folder's Links, Design, Source or Old folder (`inWorkFolder` in `drive-rules.js`, one rule for the Marketing rows, the Errors check, To make next and this line) and no picture further down. The nightly scan keeps no path, so it marks those (`work`, `under`) and says it does (`marks: 1`); from a scan without the marks the line says it can't tell.
 Tests: `test-old-price.js` and part 41 of `test-job-page.js`.

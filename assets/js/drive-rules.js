@@ -173,6 +173,16 @@
     var s = segs[1].toLowerCase();
     return PLACES.test(s) ? s : null;
   }
+  /* is this file what a showsheet, brochure, postcard or sign was made with (Brochure/Links, Brochure/Design/v2...)?
+     Only folders inside the piece's own folder are asked, so Design/Brochure/x.pdf is a brochure.
+     Archive isn't one: its files carry their own mark (archived), and count as older versions */
+  var PIECE_DIR = /^(show ?sheets?|brochures?|postcards?|signage|signs)$/i;
+  var WORK_DIR = /^[\d\s._-]*(links?|designs?|design files?|sources?|working( files?)?|(document )?fonts|old|previous|archives|archived|[_-]+archive)$/i;
+  function inWorkFolder(path) {
+    var dirs = String(path == null ? '' : path).split(/[\\/]/).slice(0, -1), at = -1;
+    dirs.some(function (d, i) { if (PIECE_DIR.test(d.trim())) { at = i; return true; } return false; });
+    return at !== -1 && dirs.slice(at + 1).some(function (d) { return WORK_DIR.test(d.trim()); });
+  }
   /* a floorplan file of an alternate layout, by its name: "x Alternate v2.jpg", "x_Alternate.jpg", "Alt.png", "Option B.pdf" */
   function isAlternate(name) { return /(^|[^a-z0-9])(alt|alternate|option)([^a-z0-9]|$)/i.test(String(name == null ? '' : name)); }
   function isPaperwork(name) { return isPaperworkFolder(name) || hasPaperworkWord(name); }
@@ -362,7 +372,7 @@
   }
 
   return { rel: rel, allowedInJob: allowedInJob, finishFile: finishFile, isPaperworkFolder: isPaperworkFolder, hasPaperworkWord: hasPaperworkWord,
-    isPaperwork: isPaperwork, isJunk: isJunk, jobTree: jobTree, planPlace: planPlace, isAlternate: isAlternate,
+    isPaperwork: isPaperwork, isJunk: isJunk, jobTree: jobTree, planPlace: planPlace, inWorkFolder: inWorkFolder, isAlternate: isAlternate,
     layout: layout, missingFolders: missingFolders, TYPES: Object.keys(TYPES),
     standardName: standardName, ownChange: ownChange, photoSet: photoSet, usablePhotos: usablePhotos,
     STARTER: STARTER.slice(), DEAL_FOLDER: DEAL_FOLDER, LISTING_FOLDER: LISTING_FOLDER, isYearFolder: isYearFolder, isDealFolder: isDealFolder,

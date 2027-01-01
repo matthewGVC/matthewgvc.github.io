@@ -91,7 +91,7 @@
       (to ? '<a class="lnk" href="' + to + '" target="_blank" rel="noopener" aria-label="' + esc('Open ' + DS.title(r) + ' in Asana') + '">Open in Asana</a>' : '') +
       (can && X.edit !== r.id ? '<button class="lnk" type="button" data-choose aria-label="' + esc(label + ': ' + DS.title(r)) + '"' + (X.preview ? ' disabled' : '') + '>' + label + '</button>' + (X.preview ? '<span>Preview only</span>' : '') : '') + '</div>' +
       (can && X.edit === r.id ? '<form class="tr-whose"><label class="tr-pick"><span>Agent</span><select class="inp" name="a">' + people(0) + '</select></label><label class="tr-pick"><span>Second agent, if shared</span><select class="inp" name="b">' + people(1) + '</select></label>' +
-        '<p class="dl-note">An agent sees it on their Overview. Asana isn\'t changed.</p><div class="tr-acts"><button class="b" type="submit">Save</button><button class="b ghost" type="button" data-cancel>Cancel</button></div><p class="tr-msg" role="status">' + esc((X.edit === r.id && X.told) || '') + '</p></form>' : '') + '</li>';
+        '<p class="dl-note">An agent sees it on their Overview. Asana isn\'t changed.</p><div class="tr-acts"><button class="b" type="submit" aria-describedby="trMsg">Save</button><button class="b ghost" type="button" data-cancel>Cancel</button></div><p class="tr-msg" id="trMsg" role="status">' + esc((X.edit === r.id && X.told) || '') + '</p></form>' : '') + '</li>';
   }
   function trackRow(T, DS, r, full) {
     var soft = T.soft(r, fmt), price = full && r.state === 'closed' && r.kind === 'sale' ? (Number(r.price) > 0 ? raw('span', 'tr-price', global.GVC_WS.money(r.price)) : '<span class="tr-price tr-none">No price recorded</span>') : '';
@@ -177,18 +177,19 @@
       var form = e.target.closest('.tr-whose'); if (!form) return; e.preventDefault(); if (X.preview || form.busy) return;
       var id = form.closest('[data-open]').getAttribute('data-open'), msg = form.querySelector('.tr-msg'), who = [form.elements.a.value, form.elements.b.value].filter(function (x, i, all) { return x && all.indexOf(x) === i; });
       var hold = function (on) { form.busy = X.busy = on; form.querySelectorAll('button, select').forEach(function (b) { b.disabled = on; }); };
-      hold(true); msg.textContent = 'Saving…';
+      X.picked = who; X.told = null; hold(true); msg.textContent = 'Saving…';
       global.GVC_PROPS.call('/rest/v1/rpc/set_client_deal_agents', { method: 'POST', body: JSON.stringify({ p_deal: id, p_agents: who, p_seen: X.by[id].agents || [] }) }).then(function () {
         return rest('/rpc/client_deals').then(function (list) { setUnder(list); redrawOpen(id, '[data-choose]'); $('trStatus').textContent = 'Saved.'; },
           function () { X.busy = false; msg.textContent = 'Saved. Reload the page to see it.'; });
       }, function (er) {
         var say = function () { hold(false); msg.textContent = (er && er.message) || 'That didn\'t save. Try again.'; };
-        if (!er || !/^Somebody else changed the agent/.test(er.message)) return say();
+        if (!er || !/^The agent was changed after/.test(er.message)) return say();
         return rest('/rpc/client_deals').then(function (list) {   // somebody else's save got in first: theirs is shown, and what was picked here stays in the form
           setUnder(list); var d = X && X.by[id];
           if (!d || ((d.agents || []).length && !d.chosen_by)) { redrawOpen(id, 'a'); $('trStatus').textContent = d ? 'Asana names the agent now, so nothing was saved.' : 'This deal has changed since the page opened. Nothing was saved.'; return; }
-          X.edit = id; X.picked = who; X.told = ((d.agents || []).length ? 'Somebody else chose first: ' + global.GVC_CLIENT_DEALS.whose(d, X.o) + '.' : 'Somebody else took the agent off while you had this open.') + ' Nothing of yours is saved yet. Save again to use yours.';
-          redrawOpen(id, 'button[type="submit"]');
+          X.edit = id; X.picked = who; X.told = 'Not saved. ' + ((d.agents || []).length ? 'The agent was changed while you had this open: ' + global.GVC_CLIENT_DEALS.whose(d, X.o) + '.' : 'The agent was taken off while you had this open.') + ' Save again to use yours.';
+          redrawOpen(id, 'button[type="submit"]');   // the button is described by the message, so it is read with it
+          if (!out.querySelector('#trMsg')) $('trStatus').textContent = X.told;   // a search or another choice has moved that deal out of sight
         }, say);
       });
     });

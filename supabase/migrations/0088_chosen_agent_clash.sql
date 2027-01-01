@@ -2,7 +2,8 @@
 -- "Choose the agent" on the Track record (0083) kept whatever was saved last, with no word to either person. Now a save says what its page
 -- showed (p_seen). If somebody has changed it since, nothing is written and the page is told. A page opened before this sends no p_seen,
 -- which counts as having seen nobody: it can still choose for a deal without one, and can't write over anybody's choice.
--- Run before the page goes live. Running it twice is fine. The way back: supabase/undo/0088_undo.sql.
+-- Run before the page goes live. Running it twice is fine; running 0083 again
+-- brings the old function back beside this one, so run this again after it. The way back: supabase/undo/0088_undo.sql.
 drop function if exists public.set_client_deal_agents(uuid, text[]);
 create or replace function public.set_client_deal_agents(p_deal uuid, p_agents text[], p_seen text[] default null) returns void
 language plpgsql security definer set search_path = public as $$
@@ -24,7 +25,8 @@ begin
    where d.asana_gids <@ w.asana_gids and w.market = d.market and w.kind = d.kind and w.address = d.address and w.unit is not distinct from d.unit;
   if cardinality(list) > 0 and list = now_is then return; end if;   -- it says that already: a second try after a lost answer, or two people who agree
   if seen <> now_is and list <> now_is then
-    raise exception 'Somebody else changed the agent since this page opened. Reload the page.';
+    if p_seen is null then raise exception 'Reload the page to change the agent.'; end if;   -- a page opened before this: it can't say what it showed
+    raise exception 'The agent was changed after this page was opened. Reload the page.';
   end if;
   delete from public.client_deal_agents where asana_gids && d.asana_gids;
   if cardinality(list) = 0 then return; end if;

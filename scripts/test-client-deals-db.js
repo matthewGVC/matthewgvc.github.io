@@ -65,9 +65,9 @@ const STUBS = fs.readFileSync(path.join(__dirname, 'test-locks-db.js'), 'utf8').
   check('taken away', [await choose('matthew', 4, []), (r => [r.agents, r.chosen_by])(await one('matthew', 4)), await sees('bob')], ['yes', [[], null], '23']);
 
   // ---------- two people at once ----------
-  const CLASHED = 'no: Somebody else changed the agent since this page opened. Reload the page.', holds = async () => (r => [r.agents, r.chosen_by])(await one('matthew', 4));
+  const CLASHED = 'no: The agent was changed after this page was opened. Reload the page.', OLD = 'no: Reload the page to change the agent.', holds = async () => (r => [r.agents, r.chosen_by])(await one('matthew', 4));
   check('both pages showed nobody: the first save stands, the second is refused', [await choose('opsNj', 4, ['ann-agent'], []), await choose('adm', 4, ['bob-agent'], []), await holds(), await sees('bob')], ['yes', CLASHED, [['ann-agent'], 'Name opsNj'], '23']);
-  check('...nor can the second take it away, or write over it from a page opened before this', [await choose('adm', 4, [], ['cat-agent']), await choose('adm', 4, ['bob-agent'], null), await holds()], [CLASHED, CLASHED, [['ann-agent'], 'Name opsNj']]);
+  check('...nor can the second take it away, or write over it from a page opened before this', [await choose('adm', 4, [], ['cat-agent']), await choose('adm', 4, ['bob-agent'], null), await holds()], [CLASHED, OLD, [['ann-agent'], 'Name opsNj']]);
   check('two who agree, or a try again after a lost answer: no clash, and the first one\'s name stays', [await choose('adm', 4, ['ann-agent'], []), await holds()], ['yes', [['ann-agent'], 'Name opsNj']]);
   check('having seen it, the second may change it, in either order', [await choose('adm', 4, ['cat-agent', 'bob-agent'], ['ann-agent']), await choose('opsNj', 4, ['ann-agent'], ['cat-agent', 'bob-agent']), await holds()], ['yes', 'yes', [['ann-agent'], 'Name opsNj']]);
   check('taken away meanwhile: a change to what is gone is refused', [await choose('adm', 4, [], ['ann-agent']), await choose('opsNj', 4, ['bob-agent'], ['ann-agent']), (await holds())[0]], ['yes', CLASHED, []]);

@@ -54,7 +54,7 @@
      folders      owner, admin, ops              ask the helper for a Drive folder or a new listing, an ops manager in their own markets only: may_ask_folder_for()
                                                  (0055; it also lets the helper in)
      markFiles    owner, admin, marketing, ops   say which files in a piece's folder are current (Add files on a listing's page), an ops manager in their own
-                                                 markets only: may_mark_files() (0078)
+                                                 markets only: may_mark_files() (0080)
      fixErrors    owner, admin, marketing        claim and fix ANY Errors line: can_fix_errors() (0011). Dismiss is not this: whoever sees a line may dismiss it
      linkErrors   owner, admin, ops              link an Errors line to a job by hand: writes a job's links, so editFacts' rule (0028)
      addNote      owner, admin, marketing, ops, team   add a note to a job's log: "members add changes" policy (0034, not the shared sign-in)

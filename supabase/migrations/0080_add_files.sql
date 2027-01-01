@@ -1,5 +1,5 @@
 -- ============================================================
--- 0078 (a placeholder until go-live): A PERSON ADDS A FILE TO A LISTING'S PIECE (Matt, 2026-12-31: the workspace as the front end to Drive)
+-- 0080 (a placeholder until go-live): A PERSON ADDS A FILE TO A LISTING'S PIECE (Matt, 2026-12-31: the workspace as the front end to Drive)
 --
 --   file_marks       one row an ask: "these files in the piece's own Drive folder are the current version; move these others to Archive".
 --                    Files are known by their Drive id. No file passes through the database.
@@ -12,7 +12,7 @@
 --
 -- Nothing stuck can block a listing: an ask nobody started within an hour, or one the app has tried three times and left alone for five
 -- minutes, is closed by the next ask for that listing, the next make, or the app itself.
--- Needs 0017, 0033 and 0073. Safe to run more than once. The way back is supabase/undo/0078_undo.sql, once the pages and the app are back.
+-- Needs 0017, 0033 and 0073. Safe to run more than once. The way back is supabase/undo/0080_undo.sql, once the pages and the app are back.
 -- ============================================================
 create table if not exists public.file_marks (
   id          uuid primary key default gen_random_uuid(),
@@ -35,7 +35,7 @@ create table if not exists public.file_marks (
 create unique index if not exists file_marks_open on public.file_marks (property_id) where status in ('waiting', 'working');
 create index if not exists file_marks_listing on public.file_marks (property_id, asked_at desc);
 create index if not exists file_marks_when on public.file_marks (asked_at);
-comment on table public.file_marks is 'Asks to make files a person put in a piece''s Drive folder the current version (0078). Worked by the desktop app, through functions only.';
+comment on table public.file_marks is 'Asks to make files a person put in a piece''s Drive folder the current version (0080). Worked by the desktop app, through functions only.';
 
 -- who may ask, for a given sign-in: the page asks about itself, the app asks again about the asker before it starts
 create or replace function public.may_mark_files_as(p_user uuid, p_market text) returns boolean

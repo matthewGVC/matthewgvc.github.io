@@ -171,6 +171,9 @@
   /* a pitch someone said was added by mistake (the desktop app keeps the word, asana.offWhy; a short read asks for it as off_why): archived like a lost one, never counted as one */
   function mistaken(row) { return lostPitch(row) && ((row.asana && row.asana.offWhy) || row.off_why) === 'mistake'; }
 
+  /* a pitch whose Asana task was deleted or marked a duplicate (helper/asana/apply.js, markGone; a short read asks for it as gone): nobody said it was lost */
+  function pitchRemoved(row) { return lostPitch(row) && !!((row.asana && row.asana.gone) || row.gone); }
+
   /* the deal a row opens: a live one, a sale before a rental, then the newest; with
      nothing live, the newest whatever its kind (Review Focus 5) */
   function lead(deals) {
@@ -216,6 +219,6 @@
   function dealWord(d) { return DEAL_WORD[d.type] ? DEAL_WORD[d.type] + ' · ' + (d.phase || d.stage) : d.phase || d.stage; }
 
   return { splitTrailing: splitTrailing, cleanStreet: cleanStreet, streetKey: streetKey, placeKey: placeKey, samePlace: samePlace,
-    buildingKey: buildingKey, sameTown: sameTown, placeFacts: placeFacts, inherit: inherit, ellimanOnly: ellimanOnly, lostPitch: lostPitch, mistaken: mistaken,
+    buildingKey: buildingKey, sameTown: sameTown, placeFacts: placeFacts, inherit: inherit, ellimanOnly: ellimanOnly, lostPitch: lostPitch, mistaken: mistaken, pitchRemoved: pitchRemoved,
     LIVE: LIVE, lead: lead, group: group, shown: shown, dealWord: dealWord };
 });

@@ -2324,7 +2324,7 @@ function part(n) {
     let e = await errs(OWNER, lead());
     check('leads, Errors, owner: M41 for the quiet place and M42 for the unnamed people in the 30 days (4, the older 50 left out), each with its name in the hover', await leadCard(e),
       ['Leads gone quiet|Leads gone quiet|' + QUIET, 'Leads from somewhere new|Leads from somewhere new|4 people came in on their own in the last 30 days from somewhere we haven\'t named yet.']);
-    check('leads, Errors, owner: the days read is the unnamed place\'s 30 days only, and the check key is not extended', [e.urls.filter(u => /lead_days\?/.test(u)).length, /door_id=eq\.un/.test(e.urls.find(u => /lead_days\?/.test(u)) || ''), await e.page.$$eval('#keyList li', l => l.length)], [1, true, 38]);
+    check('leads, Errors, owner: the days read is the unnamed place\'s 30 days only, and the check key is not extended', [e.urls.filter(u => /lead_days\?/.test(u)).length, /door_id=eq\.un/.test(e.urls.find(u => /lead_days\?/.test(u)) || ''), await e.page.$$eval('#keyList li', l => l.length)], [1, true, 39]);
     check('leads, Errors, owner: no page errors', e.errors, []);
     const table = await e.page.evaluate(() => ({ head: document.querySelector('#leadDoors h2').textContent, rows: [...document.querySelectorAll('#ldRows tr[data-ld]')].map(r => r.textContent.replace(/\s+/g, ' ').trim()),
       note: document.querySelector('#leadDoors .ld-n').textContent, th: [...document.querySelectorAll('#leadDoors th')].map(t => t.textContent) }));

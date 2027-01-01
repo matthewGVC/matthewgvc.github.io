@@ -460,11 +460,13 @@ async function writeRun(o, sr, out, now) {
         changes.push(log({ dev_project_id: row.id }, 'milestone_hints', (row.milestone_hints || []).length, hints.length,
           hints.length + ' milestone' + (hints.length === 1 ? '' : 's') + ' suggested from Asana'));
       }
-      if (!eq(next, row.next_milestone)) patch.next_milestone = next;
-      const schedule = steps ? { tasks: steps } : row.schedule;
-      if (steps && !eq(schedule, row.schedule)) patch.schedule = schedule;
+      // a step changed from the workspace since this read began (dev-asks.js keepSteps): what was read may be from before it, so the next read says
+      const older = Date.parse((row.overview || {}).askedAt) >= Date.parse(now);
+      if (!older && !eq(next, row.next_milestone)) patch.next_milestone = next;
+      const schedule = steps && !older ? { tasks: steps } : row.schedule;
+      if (schedule !== row.schedule && !eq(schedule, row.schedule)) patch.schedule = schedule;
       // every open work item with a target date, earliest first (the board's next and overdue), the milestones Asana has open, how many steps are done, and the day the last one was finished; only these keys of overview
-      const ov = Object.assign({}, row.overview || {}, { open: openOf(schedule), asanaOpen: DEVMS.openIn(tasks, res.mapped, ae.entries), steps: stepsOf(schedule), lastDone: lastDoneOf(schedule) });
+      const ov = Object.assign({}, row.overview || {}, { open: openOf(schedule), asanaOpen: older ? (row.overview || {}).asanaOpen : DEVMS.openIn(tasks, res.mapped, ae.entries), steps: stepsOf(schedule), lastDone: lastDoneOf(schedule) });
       if (!eq(ov, row.overview || {})) patch.overview = ov;
       const mu = matchUpdate(row, GM.check(Object.assign({}, row, { milestones: filled }), { asana: { tasks, early }, now }), now, { dev_project_id: row.id }, sr.id);
       if (mu) { patch.match = mu.match; changes.push(...mu.changes); }

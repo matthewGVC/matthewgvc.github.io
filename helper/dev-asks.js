@@ -167,7 +167,7 @@ function createWriter(o) {
       const next = tasks.map(t => { const x = t && on.get(String(t.gid)); return x ? Object.assign({}, t, { startOn: x.start || null, dueOn: x.due || null }) : t; });
       if (step && !next.some(t => t && String(t.gid) === String(step.gid))) next.push(step);
       const schedule = Object.assign({}, d.schedule, { tasks: next });
-      const overview = Object.assign({}, d.overview || {}, { open: OV.openOf(schedule), steps: OV.stepsOf(schedule) });
+      const overview = Object.assign({}, d.overview || {}, { open: OV.openOf(schedule), steps: OV.stepsOf(schedule), askedAt: iso() });   // askedAt: a read that began before this leaves it alone (asana/apply.js)
       await db.update('dev_projects', { id: d.id }, { schedule, overview }, { version: d.version });
       return;
     } catch (e) { if (e.name !== 'ConflictError' || i) { log('dev asks: the kept schedule waits for the next read: ' + e.message); return; } }

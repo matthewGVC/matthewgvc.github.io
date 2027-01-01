@@ -13,9 +13,10 @@
                                      of { name: the event's title, where: its Location }.
      GVC_GUIDE.tree(type)          → the standard's folders as indented lines ("Photos", "  1 Raw", ...)
      GVC_GUIDE.PROPERTY_TYPES      → the Property Types Asana offers (decision 17)
-     GVC_GUIDE.render(el)          → draws the cards into el (browser), then scrolls to the card the hash names
+     GVC_GUIDE.HOWTOS, howtosFor(view) → the team's other how-tos, and the ones a view of who-sees.js is shown
+     GVC_GUIDE.render(el, view)    → draws the cards into el (browser), then scrolls to the card the hash names
 
-   Loads in the browser (window.GVC_GUIDE) and in Node (require). Needs naming.js, drive-rules.js,
+   Loads in the browser (window.GVC_GUIDE) and in Node (require). Needs naming.js, drive-rules.js, showing-name.js,
    place-folder.js and markets.js (the page loads them first).
    ============================================================ */
 (function (global, factory) {
@@ -30,12 +31,13 @@
   var RULES = inNode ? require('./drive-rules.js') : global.GVC_DRIVE_RULES;
   var PF = inNode ? require('./place-folder.js') : global.GVC_PLACE_FOLDER;
   var MK = inNode ? require('./markets.js') : global.GVC_MARKETS;
+  var SHOW = inNode ? require('./showing-name.js') : global.GVC_SHOWING_NAME;
 
   var PROPERTY_TYPES = ['Co-op', 'Condo', 'Cond-op', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Industrial', 'Mixed Use'];
 
   /* the rules every place shares, as short sentences (spec 1B, 1C, decisions 17, 23, 75) */
   var COMMON = [
-    'Never in the name: the town, a zip code, "Apt." or "Unit", or a neighbourhood tag.',
+    'Never in the name: the town, a zip code, "Apt." or "Unit", or a neighborhood tag.',
     'A combined unit is written as one (18/19E, 10BCD). In a folder name the / becomes a space (18 19E).',
     'Empty folders aren\'t required. A new place starts with Photos/1 Raw and Floorplan, and the rest are made when first needed.',
     'Photos: the workspace shows the ones in Selects (the short list). If Selects is empty it shows Finals, and if that is empty too, Edits.',
@@ -82,15 +84,20 @@
 
   /* how a showing is written on the shared calendar (stage 10, decision 68); the Errors page's "Showings we couldn't
      match" links here. A card of words: no folders, so it skips COMMON's folder and Property Type lines. */
-  var SHOWING_PLACE = CARDS[0].examples[0].name;
   CARDS.push({ id: 'showing', title: 'Showings on the calendar', plain: true, type: null,
-    asanaWhere: 'The event on the team\'s shared calendar, not an Asana task.',
-    rules: ['The title is: your initials, " - Showing - ", the other agent\'s name, and their firm in brackets.',
-      'Location is our place\'s name, written as the workspace shows it, so the showing finds its listing.',
-      'A cancelled showing keeps its title, with CANCELED in front of it.',
-      'Old events are never edited. The workspace only reads the calendar, and it never changes one.'],
-    examples: [{ name: 'KC - Showing - Jane Smith (Compass)', where: SHOWING_PLACE },
-      { name: 'CANCELED KC - Showing - Jane Smith (Compass)', where: SHOWING_PLACE }] });
+    asanaWhere: 'The event on the team\'s shared calendar, not an Asana task.', rules: SHOW.RULES, examples: SHOW.EXAMPLES });
+
+  /* the team's other how-tos, each where it is kept. This file is public: a document that opens for anyone with its link is
+     never linked here, only the private folder it sits in. who: the views of who-sees.js that are shown the line (none = all) */
+  var HOWTOS = [
+    { id: 'upload', name: 'Putting photos and files in Drive', where: 'Drive', url: 'https://docs.google.com/document/d/1Jz-p2UiJRrkl7ia2xUsp9422TviUn_D08qAmEVFOhoY/view',
+      what: 'Step by step, for anyone new to shared drives. Written in 2024.' },
+    { id: 'new-person', name: 'Setting up a new person', where: 'Drive folder', url: 'https://drive.google.com/drive/folders/1mjECx_yNG2yVA1Tv3DC56TNkxwJYizUq',
+      what: 'The team calendar, the Elliman calendar and email signature, Follow Up Boss training, and the branding launch plan.' },
+    { id: 'sops', name: 'The team\'s SOPs', where: 'Asana', url: 'https://app.asana.com/1/1209165478401017/project/1209551036768726', who: ['owner', 'full'],
+      what: 'Calendar sync, new employees, footage, website domains and more. Some are still empty. Opens for Jonathan, Karen, Sydney, Ilin and Matt.' }
+  ];
+  function howtosFor(view) { return HOWTOS.filter(function (h) { return !h.who || h.who.indexOf(view) !== -1; }); }
 
   function tree(type) {
     var lay = RULES.layout(type), out = [];
@@ -158,11 +165,17 @@
     el.scrollIntoView({ block: 'start' });
   }
 
-  function render(el) {
-    el.innerHTML = commonHtml() + CARDS.map(cardHtml).join('');
+  function howtosHtml(view) {
+    var list = howtosFor(view), asana = list.some(function (h) { return h.where === 'Asana'; });
+    return '<article class="card gcard" id="how-tos"><div class="card-h"><div><h2>Other how-tos</h2><p>Kept in Drive' + (asana ? ' and Asana' : '') + '.</p></div></div><ul class="ghow">' +
+      list.map(function (h) { return '<li><a class="link" href="' + esc(h.url) + '" target="_blank" rel="noopener">' + esc(h.name) + '</a><span class="chip">' + esc(h.where) + '</span><p>' + esc(h.what) + '</p></li>'; }).join('') + '</ul></article>';
+  }
+
+  function render(el, view) {
+    el.innerHTML = howtosHtml(view) + commonHtml() + CARDS.map(cardHtml).join('');
     goToHash();
     global.addEventListener('hashchange', goToHash);
   }
 
-  return { CARDS: CARDS, tree: tree, render: render, PROPERTY_TYPES: PROPERTY_TYPES };
+  return { CARDS: CARDS, HOWTOS: HOWTOS, howtosFor: howtosFor, tree: tree, render: render, PROPERTY_TYPES: PROPERTY_TYPES };
 });

@@ -60,6 +60,7 @@
   .cal-end > :not([hidden]):not([hidden] ~ *):first-child{border-top:0!important}
   .cal-end > .b,.cal-end .cal-earlier > .b,.cal-meet > summary{width:100%;min-height:52px;padding:0 14px;border:0;border-radius:0;background:none;box-shadow:none;justify-content:flex-start;color:var(--gvc-text);font:600 1rem var(--gvc-font-body)}
   .cal-meet > summary .cal-ph{font:inherit}
+  .cal-how #showHow{padding:2px 14px 14px}
   .cal-meet,.cal-earlier{margin:0;padding:0;gap:0}
   .cal-earlier{justify-items:stretch}
   .cal-end .cal-day{margin:0;padding:8px 0 0}
@@ -103,6 +104,7 @@
       <button class="b" type="button" id="later" hidden>Show two more weeks, meetings too</button>
       <details class="cal-meet" id="meetBox" hidden><summary><span class="cal-ph">Meetings</span> <span class="soft" id="meetN"></span></summary><div id="meetDays"></div></details>
       <div class="cal-earlier" id="earlierBox" hidden><div id="pastDays"></div><button class="b" type="button" id="earlier">Show the last 30 days</button></div>
+      <details class="cal-meet cal-how" id="howBox"><summary><span class="cal-ph">How to write a showing</span></summary><div id="showHow"></div></details>
       </div>
     </div>
     <section class="card" id="removedCard" data-collapse="off" aria-labelledby="removed-h" hidden>
@@ -128,6 +130,7 @@
 <script src="../../assets/js/workspace-shell.js"></script>
 <script defer src="../../assets/js/ws-collapse.js"></script>
 <script src="../../assets/js/photo.js"></script>
+<script src="../../assets/js/showing-name.js"></script>
 <script src="../../assets/js/calendar-page.js"></script>
 </body>
 </html>

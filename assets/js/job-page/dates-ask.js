@@ -47,7 +47,8 @@
   /* the dates as the person sees them now: Asana's, with their own change laid over it until it is read back */
   function seenNow(ctx) { return Object.assign(held(ctx), laid(ctx)); }
   /* the form's dates: the ones this kind of deal has and this task has a field for */
-  function keys(ctx) { var h = held(ctx); return FX().formKeys(kind(ctx)).filter(function (k) { return h[k] !== undefined; }); }
+  /* a pitch has no deal yet, so no deal dates: its exclusive's two only */
+  function keys(ctx) { var h = held(ctx), pitch = ctx.row.stage === 'Pitch'; return FX().formKeys(kind(ctx)).filter(function (k) { return h[k] !== undefined && (!pitch || /^exclusive/.test(k)); }); }
   function canAsk(ctx) { return free(ctx) && FX().isOn(st.sw, ctx.row.market, st.at); }
   function away(ctx) { return free(ctx) && FX().isAway(st.sw, ctx.row.market, st.at); }
   function free(ctx) { var l = line(ctx); return may(ctx) && keys(ctx).length > 0 && !(l && l.kind === 'waiting'); }
@@ -114,7 +115,8 @@
   function formHtml(ctx) {
     var F = FX(), esc = ctx.esc;
     return '<form id="datesForm" novalidate><h3 class="sa-h" id="datesH" tabindex="-1">' + esc($('datesBtn').textContent) + '</h3><p class="sa-note">' + esc(F.WHERE) + '</p>' +
-      (datesOf(ctx).some(function (d) { return d.key === 'listedOn'; }) ? '<p class="sa-note" id="datesListed">Is the Listed date wrong? ' + asanaLink(ctx, 'Change its Listing Date in Asana') + '.</p>' : '') + '<div class="da-grid">' +
+      (datesOf(ctx).some(function (d) { return d.key === 'listedOn'; }) ? '<p class="sa-note" id="datesListed">Is the Listed date wrong? ' + asanaLink(ctx, 'Change its Listing Date in Asana') + '.</p>' : '') +
+      (ctx.row.stage === 'Pitch' ? '<p class="sa-note" id="datesPitch">The pitch date: ' + asanaLink(ctx, 'change its Pitch field in Asana') + '.</p>' : '') + '<div class="da-grid">' +
       keys(ctx).map(function (k) {
         return '<div class="da-f"><label for="da-' + k + '">' + esc(F.label(k, kind(ctx))) + '</label><input class="inp" type="date" id="da-' + k + '" data-key="' + k + '" value="' + esc(st.seen[k] || '') + '"' +
           (F.HINTS[k] ? ' aria-describedby="dah-' + k + '"' : '') + '>' + hint(ctx, k) + '</div>';

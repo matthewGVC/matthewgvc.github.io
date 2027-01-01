@@ -112,7 +112,7 @@
       var on = may(ctx, 'house'), how = standing(ctx, key);
       if (st.open !== key && !on && !how) return '';
       if (st.open !== key) return '<div class="dv-house"><span>' + name + ' has no listing here yet.</span>' + (locked(key) || !on ? '' : '<button class="linkq" type="button" data-house="' + (lot || '') + '" id="dvHouse' + (lot || '') + '">' + (used ? 'Add it to TJ New Dev' : 'Make its Asana task') + '</button>') + how + '</div>';
-      return '<form class="dv-form" data-house-form="' + (lot || '') + '" aria-label="' + name + ' in Asana"><p class="dv-q">' + (lot ? 'House ' + lot + '. ' : '') + esc(D().question('house', { line: used })) + '</p>' + acts(ctx, used ? 'Add it' : 'Make the task', 'dvHouseGo') + standing(ctx, key) + '</form>';
+      return '<form class="dv-form" data-house-form="' + (lot || '') + '" aria-label="' + name + ' in Asana"><p class="dv-q">' + (lot ? 'House ' + lot + '. ' : '') + esc(D().question('house', { line: used, name: D().houseName((ctx.row.facts || {}).address || ctx.row.label, lot) })) + '</p>' + acts(ctx, used ? 'Add it' : 'Make the task', 'dvHouseGo') + standing(ctx, key) + '</form>';
     }).join('');
   }
   function said(ctx) {
@@ -129,7 +129,7 @@
   /* in the card's heading, which shows while the card is folded (a phone starts that way) */
   // never "not saved": one Asana didn't answer may have gone through, and the line under the step says which it was
   function refusal() { return st.refused && st.msg[st.refused.key] || ''; }
-  function headNote(ctx) { return known(ctx) && (refusal() || st.rows.some(function (a) { return a.kind !== 'house' && newest(keyOf(a)) === a && failed(a); })) ? 'A change to check. ' : ''; }
+  function headNote(ctx) { return known(ctx) && (refusal() || st.rows.some(function (a) { return newest(keyOf(a)) === a && failed(a) && (a.kind !== 'house' || lots(ctx).some(function (l) { return 'house' + (l || '') === keyOf(a); })); })) ? 'A change to check. ' : ''; }
   /* what an answer has to say about other steps, as they stand now: one put right since is left out (the overlap rule is the desktop app's, dev-asks.js there) */
   function news(ctx, a) {
     var r = a.result || {}, mine = task(ctx, a.task_gid), due = mine ? mine.dueOn : r.due;

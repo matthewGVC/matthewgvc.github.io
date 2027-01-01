@@ -2,7 +2,7 @@
    NEW DEV BOARD: the pipeline's lines, changed in Asana from the board (0073), and a new one added.
 
      GVC_PIPE_EDIT.make(o) → E
-       o: { see, me, call, esc, today, rows() → the board's lines, changed(row, fresh) the line as Asana has it now, redraw() }
+       o: { see, me, call, esc, today, listing(gid) → is this line a listing's own task too?, rows() → the board's lines, changed(row, fresh) the line as Asana has it now, redraw() }
      E.load()              → a promise: the switch and the last asks are read (nothing is drawn before it)
      E.buttons(lines)      → "Edit" for each line this person may change; on a development's own row, "Edit pipeline", and its house where it has two lines
      E.under(lines)        → the form of the one that is open, or where a line's change stands
@@ -38,12 +38,24 @@
     var shutIn = function () { return st.busy && st.busy === st.open ? ' disabled' : ''; };   // while it is being sent, what is typed is what was sent
 
     function say(html, role) { return '<p class="pe-say"' + (role ? ' role="' + role + '" tabindex="-1"' : '') + '>' + html + '</p>'; }
-    function standing(key) {
+    /* the line that may be this one already, with a way to it */
+    function like(a) {
+      var x = a.result && a.result.like; if (!x || !/^\d+$/.test(x.gid)) return '';
+      return ' ' + (global.document.getElementById('line-' + x.gid) ? '<a href="#line-' + esc(x.gid) + '">' + esc(x.name) + '</a>' : '<a href="' + esc(D.taskLink(x.gid)) + '" target="_blank" rel="noopener">Open ' + esc(x.name) + ' in Asana</a>');
+    }
+    /* a new line that failed after another was asked for: still said, until that name is asked for again */
+    function older() {
+      var l = st.asks.filter(function (a) { return a.kind === 'newline'; });
+      return l.filter(function (a, i) { return i > 0 && a.status === 'failed' && age(a.done_at || a.asked_at) < DAY && !l.slice(0, i).some(function (b) { return D.sameName(a.label, b.label); }); })
+        .map(function (a) { return say('<span class="pe-bad">' + esc(a.label) + '. ' + esc(D.failed(a.kind, a.error)) + '</span>' + like(a)); }).join('');
+    }
+    function standing(key) { return now(key) + (key === 'add' ? older() : ''); }
+    function now(key) {
       var a = newest(key);
       if (st.msg[key]) return say('<span class="pe-bad">' + st.msg[key] + '</span>', 'alert');
       if (going(a)) return say(age(a.asked_at) > D.WAIT_MS ? 'This is taking longer than it should. Check Asana.' : 'Going to Asana', 'status');
       if (st.ok[key]) return say(st.ok[key], 'status');
-      if (a && a.status === 'failed' && age(a.done_at || a.asked_at) < DAY) return say('<span class="pe-bad">' + (key === 'add' ? esc(a.label) + '. ' : '') + esc(D.failed(a.kind, a.error)) + '</span>', 'status');
+      if (a && a.status === 'failed' && age(a.done_at || a.asked_at) < DAY) return say('<span class="pe-bad">' + (key === 'add' ? esc(a.label) + '. ' : '') + esc(D.failed(a.kind, a.error)) + '</span>' + like(a), 'status');
       return '';
     }
     function field(id, label, html) { return '<label class="pe-f"><span class="lbl">' + label + '</span>' + html.replace(/^<X( sel)?/, function (m, sel) { return '<' + (sel ? 'select' : 'input') + ' id="' + id + '" class="inp"' + shutIn(); }) + '</label>'; }
@@ -69,7 +81,7 @@
         return '<form class="pe-form" aria-label="' + esc(r.name) + ' in the pipeline list">' +
           field('peSection', 'Section', '<X sel>' + sections(d.section) + '</select>') + field('peEst', 'Est. listing date', '<X type="date" value="' + esc(d.est || '') + '">') +
           field('peUnits', 'Homes', '<X type="number" min="1" max="' + D.UNITS_MAX + '" inputmode="numeric" value="' + esc(d.units || '') + '">') +
-          acts(st.sure && leaves ? 'Yes, move it to ' + esc(d.section) : 'Save') + '<p class="soft" id="peAsk" tabindex="-1">' + esc(D.question('line', { section: st.sure && leaves ? d.section : '' })) + '</p>' + standing(key) + '</form>';
+          acts(st.sure && leaves ? 'Yes, move it to ' + esc(d.section) : 'Save') + '<p class="soft" id="peAsk" tabindex="-1">' + esc(D.question('line', { section: st.sure && leaves ? d.section : '', listing: !!(o.listing && o.listing(key)) })) + '</p>' + standing(key) + '</form>';
       }).join('');
     }
     function canAdd() { return states().length > 0; }
@@ -103,15 +115,18 @@
     function settled(a) {
       var key = keyOf(a), r = a.result || {}, line = rowOf(key), ok = free();
       st.asks = st.asks.map(function (x) { return x.id === a.id ? a : x; });
+      if (a.kind === 'line' && st.asks.some(function (x) { return x !== a && keyOf(x) === key && x.status === 'done' && Date.parse(x.done_at) > Date.parse(a.done_at); })) return o.redraw();   // a later save of this line came back first: it stands
       if (a.kind === 'line') {
         if (line && r.section !== undefined) o.changed(Object.assign(line, { section: r.section, est_listing: r.est || null, units: r.units || null, touched_at: new Date().toISOString() }));
         if (a.status === 'done') { st.ok[key] = 'Saved in Asana: ' + esc(words(r)) + '.'; if (st.open !== key) delete st.draft[key]; }
         else delete st.ok[key];
-        if (a.status === 'failed' && a.error === D.SAY.changed && line) {
-          st.seen[key] = facts(line);
-          var was = st.draft[key]; if (was) Object.keys(a.value).forEach(function (k) { was[k] = a.value[k]; });
-          Object.keys(st.seen[key]).forEach(function (k) { if (was && !(k in a.value)) was[k] = st.seen[key][k]; });   // only what was typed stays typed
-          st.msg[key] = 'Not saved: Asana has something newer, ' + esc(words(r)) + '. Save again to use yours.'; if (!st.open && was) st.open = key;
+        if (a.status === 'failed' && r.section !== undefined && line) {   // Asana was read: what is typed is measured from what it has
+          var was = st.draft[key], from = st.seen[key], has = facts(line), newer = a.error === D.SAY.changed;
+          // what was typed stays, whenever it was typed; a box nobody touched has what this save asked for, or what Asana has
+          var typed = was || (newer ? st.draft[key] = {} : null);
+          if (typed) Object.keys(has).forEach(function (k) { if (!was || !from || same(was[k], from[k])) typed[k] = newer && k in a.value ? a.value[k] : has[k]; });
+          st.seen[key] = has;
+          if (a.error === D.SAY.changed) st.msg[key] = 'Not saved: Asana has something newer, ' + esc(words(r)) + '. Save again to use yours.'; if (a.error === D.SAY.changed && !st.open && was) st.open = key;
         }
       } else if (a.status === 'done') {
         var v = a.value;
@@ -124,7 +139,8 @@
       if (a.kind === 'line' && !host.querySelector(where(key) + ' .pe-say')) { st.note = esc(a.label) + '. ' + (st.ok[key] || esc(D.failed(a.kind, a.error))); o.redraw(); var n = host.querySelector('#peNote .pe-say'); if (n && ok) n.focus(); return; }
       land(key, ok);
     }
-    function follow(a) { C.wait(a, function () { return true; }).then(function (b) { if (b) settled(b); else o.redraw(); }); }
+    /* past ten minutes it says to check Asana, and a slower look goes on for a day, so what became of it is said on a page left open */
+    function follow(a, slow) { C.wait(a, function () { return true; }, slow).then(function (b) { if (b) return settled(b); if (!slow) { o.redraw(); follow(a, true); } }); }
     function send(key, kind, value, seen) {
       if (st.busy || preview) return;
       var bad = D.problem(kind, value, o.today);
@@ -145,7 +161,9 @@
       var d = st.draft.add, in2 = formStates(), v = { name: D.tidy(d.name), state: d.state || (in2.length === 1 ? in2[0] : ''), section: d.section || '' };
       if (D.tidy(d.town)) v.town = D.tidy(d.town); if (d.units !== null && d.units !== undefined) v.units = d.units; if (d.est) v.est = d.est;
       var twin = o.rows().filter(function (r) { return !r.gone_at && r.state === v.state && D.sameName(r.name, v.name); })[0];
-      if (twin) { var on = global.document.getElementById('line-' + twin.asana_gid); st.msg.add = (on ? '<a href="#line-' + esc(twin.asana_gid) + '">' + esc(twin.name) + '</a>' : esc(twin.name)) + ' is in the pipeline already' + (on ? '' : ', under ' + esc(twin.section || 'its development')) + '.'; o.redraw(); return land('add', true); }
+      var alike = twin ? null : o.rows().filter(function (r) { return !r.gone_at && (!r.state || r.state === v.state) && D.near(r.name, v.name, r.town, v.town); })[0];
+      twin = twin || alike;
+      if (twin) { var on = global.document.getElementById('line-' + twin.asana_gid); st.msg.add = (on ? '<a href="#line-' + esc(twin.asana_gid) + '">' + esc(twin.name) + '</a>' : esc(twin.name)) + (alike ? ' may be this one already' : ' is in the pipeline already') + (on ? '' : ', under ' + esc(twin.section || 'its development')) + '.' + (alike ? ' If it is another place, add its town or give it a name of its own.' : ''); o.redraw(); return land('add', true); }
       send('add', 'newline', v, null);
     }
     function shut() { var key = st.open; st.open = null; st.sure = false; delete st.draft[key]; delete st.msg[key]; o.redraw(); to(key === 'add' ? '[data-pe-add]' : '[data-pe="' + CSS.escape(key) + '"]'); }
@@ -175,11 +193,13 @@
       h.addEventListener('input', keep); h.addEventListener('change', keep);
       h.addEventListener('submit', function (e) { if (!e.target.closest('.pe-form')) return; e.preventDefault(); if (st.open === 'add') saveNew(); else if (st.open) saveLine(st.open); });
     }
-    function load() {
-      return Promise.all([C.sw(), o.call('/rest/v1/dev_asks?kind=in.(line,newline)&asked_at=gte.' + encodeURIComponent(new Date(Date.now() - DAY).toISOString()) + '&select=*&order=asked_at.desc&limit=100')]).then(function (r) {
+    function load(tries) {
+      var since = encodeURIComponent(new Date(Date.now() - DAY).toISOString());   // by when it ended too: one that waited while the app was off is said when it fails
+      return Promise.all([C.sw(), o.call('/rest/v1/dev_asks?kind=in.(line,newline)&or=(asked_at.gte.' + since + ',done_at.gte.' + since + ',status.in.(waiting,working))&select=*&order=asked_at.desc&limit=100')]).then(function (r) {
         st.sw = r[0]; st.at = Date.now(); st.asks = r[1] || [];
-        st.asks.filter(function (a) { return going(a) && age(a.asked_at) < D.WAIT_MS; }).forEach(follow);
-      }, function () { /* unreadable: nothing to press */ });
+        st.asks.filter(going).forEach(function (a) { follow(a, !(age(a.asked_at) < D.WAIT_MS)); });
+        if (tries) o.redraw();
+      }, function () { if ((tries || 0) < 20) setTimeout(function () { load((tries || 0) + 1); }, global.__stepPollMs || 15000); });   // unreadable: nothing to press; tried again for five minutes
     }
     return { load: load, buttons: buttons, under: under, canAdd: canAdd, busyAdd: busyAdd, add: add, isOpen: function () { return st.open; }, wire: wire };
   }

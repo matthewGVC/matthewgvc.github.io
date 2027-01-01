@@ -885,7 +885,9 @@
     if (failed) return { state: 'red', text: good ? words : 'Sync failed', why: failed.why || 'No reason was recorded.' };
     if (!good) return { state: 'never', text: words, why: null };
     if (now - good > 10 * 60e3) return { state: 'amber', text: words, why: 'Nothing has checked Asana for over 10 minutes. Is the PC on?' };
-    return { state: 'ok', text: words, why: null };
+    // the one-minute check restarted Asana's change feed in the last hour (helper/asana-events.js): said behind the green words
+    var said = /; (Asana's change feed had stopped .*)$/.exec((state && state.ok && state.detail) || '');
+    return { state: 'ok', text: words, why: said ? said[1] + '.' : null };
   }
   /* the pill and the Overview's card: the new words once sync_state can be read, today's until then (before 0026) */
   function asanaStatus(state, run, now) {

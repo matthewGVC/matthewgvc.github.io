@@ -258,6 +258,9 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       return { res, d, row: d.rows[0], logged };
     };
     const SAY = AW.STAGE_SAY;
+    { const asks = async (o, rows, json) => { const got = []; await run(stageAsana(o || {}), rows || [stageRow('lost')], json || '{"on":true}', { onSent: q => got.push([q.task_gid, q.field]) }); return got; };
+      check('read back (follow-write.js): a stage move that landed, or may have, and one a person made first; never one refused before Asana was asked', [await asks(), await asks({ failAdd: 500 }), await asks({ status: '🔴 In Contract', section: '🔴 In Contract' }), await asks({}, [stageRow('lost', { task_gid: 'other' })])],
+        [[['t9', 'stage']], [['t9', 'stage']], [['t9', 'stage']], []]); }
     const ON = '{"on":true}', STRAY = '{"on":true,"deals":true}';
 
     /* writeStage by itself: a section move, never a status */
@@ -943,7 +946,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     const mkDb = (rows, prop) => { const d = fakeDb(rows, [prop || P7()]); d.notes = []; d.insert = async (t, r) => { if (t !== 'changes') throw new Error('an insert it may not make'); d.notes.push(...r); return r; }; return d; };
     const go = async (a, rows, x) => {
       x = x || {}; const d = x.db || mkDb(rows, x.prop), logged = [], h = x.home || home(x.json === undefined ? ON : x.json, x.count);
-      const res = await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok', asana: { listings: LISTINGS } }, fetch: a.fetch, home: h, now: x.at || AT, sleep: () => Promise.resolve(), stageState: { at: 0 }, fixState: x.state || { at: 0 }, fixLooked: x.looked || new Set(), log: m => logged.push(m) });
+      const res = await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok', asana: { listings: LISTINGS } }, fetch: a.fetch, home: h, now: x.at || AT, sleep: () => Promise.resolve(), onSent: x.onSent, stageState: { at: 0 }, fixState: x.state || { at: 0 }, fixLooked: x.looked || new Set(), log: m => logged.push(m) });
       return { res, d, row: d.rows[0], logged, h, calls: a.calls.join(' ') };
     };
     const brief = r => [r.row.status, r.row.error || null, r.calls];
@@ -1055,6 +1058,9 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     { const h = home(ON); let n = null; const x = fake({ onPut: () => { n = JSON.parse(fs.readFileSync(path.join(h, 'fix-write-count.json'), 'utf8')).n; } }); await go(x, [FIX1()], { home: h });
       check('counted before the write is sent', n, 1); }
 
+    { const got = [], onSent = q => got.push(q.id); await go(fake(), [FIX1()], { onSent }); await go(fake({ held: { exclusiveExpiresOn: '2027-09-09' } }), [fr(END('2026-12-20', NEW), { id: 'f2' })], { onSent });
+      await go(fake({ held: { exclusiveExpiresOn: NEW } }), [fr(END('2026-12-20', NEW), { id: 'f3', status: 'working' })], { onSent });
+      check('read back: a date that landed, one Asana holds something newer for, and one found there after a stop', got, ['f1', 'f2', 'f3']); }
     // the app stopped part-way
     { const looked = new Set(), x = fake({ held: { exclusiveExpiresOn: NEW } }), d = mkDb([fr(END('2026-12-20', NEW), { status: 'working' })]);
       await go(x, null, { db: d, looked }); await go(x, null, { db: d, looked });
@@ -1139,14 +1145,15 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
         if (o.deaf && calls.some(c => c[0] === 'PUT')) throw new Error('no answer');
         return res(JSON.parse(JSON.stringify(world)));
       };
-      const run = () => AW.writeWaiting({ db, cfg: { asanaToken: 't' }, fetch, sleep: async () => {}, home: dir, now: () => clock.t, stageState: { at: 0 }, stepState: { at: 0 }, fixState: { at: 0 }, log: () => {} });
-      const out = await run(); if (o.twice) await run();
-      return { row, world, calls, words, out, writes: calls.filter(c => c[0] === 'PUT').map(c => [c[1], c[2]]), n: (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'step-write-count.json'), 'utf8')).n; } catch (e) { return null; } })() };
+      const run = () => AW.writeWaiting({ db, cfg: { asanaToken: 't' }, fetch, sleep: async () => {}, home: dir, now: () => clock.t, stageState: { at: 0 }, stepState: { at: 0 }, fixState: { at: 0 }, log: () => {}, onSent: q => back.push(q.task_gid) });
+      const back = [], out = await run(); if (o.twice) await run();
+      return { row, world, calls, words, out, back, writes: calls.filter(c => c[0] === 'PUT').map(c => [c[1], c[2]]), n: (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'step-write-count.json'), 'utf8')).n; } catch (e) { return null; } })() };
     };
     const said = r => [r.row.status, r.row.error, r.writes.length];
     let r = await go({ twice: true });
     check('step: a development\'s step is ticked: one write of `completed` and nothing else, once', [r.row.status, r.writes, r.n, r.row.seen], ['done', [['/tasks/55', { data: { completed: true } }]], 1, { completedAt: '2026-12-28T17:00:00.400Z' }]);
     check('step: the switch\'s word says its markets', r.words[0], 'on:NYC,NJ,FL');
+    check('step: a tick is read back once, and so is one with no answer', [r.back, (await go({ put: () => { throw new Error('no answer'); } })).back], [['55'], ['55']]);
     r = await go({ prop: {} }); check('step: a listing\'s folder step', [r.row.status, r.writes.length], ['done', 1]);
     r = await go({ row: { task_gid: '56' }, task: { gid: '56', parent: { gid: '50' }, memberships: [] } }); check('step: one inside a phase, under the phase the schedule names', said(r), ['done', null, 1]);
     r = await go({ task: { completed: true, completed_at: 'x' } }); check('step: ticked already: done, nothing sent, nothing to take back', [said(r), r.row.seen, r.n], [['done', null, 0], null, null]);

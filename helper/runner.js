@@ -134,6 +134,8 @@ function asanaJobs(cfg, client, syncNow, opts) {
   // field over the writer's own keys, so a stage row (R3) is never among them: a half-done stage move is failed
   // instead and never run again (the person asks again, and the writer's compare finishes or refuses it)
   let first = true;
+  // what the app has just changed in Asana it reads again itself (follow-write.js), in place of waiting for the feed
+  const follow = require('./follow-write.js').createFollow({ db: client, sync: gids => sync({ cfg, client, kind: 'events', gids }), settleMs: opts && opts.settleMs });
   const asanaWrite = async () => {
     if (first) {
       first = false;
@@ -145,14 +147,15 @@ function asanaJobs(cfg, client, syncNow, opts) {
       for (const k of require('./asana-write.js').WORKSPACE_KEYS) await client.update('asana_writes', { status: 'working', field: k }, { status: 'waiting' }).catch(() => {});
     }
     let r = null, failed = null;
-    try { r = await require('./asana-write.js').writeWaiting({ db: client, cfg, fetch: opts && opts.fetch, nothingWaits: opts && opts.look ? () => opts.look.none('writes') : undefined }); } catch (e) { failed = e; }
+    try { r = await require('./asana-write.js').writeWaiting({ db: client, cfg, fetch: opts && opts.fetch, onSent: follow.add, nothingWaits: opts && opts.look ? () => opts.look.none('writes') : undefined }); } catch (e) { failed = e; }
     // the name fix (off unless asanaNameFix is true): its failure never fails or hides the edits' result
     if (cfg.asanaNameFix === true) {
       let names;
-      try { names = await require('./asana-name-fix.js').fixNames({ db: client, cfg, fetch: opts && opts.fetch }); }
+      try { names = await require('./asana-name-fix.js').fixNames({ db: client, cfg, fetch: opts && opts.fetch, onSent: follow.add }); }
       catch (e) { names = { error: e.message }; console.error('name fix: ' + e.message); }
       if (r) r = Object.assign({}, r, { names });
     }
+    await follow.run();
     if (failed) throw failed;
     return r;
   };

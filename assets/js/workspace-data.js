@@ -109,6 +109,9 @@
      offFrom(asana)       → the stage a listing was taken off the market from, 'Prep' or 'Live', kept beside the reason (asana.offFrom) and
                             read only while the section is the Graveyard; else null (R3c)
      stageWord(stage, kind, asana?) → the stage as shown (a rental's lease words); with `asana`, Off market says why
+     isBuilding(dev)      → a development of units, not houses
+     goneOf(row, dev)     → the day Elliman was last seen showing a building's unit it has dropped, else null (`dev`: its development's row)
+     stageShown(job, asana?) → stageWord for a job's own page: a Live unit Elliman has dropped (job.goneSince) is 'Not on Elliman', never Active
      Off market (D88): a listing taken off the market is a job like any other;
      its steps are the stages it reached (from its deal dates and stage moves)
      then Off market, its chip and timeline bar are 'off', it is neither live nor
@@ -317,6 +320,11 @@
 
   /* the day a development's unit left Elliman (the recorded last-seen day on M44, or on M9 when its exclusive has ended too; match-check.js writes them only from a fresh read), dismissed or not, else null */
   function goneSinceOf(m) { var x = ((m || {}).list || []).filter(function (l) { return (l.code === 'M44' || l.code === 'M9') && l.values && l.values.lastSeen; })[0]; return x ? day(x.values.lastSeen) : null; }
+  /* a building's unit only: a house development's homes are listings of their own, whose stage is Asana's */
+  function isBuilding(d) { return !!d && !homesOf(d) && !d.house_listing_id; }
+  function goneOf(p, d) { return p && p.side !== 'buy' && isBuilding(d) ? goneSinceOf(p.match) : null; }
+  function goneNow(j) { return !!(j && j.goneSince && j.stage === 'Live'); }
+  function stageShown(j, asana) { return goneNow(j) ? 'Not on Elliman' : stageWord(j.stage, j.kind, asana); }
   /* the day a listing whose exclusive has ended left Elliman (M9's lastSeen), dismissed or not, else null */
   function offSinceOf(m) { var x = ((m || {}).list || []).filter(function (l) { return l.code === 'M9' && l.values && l.values.lastSeen; })[0]; return x ? day(x.values.lastSeen) : null; }
 
@@ -683,9 +691,9 @@
     });
     // a building's units (Casa Avenida, Le Rêve): each job says whose it is, and since when Elliman hasn't shown it. A house development's homes are listings of their own, or fold (above)
     (rows.devProjects || []).forEach(function (d) {
-      if (homesOf(d) || d.house_listing_id) return;
+      if (!isBuilding(d)) return;
       var of = {}; (rows.properties || []).forEach(function (p) { if (p.dev_project_id === d.id) of[p.id] = p; });
-      jobs.forEach(function (j) { if (j.type !== 'development' && j.side !== 'buy' && of[j.id]) { j.unitOf = d.label; j.goneSince = goneSinceOf(of[j.id].match); } });
+      jobs.forEach(function (j) { if (j.type !== 'development' && j.side !== 'buy' && of[j.id]) { j.unitOf = d.label; j.goneSince = goneOf(of[j.id], d); } });
     });
     // a development shows one of its homes' photos
     jobs.forEach(function (j) {
@@ -1145,6 +1153,6 @@
   return { DATE_KEY: DATE_KEY, dayWord: dayWord, aheadWords: aheadWords, lateWords: lateWords, dateLine: dateLine, roomsOf: roomsOf, ellimanWord: ellimanWord, ellimanPage: ellimanPage, devAgentIds: devAgentIds, keyDate: keyDate, closingDate: closingDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, homeNo: homeNo, buildJobs: buildJobs, devJob: devJob, coversOf: coversOf, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, runReason: runReason, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
-    chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, apptOf: apptOf, money: money,
+    chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, isBuilding: isBuilding, goneOf: goneOf, goneNow: goneNow, stageShown: stageShown, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, apptOf: apptOf, money: money,
     changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, mayAlsoRent: mayAlsoRent, alsoRentPath: alsoRentPath, alsoRent: alsoRent, alsoRentWord: alsoRentWord, DATE_LABEL: DATE_LABEL };
 });

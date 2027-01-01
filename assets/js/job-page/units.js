@@ -6,9 +6,10 @@
      GVC_JP.units.houses(rows)      → (7b-2) the development's own house listings as units: the
                                       properties with its dev_project_id, archived ones and our own
                                       purchase of the land (side 'buy') left out
-     GVC_JP.units.withOff(units, rows) → a unit whose listing here is Off market says so, whatever Elliman said last; Elliman's units with the development's own homes that aren't among them added (all of them when Elliman
+     GVC_JP.units.withOff(units, rows, dev) → a unit whose listing here is Off market says so, whatever Elliman said last; Elliman's units with the development's own homes that aren't among them added (all of them when Elliman
                                       has none). Each home that isn't on Elliman, while others are, says so in `off`: "Not on Elliman", or since when
                                       for one last seen there more than GONE_DAYS ago (the Errors check "Gone from Elliman" waits the same)
+                                      With the development's row (`dev`), one Elliman dropped (GVC_WS.goneOf) is never for sale: "Not on Elliman", "Since 4 Dec"
      GVC_JP.units.html(ctx)         → the Units card ('' when there are none); ctx.unitsFrom says
                                       where they came from ('elliman' or 'workspace'). Its count line is
                                       the helper's nightly overview.units when there is one (N of TOTAL
@@ -57,7 +58,7 @@
   }
 
   var GONE_DAYS = 3, COUNT_DAYS = 30;   // the nightly count (helper/dev-overview.js) still counts a home for 30 days after it was last seen
-  function withOff(units, rows) {
+  function withOff(units, rows, dev) {
     var A = global.GVC_ADDR, key = function (u) { return A && A.unitKey ? A.unitKey(u) : String(u || '').toUpperCase(); };
     units = units || [];
     var own = houses(rows);
@@ -67,6 +68,12 @@
       var ago = u.word !== 'Sold' && u.word !== 'Rented' && u.lastSeen ? (Date.now() - Date.parse(u.lastSeen)) / 864e5 : 0;
       u.off = ago > GONE_DAYS ? 'Not on Elliman since ' + global.GVC_WS.fmtDay(u.lastSeen) : '';
       u.inCount = ago > COUNT_DAYS;
+      // our own unit: the recorded day, never one worked out from a read that may have failed
+      var W = global.GVC_WS, mine = (rows || []).filter(function (r) { return r && r.match !== undefined && r.de_listing_id && r.de_listing_id === u.id && !W.isArchived(r); })[0];
+      if (!mine || !W.isBuilding(dev)) return;
+      var on = W.goneOf(mine, dev), sale = u.word === 'For sale' || u.word === 'For rent';
+      u.off = on ? (sale ? 'Since ' : 'Not on Elliman since ') + W.fmtDay(on) : '';
+      if (on && sale) u.word = 'Not on Elliman';
     });
     var ours = own.filter(function (h) { return !units.some(function (u) { return (h.deId && h.deId === u.id) || key(h.unit) === key(u.unit); }); });
     ours.forEach(function (h) { h.off = units.length && !h.over ? 'Not on Elliman' : ''; h.inCount = !h.over; });
@@ -100,7 +107,7 @@
     if (!units.length) return '<div class="card" id="unitsCard"><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(short(counted, 0)) + '</span></div><p class="soft">None listed on Elliman yet.</p></div>';
     var count = {}; units.forEach(function (u) { count[u.word] = (count[u.word] || 0) + 1; });
     var rowLine = Object.keys(count).sort(function (a, b) { return (ORDER[a] == null ? 3 : ORDER[a]) - (ORDER[b] == null ? 3 : ORDER[b]); })
-      .map(function (w) { return count[w] + ' ' + w.toLowerCase(); }).join(', ');
+      .map(function (w) { return count[w] + ' ' + w.toLowerCase().replace('elliman', 'Elliman'); }).join(', ');
     if (global.matchMedia && global.matchMedia('(max-width:720px)').matches) return phoneHtml(ctx, units, counted, rowLine);
     return '<div class="card" id="unitsCard" data-open><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(counted ? short(counted, units.length) : rowLine) + '</span></div>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Unit</th><th class="u-wide">Beds / baths</th><th class="r u-wide">Size</th><th class="r">Price</th><th>Status</th><th></th></tr></thead><tbody>' +

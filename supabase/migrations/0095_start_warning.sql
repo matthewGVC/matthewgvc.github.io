@@ -1,11 +1,11 @@
--- 0093: starting a development says first how many Asana notices it could send (Matt, 2027-01-01: "yes, but with a clear warning secondary button").
+-- 0095: starting a development says first how many Asana notices it could send (Matt, 2027-01-01: "yes, but with a clear warning secondary button").
 -- notices_ok is true only when the page's second button was pressed. The desktop app makes nothing for an ask with a start day and no such mark
 -- (helper/dev-make.js, helper/notices.js). Try again sets it afresh: it may be another person's press, and it can copy the template again. A page
 -- opened before this doesn't send the mark, so the database turns it down and nothing is made, whichever app is running.
 -- Run before the app and the page go live. Running it twice is fine; running 0054 or 0082 again brings the old function back beside this one, so
--- run this again after either. Needs 0054 and 0082. The way back: supabase/undo/0093_undo.sql.
+-- run this again after either. Needs 0054 and 0082. The way back: supabase/undo/0095_undo.sql.
 alter table public.dev_requests add column if not exists notices_ok boolean not null default false;
-comment on column public.dev_requests.notices_ok is 'The person was told how many Asana notices it could send, and pressed the second button (0093).';
+comment on column public.dev_requests.notices_ok is 'The person was told how many Asana notices it could send, and pressed the second button (0095).';
 
 -- The database refuses it too: a start with a day, or Try again on one, that doesn't carry the mark. dev_requests_warned comes after dev_requests_stamp by name.
 create or replace function public.dev_requests_warned() returns trigger

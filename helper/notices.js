@@ -164,7 +164,7 @@ async function chunk(db, job, counts, own) {
   const left = Object.assign({}, counts), n = Object.keys(left).reduce((s, k) => s + left[k], 0);
   if (!Number.isInteger(n) || n < 0) return { held: true };
   if (n > LIMIT && !own) { log(job + ': refused, up to ' + n + ' in one go'); return { tooMany: n }; }
-  if (!(await take(db, job, n))) return { held: true };
+  if (!(await take(db, job, n))) return state.held ? { held: true } : { held: true, away: true };   // away: the count couldn't be reached, which is no stop of Matt's
   return { n, tells: async (req, read) => {
     const t = await told(req, read);
     if (!(t.gid in left)) throw refuse('That one wasn\'t counted, so nothing was sent');

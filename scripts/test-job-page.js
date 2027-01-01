@@ -3491,6 +3491,10 @@ function part(n) {
         t = await seen(who, sel, LISTING, shut); p = t.page;
         check('photos in Selects alone, ' + label + ': the row says so', await text(p, '#kitCard [data-kit="photos"] .ln-v'), 'Selects only');
         if (who === OWNER) check('photos in Selects alone: and the line under it has the count', /3 finished photos in the folder/.test(await p.$eval('#phBody', e => e.textContent)), true);
+        check('photos in an archived Selects alone: none, before Drive is read and after', await p.evaluate(() => {
+          const f = n => ({ name: n, kind: 'file' }), d = (n, c) => ({ name: n, kind: 'directory', children: c }), t = d('', [d('Photos', [d('Archive', [d('Selects', [f('1.jpg')])])])]), scan = { pieces: { photos: [] }, health: { counts: { photos: { selects: 1 }, selectsNow: 0 } } };
+          return [GVC_JP.photos.selectsOnly({ row: { scan } }, null), GVC_JP.photos.selectsOnly({ row: { scan } }, t)];
+        }), [false, false]);
         check('photos in Selects alone: read live, the same; Finals, Edits or a loose photo beside them is not it', await p.evaluate(() => {
           const f = n => ({ name: n, kind: 'file' }), d = (n, c) => ({ name: n, kind: 'directory', children: c }), only = (...c) => GVC_JP.photos.selectsOnly({ row: {} }, d('', [d('Photos', c)])), S = d('6 Selects', [f('1.jpg')]);
           return [only(S), only(S, d('5 Finals', [f('1.jpg')])), only(S, d('2 Edits', [f('1.jpg')])), only(S, f('2.jpg')), only(d('5 Finals', [f('1.jpg')])), only()];
@@ -5835,6 +5839,8 @@ function part(n) {
     check('video line: an answer lost once is asked for again, and it is saved', [/Mine/.test(await say(q, 'video')), await q.$$eval('#vlForm', e => e.length), sent(x).length], [true, 0, 2]); await x.ctx.close();
     x = await go(MKT, rows(), { videoLost: 2 }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
     check('video line: lost twice, it says it may have saved', [/it may have saved/.test(await text(q, '#vlForm [role="alert"]')), await q.$eval('#vlNote', e => e.value)], [true, 'Mine']);
+    await q.evaluate(() => { const c = GVC_PROPS.call; GVC_PROPS.call = (...a) => (/set_job_video/.test(a[0]) ? Promise.reject(new Error('Sign in again')) : c(...a)); window.__back = () => { GVC_PROPS.call = c; }; });
+    await q.click('#vlSave'); await settle(q); check('video line: ...and still does when the next press can\'t be sent', /it may have saved/.test(await text(q, '#vlForm [role="alert"]')), true); await q.evaluate(() => window.__back());
     await q.fill('#vlNote', 'Mine, longer'); await q.click('#vlSave'); await settle(q);
     check('video line: ...then another word on it is saved, and nobody else is blamed', [/Mine, longer/.test(await say(q, 'video')), await q.$$eval('#vlForm', e => e.length)], [true, 0]); await x.ctx.close();
     x = await go(MKT, rows(), { videoLost: 2 }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q); await q.click('#vlShut'); await settle(q);

@@ -231,7 +231,7 @@
   function selectsOnly(ctx, tree) {
     var n = ctx.row.scan || {}, c = (((n.health || {}).counts || {}).photos) || {};
     // an archived Edits or Finals is in the scan's count, but the scan then lists no photo
-    if (!tree && n.pieces && n.pieces.photos) return +c.selects > 0 && !n.pieces.photos.length;
+    if (!tree && n.pieces && n.pieces.photos) { var now = n.health.counts.selectsNow; return (now === undefined ? +c.selects : +now) > 0 && !n.pieces.photos.length; }
     if (tree) { c = {}; (setsOf(tree) || []).forEach(function (s) { c[s.key === 'edits' || s.key === 'loose' ? 'edited' : s.key] = s.count; }); }
     return +c.selects > 0 && !(+c.finals > 0) && !(+c.edited > 0);
   }

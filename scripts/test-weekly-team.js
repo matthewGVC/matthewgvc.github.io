@@ -283,6 +283,12 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
     const r = await T.sendTeam({ cfg: { home: h4 }, client: no, mail: m6, now: new Date(NOW), roster });
     check('no ' + t + ': nobody is told they have nothing to do, and nobody is counted', [r.held, m6.got.length, counted], [true, 0, 0]);
   }
+  for (const [what, no] of [['the members', { rpc, select: async (t, ...a) => { if (t === 'members') throw new Error('down'); return client.select(t, ...a); } }], ['the count', Object.assign({}, client, { rpc: async () => { throw new Error('down'); } })]]) {
+    const waits = {}, r = await T.sendTeam({ cfg: { home: h4 }, client: no, mail: m6, now: new Date(NOW), roster, waits }); let msg = '', asked = 0;
+    const rest = await T.sendTeam({ cfg: { home: h4 }, client: { rpc, select: async (...a) => { asked++; return client.select(...a); } }, mail: m6, now: new Date(Date.parse(NOW) + 60000), roster, waits });
+    try { await T.sendTeam({ cfg: { home: h4 }, client: no, mail: m6, now: new Date('2026-12-28T01:50:00Z'), roster, waits }); } catch (e) { msg = 'failed'; }
+    check('no answer about ' + what + ': tried again in ten minutes, and a failure at the end', [r.held, rest.held, asked, msg, m6.got.length], [true, true, 0, 'failed', 0]);
+  }
   const back = await T.sendTeam({ cfg: { home: h4 }, client, mail: m6, now: new Date(NOW), roster });
   check('and once it can be read, the same evening\'s go, one each', [back.sent, m6.got.length], [2, 2]);
   { const h = home(), m = box(); put(h, 'team-emails.json', { on: true, from: '2026-12-27', people: 'all' });

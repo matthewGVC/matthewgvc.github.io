@@ -486,7 +486,7 @@
     var fmt = function (o) { return new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: 'UTC' }, o)).format(at); };
     var now = Date.now(), name = k === dayKeyAt(now, zone) ? 'Today' : k === dayKeyAt(now + 864e5, zone) ? 'Tomorrow' : '';
     return '<h3 class="cal-dh' + (name === 'Today' ? ' today' : '') + '"><span class="cal-dow">' + esc(name || fmt({ weekday: 'long' })) + '</span> <span class="cal-dom">' + esc(fmt({ day: 'numeric' })) +
-      '</span> <span class="cal-mon">' + esc((name ? fmt({ weekday: 'long' }) + ', ' : '') + fmt({ month: 'long' })) + '</span></h3>';
+      '</span> <span class="cal-mon">' + esc((name ? fmt({ weekday: 'long' }) + ', ' : '') + fmt({ month: 'long' }) + (k.slice(0, 4) === dayKeyAt(now, zone).slice(0, 4) ? '' : ' ' + k.slice(0, 4))) + '</span></h3>';
   }
   function dayBlocks(list, desc) {
     var days = [], by = {};
@@ -626,7 +626,7 @@
     var cards = review.items.map(function (it, i) {
       var start = it.start || '';
       return '<li><div class="cal-rv"><span class="cal-ttl" data-words="raw">' + esc(GVC_WORDS.title(it.title)) + '</span>' +
-        '<small data-words="raw">' + esc([start ? new Date(start).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '', it.location].filter(Boolean).join(' · ')) + '</small></div>' +
+        '<small data-words="raw">' + esc([start ? new Date(start).toLocaleString('en-US', Object.assign({ timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }, dayKeyAt(Date.parse(start), 'America/New_York').slice(0, 4) === dayKeyAt(Date.now(), 'America/New_York').slice(0, 4) ? {} : { year: 'numeric' })) : '', it.location].filter(Boolean).join(' · ')) + '</small></div>' +
         '<div class="cal-rvb"><button class="b sm primary" type="button" data-rv="work" data-i="' + i + '">Work</button><button class="b sm" type="button" data-rv="personal" data-i="' + i + '">Personal</button></div></li>';
     }).join('');
     var cals = review.cals.map(function (c, i) {

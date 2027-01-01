@@ -699,6 +699,7 @@
       function all() { try { return JSON.parse(global.sessionStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
       global.addEventListener('pagehide', function () { try { var a = all(); a[here] = Math.round(at === null ? global.scrollY : at); global.sessionStorage.setItem(KEY, JSON.stringify(a)); } catch (e) { /* nothing kept: the top, as before */ } });
       if ((was !== 'back_forward' && was !== 'reload') || global.location.hash) return;
+      if (global.history.state && global.history.state.track) return;   // the track record puts itself back: its list may have been narrowed by a search it doesn't keep (deals-page.js)
       at = +all()[here] || null;
       if (at === null) return;
       var end = Date.now() + 8000, stops = ['wheel', 'touchstart', 'keydown', 'mousedown'];

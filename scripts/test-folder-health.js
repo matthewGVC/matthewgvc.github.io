@@ -165,6 +165,7 @@ check('Selects alone: loose photos still count', r.pieces.photos.map((p) => p.pa
 r = H.health(d('5 Example St', [d('Photos', [d('5 Finals', []), d('2 Edits', [f('d.jpg'), f('c.jpg'), f('b.jpg'), f('a.jpg')])])]), NYC);
 check('Finals empty: the Edits', r.pieces.photos.map((p) => p.name), ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);
 check('Finals empty: usable is the Edits', r.counts.photos.usable, 4);
+check('Selects on the page\'s own count: one in an Archive is left out', [d('Photos', [d('6 Selects', [f('a.jpg')]), d('Archive', [d('Selects', [f('b.jpg'), f('c.jpg')])])])].map((x) => { const q = H.health(d('job', [x]), NYC).counts; return [q.photos.selects, q.selectsNow]; }), [[3, 1]]);
 r = H.health(d('5 Example St', [d('Photos', [d('Finals', [f('a.jpg'), f('b.jpg'), f('c.jpg')])])]), NYC);
 check('only an old Photos/Finals: usable counts it, edited does not', [r.counts.photos.usable, r.counts.photos.edited], [3, 0]);
 r = H.health(d('5 Example St', [d('Photos', [f('a.jpg'), f('b.jpg')])]), NYC);

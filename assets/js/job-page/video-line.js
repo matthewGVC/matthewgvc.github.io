@@ -149,8 +149,8 @@
     }, function (e) {
       if (S.id !== mine.id) return;
       var m = String((e && e.message) || '');
-      if ((unheard || lost(e)) && !/not allowed|bad value/.test(m)) {
-        S.busy = false; S.maybe = sent; S.msg = 'No answer came back, so it may have saved. What you typed is still here: press Save again to make sure.';
+      if ((unheard || lost(e) || S.maybe) && !/not allowed|bad value/.test(m)) {   // maybe: an earlier press may have landed, whatever stopped this one
+        S.busy = false; if (unheard || lost(e)) S.maybe = sent; S.msg = 'No answer came back, so it may have saved. What you typed is still here: press Save again to make sure.';
         paint('#vlSave'); return;
       }
       S.busy = false; S.msg = /not allowed/.test(m) ? 'You can\'t change this on this listing.' : /bad value/.test(m) ? 'Something in it couldn\'t be saved. The day must be in the past year and not ahead.' : 'It didn\'t save. What you typed is still here: try again.';

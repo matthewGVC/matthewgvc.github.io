@@ -76,7 +76,7 @@ function decide(state, results, now, names) {
       if (!f.told) { delete failing[k]; return; }
       if (f.goodAt !== r.at) { f.goodAt = r.at; f.good = (f.good || 0) + 1; }
       if (!f.goodSince || f.goodSince > now) f.goodSince = now;
-      if (daily ? f.good >= 2 : now - f.goodSince >= REPEAT_WAIT_MS) { back.push(k); delete failing[k]; }
+      if (/^(weekly|teamWeekly)$/.test(k) ? f.good >= 1 : daily ? f.good >= 2 : now - f.goodSince >= REPEAT_WAIT_MS) { back.push(k); delete failing[k]; }
     }
   });
   return { state: Object.assign({}, was, { tick: now, failing }), broke, back };

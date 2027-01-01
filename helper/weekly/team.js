@@ -22,6 +22,7 @@ const fs = require('fs'), path = require('path');
 const { build, nyDay } = require('./person.js');
 const SHOW = require('../../assets/js/showings.js');
 const { teamWeeklySlot } = require('../schedule.js');
+const { waiting } = require('./wait.js');
 const PH = require('./photos.js');
 const NT = require('../notices.js');
 const DRIVE = 'G:\\Shared drives';   // the photos our team picked, read only
@@ -91,32 +92,38 @@ function readSent(home) {
 }
 function lastSent(home) { try { const s = readSent(home); return s.at ? new Date(s.at) : null; } catch (e) { return null; } }
 
-const LAST_TRY_MS = 15 * 60000;
+const LAST_TRY_MS = 15 * 60000;   // a failure is told from a quarter of an hour before the slot ends, not after it
 
 async function sendTeam(o) {
   const home = homeOf(o.cfg), set = setting(home), now = o.now || new Date();
   if (!set.on || nyDay(now) < set.from) return { ok: true, off: true, sent: 0, quiet: 0, failed: 0 };
   const open = o.clock || (() => o.now || new Date()), late = { ok: false, sent: 0, quiet: 0, failed: 0, aborted: 'Too late for this Sunday\'s team emails' };
-  if (!teamWeeklySlot(open())) return late;   // jobs run one after another, so this one can start long after it was due
-  if (await NT.holding(o.client)) return { ok: true, held: true, sent: 0, quiet: 0, failed: 0 };   // stopped at 50 in an hour: this slot isn't used up
+  const began = open(), slot = teamWeeklySlot(began);
+  if (!slot) return late;   // jobs run one after another, so this one can start long after it was due
+  const out = { ok: true, sent: 0, quiet: 0, failed: 0 }, held = Object.assign({}, out, { held: true });
+  const w = waiting(o.waits, 'the team\'s Sunday emails', slot, began);
+  if (w.resting()) return held;
+  // nobody has been counted or emailed: tried again every ten minutes, then a failure
+  const again = (what, e) => { w.failed(what); if (teamWeeklySlot(new Date(+began + LAST_TRY_MS))) return held; w.over(); throw e; };
+  if (await NT.holding(o.client)) return held;   // stopped at 50 in an hour: this slot isn't used up
   const has = [].concat(o.cfg.weeklyTo || []).join(',').toLowerCase().split(/[\s,;<>]+/);   // whoever already gets the every-market email
   const week = weekOf(now), was = readSent(home), sent = was.week === week ? was : { week, names: [] };
   const save = () => { const f = file(home, 'team-emails-sent.json'); fs.writeFileSync(f + '.tmp', JSON.stringify(Object.assign(sent, { at: now.toISOString() }))); fs.renameSync(f + '.tmp', f); };
-  const members = await o.client.select('members'), people = recipients(members, set).filter(m => !sent.names.includes(m.name) && !(m.role === 'admin' && has.includes(m.email.toLowerCase()))).slice(0, MOST);
-  const out = { ok: true, sent: 0, quiet: 0, failed: 0 };
-  if (!people.length) { save(); return out; }
+  let members;
+  try { members = await o.client.select('members'); } catch (e) { return again('the list of people', e); }
+  const people = recipients(members, set).filter(m => !sent.names.includes(m.name) && !(m.role === 'admin' && has.includes(m.email.toLowerCase()))).slice(0, MOST);
+  if (!people.length) { save(); w.over(); return out; }
   const roster = o.roster || require('../roster.js').roster(), R = require('../weekly-report.js');
   let rows = null, all = null;
   try {
     rows = people.some(m => m.role !== 'admin') ? await readRows(o.client, now) : null;
     all = people.some(m => m.role === 'admin') ? await R.readRows(o.client, now) : null;
     if (all && all.unread.length) throw new Error(all.unread.join(', ') + ' could not be read');
-  } catch (e) {   // nobody has been counted or emailed: tried again each minute, and a failure once the last quarter of an hour comes
-    if (teamWeeklySlot(new Date(open().getTime() + LAST_TRY_MS))) return Object.assign(out, { held: true });
-    throw e;
-  }
+  } catch (e) { return again('the week\'s work', e); }
   const got = await NT.chunk(o.client, 'the Sunday emails', { emails: people.length }, true);   // the whole list, before anything is saved
-  if (got.held) return Object.assign(out, { held: true });
+  if (got.away) return again('the count of emails', new Error('The count of emails could not be reached, so the team\'s emails didn\'t go'));
+  if (got.held) return held;
+  w.over();
   const ops = opsOf(members), photos = await PH.load((rows || all).properties, { driveRoot: DRIVE, fetch: o.fetch });
   save();
   let every = null;

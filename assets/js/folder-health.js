@@ -201,6 +201,7 @@
     }
     photoCounts.usable = photoCounts.selects + (photoCounts.finals > 0 ? photoCounts.finals : photoCounts.edited);
     out.counts.looseTop = loose;
+    out.counts.selectsNow = current.selects;   // without the ones in an Archive, as the page counts them from Drive (job-page/photos.js selectsOnly)
 
     /* ---- notes ---- */
     var root = String(opts.driveRoot || ''), want = (MK.get(opts.market) || {}).drive;

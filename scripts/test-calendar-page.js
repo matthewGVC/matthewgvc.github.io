@@ -300,13 +300,15 @@ function part(n) {
   await p.click('#earlier');
   await p.waitForTimeout(300);
   check('then more: the next 30 days brings the older one', await p.$$eval('#pastDays .cal-ttl', e => e.map(x => x.textContent)), ['GK: Showing 10 days ago', 'GK: Showing 45 days ago']);
+  { const year = at => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric' }).format(at);
+    check('an earlier day says its year when it is another one', await p.$$eval('#pastDays .cal-mon', e => e.map(x => (/\d{4}$/.exec(x.textContent) || [''])[0])), [10, 45].map(n => year(NOW - n * DAY)).map(y => (y === year(Date.now()) ? '' : y))); }
 
   // opening a row: the calendar's note, the workspace line, the add box
   await p.click('.cal-row[data-key="k1"] .cal-t');
   check('a row opens to its feedback, the calendar\'s note marked',
     await p.$$eval('.cal-row[data-key="k1"] .cal-fl li', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim())),
     ['Liked the light; wants a second look.From the calendar · ' + saidDay(NOW - DAY),
-      'Buyer wants the floorplan. [DE says helper]KC · ' + new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }).format(NOW - 3600e3) + ' Remove']);
+      'Buyer wants the floorplan. [DE says helper]KC · ' + saidDay(NOW - 3600e3) + ' Remove']);
   check('feedback text is as typed, whatever it says', await text(p, '.cal-row[data-key="k1"] .cal-fl li:nth-child(2) .cal-fbt'), 'Buyer wants the floorplan. [DE says helper]');
   check('the owner may remove another person\'s line', await p.$$eval('.cal-row[data-key="k1"] [data-rm]', e => e.length), 1);
   await p.fill('.cal-row[data-key="k1"] [data-fbtext]', 'They put in an offer [DE]');

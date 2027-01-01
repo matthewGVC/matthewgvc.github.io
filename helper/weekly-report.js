@@ -278,7 +278,8 @@ async function readLeads(db) {
   const got = await db.select('lead_state'), state = L.stateOf(got);
   if (!state) { if (Array.isArray(got) && !got.length) return null; throw new Error('the lead counts\' state could not be read'); }
   if (state.status !== 'on' && !state.everOn) return { state };
-  const places = L.placesOf(await db.select('lead_doors', null, 'id,label,dev_project_id,paused,unnamed,last_lead_day,lead_days_ever,usual_gap_days'));
+  const doors = await db.select('lead_doors', null, 'id,label,dev_project_id,paused,unnamed,last_lead_day,lead_days_ever,usual_gap_days'), places = L.placesOf(doors);
+  if (Array.isArray(doors) && !doors.length) return null;   // on, with no places yet
   if (!places) throw new Error('the lead counts\' places could not be read');
   if (!state.readDay) return { state, places, days: [] };
   const to = L.addDays(state.readDay, -1);
@@ -309,32 +310,40 @@ function newsletterLine(home, now) {
   try { return require('./mailerlite/newsletter.js').status(home, now); } catch (e) { return 'Delray newsletter sign-ups: how they are doing couldn\'t be read.'; }
 }
 
-const HOUR = 36e5;
+const PART_TRIES = 6, MUST_TRIES = 18, LAST_TRY_MS = 15 * 60000;   // ten minutes apart (weekly/wait.js): about an hour for a part, three without the listings
 
-/* every market in one email for now; per-market editions are stage 13. waits: the app's own note of when this Sunday's first try was ({});
+/* every market in one email for now; per-market editions are stage 13. waits: the app's own note of this Sunday's tries ({});
    without one (sent by hand) it goes at once, and says what couldn't be read */
 async function sendWeekly(o) {
-  const { addresses, SENDER } = require('./mail/gmail.js'), NT = require('./notices.js');
+  const { addresses, SENDER } = require('./mail/gmail.js'), NT = require('./notices.js'), { weeklySlot } = require('./schedule.js');
   const to = [].concat(o.cfg.weeklyTo || MATT), many = addresses(to);
-  const now = o.now || new Date();
+  const now = o.now || new Date(), held = { ok: true, held: true, to, subject: '' };
+  const slot = o.waits ? weeklySlot(now) : null, w = o.waits && require('./weekly/wait.js').waiting(o.waits, 'the Sunday email', slot, now);
+  if (w) {
+    if (!slot) return { ok: false, aborted: 'Too late for this Sunday\'s email' };   // jobs run one after another, so this one can start long after it was due
+    if ((lastSent(o.cfg) || 0) >= slot) { w.over(); return { ok: true, skipped: 'Already sent this Sunday.' }; }   // by hand, while this one waited
+    if (w.resting()) return held;
+  }
   // to Matt alone it always goes; with anybody else on it, it is counted like the rest and may have to wait (notices.js)
-  const alone = many.every(a => a === SENDER), held = { ok: true, held: true, to, subject: '' };
+  const alone = many.every(a => a === SENDER), last = w && !weeklySlot(new Date(+now + LAST_TRY_MS));
   if (!alone && await NT.holding(o.client)) return held;
-  // a read that fails is tried again each minute before anything is counted or sent: an hour for a part, three for what it can't go without
-  const tries = o.waits, tried = tries ? now - (tries.since || (tries.since = now)) : Infinity;
-  const wait = what => { if (!tries.said) { tries.said = true; console.log(new Date().toLocaleString() + ' the Sunday email is waiting: ' + what + ' could not be read'); } return held; };
+  const again = (what, most) => w && w.failed(what) < most && !last;
   let rows;
-  try { rows = await readRows(o.client, now); } catch (e) { if (tried < 3 * HOUR) return wait('the listings'); if (tries) tries.since = tries.said = null; throw e; }
-  if (rows.unread.length && tried < HOUR) return wait(rows.unread.join(', '));
-  if (tries) tries.since = tries.said = null;
+  try { rows = await readRows(o.client, now); } catch (e) { if (again('the listings', MUST_TRIES)) return held; if (w) w.over(); throw e; }
+  if (rows.unread.length && again(rows.unread.join(', '), PART_TRIES)) return held;
   const got = alone ? {} : await NT.chunk(o.client, 'the Sunday email', { emails: many.length }, true);
+  if (got.away && w && !again('the count of emails', MUST_TRIES)) { w.over(); throw new Error('The count of emails could not be reached, so the Sunday email didn\'t go'); }
   if (got.held) return held;
+  if (w) w.over();
   rows.newsletter = newsletterLine(o.cfg.home, now);
   const photos = await PH.load(rows.properties, { driveRoot: DRIVE });
   const r = build(rows, { now, today: o.today || W.today(), nyToday: o.nyToday || L.nyDay(new Date()), photos });
   // written down before it goes, so one with no answer is never sent again by a restart that evening
-  require('fs').writeFileSync(sentFile(o.cfg), JSON.stringify({ at: new Date().toISOString(), to, subject: r.subject }));
-  const id = await o.mail.send({ to, subject: r.subject, html: r.html, images: r.images, tells: got.tells });
+  const fs = require('fs'), f = sentFile(o.cfg), was = fs.existsSync(f) ? fs.readFileSync(f) : null;
+  fs.writeFileSync(f, JSON.stringify({ at: now.toISOString(), to, subject: r.subject }));
+  let id;
+  try { id = await o.mail.send({ to, subject: r.subject, html: r.html, images: r.images, tells: got.tells }); }
+  catch (e) { if (e.notSent) { if (was) fs.writeFileSync(f, was); else fs.unlinkSync(f); } throw e; }   // it certainly didn't go: a restart may try it again
   return { to, subject: r.subject, id };
 }
 
@@ -347,7 +356,7 @@ async function main(argv) {
     const mail = require('./mail/gmail.js').createMail(cfg);
     if (!mail.ready()) { console.log('No Gmail sign-in yet: run node helper/mail/sign-in.js'); return; }
     const s = await sendWeekly({ cfg, client: db, mail });
-    if (s.held) { console.log('Not sent: automatic emails and changes are stopped at 50 people in an hour. Matt starts them again on the Errors page.'); return; }
+    if (s.held) { console.log('Not sent: the count of emails couldn\'t be reached, or automatic emails and changes are stopped at 50 people in an hour. Matt starts them again on the Errors page.'); return; }
     console.log('Sent "' + s.subject + '" to ' + s.to.join(', '));
     return;
   }

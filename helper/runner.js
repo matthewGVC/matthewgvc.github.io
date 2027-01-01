@@ -100,6 +100,11 @@ function createRunner(o) {
         if (k === 'asana' && last.asana && last.asana >= at) continue;
         await runJob(k, at);
       }
+      // a job that was still waiting when its time ran out is never due again, so it is asked here (weekly/wait.js)
+      for (const k of Object.keys(o.jobs)) {
+        const why = o.jobs[k] && o.jobs[k].lapsed && o.jobs[k].lapsed(at);
+        if (why) { results[k] = { at: at.toISOString(), ok: false, error: why }; console.log(new Date().toLocaleString() + ' ' + k + ' failed: ' + why); }
+      }
     } finally { busy = false; }
   }
 
@@ -266,8 +271,9 @@ function driveFollowJobs(cfg, client, look, run) {
 function weeklyJobs(cfg, client) {
   const { createMail } = require('./mail/gmail.js');
   const mail = createMail(cfg);
-  const waits = {};
-  return mail.ready() ? { weekly: () => require('./weekly-report.js').sendWeekly({ cfg, client, mail, waits }) } : {};
+  const waits = {}, weekly = () => require('./weekly-report.js').sendWeekly({ cfg, client, mail, waits });
+  weekly.lapsed = at => require('./weekly/wait.js').lapsed(waits, at, require('./schedule.js').weeklySlot);
+  return mail.ready() ? { weekly } : {};
 }
 
 /* the team's weekly emails (stage 13): no such job unless team-emails.json in the helper's home says on, and the Gmail sign-in is there */
@@ -275,11 +281,13 @@ function teamWeeklyJobs(cfg, client, mailer) {
   const T = require('./weekly/team.js');
   if (!T.setting(T.homeOf(cfg)).on) return {};
   const mail = mailer || require('./mail/gmail.js').createMail(cfg);
-  return mail.ready() ? { teamWeekly: async () => {
-    const r = await T.sendTeam({ cfg, client, mail });
+  const waits = {}, teamWeekly = async () => {
+    const r = await T.sendTeam({ cfg, client, mail, waits });
     if (!r.held) console.log('The team\'s weekly emails: ' + r.sent + ' sent, ' + r.quiet + ' with nothing to say, ' + r.failed + ' failed.');
     return r;
-  } } : {};
+  };
+  teamWeekly.lapsed = at => require('./weekly/wait.js').lapsed(waits, at, require('./schedule.js').teamWeeklySlot);
+  return mail.ready() ? { teamWeekly } : {};
 }
 
 /* startup: only the newest run of each kind, and the newest full Asana read (C1) */

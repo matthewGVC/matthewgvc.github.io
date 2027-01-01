@@ -175,6 +175,21 @@ check('poster layouts: a house with no price takes only the two that need neithe
   check('buildJobs: a Live deal keeps Elliman\'s asking price, its neighbourhood and its photo', m.stages[2].deals.map((d) => [d.name, d.unit, d.price, d.place, d.img]), [['33 Greene', '3C', '$1,250,000', 'SoHo', 'https://media.example.com/x.jpg']]);
 }
 
+/* a house development's homes (0079): each shows once, in its stage once it is a listing of its own, else under its development */
+{
+  const build = require('../assets/js/workspace-data.js').buildJobs;
+  const h = (id, dev, stage, section, unit) => ({ id, slug: id, label: id, kind: 'sale', market: 'NJ', stage, side: 'list', dev_project_id: dev, asana_gid: '1', asana: section ? { section } : null, core: { address: id, unit: unit || '', agentIds: [], price: 500000 }, de: {}, milestones: {} });
+  const d = (id, homes, o) => Object.assign({ id, slug: id, label: id, market: 'NJ', archived_at: null, status: 'active', milestones: {}, facts: homes ? { homes } : {}, overview: { units: {} } }, o || {});
+  const show = (properties, devProjects) => { const b = { properties, pitches: [], devProjects, events: [] }, m = R.model(b, build(b, '2026-12-14'), '2026-12-14'); return [m.stages.filter((s) => s.deals.length).map((s) => [s.name, s.deals.length]), m.devs.map((x) => x.id)]; };
+  const IN = 'In Prep to List', TJ = 'TJ New Dev';
+  check('a house ready to list: under Prep, its development gone from the list', show([h('1 Oak', 'a', 'Prep', IN)], [d('a', 1)]), [[['Prep', 1]], []]);
+  check('a house still being built: its development only', show([h('1 Oak', 'a', 'Prep', TJ)], [d('a', 1)]), [[], ['a']]);
+  check('a lot with one house for sale and one being built: the house, and the development for the other', show([h('1 Oak', 'a', 'Live', 'Active', 'House 1')], [d('a', 2)]), [[['Live', 1]], ['a']]);
+  check('a lot with both houses listings: two deals and no development', show([h('1 Oak', 'a', 'Live', 'Active', 'House 1'), h('2 Oak', 'a', 'Prep', IN, 'House 2')], [d('a', 2)]), [[['Prep', 1], ['Live', 1]], []]);
+  check('a building\'s unit still never shows; its development does', show([h('1 Tower', 'a', 'Live', 'Active', '205')], [d('a', 0)]), [[], ['a']]);
+  check('every house sold: the development stays, for nothing else shows it', show([h('1 Oak', 'a', 'Sold', 'Complete')], [d('a', 1)]), [[], ['a']]);
+}
+
 if (failures.length) {
   console.log(failures.map((f) => '  FAIL ' + f).join('\n'));
   console.log(`\n${pass} passed, ${failures.length} failed`);

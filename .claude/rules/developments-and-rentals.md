@@ -32,6 +32,7 @@ development is `homesListed`: `onceEach` takes it off the Overview and the New D
 Finished. Another state's listed home shows to an ops manager on the Overview only: ask `S.inState(job)` for "my state's listings". The Sunday email's building-work line is
 the one place a listed home's development still shows. On a two-home lot the pages link to each other (`lotHomes`). The completion date is the workspace's
 own, else the certificate of occupancy Asana has open, marked "From Asana". `node scripts/run-tests.js test-homes-once.js` walks one made-up book as each person.
+The office screens draw the same line (0079): `tv_board` sends a house development's home once it is a listing of its own, `assets/js/tv-reel.js` puts it in its stage, and the development leaves the screens' list while every one of its homes is a listing and one of them shows. A building's units are never on the screens.
 
 ## A building's units on the Overview
 A unit of a building (Casa Avenida, Le Rêve, Opus; never a house development's home) is a row of its own in the Overview's list, with the building's name on it. `buildJobs` marks it `unitOf` and, from the recorded last-seen day

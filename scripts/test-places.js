@@ -98,6 +98,8 @@ check('lostPitch: archived, pitched, never listed', [P.lostPitch(lost), P.lostPi
   P.lostPitch({ stage: 'Archived', stage_source: 'Matt', milestones: { pitchedOn: '2025-01-01', listedOn: { on: '2025-02-01' } } }),
   P.lostPitch({ stage: 'Archived', stage_source: 'Matt', milestones: { listedOn: { on: '2027-01-01', planned: true } } }),
   P.lostPitch({ stage: 'Sold', milestones: { pitchedOn: '2026-01-01' } })], [true, false, false, false, false]);
+check('pitchRemoved: a pitch whose task is gone from Asana, from the whole row or a short read; never a listing, nor a pitch lost', [P.pitchRemoved({ stage: 'Archived', stage_source: 'Asana', milestones: {}, asana: { gone: '2027-01-01' } }), P.pitchRemoved({ stage: 'Archived', stage_source: 'Asana', gone: '2027-01-01' }),
+  P.pitchRemoved({ stage: 'Archived', stage_source: 'Asana', milestones: {}, asana: {} }), P.pitchRemoved({ stage: 'Live', asana: { gone: '2027-01-01' } })], [true, true, false, false]);
 check('...and one Asana archived is a pitch lost with no date, or before its day; one that was listed never is', [P.lostPitch({ stage: 'Archived', stage_source: 'Asana', milestones: {} }), P.lostPitch({ stage: 'Archived', stageSource: 'Asana' }),
   P.lostPitch({ stage: 'Archived', stage_source: 'Asana', milestones: { pitchedOn: { on: '2099-01-05', planned: true } } }), P.lostPitch({ stage: 'Archived', stage_source: 'Asana', milestones: { listedOn: { on: '2026-01-05' } } })], [true, true, true, false]);
 const withLost = P.group([{ id: 'n', placeId: 'u', stage: 'Live', kind: 'sale' }], [{ id: 'n', place_id: 'u', stage: 'Live' }, lost, { id: 'o', place_id: 'u', stage: 'Sold' }]);

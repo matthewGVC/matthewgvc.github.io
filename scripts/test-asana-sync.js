@@ -1058,6 +1058,30 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     const gone = [pdJob(dPD, 'g-pd8m').stage, last(), pdJob(dPD, 'g-pd8m').asana.offWhy];
     await pdApply(dPD, [pdTask('g-pd8n', '18 Oak Ln, Rumson', 'Lead')]);
     check('PD a pitch added by mistake is archived in those words, and the same home added again is a new pitch', [gone, dPD.T.properties.length, pdJob(dPD, 'g-pd8n').stage, pdJob(dPD, 'g-pd8m').stage], [['Archived', 'Added by mistake', 'mistake'], 2, 'Pitch', 'Archived']); }
+  // Sale or Rental picked wrong on a pitch, put right in Asana: followed while it is a pitch, never into a home that has a live one of that kind, and never later
+  const RENTED = { fields: { 'Sale/Rent': 'For Rent' } };
+  dPD = pdDb();
+  await pdApply(dPD, [pdTask('g-pdk', '21 Oak Ln, Rumson', 'Lead')]);
+  { const was = pdJob(dPD, 'g-pdk').kind;
+    await pdApply(dPD, [pdTask('g-pdk', '21 Oak Ln, Rumson', 'Lead', RENTED)]);
+    const now = pdJob(dPD, 'g-pdk'), said = asanaNotes(dPD, now.id).filter(c => c.field === 'kind' && c.old_value).map(c => [c.old_value, c.new_value]);
+    await pdApply(dPD, [pdTask('g-pdk', '21 Oak Ln, Rumson', 'In Prep to List', RENTED)]);
+    await pdApply(dPD, [pdTask('g-pdk', '21 Oak Ln, Rumson', 'In Prep to List')]);
+    check('PD a pitch takes its Sale or Rental from Asana, said once, and a listing keeps the one it has', [was, now.kind, said, pdJob(dPD, 'g-pdk').kind, dPD.T.properties.length], ['sale', 'rental', [['sale', 'rental']], 'rental', 1]); }
+  dPD = pdDb();
+  await pdApply(dPD, [pdTask('g-pdk1', '22 Oak Ln, Rumson', 'Active', RENTED), pdTask('g-pdk2', '22 Oak Ln, Rumson', 'Lead')]);
+  await pdApply(dPD, [pdTask('g-pdk1', '22 Oak Ln, Rumson', 'Active', RENTED), pdTask('g-pdk2', '22 Oak Ln, Rumson', 'Lead', RENTED)]);
+  check('PD ...but never a second live rental at one home', dPD.T.properties.map(p => [p.stage, p.kind]).sort(), [['Live', 'rental'], ['Pitch', 'sale']]);
+  // a pitch's task marked a duplicate (or deleted: the same function): archived, in those words, and back when its task is
+  dPD = pdDb();
+  await pdApply(dPD, [pdTask('g-pdg', '23 Oak Ln, Rumson', 'Lead'), pdTask('g-pdh', '24 Oak Ln, Rumson', 'Active')]);
+  await pdApply(dPD, [pdTask('g-pdg', '[Duplicate] 23 Oak Ln, Rumson', 'Lead'), pdTask('g-pdh', '[Duplicate] 24 Oak Ln, Rumson', 'Active')]);
+  { const g = pdJob(dPD, 'g-pdg'), h = pdJob(dPD, 'g-pdh'), PL = require('../assets/js/places.js');
+    check('PD a pitch whose task is marked a duplicate leaves the lists, and is not called lost; a listing stays where it was', [g.stage, g.stage_source, !!g.asana.gone, PL.pitchRemoved(g), PL.mistaken(g), h.stage, !!h.asana.gone,
+      asanaNotes(dPD, g.id).filter(c => c.field === 'stage').slice(-1).map(c => [c.old_value, c.new_value, c.note])], ['Archived', 'Asana', true, true, false, 'Live', true, [['Pitch', 'Archived', 'Its Asana task is gone']]]);
+    await pdApply(dPD, [pdTask('g-pdg', '23 Oak Ln, Rumson', 'Lead')]);
+    const back = pdJob(dPD, 'g-pdg');
+    check('PD ...and the same pitch is back when its task is', [dPD.T.properties.length, back.stage, !!(back.asana || {}).gone], [2, 'Pitch', false]); }
   dPD = pdDb({ properties: [deal('p-pd8b', 'g-pd8b', { address: '8 Oak Ln', city: 'Rumson' }, { stage: 'Archived', stage_source: 'Matt' }), deal('p-pd8c', 'g-pd8c', { address: '6 Oak Ln', city: 'Rumson' }, { stage: 'Live', stage_source: 'Asana' })] });
   { const d = pdDb({ properties: [deal('p-pd8p', 'g-pd8p', { address: '4 Oak Ln', city: 'Rumson' }, { stage: 'Prep' })] });
     await pdApply(d, [pdTask('g-pd8p', '4 Oak Ln, Rumson', 'Lead', { section: 'Leads' })]);

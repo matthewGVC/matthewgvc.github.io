@@ -913,6 +913,12 @@ function part(n) {
     if (process.env.SHOTS) for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/pitch-no-person-' + w + '.png', fullPage: true }); }
     await t.ctx.close();
 
+    // Asana had a task for the home already: that one is used, and the page never says the typed day is on it
+    await go(); await startForm(p); await p.fill('#apPitchOn', SOON); await p.click('#apGo'); await p.waitForSelector('#apSteps');
+    Object.assign(t.T.folder_requests[0], { status: 'done', step: 'listing', listing_id: 'N1', result: { usedTask: true } }); await p.waitForSelector('#apListing');
+    check('pitch: a task that was there is used: says so and what to check, and not that the day is set', [await text(p, '#apUsed'), await p.$('#apPitchDay')], ['Asana already had a task for this home, so that one was used. Nothing you typed was put on that task: check its agent and its pitch date on its page.', null]);
+    await t.ctx.close();
+
     // no answer from Asana
     await go(); await startForm(p); await p.click('#apGo'); await p.waitForSelector('#apSteps');
     Object.assign(t.T.folder_requests[0], { status: 'failed', step: 'sending', message: 'The Asana task may have been made. Check Asana before trying again.' }); await p.waitForSelector('#apSteps [data-unknown]');

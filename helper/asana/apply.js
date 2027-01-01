@@ -328,8 +328,9 @@ async function writeRun(o, sr, out, now) {
       return false;
     }
   }
-  const markGone = (p, why) => save('properties', p, { asana: Object.assign({}, p.asana || {}, { gone: now }) },
-    [log({ property_id: p.id }, null, null, null, 'Asana task gone (' + why + ')')]);
+  // a pitch is only its task: with that gone it is archived too, never called lost (places.js, pitchRemoved), and a task that comes back brings it back (updateListing)
+  const markGone = (p, why) => save('properties', p, Object.assign({ asana: Object.assign({}, p.asana || {}, { gone: now }) }, p.stage === 'Pitch' ? { stage: 'Archived', stage_source: 'Asana' } : {}),
+    [log({ property_id: p.id }, null, null, null, 'Asana task gone (' + why + ')')].concat(p.stage === 'Pitch' ? [log({ property_id: p.id }, 'stage', 'Pitch', 'Archived', 'Its Asana task is gone')] : []));
   /* a development: one update; a version conflict reads the row again and builds the patch once more */
   async function saveDev(dev, build) {
     for (let i = 0; i < 2; i++) {
@@ -622,6 +623,12 @@ async function writeRun(o, sr, out, now) {
       patch.stage = stage; patch.stage_source = 'Asana';
       changes.push(log(own, 'stage', p.stage || null, stage));
     } else if (link && p.stage === stage && p.stage_source !== 'Asana') patch.stage_source = 'Asana';
+
+    // Sale or Rental put right in Asana while it is still a pitch (nothing is made from it yet): followed, unless that home has a live one of that kind
+    const kind = p.stage === 'Pitch' && stage === 'Pitch' && p.side !== 'buy' ? MAP.factsOf(t).kind : null;
+    if (kind && kind !== (p.kind || 'sale') && !props.some(x => x.id !== p.id && x.side !== 'buy' && (x.kind || 'sale') === kind && GP.LIVE.indexOf(x.stage) !== -1 && x.place_id && x.place_id === p.place_id)) {
+      patch.kind = kind; changes.push(log(own, 'kind', p.kind || 'sale', kind));
+    }
 
     // facts: values typed before v2 have no record yet; DE's own become DE's, the rest only fill gaps (D79)
     let facts = core.facts || {};

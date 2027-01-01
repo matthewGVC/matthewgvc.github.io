@@ -435,7 +435,9 @@
     var open = ASK.open(req), failed = req.status === 'failed', made = madeListing(), states = FR.stepStates(req), tail = '';
     if (open && !slow) tail += '<p class="ap-note" id="apLeave">' + esc(LEAVE) + '</p>';
     var pitch = FR.isPitch(req), what = pitch ? 'pitch' : 'listing';
-    if (pitch && req.pitch_on) tail += '<p class="ap-note" id="apPitchDay">' + esc('Pitch date: ' + GVC_ASANA_FIX.words(req.pitch_on) + '.') + '</p>';
+    var used = made && ASK.result(req).usedTask;
+    if (used) tail += '<p class="ap-note" id="apUsed">' + esc('Asana already had a task for this home, so that one was used. Nothing you typed was put on that task: check its agent' + (pitch ? ' and its pitch date' : '') + ' on its page.') + '</p>';
+    if (pitch && req.pitch_on && !used) tail += '<p class="ap-note" id="apPitchDay">' + esc('Pitch date: ' + GVC_ASANA_FIX.words(req.pitch_on) + '.') + '</p>';
     var after = made && !pitch ? MK.startWords(req.market, req.type).after : '', left = made && ASK.result(req).townLeftOut;
     if (after) tail += '<p class="ap-note" id="apDoneNote">' + esc(after) + '</p>';
     if (left) tail += '<p class="ap-note" id="apTownLeft">' + esc('Asana\'s City/Hood list has no ' + left + ', so it was left blank. Add it in Asana.') + '</p>';

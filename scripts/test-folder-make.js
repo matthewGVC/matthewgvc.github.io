@@ -211,7 +211,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     for (const [what, list, req, msg] of cases) {
       const root = drive(list), T = baseTables(), before = tree(root);
       const r = await run(root, T, req);
-      check('blocked: ' + what + ': nothing is made', [r.req.status, msg.test(r.req.message || ''), newOnes(before, tree(root))], ['failed', true, []]);
+      check('blocked: ' + what + ': nothing is made', [r.req.status, msg.test(r.req.message || ''), newOnes(before, tree(root)), /Ask Matt to link/.test(r.req.message || '')], ['failed', true, [], false]);
     }
     // a New York hit blocks a non-NYC request, and says so
     const root = drive([NYB + '/3 Misfiled Lane NJ', NJR + '/Brielle/1 Seed Ln']), T = baseTables(), before = tree(root);
@@ -366,6 +366,10 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     const root = drive(), T = baseTables();
     T.properties.push(NJdeal({ market: 'FL', drive_folder: 'GVC - Florida/Resale/Old', folder_state: 'broken', label: '9 Palm Way' }));
     const r = await run(root, T, { market: 'FL', address: '9 Palm Way', property_id: 'p1' });
+    const r4 = drive([FLR + '/9 Palm Way/Photos', 'file:' + FLR + '/9 Palm Way/Notes.txt']), T4 = baseTables();
+    T4.properties.push(NJdeal({ market: 'FL', stage: 'Pitch', label: '9 Palm Way' }));
+    const q4 = await run(r4, T4, { market: 'FL', address: '9 Palm Way', property_id: 'p1' });
+    check('a pitch whose home has a folder with files: it says what to do next', [q4.req.status, q4.req.message], ['failed', 'There\'s already a folder here: ' + FLR + '/9 Palm Way. Nothing was made. Ask Matt to link that folder to this page.']);
     check('a broken deal is linked to the new folder', [r.req.status, T.properties[0].drive_folder, T.properties[0].folder_state, T.changes[0].old_value], ['done', FLR + '/9 Palm Way', 'linked', 'GVC - Florida/Resale/Old']);
   }
   {
@@ -971,7 +975,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const prior = x => Object.assign({ id: 'old1', market: 'NYC', address: '1 Test St', unit: '4A', type: 'resale', status: 'failed', step: 'task', task_gid: 'gold', start_listing: true, asked_at: '2026-12-10T10:00:00Z' }, x || {});
       const T = tables(), fake = asanaFake({ tasks: { gold: { gid: 'gold', custom_fields: [] } } }); T.folder_requests.push(prior());
       const r = await go(REQ(), T, fake);
-      check('adopt: an earlier request\'s task is taken (never a second one): the task is saved on this row, then folder, sync, link, done', [r.req.status, r.req.task_gid, fake.posts().length, r.req.listing_id], ['done', 'gold', 0, 'new-gold']);
+      check('adopt: an earlier request\'s task is taken (never a second one): the task is saved on this row, then folder, sync, link, done', [r.req.status, r.req.task_gid, fake.posts().length, r.req.listing_id, r.req.result.usedTask], ['done', 'gold', 0, 'new-gold', true]);
       const T2 = tables(), f2 = asanaFake({ tasks: { gold: { gid: 'gold', custom_fields: [] } } }); T2.folder_requests.push(prior({ status: 'done', step: 'listing' }));
       T2.properties.push({ id: 'oldp', market: 'NYC', asana_gid: 'gold', place_id: 'pl-old', side: 'list', stage: 'Sold', kind: 'sale', address: '1 Test St', unit: '4A', city: null, drive_folder: null });
       const r2 = await go(REQ(), T2, f2);
@@ -1035,7 +1039,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const ct = x => Object.assign({ gid: 'ct1', name: '1 Test St - 4A', section: 'Active', fields: { 'Deal Side': 'List Side', 'Listing Status': 'Active', 'Sale/Rent': 'For Sale' }, modified_at: '2026-12-19T10:00:00Z', property_id: null, ignored: false, kind: 'listing', project_gid: 'PRJ-NYC' }, x || {});
       const T = tables(), fake = asanaFake(); T.asana_tasks.push(ct());
       const r = await go(REQ(), T, fake);
-      check('cache: a live task at this address and unit that is no listing yet is adopted (not read again from Asana, not made again)', [r.req.status, r.req.task_gid, fake.posts().length, fake.taskReads().length], ['done', 'ct1', 0, 0]);
+      check('cache: a live task at this address and unit that is no listing yet is adopted (not read again from Asana, not made again)', [r.req.status, r.req.task_gid, fake.posts().length, fake.taskReads().length, r.req.result.usedTask], ['done', 'ct1', 0, 0, true]);
       for (const [what, x] of [['a closed-stage task', { fields: { 'Deal Side': 'List Side', 'Listing Status': 'Sold', 'Sale/Rent': 'For Sale' }, section: 'Sold' }], ['a buy-side task', { fields: { 'Deal Side': 'Buy Side', 'Listing Status': 'Active', 'Sale/Rent': 'For Sale' } }],
         ['a rental task for a sale', { name: '1 Test St - 4A (Rental)' }], ['a task another listing already holds', { property_id: 'p9' }], ['a task of another unit', { name: '1 Test St - 9Z' }], ['a task with no sale or rent', { fields: { 'Deal Side': 'List Side', 'Listing Status': 'Active' } }], ['a task in another project', { project_gid: 'PRJ-NJ' }], ['a task marked as a duplicate', { name: '1 Test St - 4A, [Duplicate]' }]]) {
         const T2 = tables(), f2 = asanaFake(); T2.asana_tasks.push(ct(x));

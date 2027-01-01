@@ -14,7 +14,7 @@ At the foot of Marketing's Photos and Video rows. Nobody types a shoot's day and
   checklist was made. Only the day and the kind are ever shown: no time, title, place or person, and never an event with no listing, so a
   personal event can't get through. A past one "was on the calendar": the calendar can't prove it took place. When a title is in doubt it
   isn't a shoot; change the word lists there, with a line in `scripts/test-shoots.js`.
-- **Footage, a note, and who OK'd the video on which day** are `job_video` (0082), one row a listing, written only through `set_job_video()`.
+- **Footage, a note, and who OK'd the video on which day** are `job_video` (0081), one row a listing, written only through `set_job_video()`.
   What it said before each change is kept in `job_video_changes`, which the owner and the desktop app read. Nothing goes to Asana and nobody is told.
 - **Who writes:** the owner, admins, marketing, ops in their own markets, and the listing's own agents. `may_note_video()` and `mayNoteVideo()` in
   `who-sees.js` are one rule: change both. Everyone who can open the listing reads it, so the form says no door codes or client names.

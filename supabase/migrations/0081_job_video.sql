@@ -1,5 +1,5 @@
 -- ============================================================
--- 0082 (a placeholder until go-live): THE SHOOT AND VIDEO LINE ON A LISTING
+-- 0081 (a placeholder until go-live): THE SHOOT AND VIDEO LINE ON A LISTING
 --
 --   job_video          one row a listing: where the raw footage is, a note, and who OK'd the video on which day. A record: no stage
 --                      waits on it, nobody is told, nothing goes to Asana. The shoot's day is the calendar's, never kept here
@@ -7,7 +7,7 @@
 --   may_note_video()   the owner, admins and marketing; ops in their own markets; the listing's own agents, on a listing they can open
 --   set_job_video()    the only way in. → { ok, row }; not ok: somebody changed it since the page read it, and row is how it stands
 --
--- Safe to run more than once. The way back is supabase/undo/0082_undo.sql. Back up first (node helper/backup.js).
+-- Safe to run more than once. The way back is supabase/undo/0081_undo.sql. Back up first (node helper/backup.js).
 -- ============================================================
 
 create table if not exists public.job_video (
@@ -24,7 +24,7 @@ create table if not exists public.job_video (
   updated_at   timestamptz not null default clock_timestamp(),
   check ((ok_by is null) = (ok_on is null))
 );
-comment on table public.job_video is 'Where a listing''s raw footage is, a note, and who OK''d its video (0082). Written through set_job_video() only.';
+comment on table public.job_video is 'Where a listing''s raw footage is, a note, and who OK''d its video (0081). Written through set_job_video() only.';
 create table if not exists public.job_video_changes (
   id           bigint generated always as identity primary key,
   property_id  uuid not null references public.properties(id) on delete cascade,
@@ -32,7 +32,7 @@ create table if not exists public.job_video_changes (
   by_user      uuid not null,
   changed_at   timestamptz not null default clock_timestamp()
 );
-comment on table public.job_video_changes is 'What job_video said before each change (0082).';
+comment on table public.job_video_changes is 'What job_video said before each change (0081).';
 create index if not exists job_video_changes_listing on public.job_video_changes (property_id, changed_at desc);
 
 alter table public.job_video enable row level security;

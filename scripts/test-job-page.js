@@ -5711,7 +5711,8 @@ function part(n) {
       row.scan.pieces.showsheet[0].modified = iso(NOW - 30 * 864e5);
       r.changes.push({ id: 'cp', property_id: 'p1', at: iso(NOW - 3 * 864e5), field: 'price', old_value: 2400000, new_value: 2250000, source: 'DE' });
       row.milestones = Object.assign({}, row.milestones, { listedOn: ymd(NOW - 40 * 864e5) }); r.asana_tasks = [{ gid: 'po1', property_id: 'p1', kind: 'post', name: 'Just Listed', completed_at: iso(NOW - 10 * 864e5), fields: {} }]; return r; };
-    const go = async (m, rows, o) => { const x = await open(browser, Object.assign({ path: LISTING, rows, members: m ? [m] : undefined }, o || {})); await settle(x.page); return x; };
+    // firstVisit: the page as a person meets it, every row shut (the other sections open everything first)
+    const go = async (m, rows, o) => { const x = await open(browser, Object.assign({ path: LISTING, rows, firstVisit: true, members: m ? [m] : undefined }, o || {})); await settle(x.page); return x; };
     const lines = q => q.$$eval('#oldPrice li', e => e.map(l => l.textContent.replace(/\d+ [A-Z][a-z]{2}( \d{4})?/g, 'DAY'))), acts = q => q.$$eval('#oldPrice li button', e => e.map(b => b.dataset.oldpriceRow ? 'row ' + b.dataset.oldpriceRow : 'ask ' + b.dataset.oldpriceAsk));
     const LINES = ['Brochure, made DAYUpdate', 'Showsheet, saved DAY. We can\'t read its price.Look at it'];
     let x = await go(null, cut()), q = x.page;

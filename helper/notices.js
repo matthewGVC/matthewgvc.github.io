@@ -17,13 +17,16 @@
      holding(db)                     true while the app's own work is stopped, looked at once a minute
 
    How many: the task's followers, the most a change could tell. Nobody has proved which changes make Asana tell a follower. A project's: its members.
-   A date moved on a step adds the followers of the steps waiting on it. STEPS is added where Asana's own rules make a checklist for others.
+   A date moved on a step adds the followers of the steps waiting on it. STEPS, PREP or NEW is added where Asana's own rules make a checklist for others.
    EXCEPT is the one exception, a development's template, copied in one press: change it here and nowhere else.
    Presses and emails go to the app's log, never to the database, and no name is ever written down. */
 'use strict';
 
 const LIMIT = 50;
-const STEPS = 20;                                   // the longest checklist one of Asana's rules was seen to add (New York, In Prep to List)
+const STEPS = 20;                                   // a deal's checklist: 14 steps at most were seen (New York, In Contract), one person each, nothing under them
+const PREP = 38;                                    // In Prep to List, the most it was seen to tell (New York, 2026-12-11): 20 steps with one person each, 5 more people on the
+                                                    // photo step, and 13 smaller steps under four of them. New Jersey's was 34 (16, 5 and 13; 2026-10-19)
+const NEW = PREP + 7;                               // a new task: the same, and the 7 people its state's own rule or the form puts on it
 const EXCEPT = { 'start a development': true };     // false: that press is refused like any other over the limit
 const EXCEPT_MOST = 156;                            // the most one copy of a template could tell, counted from four developments
 const LOOK_MS = 60000;
@@ -175,4 +178,4 @@ const reader = cfg => { const call = require('./asana-write.js').folderCaller(cf
 /* the same call with a `tells`; a test's plain function goes as it is */
 const telling = (call, t) => (call && typeof call.telling === 'function' ? call.telling(t) : call);
 
-module.exports = { LIMIT, STEPS, EXCEPT, EXCEPT_MOST, press, refusedPress, app, proof, whole, fit, chunk, people, told, reader, take, holding, openStop, telling, NOBODY, state };
+module.exports = { LIMIT, STEPS, PREP, NEW, EXCEPT, EXCEPT_MOST, press, refusedPress, app, proof, whole, fit, chunk, people, told, reader, take, holding, openStop, telling, NOBODY, state };

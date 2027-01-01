@@ -297,6 +297,13 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
       [['Off market', 'Accepted offer', '', 7, null].map(v => 'offFrom' in snapshotOf(task('🪦 Graveyard'), withFrom(ago(60), v), T0)), 'offFrom' in snapshotOf(task('🪦 Graveyard'), { offFrom: 'Live' }, T0)], [Array(5).fill(false), false]);
     check('offFrom: the snapshot\'s other keys are as before', Object.keys(snapshotOf(task('🪦 Graveyard'), withFrom(ago(60), 'Live'), T0)).filter(k => !/^off/.test(k)), Object.keys(bare));
 
+    /* leftNewDevAt: when a new house's task was first read out of TJ New Dev, whoever moved it */
+    { const TJ = '🏗️TJ New Dev', IN = '🛠️ In Prep to List', mk = (section, at, over) => Object.assign({ gid: 'tw', section }, at ? { leftNewDevAt: at } : {}, over || {}), read = (sec, prev, t) => snapshotOf(task(sec), prev, t === undefined ? T0 : t).leftNewDevAt, W = new Date(T0).toISOString(), OLD = ago(5000);
+      check('leftNewDevAt: set on the read that finds it gone, and the same on every read after', [read(IN, mk(TJ)), read(IN, mk(IN, OLD)), read('', mk(IN, OLD))], [W, OLD, OLD]);
+      check('leftNewDevAt: a read with no section between the two loses nothing, and its mark goes once the section is back', (() => { const b = snapshotOf(task(''), mk(TJ), T0), c = snapshotOf(task(''), b, T0), d = snapshotOf(task(IN), c, T0), e = snapshotOf(task(TJ), c, T0); return [b.wasNewDev, c.wasNewDev, d.leftNewDevAt, d.wasNewDev, e.leftNewDevAt, e.wasNewDev]; })(), [true, true, W, undefined, undefined, undefined]);
+      check('leftNewDevAt: dropped once it goes on the market, and never given to one that went there straight', [read('🟢 Active', mk(IN, OLD)), read('🟢 Active', mk(TJ)), read(IN, mk('🟢 Active'))], Array(3).fill(undefined));
+      check('leftNewDevAt: none while it is there, for one never there, on a read with no section, or for another task; gone again once it is back', [read(TJ, mk(TJ)), read(IN, mk(IN)), read('', mk(TJ)), read(IN, mk(TJ, null, { gid: 'other' })), read(TJ, mk(IN, OLD)), read(IN, undefined)], Array(6).fill(undefined)); }
+
     /* relistAt (R11b): the workspace itself sent this listing from Active back to In Prep to be relisted */
     { const mk = (at, over) => Object.assign({ gid: 'tw', relistAt: at }, over || {}), at = (sec, m, over) => snapshotOf(task(sec), mk(ago(m), over), T0).relistAt;
       check('relistAt: kept in In Prep to List (emoji and all) however old, and on a read with no section', ['🛠️ In Prep to List', 'In Prep to List', '', null, undefined].map(s => at(s, 60 * 24 * 40)), Array(5).fill(ago(60 * 24 * 40)));
@@ -387,6 +394,7 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   // new developments (2026-12): the hint fills the milestone itself, from Asana, and is no longer a suggestion
   const lc = (db3.T.dev_projects[0].milestones || {}).landClosed || {};
   check('land row: Land closed filled from Asana with its Closing date', [lc.done, lc.on, lc.source, lc.auto, lc.asanaGid, hints.filter(h => h.key === 'landClosed').length], [true, '2026-06-30', 'Asana', true, '9000000000211', 0]);
+  check('land row: the purchase\'s task is never named', /the land purchase's closing date/.test(JSON.stringify(lc)) && !/land row/.test(JSON.stringify([db3.T.dev_projects, db3.T.changes])), true);
   check('land row: the fill is logged once, in plain words', db3.T.changes.filter(c => c.dev_project_id === 'dev1' && c.field === 'milestones').map(c => [c.source, /^Land closed: Filled from Asana/.test(c.note)]).filter(x => x[1]).length >= 1, true);
   const nDev = db3.T.changes.length;
   await applyRun({ client: db3, run: await read(world()), now: NOW });

@@ -15,7 +15,7 @@
      section   the section to move the task to, written as asana-map.js's norm() writes it (lower case, emoji dropped)
      from      the stored stages (properties.stage; Active is stored as 'Live') the move is allowed from
      to        the stored stage the move ends in, once the next read brings it back
-     group     'forward' (on the market, offer accepted, signed, closed, all done), 'off' (the three reasons), 'prep' (Active back to In Prep to be relisted), 'back' (the two ways back), 'fell' (a deal that fell through) or 'pitch' (how a pitch ended)
+     group     'house' (a new house that is ready to list, and its way back), 'forward' (on the market, offer accepted, signed, closed, all done), 'off' (the three reasons), 'prep' (Active back to In Prep to be relisted), 'back' (the two ways back), 'fell' (a deal that fell through) or 'pitch' (how a pitch ended)
      loud      true when Asana will email people (it rebuilds a checklist): the switch word 'on+back' is needed, and one
                loud move at a time per listing
      fromSection  (a bring-back, 'to-prep' and the pitch's two) the task must be in this section in Asana too; a status can lag a section move
@@ -36,12 +36,15 @@
    writes none. They go through ask_forward(), not ask_stage(), and need a switch row of their own beside the market's, FORWARD_KIND, which only an app
    that can make them writes: ask isOn(detail, move) and forwardOn(row, market, now) both. `needs` is the section the stored listing must be in for
    'finished' to be offered at all (a sale or a rental long closed has nothing to finish): pass the section to movesFrom.
+   A new house (group 'house'): 'ready-to-list' takes its one task out of TJ New Dev, 'still-building' puts it back. New Jersey only, and only a house that
+   belongs to a development. Both start and end at In Prep, so a page reads the SECTION to know that one has landed, and movesFrom never names them: ask
+   houseMove(row, isHouse), isHouse meaning a development names this listing as its house (its row may not say so itself). They go through ask_house() (0079).
    ASANA_ONLY are the stages where the control may not be drawn (the switch is not on+back, the task is complete, or a bring-back is
    not offered), so the job page may show a quiet line saying to do it in Asana.
 
    Not every home is moved from here (New Jersey and Florida; ask_stage() and the desktop app hold the same two tests):
      beingBuilt(row)   a development's house that isn't ready to list: its task is in Asana's TJ New Dev section, or it is at In Prep in a
-                       New Jersey development with no section stored. A person moves it to In Prep to List in Asana.
+                       New Jersey development with no section stored. Its one move is 'ready-to-list'.
      onPipeline(row)   its one task is on Jonathan's ND Pipeline too, where another rule could react. PIPELINE_HELD names those tasks for the
                        page (the database and the desktop app read dev_pipeline itself), until the switch row PIPELINE_KIND is on.
    switchKind(market) names a market's own switch row in sync_state; a market with none is never on.
@@ -81,10 +84,12 @@
     'won':        { section: 'in prep to list', from: ['Pitch'], fromSection: ['leads'], to: 'Prep', group: 'pitch', loud: true },
     'pitch-lost': { section: 'graveyard', from: ['Pitch'], fromSection: ['leads'], to: 'Off market', group: 'pitch', loud: false },   // the sync then keeps it as Archived, "Pitch lost"
     'pitch-mistake': { section: 'graveyard', from: ['Pitch'], fromSection: ['leads'], to: 'Off market', group: 'pitch', loud: false },   // the same move; Archived, "Added by mistake"
+    'ready-to-list':  { section: 'in prep to list', from: ['Prep'], fromSection: ['tj new dev'], to: 'Prep', group: 'house', loud: true },
+    'still-building': { section: 'tj new dev', from: ['Prep'], fromSection: ['in prep to list'], to: 'Prep', group: 'house', loud: true },   // the way back: the steps Asana added stay
     'pitch-back': { section: 'leads', from: ['Archived'], fromSection: ['graveyard'], to: 'Pitch', group: 'back', loud: true }   // only one Asana archived (backPitch, below)
   };
   /* the order the menu lists them in */
-  var ORDER = ['go-active', 'offer-in', 'signed', 'closed-done', 'closed-open', 'finished', 'lost', 'withdrawn', 'paused', 'to-prep', 'back-active', 'back-prep', 'deal-fell-through', 'won', 'pitch-lost', 'pitch-mistake', 'pitch-back'];
+  var ORDER = ['go-active', 'offer-in', 'signed', 'closed-done', 'closed-open', 'finished', 'lost', 'withdrawn', 'paused', 'to-prep', 'back-active', 'back-prep', 'deal-fell-through', 'won', 'pitch-lost', 'pitch-mistake', 'pitch-back', 'ready-to-list', 'still-building'];
   /* the stages where the control may not be there, so the quiet line may show (the job page) */
   var ASANA_ONLY = ['Off market', 'Accepted offer', 'In contract'];
 
@@ -97,7 +102,7 @@
   }
   /* the moves a listing at this stored stage (and, for 'finished', in this stored section) is offered, in menu order */
   function movesFrom(stage, section) {
-    return ORDER.filter(function (k) { return allowedFrom(k, stage) && (!MOVES[k].needs || MOVES[k].needs.test(String(section || ''))); });
+    return ORDER.filter(function (k) { return MOVES[k].group !== 'house' && allowedFrom(k, stage) && (!MOVES[k].needs || MOVES[k].needs.test(String(section || ''))); });
   }
   /* the stored stages a move may end in: a closed rental is Rented, a closed sale Sold */
   function endsIn(move) { var m = of(move); return !m ? [] : m.to === 'Sold' ? ['Sold', 'Rented'] : [m.to]; }
@@ -120,6 +125,14 @@
     if (!elsewhere(row)) return false;
     var s = (row.asana && row.asana.section) || '';
     return /TJ New Dev/i.test(s) || (!s && row.market === 'NJ' && row.stage === 'Prep' && !!row.dev_project_id);
+  }
+  /* a house in a New Jersey development, ours to sell and still at In Prep: may it make a house's move at all? */
+  function houseOk(row, isHouse) { return !!row && row.market === 'NJ' && row.side !== 'buy' && row.stage === 'Prep' && !!(row.dev_project_id || isHouse); }
+  /* the one it may make from the section stored now, or null. A blank section is never guessed at. The way back is only for one that came from TJ New Dev and
+     hasn't left In Prep since (leftNewDevAt, helper/asana/apply.js): a home that was for sale and is being relisted is no house being built */
+  function houseMove(row, isHouse) {
+    var s = String((row && row.asana && row.asana.section) || '');
+    return !houseOk(row, isHouse) ? null : /TJ New Dev/i.test(s) ? 'ready-to-list' : /In Prep to List/i.test(s) && row.asana.leftNewDevAt ? 'still-building' : null;
   }
   /* listings whose task is also a line of the new development pipeline, by the task's number */
   var PIPELINE_HELD = { '1212670906141693': '619-bradley' };
@@ -149,5 +162,5 @@
 
   return { MOVES: MOVES, ORDER: ORDER, ASANA_ONLY: ASANA_ONLY, ON: ON, ON_LOUD: ON_LOUD, of: of, allowedFrom: allowedFrom, movesFrom: movesFrom, endsIn: endsIn, MOVE_DATES: MOVE_DATES, dateField: dateField, dateOf: dateOf, isOn: isOn,
     FORWARD_KIND: FORWARD_KIND, forwardOn: forwardOn,
-    switchKind: switchKind, PIPELINE_KIND: PIPELINE_KIND, PREP_KIND: PREP_KIND, prepOn: prepOn, beingBuilt: beingBuilt, PIPELINE_HELD: PIPELINE_HELD, onPipeline: onPipeline };
+    switchKind: switchKind, PIPELINE_KIND: PIPELINE_KIND, PREP_KIND: PREP_KIND, prepOn: prepOn, beingBuilt: beingBuilt, houseOk: houseOk, houseMove: houseMove, PIPELINE_HELD: PIPELINE_HELD, onPipeline: onPipeline };
 });

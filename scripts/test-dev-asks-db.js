@@ -125,6 +125,7 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   const left = async () => [(await sup("select count(*)::int n from information_schema.tables where table_name = 'dev_asks'"))[0].n, (await sup("select count(*)::int n from pg_proc where proname in ('ask_dev', 'dev_ask_day')"))[0].n, (await sup("select count(*)::int n from public.sync_state where kind = 'dev-asks'"))[0].n];
   const body = async () => (await sup("select prosrc from pg_proc where proname = 'helper_look'"))[0].prosrc.replace(/\r/g, '');
   const src = async () => (await sup("select prosrc from pg_proc where proname = 'ask_dev'"))[0].prosrc.replace(/\r/g, ''), T81 = files.find(f => /_dev_ask_town\.sql$/.test(f)), U81 = read(path.join(__dirname, '../supabase/undo/' + T81.slice(0, 4) + '_undo.sql'));
+  await db.exec(read(path.join(DIR, T81)));   // on its own: 0099 has the newest ask_dev (test-dev-seen-db.js)
   const withTown = await src(); await db.exec(U81); await db.exec(U81); const without = await src(); await db.exec(SQL); check('the town\'s undo puts back the first one, word for word', [without === await src(), without === withTown], [true, false]);
   await db.exec(read(path.join(DIR, T81))); await db.exec(read(path.join(DIR, T81))); check('...and it goes on again, twice', await src() === withTown, true);
   await db.exec(UNDO); await db.exec(UNDO); const undone = await body(); check('the undo, twice', [await left(), await look()], [[0, 0, 0], false]);

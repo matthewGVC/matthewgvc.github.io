@@ -99,3 +99,15 @@ A move forward or back needs Asana's section to allow it as well as its Listing 
 **A price emptied in Asana goes here too** (`takeBack` in `assets/js/job-facts.js`, called in `helper/asana/apply.js`): at the next update, Elliman's price shows if it has one, else none. Only Asana's own price, and only where the same task held one before; other facts keep their last value.
 
 **A task marked [Duplicate] in Asana is never written to.** Every writer asks the task itself just before it sends, and refuses: stage moves (`writeStage`), dates and the other facts, the address, prices, assigning, comments, the Drive link, the folder step and a development's ticks (its dates, new steps and pipeline line, in `helper/dev-asks.js`, don't look yet, 2027-01-01). The database refuses a stage move too (0094, one trigger for `ask_stage`, `ask_forward` and `ask_house`), and a listing's page takes the control away and says why. A new writer needs the same look (`LINK.isDuplicate(task.name)`).
+
+### A development's land and company steps, in the database (0099)
+An agent ("team") and the shared sign-in can't read `dev_projects`. `GVC_PROPS.call` (`assets/js/property-library.js`, `devsFor`) sends their reads to the view
+`dev_projects_seen`: the same columns, with the steps for buying the land and setting up the company left out of the schedule, the short list, what comes next,
+the milestones and the history. A page asks for `/rest/v1/dev_projects?...` as before; a read that asks for a development inside another table
+(`select=*,dev_projects(slug)`) comes back without it for those two, so ask for it in a read of its own.
+- The rule is in two places, `withoutLand` in `assets/js/who-sees.js` and `land_steps()` in the database: change both together. `node scripts/test-dev-seen-db.js`
+  runs the same schedules through both, and fails while the view lacks a column the table has.
+- A rule or a function that looks a development up as the person asking finds none for an agent: use `dev_keys()` (ids only) or the view.
+- Running an older migration again (0005, 0036, 0041, 0051, 0058, 0082) undoes part of it: run 0099 after it.
+- TJ's page (`site_board()`) leaves out the company set-up steps (LLC, bank account, checks) and what is under them, as well as the money words. Our call, not
+  Matt's (2027-01-01). A step that names the HUD stays there: the one that has the power and the meter taken out does.

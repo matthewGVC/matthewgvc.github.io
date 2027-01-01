@@ -73,7 +73,7 @@ const UNCONFIRMED = ['tvfake'];
   }
 
   // 0058 and 0059 narrow what an agent reads and who writes what, which would hide the rows these checks look at: test-locks-db.js and test-rules-db.js run them, on top of every file here
-  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && !/^005[89]_|_(folder_requests_by_state|showings_for_suggested)\.sql$/.test(f)).sort();   // these two need 0058's my_markets(): test-folder-reads-db.js, test-showings-db.js
+  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && !/^005[89]_|_(folder_requests_by_state|showings_for_suggested|development_steps_seen)\.sql$/.test(f)).sort();   // these three need 0058's my_markets(): test-folder-reads-db.js, test-showings-db.js, test-dev-seen-db.js
   const old = files.filter(f => f.slice(0, 4) <= '0003');
   const fresh = files.filter(f => f.slice(0, 4) > '0003' && f.slice(0, 4) <= UPTO);
   const F99 = files.find(f => /^\d{4}_review_hardening\.sql$/.test(f));

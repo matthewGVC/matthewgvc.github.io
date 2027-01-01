@@ -80,6 +80,7 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   const left = async () => [(await sup("select count(*)::int n from information_schema.columns where table_name = 'asana_writes' and column_name = 'dev_project_id'"))[0].n, (await sup("select is_nullable v from information_schema.columns where table_name = 'asana_writes' and column_name = 'property_id'"))[0].v,
     (await sup("select count(*)::int n from pg_proc where proname in ('ask_step', 'undo_step', 'queue_folder_step', 'may_tick')"))[0].n, (await sup('select count(*)::int n from public.asana_writes where property_id = $1', [h]))[0].n];
   const rule = async () => (await sup("select qual from pg_policies where tablename = 'asana_writes' and policyname = 'agents read their own'"))[0].qual;
+  await db.exec(read(path.join(__dirname, '../supabase/undo/' + files.find(f => /_development_steps_seen\.sql$/.test(f)).slice(0, 4) + '_undo.sql')));   // the newer one goes back first: its rule reads a column of this one
   await db.exec(UNDO); await db.exec(UNDO); check('the undo, twice: nothing of it left, a listing\'s rows kept', await left(), [0, 'NO', 0, 2]);
   const undone = await rule(); await db.exec(read(path.join(DIR, files.find(x => x.startsWith('0058_'))))); check('...and the agents\' rule is 0058\'s', undone === await rule(), true);
   await db.exec(SQL); await db.exec(SQL); check('and the file goes on again, twice', await left(), [1, 'YES', 4, 2]);

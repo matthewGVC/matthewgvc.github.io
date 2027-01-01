@@ -476,6 +476,10 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     check('someone saved the listing meanwhile: read again and taken at once, their change kept', [await one(db, '7 Made Up'), P(db, 'p1').core.beds], [['7 Made Up', '7 Made Up', null, [], 'w1'], 3]);
     db = world([row(['7 Made Up', ''])]); const up2 = db.update; lose = 2;
     db.update = async (t, m, x, o) => { if (t === 'properties' && lose) { lose--; throw Object.assign(new Error('someone else'), { name: 'ConflictError' }); } return up2(t, m, x, o); };
+    { const d2 = world([row(['7 Made Up', ''])]), u3 = d2.update; let l3 = 1;
+      d2.update = async (t, m, x, o) => { if (t === 'properties' && l3) { l3--; P(d2, 'p1').version++; P(d2, 'p1').asana_gid = '999'; throw Object.assign(new Error('relinked'), { name: 'ConflictError' }); } return u3(t, m, x, o); };
+      const was = JSON.stringify(P(d2, 'p1').core); await one(d2, '7 Made Up');
+      check('pointed at another task meanwhile: the old task writes nothing on it', [P(d2, 'p1').asana_gid, JSON.stringify(P(d2, 'p1').core) === was], ['999', true]); }
     const first = await one(db, '7 Made Up'); check('twice: neither is taken; the next read takes both', [[first[2], first[4]], (x => [x[2], x[4]])(await one(db, '7 Made Up'))], [['2', null], [null, 'w1']]);
   }
   /* NEXT */

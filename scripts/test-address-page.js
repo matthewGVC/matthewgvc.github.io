@@ -255,6 +255,13 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.screenshot({ 
     check(width + ' reload: the same', [await p.$eval('#addrSheet', d => d.open), await p.inputValue('#ad-street'), await p.inputValue('#ad-unit'), t.errors], [true, '11 Made Up Rd', '4', []]);
     await t.ctx.close();
   }
+  t = await open(browser, { rows: rows({ documents: [{ property_id: 'p1', tool: 'showsheet', version: 1, built_from: {}, built_at: null, output: null }] }) }); p = t.page;
+  await start(p); await type(p, null, '4');
+  check('pieces: a draft never made is no piece', await has(p, '#addrPieces'), 0);
+  await p.evaluate(() => { GVC_JP.reload(); return GVC_JP.reload(); }); await wait(p, 900);
+  check('two reloads at once: still as typed', [await p.inputValue('#ad-unit').catch(() => null), t.errors], ['4', []]);
+  await t.ctx.close();
+
   // someone puts the street right while only the unit is being typed here
   t = await open(browser, {}); p = t.page;
   await start(p); await type(p, null, '4');
@@ -279,7 +286,7 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.screenshot({ 
   check('line: waited too long', await line(ask('waiting', 20)), ['old', 'Matt\'s computer didn\'t pick up the new address in time, so nothing was changed. Try again.', 1, 0, '']);
   check('line: half done, with the way to Asana', await line(ask('working', 20)), ['unsure', 'We can\'t tell if Asana took the new address. Check Asana before trying again.', 1, 1, '']);
   check('line: no answer holds the link back ten minutes', await line(ask('failed', 5, { error: F.SAY.maybe })), ['unsure', 'We can\'t tell if Asana took the new address. Check Asana before trying again.', 0, 1, '']);
-  check('line: failed', await line(ask('failed', 5, { error: F.SAY.taken })), ['failed', 'Not changed to 7 Made Up Rd - 3: that address is already a listing or a pitch.', 1, 0, '']);
+  check('line: failed', await line(ask('failed', 5, { error: F.SAY.taken })), ['failed', 'Not changed to 7 Made Up Rd - 3: we already have that address (it may be an old deal or an open request). Ask Matt.', 1, 0, '']);
   check('line: a day old says nothing', (await line(ask('failed', 1500, { error: F.SAY.taken })))[0], null);
 
   await browser.close();

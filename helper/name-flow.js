@@ -47,12 +47,18 @@ function follow(facts, field, shown, value) {
   return f;
 }
 
-/* the street and the unit of an address line, however the unit sits in it ("…, Residence 12E", "… #12E", "… Apt 12E", "…, PHA") */
+/* the line without its unit, and the unit, however the unit sits in it ("…, Residence 12E", "… #12E", "… Apt 12E", "…, PHA"); what follows the
+   unit stays ("… #2, Oakton" is "…, Oakton") */
 function lineOf(address) {
-  const p = P.unitOf({ address });
-  if (p.unit) return p;
-  const s = A.splitName(address || '');
-  return s.unit ? { address: s.street, unit: s.unit } : { address, unit: '' };
+  const segs = String(address || '').split(',');
+  for (let i = 1; i <= segs.length; i++) {
+    const head = segs.slice(0, i).join(','), rest = segs.slice(i).map(x => ',' + x).join('');
+    const p = P.unitOf({ address: head });
+    if (p.unit) return { address: p.address + rest, unit: p.unit };
+    const s = A.splitName(head);
+    if (s.unit && !s.town) return { address: s.street + rest, unit: s.unit };
+  }
+  return { address, unit: '' };
 }
 
 function nameFlow(row, taskName, ask) {

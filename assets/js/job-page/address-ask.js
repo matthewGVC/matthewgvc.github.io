@@ -42,7 +42,7 @@
   /* was anything made for this listing? With `before`: is a piece the workspace made still the one from before then? */
   function pieces(ctx, before) {
     var t = before ? Date.parse(before) : Infinity, scan = (ctx.row.scan && ctx.row.scan.pieces) || {};
-    return (ctx.docs || []).some(function (d) { return d && !(Date.parse(d.built_at) >= t); }) ||
+    return (ctx.docs || []).some(function (d) { return d && d.built_at && !(Date.parse(d.built_at) >= t); }) ||
       MADE.some(function (k) { return (scan[k] || []).some(function (f) { return f && !f.archived && !f.design && (!before || Date.parse(f.modified) < t); }); });
   }
 
@@ -271,13 +271,13 @@
       stop();
       clearTimeout(st.idle);
       // the page read this listing again (something else on it was saved): a form half filled in opens as it was
-      var same = !!st.row && st.row.id === ctx.row.id, kept = same && !st.busy ? st.draft : null, since = same ? st.since : 0;
-      st = fresh(ctx.row); st.ctx = ctx; st.since = since;
+      var same = !!st.row && st.row.id === ctx.row.id, kept = same && !st.busy ? st.draft || st.kept : null, since = same ? st.since : 0;
+      st = fresh(ctx.row); st.ctx = ctx; st.since = since; st.kept = kept;   // kept: in case it is read again before this reading is back
       st.busy = !!out && out.id === ctx.row.id && !out.why;   // one sent before the page read the listing again is still on its way
       var mine = st;
       Promise.all([readRows(ctx), readSwitch()]).then(function () {
         if (st !== mine) return;
-        st.read = true;
+        st.read = true; st.kept = null;
         paint(st.ctx);
         if (kept && $('addrBtn')) openForm(st.ctx, kept);
         refused(st.ctx);

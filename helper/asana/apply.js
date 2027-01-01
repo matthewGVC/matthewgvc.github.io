@@ -710,7 +710,7 @@ async function writeRun(o, sr, out, now) {
     // someone saved the listing meanwhile. A person's "Fix the address" can't wait for the next time the task changes: the row is read again, once
     if (!saved && ask && !second) {
       const fresh = ((await client.select('properties', { id: p.id })) || [])[0];
-      if (fresh) {
+      if (fresh && String(fresh.asana_gid) === String(t.gid)) {   // still this task's listing
         Object.keys(p).forEach(k => { delete p[k]; });
         Object.assign(p, fresh); conflicted.delete(p.id);
         return updateListing(p, t, stage, link, fromPitch, true);

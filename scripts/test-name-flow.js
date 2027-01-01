@@ -77,6 +77,16 @@ for (const line of ['7 Made Up Rd, Residence 12E', '7 Made Up Rd #12E', '7 Made 
   r = ask({ address: line, unit }, '7 Made Up Rd - 12E', '7 Made Up Rd', '12F');
   check('changed, and the old one out of "' + line + '" (' + unit + ')', [r.core.address, r.core.unit], ['7 Made Up Rd', '12F']);
 }
+for (const line of ['7 Made Up Rd #2, Oakton, NJ 08723', '7 Made Up Rd, Residence 2, Oakton, NJ 08723']) for (const unit of ['2', null]) {
+  r = ask({ address: line, unit }, '7 Made Up Rd - 2', '7 Made Up Rd', '');
+  check('only the unit leaves "' + line + '" (' + unit + ')', [r.core.address, r.core.unit], ['7 Made Up Rd, Oakton, NJ 08723', undefined]);
+  r = ask({ address: line, unit }, '7 Made Up Rd - 2', '7 Made Up Rd', '3');
+  check('and when it changes (' + line + ', ' + unit + ')', [r.core.address, r.core.unit], ['7 Made Up Rd, Oakton, NJ 08723', '3']);
+}
+for (const to of ['', '3']) {
+  r = ask({ address: '7 Made Up Rd #2', unit: '2', facts: { address: { value: '7 Made Up Rd #2', source: 'Elliman', at: '2026-12-01' } } }, '7 Made Up Rd - 2', '7 Made Up Rd', to);
+  check('the address\'s own record, which held the unit, goes too (' + to + ')', [r.core.address, 'address' in r.core.facts], ['7 Made Up Rd', false]);
+}
 r = ask({ address: '7 Made Up Rd, PHA', unit: null }, '7 Made Up Rd - PHA', '7 Made Up Rd', '');
 check('a penthouse taken out of the address line', [r.core, r.changes.length], [{ address: '7 Made Up Rd' }, 1]);
 r = nameFlow({ core: { address: '7 Made Up', unit: '2' } }, '7 Made Up Road - 2', by('7 Made Up - 2', '7 Made Up Rd', '2'));

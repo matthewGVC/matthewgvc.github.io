@@ -76,7 +76,7 @@ check('renamed by hand in between', F.unread([w('done', 1)], row('8 Made Up - 2'
 check('a day later', F.unread([w('done', 1500)], row(nm), now), null);
 check('there and back again: only the newest counts', F.unread([w('done', 30), w('done', 5, { id: 'w2', value: F.valueOf(row('7 Made Up Rd - 2'), '7 Made Up', '2') })], row(nm, { asana: { gid: '1', name: nm, nameAsk: 'w2' } }), now), null);
 check('no answer holds ten minutes', [!!F.unread([w('failed', 5, { error: F.SAY.maybe })], row(nm), now), F.unread([w('failed', 11, { error: F.SAY.maybe })], row(nm), now)], [true, null]);
-check('refused', F.lineOf([w('failed', 1, { error: F.SAY.taken })], row(nm), now).text, 'Not changed to 7 Made Up Rd - 2: that address is already a listing or a pitch.');
+check('refused', F.lineOf([w('failed', 1, { error: F.SAY.taken })], row(nm), now).text, 'Not changed to 7 Made Up Rd - 2: we already have that address (it may be an old deal or an open request). Ask Matt.');
 check('another kind of row is no ask', F.newest([{ field: 'fix', asked_at: ago(1) }]), null);
 check('the database\'s words', F.said(new Error('another deal')), F.NO.shared);
 check('no answer: it may have been sent; an answer we don\'t know: it was not', [F.said(new TypeError('Failed to fetch')), F.said(Object.assign(new Error('odd'), { status: 500 }))], ['We couldn\'t tell if that was sent. Reload the page before you try again.', require('../assets/js/asana-fix.js').NOT_SENT]);

@@ -83,11 +83,15 @@ function cleanNames(jobs, rows) {
    What follows the address in a task's name is saved as its city when Asana's own field is empty, and that can be a person's name: it counts only when it is a town we
    already hold, from that field, from Elliman (a home with no task) or on a development */
 const HOOD = '\ud83d\udccd City/Hood';
-/* a town as it is written: no state, zip or stray marks, and not in capitals; '' when nothing is left */
+/* a town without what follows it: a comma or a bracket and the rest, then NJ, NY or FL and a zip at its end. Never from inside a name: West New York and Florida City are
+   towns. '' for a state alone, or when nothing is left */
 function townName(t) {
-  const x = String(t == null ? '' : t).replace(/\b(?:N\.?\s?J|N\.?\s?Y|F\.?\s?L)\b\.?|\b(?:new jersey|new york|florida)\b|\b\d{5}(?:-\d{4})?\b/gi, ' ').replace(/\s+/g, ' ').replace(/^[^A-Za-z]+|[^A-Za-z.)]+$/g, '').replace(/^\.+$/, '');
-  return !/[A-Za-z]/.test(x) ? '' : x === x.toUpperCase() || x === x.toLowerCase() ? x.toLowerCase().replace(/(^|[\s-])[a-z]/g, c => c.toUpperCase()) : x;
+  const x = String(t == null ? '' : t).split(/[,(]/)[0].replace(/\s+/g, ' ').trim().replace(/[\s.]*\b\d{5}(?:-\d{4})?\W*$/, '').replace(/\s+(?:N\.?\s?J|N\.?\s?Y|F\.?\s?L|new jersey)\.?$/i, '').replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '');
+  return /^(?:n\.?\s?j|n\.?\s?y|f\.?\s?l|new jersey|new york|florida)$/i.test(x) ? '' : x;
 }
+const shouts = x => x === x.toUpperCase() || x === x.toLowerCase();
+/* one typed in capitals, or with none, as a town is written: "AVON-BY-THE-SEA" is Avon-by-the-Sea */
+const cased = x => !shouts(x) ? x : x.toLowerCase().replace(/(^|[\s-])([a-z]+)/g, (m, a, w) => a + (a && /^(by|the|in|of|on)$/.test(w) ? w : w[0].toUpperCase() + w.slice(1)));
 function ownNames(jobs, rows) {
   const core = {}, kin = {}, devOf = {}, facts = {}, by = {}, key = n => String(n || '').trim().toLowerCase();
   const known = [].concat((rows.properties || []).map(p => ((p.asana || {}).fields || {})[HOOD] || (p.asana_gid || (p.asana || {}).name ? '' : (p.core || {}).town || (p.core || {}).city)),
@@ -102,10 +106,10 @@ function ownNames(jobs, rows) {
   const townOf = (j, dev) => !MK.townMatters(j.market || (dev || {}).market) ? '' : dev ? devTown(dev.id) || own(j.id) : j.type === 'development' ? devTown(j.id) : (devOf[j.id] && devTown(devOf[j.id])) || own(j.id);
   const note = (j, dev) => { const t = townOf(j, dev); if (t) (by[key(j.name)] = by[key(j.name)] || []).push(t); };
   jobs.forEach(j => { note(j); (j.homes || []).forEach(h => note(h, j)); });
-  const plain = (a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+  const plain = (a, b) => shouts(a) - shouts(b) || a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
   const named = (j, dev) => {
     const t = townOf(j, dev), l = by[key(j.name)] || [];
-    return t && l.some(x => !PL.sameTown(x, l[0])) ? Object.assign({}, j, { name: j.name + ', ' + l.filter(x => PL.sameTown(x, t)).sort(plain)[0], baseName: j.name }) : j;
+    return t && l.some(x => !PL.sameTown(x, l[0])) ? Object.assign({}, j, { name: j.name + ', ' + cased(l.filter(x => PL.sameTown(x, t)).sort(plain)[0]), baseName: j.name }) : j;
   };
   return jobs.map(j => { const n = named(j); return (j.homes || []).length ? Object.assign({}, n, { homes: j.homes.map(h => named(h, j)) }) : n; });
 }

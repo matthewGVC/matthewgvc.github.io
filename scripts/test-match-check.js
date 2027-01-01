@@ -412,6 +412,15 @@ check('M13: ticked ahead of its date on a batch day', has(M.check(Object.assign(
   { gid: 't4', key: 'groundbreaking', name: 'Groundbreaking', dueOn: '2026-11-01', tickedOn: '2026-03-25' }] } }), ctx({ asana: { tasks: [] } })), 'M13').map(m => m.text),
   ['\'Groundbreaking\' was marked done on Mar 25, before it was due (Nov 1). If it isn\'t done, untick it in Asana. If it is, there is nothing to do.']);
 
+/* ---------- M46: a section of a schedule the workspace doesn't know ---------- */
+{
+  const st = (gid, section, parentGid) => ({ gid, name: 'Step ' + gid, section, parentGid: parentGid || null, completed: false }), run = tasks => has(M.check(dev, ctx({ asana: { tasks } })), 'M46').map(m => [m.key, m.values, m.fixAt]);
+  check('M46: the usual sections and the land\'s own raise nothing, however they are numbered or spaced', run([st('a', '1. Purchase / Acquisition'), st('b', '2. Planning / Zoning / Design'), st('c', '3. Construction'), st('d', '4) Post-Construction'), st('e', 'ADVISORY'), st('f', 'Asset  Generation'), st('g', 'Ongoing'), st('h', 'Planning & Zoning')]), []);
+  check('M46: one line a section, counting its top steps', run([st('a', '1. Pre-Development'), st('b', '1. Pre-Development'), st('b1', null, 'b'), st('c', 'Construction Loan'), st('d', '3. Construction')]), [['M46:1. Pre-Development', { section: '1. Pre-Development', steps: 2 }, 'Asana'], ['M46:Construction Loan', { section: 'Construction Loan', steps: 1 }, 'Asana']]);
+  check('M46: what it says', has(M.check(dev, ctx({ asana: { tasks: [st('a', 'Site Work'), st('b', null)] } })), 'M46').map(m => m.text), ['The section \'Site Work\' isn\'t one of a schedule\'s usual ones, so agents don\'t see its 1 step. If they should, give it a usual name in Asana (Planning / Zoning / Design, Construction, Post-Construction, Advisory, Asset Generation, Ongoing). If it is about buying the land, call it Purchase / Acquisition.',
+    '1 step is in no section, so agents don\'t see it. If they should, move it to a usual one in Asana (Planning / Zoning / Design, Construction, Post-Construction, Advisory, Asset Generation, Ongoing). If it is about buying the land, call it Purchase / Acquisition.']);
+}
+
 /* ---------- M14: section vs Listing Status ---------- */
 const totm = { stage: 'Off market', de_stage: null, de_listing_id: null, de: null,
   asana: { status: 'TOTM', section: '🪦 Graveyard', stageFromStatus: 'Off market', stageFromSection: 'Off market' } };
@@ -986,8 +995,8 @@ check('deZip: the listing\'s own zip, else its link\'s, else none', [M.deZip({ z
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});
 const want = []; for (let n = 1; n <= 35; n++) if (n !== 25) want.push('M' + n);
-want.push('M43', 'M44', 'M45');
-check('key: one plain line for every code M1 to M35 except the retired M25, and M43 to M45', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 37, false]);
+want.push('M43', 'M44', 'M45', 'M46');
+check('key: one plain line for every code M1 to M35 except the retired M25, and M43 to M46', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 38, false]);
 check('key: plain sentences, no em or en dashes', keyCodes.some(c => /[–—]/.test(M.KEY[c])), false);
 
 Promise.all(pending).catch(e => failures.push('threw: ' + (e && e.stack || e))).then(() => {

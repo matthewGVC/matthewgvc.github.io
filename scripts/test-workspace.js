@@ -1241,7 +1241,7 @@ function part(n) {
   const g8 = (await text(t.page, '#groups')) || '';
   // asked of the database directly, so a long Asana outage (many failed runs) can't push the good run out of reach
   const runAsk = await t.page.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(u => /sync_runs\?select=[^&]*totals.*kind=eq\.asana/.test(u)));
-  check('match: the key lists every code, in a card under the cards', [await t.page.$$eval('#keyList li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [38, 'SECTION']);   // M33, M34 (stage 6), M35 (stage 9), M40 (stage 10), M43 (R10) and M44 are in the key too
+  check('match: the key lists every code, in a card under the cards', [await t.page.$$eval('#keyList li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [39, 'SECTION']);   // M33, M34 (stage 6), M35 (stage 9), M40 (stage 10), M43 (R10) and M44 are in the key too
   check('match: a line\'s code says what it means on hover', await t.page.$$eval('#groups .mline .code[title]', els => els.length > 0), true);
   check('B8 match: only the newest ok run is asked for', [runAsk.length > 0, runAsk.every(u => /ok=is\.true/.test(u) && /limit=1(&|$)/.test(u))], [true, true]);
   check('B8 match: unlinked from the newest ok run, never a failed one', [g8.includes('70 Good Run Pl'), g8.includes('71 Failed Run Pl')], [true, false]);
@@ -1885,7 +1885,7 @@ function part(n) {
       check('errors key, ' + label + ': a card under the cards, folded on a first visit, its list not shown', [await te.page.$eval('#key', c => c.tagName), await shut(), await visible(te.page, '#keyList'), await te.page.$eval('#key', e => e.getAttribute('data-collapse'))], ['SECTION', true, false, null]);
       check('errors key, ' + label + ': it comes after the cards, not beside them', await te.page.evaluate(() => document.getElementById('key').getBoundingClientRect().top >= document.getElementById('groups').getBoundingClientRect().bottom - 1), true);
       await te.page.click('#key .cz-btn');
-      check('errors key, ' + label + ': a click opens it and shows every check', [await shut(), await visible(te.page, '#keyList'), await te.page.$$eval('#keyList li', l => l.length)], [false, true, 38]);
+      check('errors key, ' + label + ': a click opens it and shows every check', [await shut(), await visible(te.page, '#keyList'), await te.page.$$eval('#keyList li', l => l.length)], [false, true, 39]);
       await te.page.click('#key .cz-btn');
       check('errors key, ' + label + ': another click folds it again', [await shut(), await visible(te.page, '#keyList')], [true, false]);
       await te.ctx.close();
@@ -2324,7 +2324,7 @@ function part(n) {
     let e = await errs(OWNER, lead());
     check('leads, Errors, owner: M41 for the quiet place and M42 for the unnamed people in the 30 days (4, the older 50 left out), each with its name in the hover', await leadCard(e),
       ['Leads gone quiet|Leads gone quiet|' + QUIET, 'Leads from somewhere new|Leads from somewhere new|4 people came in on their own in the last 30 days from somewhere we haven\'t named yet.']);
-    check('leads, Errors, owner: the days read is the unnamed place\'s 30 days only, and the check key is not extended', [e.urls.filter(u => /lead_days\?/.test(u)).length, /door_id=eq\.un/.test(e.urls.find(u => /lead_days\?/.test(u)) || ''), await e.page.$$eval('#keyList li', l => l.length)], [1, true, 38]);
+    check('leads, Errors, owner: the days read is the unnamed place\'s 30 days only, and the check key is not extended', [e.urls.filter(u => /lead_days\?/.test(u)).length, /door_id=eq\.un/.test(e.urls.find(u => /lead_days\?/.test(u)) || ''), await e.page.$$eval('#keyList li', l => l.length)], [1, true, 39]);
     check('leads, Errors, owner: no page errors', e.errors, []);
     const table = await e.page.evaluate(() => ({ head: document.querySelector('#leadDoors h2').textContent, rows: [...document.querySelectorAll('#ldRows tr[data-ld]')].map(r => r.textContent.replace(/\s+/g, ' ').trim()),
       note: document.querySelector('#leadDoors .ld-n').textContent, th: [...document.querySelectorAll('#leadDoors th')].map(t => t.textContent) }));

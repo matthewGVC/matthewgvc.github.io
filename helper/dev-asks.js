@@ -38,7 +38,7 @@ const TICK_MS = 60 * 1000, SAME_MS = 3 * 60 * 1000, SETTLE_MS = 5000, EARLY_MS =
 const NEW_DEV = 'TJ New Dev', IMMINENT = 'Imminent';
 const FIELD_READ = 'custom_fields.gid,custom_fields.name,custom_fields.display_value,custom_fields.number_value,custom_fields.date_value';
 const SETTING_READ = ['gid', 'name', 'resource_subtype', 'enum_options.gid', 'enum_options.name', 'enum_options.enabled'].map(k => 'custom_field.' + k).join(',');
-const STEP_READ = '?opt_fields=name,completed,start_on,due_on,due_at,resource_subtype,num_subtasks,parent.gid,memberships.project.gid';
+const STEP_READ = '?opt_fields=name,completed,start_on,due_on,due_at,resource_subtype,num_subtasks,parent.gid,parent.name,memberships.project.gid';
 
 const S = D.SAY;
 const stop = (say, result) => Object.assign(new Error(say), { say, result });
@@ -104,8 +104,8 @@ function createWriter(o) {
     if (!d || d.archived_at || d.market !== a.market) throw stop(S.wrong);
     return d;
   }
-  /* a task somebody marked [Duplicate] is never changed or added to */
-  const ours = t => { if (LINK.isDuplicate(t.name)) throw stop(S.duplicate); };
+  /* a task somebody marked [Duplicate], or a step under one, is never changed or added to. Asked of Asana itself each time: our copy can keep the old name */
+  const ours = t => { if (LINK.isDuplicate(t.name) || LINK.isDuplicate((t.parent || {}).name)) throw stop(S.duplicate); };
   const inProject = (t, gid) => ((t && t.memberships) || []).some(m => m && m.project && String(m.project.gid) === String(gid));
 
   /* ---------- a step's dates ---------- */
@@ -213,7 +213,7 @@ function createWriter(o) {
     }
     if (there.length) throw stop(S.there);
     const data = Object.assign({ name: v.name }, place.body, v.due ? { due_on: v.due } : {}, v.start ? { start_on: v.start } : {});
-    const t = await send(a, () => write(post, 'POST', '/tasks?opt_fields=name', { data }, async () => { if ((await named(place, v.name)).length) throw stop(S.there); }));
+    const t = await send(a, () => write(post, 'POST', '/tasks?opt_fields=name', { data }, async () => { if (v.parentGid) await placeOf(d, v); if ((await named(place, v.name)).length) throw stop(S.there); }));
     const keep = t => keepNew(a, v, t.gid, v);
     if (t && t.gid) { await keep(t); return added(t); }
     let late; try { late = madeSince(await named(place, v.name), a.sent_at); } catch (e) { late = []; }

@@ -171,7 +171,7 @@
   function found(ctx, gid, redraw, done, began, was, at) {
     var mine = st;
     return reads(ctx).then(function (rows) {
-      if (st !== mine || st.busy) return;
+      if (st !== mine || st.busy || !mine.read) return;   // not read yet: that read draws it, and what was said stays
       var w = (rows || []).filter(function (x) { return String(x.task_gid) === String(gid); })[0];
       if (!w || (was && w.id === was.id) || began && (!w.value || w.value.done !== done || !(Date.parse(w.asked_at) > began - 5 * MIN))) return;
       var ok = still();
@@ -193,9 +193,13 @@
       if (w) mine.rows.unshift(w);
       redraw(); follow(ctx, redraw); if (ok) land(ctx, at);
     }, function (e) {
-      var ok = still(), moved = st !== mine; mine.busy = null; st.msg[gid] = why(e);
-      if (moved) { if (JP.redraw) JP.redraw(); return; }   // the page was read again meanwhile: what was pressed on is the old copy, so it is said on the new one
-      redraw(); if (ok) land(ctx, at);
+      var ok = still(); st.busy = null;
+      if (st !== mine) {   // the page was read again meanwhile: what was pressed on is the old copy, so it goes on from the new one
+        if (!st.row || st.row.id !== ctx.row.id) return;
+        var now = ctx = Object.assign({}, ctx, { row: st.row });
+        redraw = isDev(ctx) ? function () { if (JP.redraw) JP.redraw(); } : function () { paint(now); };
+      }
+      st.msg[gid] = why(e); redraw(); if (ok) land(ctx, at);
       if (lost(e)) return found(ctx, gid, redraw, fn !== 'undo_step', began, had, at);
       if (e.message === 'busy') return found(ctx, gid, redraw, null, 0, had, at);   // someone else's is on its way: that one is shown and followed
     });

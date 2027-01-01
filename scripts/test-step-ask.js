@@ -163,9 +163,14 @@ const press = (p, k) => { const h = host(p.A, p.c); p.A.wire(h, p.c, p.draw); if
     const d = dev(); d.row.schedule.tasks[0].completed = true; const q = await open({ rows: [lostOne({ task_gid: '5' })] }, d); check('a development\'s step the same', /Check Asana/.test(q.A.under(d, d.row.schedule.tasks[0])), false); }
   // the page read again while a press is out, and the press refused: said on the new copy, and the old one is not drawn again
   { let no; const o = { rows: [] }, c = LC(); p = await listed(o, c); const call = p.w.GVC_PROPS.call; p.w.GVC_PROPS.call = (u, i) => (/rpc/.test(u) ? new Promise((r, j) => { no = j; }) : call(u, i));
-    p.on['data-step:1'](); const going = p.on['data-step-yes:1'](), c2 = LC(); p.A.wireList(c2); await wait(5); const n = p.drawn.n;
+    p.on['data-step:1'](); const going = p.on['data-step-yes:1'](), c2 = LC(); p.A.wireList(c2); await wait(5);
     no(Object.assign(new Error('not this step'), { status: 400 })); await going; await wait(5);
-    check('the page read again while a press is out: the refusal is on the new copy', [/can't be marked done here/.test(p.A.list(c2).replace(/&#39;/g, '\'')), p.A.list(c).includes('data-step='), p.drawn.n > n], [true, false, true]); }
+    check('the page read again while a press is out: the refusal is on the new copy, and its circles and Undo can be pressed', [/can't be marked done here/.test(p.A.list(c2).replace(/&#39;/g, '\'')), p.A.list(c).includes('data-step='), /disabled/.test(p.A.list(c2)), circles(p.A.list(c2))], [true, false, false, ['1', '5']]);
+    const again = async arrived => { let cut; const o2 = { rows: [] }, a = LC(), b = LC(), q = await listed(o2, a), ask = q.w.GVC_PROPS.call; q.w.GVC_PROPS.call = (u, i) => (/rpc/.test(u) ? new Promise((r, j) => { cut = j; }) : ask(u, i));
+      q.on['data-step:1'](); const out = q.on['data-step-yes:1'](); q.A.wireList(b); await wait(5); if (arrived) o2.rows = [LR]; cut(new TypeError('Failed to fetch')); await out; await wait(5); const first = q.A.list(b);
+      if (arrived) { o2.rows = [Object.assign({}, LR, { status: 'done', done_at: ago(0), seen: { completedAt: ago(0) } })]; await wait(50); } return [/may have been sent/.test(first), /Going to Asana/.test(first), /disabled/.test(first), b.row.asana.checklist[0].steps[0].done, a.row.asana.checklist[0].steps[0].done]; };
+    check('...a lost answer whose ask did not arrive: said, and nothing is shut', await again(false), [true, false, false, false, false]);
+    check('...and one that did arrive is followed on the new copy until it is done', await again(true), [false, true, true, true, false]); }
   p = await listed({}, LC({ me: { role: 'owner', preview: 'ops' } })); p.on['data-step:1'](); check('View as: the question is a preview only', /data-step-yes="1" disabled>.*Preview only/.test(p.html()), true);
   console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.log(e.stack); process.exit(1); });

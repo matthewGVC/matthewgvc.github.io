@@ -361,17 +361,20 @@ async function writeRun(o, sr, out, now) {
       last_seen: now, batch_day: false, property_id: null, pitch_id: null, dev_project_id: null, ignored: false }, extra);
   }
 
+  // a run's record is read by marketing too, and a client's name can be in a buyer's or a tenant's task: only our own side is named in it
+  const named = t => MAP.isGvcListing(t) ? t.name : 'Asana task ' + t.gid;
+
   // more than one development a home could belong to (R12): it joins none, and the run says so, once a task
   const notSure = (t, n) => {
     if (out.errors.some(e => e.what === 'development not sure' && e.gid === t.gid)) return;
-    out.errors.push({ what: 'development not sure', gid: t.gid, detail: t.name + ': ' + n + ' developments are at this address' + (L.asanaTown({ asana: t }) ? '' : ' and Asana names no town for it') + ', so it was joined to neither.' });
+    out.errors.push({ what: 'development not sure', gid: t.gid, detail: named(t) + ': ' + n + ' developments are at this address' + (L.asanaTown({ asana: t }) ? '' : ' and Asana names no town for it') + ', so it was joined to neither.' });
   };
 
   // nor one in another town than the home's: the run names the listing and both towns, once a task
   const awayFrom = (t, town, away) => {
     if (!away || !away.length || out.errors.some(e => e.what === 'development in another town' && e.gid === t.gid)) return;
     const them = away.map(x => (x.dev.label || x.dev.slug) + ' in ' + x.town).join(' and '), one = away.length === 1;
-    out.errors.push({ what: 'development in another town', gid: t.gid, detail: t.name + ': its town is ' + town + ', and the development' + (one ? '' : 's') + ' at this address ' + (one ? 'is ' : 'are ') + them +
+    out.errors.push({ what: 'development in another town', gid: t.gid, detail: named(t) + ': its town is ' + town + ', and the development' + (one ? '' : 's') + ' at this address ' + (one ? 'is ' : 'are ') + them +
       ', so it was ' + (one ? 'not joined to it.' : 'joined to neither.') });
   };
 
@@ -811,7 +814,8 @@ async function writeRun(o, sr, out, now) {
     const stage = MAP.stageOf(t).stage, home = homes.of(e.gid);
     if (home) {                                         // a known home's spare task, whatever its Deal Side: for a person to relink, or ignore
       const row = homes.rowOf(home, props);
-      if (CLOSED.indexOf(stage) === -1) out.unlinked.push(Object.assign({ gid: e.gid, name: t.name, why: row ? 'same address' : 'no job yet',
+      const at = devs.find(d => d.slug === home.slug), ours = (row && row.label) || (at && at.label ? at.label + (home.lot ? ' - ' + home.lot : '') : null);   // a buyer's or tenant's task here is said by our own home's address, never by its own name
+      if (CLOSED.indexOf(stage) === -1) out.unlinked.push(Object.assign({ gid: e.gid, name: MAP.isGvcListing(t) ? t.name : ours, home: true, why: row ? 'same address' : 'no job yet',
         market: t.market || marketOf.get(t.projectGid || t.project_gid) || null }, row ? { propertyId: row.id } : {}));
       return;
     }
@@ -823,7 +827,7 @@ async function writeRun(o, sr, out, now) {
       m.taken ? { propertyId: m.taken } : {}));
   });
   // each unlinked task's market, so the Match page's "Link to a job" offers that market's jobs
-  out.unlinked.forEach(u => { const t = fresh.get(u.gid); u.market = (t && t.market) || u.market || null; });
+  out.unlinked.forEach(u => { const t = fresh.get(u.gid); u.market = (t && t.market) || u.market || null; if (!u.home && !MAP.isGvcListing(t || cache.get(u.gid))) u.name = null; });
 
   /* ---------- absence is not deletion (plan §8a, D167): a listing whose task did not come back is asked about, and marked
      gone only when Asana says the task is deleted or is in no listing project. Starts from the listings, not the cached

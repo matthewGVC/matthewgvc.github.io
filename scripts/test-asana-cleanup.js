@@ -169,8 +169,15 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
       ['Tenant side', task('h1', '7 Made Up Rd - 1', { fields: { 'Deal Side': 'Tenant' } })], ['Buy Side', task('h1', '7 Made Up Rd - 1', { fields: { 'Deal Side': 'Buy Side' } })], ['a lead', task('h1', '7 Made Up Rd - 1', { section: 'Leads', fields: { 'Listing Status': 'Lead' } })]]) {
       const db = seed({}), r = await go(db, [own, t], {}, o);
       check('a known home\'s spare task makes no listing and is listed beside its home: ' + what, [db.T.properties.length, r.unlinked], [1, [['h1', 'same address', 'p1']]]);
+      const kept = () => db.T.sync_runs[db.T.sync_runs.length - 1].totals.unlinked.map(u => [u.gid, u.name]), ours = /"- 1"|another street|a lead/.test(what) ? t.name : '7 Made Up Rd (House 1)';
+      check('the run\'s record says a buyer\'s or tenant\'s task by our own home: ' + what, kept(), [['h1', ours]]);
       check('and still is at a half-hourly read: ' + what, (await go(db, [], {}, { run: { full: false }, opts: { homes } })).unlinked, [['h1', 'same address', 'p1']]);
+      check('and by our own home then too: ' + what, kept(), [['h1', ours]]);
     }
+    { const C = 'Sample Client - 7 Made Up Rd', buy = task('h1', C, { fields: { 'Deal Side': 'Buy Side' } });
+      for (const [what, db, want] of [['with its listing', seed({}), '7 Made Up Rd - House 1'], ['with no listing yet', seed(null), '7 Made Up Rd - 1']]) {
+        const r = await go(db, [buy], {}, o), run = db.T.sync_runs[db.T.sync_runs.length - 1];
+        check('a client\'s name in a task of our own home never reaches the run\'s record, ' + what, [run.totals.unlinked.map(u => u.name), JSON.stringify([run, r.errors]).indexOf('Sample Client')], [[want], -1]); } }
     { const db = seed(null), r = await go(db, [task('h2', '7 Made Up Rd - 2')], {}, o); check('a known home with no listing: none is made, and it says so', [db.T.properties.length, r.unlinked], [0, [['h2', 'no job yet', null]]]); }
     { const db = seed({ dev_project_id: null, core: { address: '7 Made Up Rd', unit: '1' } }), r = await go(db, [task('h1', '7 Made Up Rd - 1')], { own: [NJ] }, o); check('the home\'s listing may be unit "1", found by its street', r.unlinked, [['h1', 'same address', 'p1']]); }
     { const db = seed({ stage: 'Archived' }), r = await go(db, [task('h1', 'x')], {}, o); check('an Archived one is not the home\'s listing', r.unlinked, [['h1', 'no job yet', null]]); }

@@ -19,8 +19,9 @@
      GVC_WORDS.kind(k)        → a calendar event's kind in words: 'listing_showing' → 'Showing' (stage 10)
      GVC_WORDS.KINDS          → those words by kind
      data-raw                 an element with this attribute, and everything inside it, is never rewritten:
-                                what the team typed (a seller, a firm, a fact's value, a calendar event's title,
-                                its location, showing feedback) shows exactly as written, "[DE - John]" and all.
+                                what the team typed (a seller, a firm, a fact's value, a calendar event's location,
+                                showing feedback) shows exactly as written, "[DE - John]" and all. An event's title goes
+                                through GVC_WORDS.title(t) first: as typed, but for DE, which reads Elliman.
                                 data-words="raw" (stage 10's first spelling) means the same and is still honoured
      GVC_WORDS.BANNED         → what must never show (scripts/test-workspace.js)
      GVC_WORDS.REFUSED        → the one plain sentence for a change the database refused for the person's
@@ -122,6 +123,8 @@
     SWAPS.forEach(function (w) { s = s.replace(w[0], w[1]); });
     return s;
   }
+  /* a calendar event's title as a page shows it: as typed, but for DE, which reads Elliman (the calendar itself is never changed) */
+  function title(t) { return String(t == null ? '' : t).replace(/\bDE\b/g, 'Elliman'); }
   function check(code) { return CHECK[code] || code; }
   /* the same checks as the question each one asks, in the order a phone's Errors page goes through them */
   var ASK = {
@@ -142,7 +145,7 @@
   }
 
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, CODE: 1 };
-  // text the team typed (a seller, a firm, a fact's value, a calendar event's title) is marked data-raw (or data-words="raw")
+  // text the team typed (a seller, a firm, a fact's value, a calendar event's title after title()) is marked data-raw (or data-words="raw")
   // and left exactly as written: the element and all it holds, whether tidyNode starts at the page or the observer hands it a node inside one
   function inRaw(node) {
     var el = node && node.nodeType === 1 ? node : node && node.parentNode;
@@ -185,5 +188,5 @@
     }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'] });
   }
 
-  return { date: date, MONTHS: MONTHS, plain: plain, check: check, ask: ask, ASK: ASK, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
+  return { date: date, MONTHS: MONTHS, plain: plain, title: title, check: check, ask: ask, ASK: ASK, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
 });

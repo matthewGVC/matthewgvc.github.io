@@ -416,12 +416,12 @@
     var kind = meet ? '' : GVC_WORDS.kind(e.kind), at = when(e);
     return '<li class="cal-row' + (meet ? ' mt' : '') + '" data-key="' + esc(e.event_key) + '"><button class="cp" type="button" data-tog aria-expanded="' + on + '">' +
       (d ? global.GVC_PHOTO.html({ name: d.label, cover: d.cover }, { w: 240 }) : '<span class="cp-i"><i class="ph ph-' + (meet ? 'users-three' : 'eye') + '" aria-hidden="true"></i></span>') +
-      '<span><b data-words="raw">' + esc(d ? d.label : e.title) + '</b><small>' + esc([kind, kind ? at.replace('All day', 'all day') : at].filter(Boolean).join(', ')) + (n ? ', ' + n + ' feedback' : '') + '</small></span>' +
+      '<span><b data-words="raw">' + esc(d ? d.label : GVC_WORDS.title(e.title)) + '</b><small>' + esc([kind, kind ? at.replace('All day', 'all day') : at].filter(Boolean).join(', ')) + (n ? ', ' + n + ' feedback' : '') + '</small></span>' +
       ((e.agent_ids || []).length ? GVC_FACES(e.agent_ids) : '') + '</button><div class="cal-more"' + (on ? '' : ' hidden') + '>' + (on ? phoneMore(e, mine, d) : '') + '</div></li>';
   }
   // under a row: what the calendar calls it, the ways out, then its feedback
   function phoneMore(e, mine, d) {
-    return (d ? '<p data-words="raw">' + esc(e.title) + '</p>' : e.kind === 'buyer_showing' ? '<p class="soft">Buyer-side</p>' : '') + (d && !joinLabel(e.location) ? '' : locHtml(e)) +
+    return (d ? '<p data-words="raw">' + esc(GVC_WORDS.title(e.title)) + '</p>' : e.kind === 'buyer_showing' ? '<p class="soft">Buyer-side</p>' : '') + (d && !joinLabel(e.location) ? '' : locHtml(e)) +
       (d ? '<a class="cal-place" href="../job/?listing=' + encodeURIComponent(d.slug) + '">Open the listing</a>' : '') + GVC_CAL.detailHtml(who, e, mine, d);
   }
   function detailOf(e, mine, d) { return PHONE.matches ? phoneMore(e, mine, d) : GVC_CAL.detailHtml(who, e, mine, d); }
@@ -473,7 +473,7 @@
     var on = !!open[e.event_key];
     return '<li class="cal-row' + (e.cancelled ? ' cancelled' : '') + '" data-key="' + esc(e.event_key) + '">' +
       '<div class="cal-main"><div class="cal-time">' + esc(when(e)) + '</div>' +
-      '<div class="cal-what"><button class="cal-t" type="button" data-tog aria-expanded="' + on + '"><span class="cal-ttl" data-words="raw">' + esc(e.title) + '</span></button>' +
+      '<div class="cal-what"><button class="cal-t" type="button" data-tog aria-expanded="' + on + '"><span class="cal-ttl" data-words="raw">' + esc(GVC_WORDS.title(e.title)) + '</span></button>' +
       '<div class="cal-meta">' + (e.cancelled ? '<span class="chip stale">Canceled</span>' : '') + (isMeeting(e) ? '' : '<span class="chip made">' + esc(GVC_WORDS.kind(e.kind)) + '</span>') + where +
       (d && !GVC_CAL.joinLabel(e.location) ? '' : locHtml(e)) + '</div></div>' +   // a linked listing already says where; only a meeting link adds to it
       '<div class="cal-side">' + agents + '<button class="cal-n' + (count ? '' : ' zero') + '" type="button" data-tog aria-expanded="' + on + '" aria-label="Feedback: ' + count + '"><i class="ph ph-chat-text" aria-hidden="true"></i>' + (count || '') + '</button></div></div>' +
@@ -624,7 +624,7 @@
     btn.textContent = n + ' calendar event' + (n === 1 ? '' : 's') + ' to check';
     var cards = review.items.map(function (it, i) {
       var start = it.start || '';
-      return '<li><div class="cal-rv"><span class="cal-ttl" data-words="raw">' + esc(it.title) + '</span>' +
+      return '<li><div class="cal-rv"><span class="cal-ttl" data-words="raw">' + esc(GVC_WORDS.title(it.title)) + '</span>' +
         '<small data-words="raw">' + esc([start ? new Date(start).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '', it.location].filter(Boolean).join(' · ')) + '</small></div>' +
         '<div class="cal-rvb"><button class="b sm primary" type="button" data-rv="work" data-i="' + i + '">Work</button><button class="b sm" type="button" data-rv="personal" data-i="' + i + '">Personal</button></div></li>';
     }).join('');

@@ -2514,7 +2514,7 @@ function part(n) {
   p = t.page;
   check('showings: the card is there, counting this deal\'s dates only', [await card(p, '#showingsN'), await p.$$eval('#showingsCard .cal-row', e => e.length)], ['3', 3]);
   check('showings: coming up first (soonest first), then past', await p.$$eval('#showingsCard .cal-sub', e => e.map(x => x.textContent)), ['Coming up', 'Past', 'Removed from the calendar']);
-  check('showings: the titles in that order, as written', await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent)), ['KC - Showing - next', 'Open house', 'GK: Showing - past [DE - John]']);
+  check('showings: the titles in that order, as written', await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent)), ['KC - Showing - next', 'Open house', 'GK: Showing - past [Elliman - John]']);
   check('showings: a canceled date says so; agents show as faces', [await card(p, '#showingsCard .cal-row.cancelled .chip.stale'), await p.$$eval('#showingsCard .cal-row', rows => [...rows[0].querySelectorAll('.face img')].map(x => x.alt))], ['Canceled', ['Katie Cook']]);
   check('showings: the calendar\'s note and the workspace line sit under their date; text is as typed',
     await p.$$eval('#showingsCard .cal-row:last-child .cal-fbt', e => e.map(x => x.textContent)), ['Liked it; thinks the price is high.', 'Buyer asked about the board package [helper]']);
@@ -2591,7 +2591,7 @@ function part(n) {
   check('showings: a calendar and a written one that day are one row, with both halves\' feedback', [await p.$$eval('#showingsCard .cal-row', e => e.length), (await p.$$eval('#showingsCard .cal-fbt', e => e.map(x => x.textContent))).sort(), await card(p, '[data-shrm]'), await p.$('#showingsGone')],
     [1, ['From the calendar half', 'From the written half'], 'Remove what was written here', null]);
   await p.click('[data-shrm]'); await p.click('[data-shrm]'); await settle(p);
-  check('showings: the row stays as the calendar\'s, and typed lines are never Removed from the calendar', [await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent)), await p.$('[data-shrm]'), await p.$('#showingsGone')], [['GK: Showing - past [DE - John]'], null, null]);
+  check('showings: the row stays as the calendar\'s, and typed lines are never Removed from the calendar', [await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent)), await p.$('[data-shrm]'), await p.$('#showingsGone')], [['GK: Showing - past [Elliman - John]'], null, null]);
   await t.ctx.close();
 
   // who may do what
@@ -3095,7 +3095,8 @@ function part(n) {
     check('More, owner: the other links and Restore are in the menu', [await moreOf(p), await text(p, '#linkDe'), await text(p, '#archive')], [['linkAsana', 'linkDe', 'seEdit', 'archive'], 'Link Elliman', 'Restore']);
     await t.ctx.close();
     for (const [who, me, say] of [['owner', OWNER, "Link the job's Drive folder to see its photos."], ['ops', OPS, 'No photos to show until its Drive folder is linked.'], ['an agent', AGENT, 'No photos to show until its Drive folder is linked.']]) {
-      t = await seen(me, rowsFor(), '/workspace/job/?listing=20-sample-ave-7b');
+      const none = rowsFor(); none.properties.filter(x => x.slug === '20-sample-ave-7b')[0].photo_order = ['Photos/5 Finals/a.jpg'];   // picked before its folder was unlinked, so the row opens
+      t = await seen(me, none, '/workspace/job/?listing=20-sample-ave-7b');
       check('photos with no folder, ' + who + ': told to link it only when they can', await t.page.$eval('#phBody', e => e.textContent.trim()), say);
       await t.ctx.close();
     }

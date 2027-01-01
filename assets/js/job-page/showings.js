@@ -70,7 +70,7 @@
       var mine = fbOk ? fbs.filter(function (x) { return keys.indexOf(x.event_key) !== -1; }) : null;
       return '<li class="cal-row' + (e.cancelled ? ' cancelled' : '') + '"><div class="cal-main">' +
         '<div class="cal-time">' + esc(dateWords(e)) + (e.typed ? '' : '<br><span class="soft">' + esc(CAL.when(e)) + '</span>') + '</div>' +
-        '<div class="cal-what"><span class="cal-t"><span class="cal-ttl"' + (e.typed && !e.shown_by ? '' : ' data-words="raw"') + '>' + esc(e.typed ? e.shown_by || 'Showing' : e.title) + '</span></span>' +
+        '<div class="cal-what"><span class="cal-t"><span class="cal-ttl"' + (e.typed && !e.shown_by ? '' : ' data-words="raw"') + '>' + esc(e.typed ? e.shown_by || 'Showing' : global.GVC_WORDS.title(e.title)) + '</span></span>' +
         '<div class="cal-meta">' + (e.cancelled ? '<span class="chip stale">Canceled</span>' : '') + (waits ? '<span class="chip pre shw-wait">Needs feedback</span>' : '') +
         '<span class="chip made">' + esc(global.GVC_WORDS.kind(e.kind)) + '</span>' +
         (e.location ? '<span class="cal-loc" data-words="raw">' + esc(e.location) + '</span>' : '') + '</div></div>' +

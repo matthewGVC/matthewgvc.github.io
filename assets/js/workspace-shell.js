@@ -692,7 +692,7 @@
     /* coming back to a page (Back button, a restored tab): the browser may hand over the old, frozen copy, so
        re-read it. Only when it really was restored from history, never on a normal load. */
     global.addEventListener('pageshow', function (e) { if (e.persisted) { drawnFor = undefined; global.location.reload(); } });   // its panel is as old as it is: not kept
-    /* ...and put it back where the person was: what is on the page is drawn after the browser has tried. Until the page is tall enough again, or 8
+    /* ...and put it back where the person was: what is on the page is drawn after the browser has tried. Once the real rows are drawn and the page is tall enough again, or 8
        seconds, or the person scrolls, types or taps first. Kept for this tab only, one place for each address */
     (function () {
       var KEY = 'gvc.at', here = global.location.pathname + global.location.search, at = null, was = global.performance && global.performance.getEntriesByType ? (global.performance.getEntriesByType('navigation')[0] || {}).type : '';
@@ -704,7 +704,7 @@
       var end = Date.now() + 8000, stops = ['wheel', 'touchstart', 'keydown', 'mousedown'];
       function stop() { at = null; clearInterval(timer); stops.forEach(function (n) { global.removeEventListener(n, stop, true); }); }
       var timer = setInterval(function () {
-        if (doc.documentElement.scrollHeight - global.innerHeight >= at - 2) { global.scrollTo({ top: at, behavior: 'instant' }); stop(); } else if (Date.now() > end) stop();
+        if (!doc.querySelector('main .skel, main [aria-busy="true"]') && doc.documentElement.scrollHeight - global.innerHeight >= at - 2) { global.scrollTo({ top: at, behavior: 'instant' }); stop(); } else if (Date.now() > end) stop();
       }, 100);
       stops.forEach(function (n) { global.addEventListener(n, stop, true); });
     })();

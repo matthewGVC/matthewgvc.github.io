@@ -2236,7 +2236,7 @@ function part(n) {
     check('phone, 375 px: no sideways scroll and no row wider than the screen', [ph.scroll <= 376, ph.wide], [true, 0]);
     check('phone, 375 px: the cards sit above the listings', ph.up < ph.jobs, true);
     check('phone, 375 px: the tiles, the dates and the homes show, and everything to tap is 44px high', [ph.lines, ph.low, ph.meta !== 'none'], [[true, true], [], true]);
-    check('phone, 375 px: a long step name is read whole in Next two weeks, never cut with dots', await tk.page.$eval('#up .dc small', e => { e.textContent = 'Virtually stage the terrace pictures and the roof deck'; return [e.scrollWidth <= e.clientWidth, e.scrollHeight <= e.clientHeight + 1, e.getBoundingClientRect().height > 30, getComputedStyle(e).textOverflow]; }), [true, true, true, 'clip']);
+    check('phone, 375 px: a long step name is read whole in Next two weeks, never cut with dots', await tk.page.$eval('#up .dc > span:last-child small', e => { e.textContent = 'Virtually stage the terrace pictures and the roof deck'; return [e.scrollWidth <= e.clientWidth, e.scrollHeight <= e.clientHeight + 1, e.getBoundingClientRect().height > 30, getComputedStyle(e).textOverflow]; }), [true, true, true, 'clip']);
     check('phone, 375 px: no page errors', tk.errors, []);
     const boxes = p => p.evaluate(() => [...document.querySelectorAll('main input[type=search], main #wsSearch')].filter(e => e.getClientRects().length).map(e => e.id));
     check('phone, 390 px: the owner searches from the bar, with no box in the page', [await boxes(tk.page), await tk.page.isVisible('#wsSearchBtn')], [[], true]);

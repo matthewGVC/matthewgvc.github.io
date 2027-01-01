@@ -262,7 +262,7 @@ async function open(browser, opts) {
       if (cur) Object.assign(cur, body.p_set, { version: cur.version + 1 }); else (T.deal_sellers = T.deal_sellers || []).push(Object.assign({ property_id: body.p_property, version: 1 }, body.p_set));
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ version: 1 }) });
     }
-    if (table === 'ask_stage' || table === 'ask_forward') {   // R3 (0043): the one call "Take it off the market" makes; the answer is the row it added (a made-up asker)
+    if (table === 'ask_stage' || table === 'ask_forward' || table === 'ask_house') {   // R3 (0043): the one call "Take it off the market" makes; the answer is the row it added (a made-up asker)
       const body = JSON.parse(r.request().postData() || '{}');
       asks.push(body);
       if (opts.askFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.askFail }) });
@@ -4896,11 +4896,11 @@ function part(n) {
     /* what each refusal and each reason reads as */
     { const no = async msg => { const x = await go(book('sale'), { askFail: msg }); await x.page.click('#stageAskBtn'); await x.page.click('[data-stage-move="lost"]'); await x.page.click('#stageYes'); await x.page.waitForFunction(() => document.getElementById('stageMsg').textContent); const s = await text(x.page, '#stageMsg'); await x.ctx.close(); return s; };
       check('markets: the database\'s two new refusals, one sentence each', await Promise.all([no('still being built'), no('on the pipeline'), no('switched off')]),
-        ['This house is still being built. Move it in Asana when it\'s ready to list.', 'This listing is on the new development pipeline too. Move it in Asana.', 'This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.']);
+        ['This house is still being built. Reload the page, and say it\'s ready to list first.', 'This listing is on the new development pipeline too. Move it in Asana.', 'This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.']);
       const SAY = require('../helper/asana-write.js').STAGE_SAY;
       const line = async k => { const R = book('sale'); R.asana_writes = [{ id: 'w', property_id: 'p7', field: 'stage', value: 'lost', asked_by: 'Avery Sample', status: 'failed', error: SAY[k], asked_at: iso(Date.now() - 6e4), done_at: null }]; const x = await go(R); const s = await text(x.page, '#stageLine'); await x.ctx.close(); return s; };
       check('markets: the desktop app\'s three new reasons read on after the colon', await Promise.all([line('built'), line('pipeline'), line('project')]),
-        ['this house is still being built. Move it in Asana when it\'s ready to list', 'this listing is on the new development pipeline too. Move it in Asana', 'this listing is in a different Asana project from its market\'s. Tell Matt'].map(s => 'Asana could not be updated: ' + s + '. Nothing changed. Try again')); }
+        ['this house is still being built, so it can\'t be moved that way yet', 'this listing is on the new development pipeline too. Move it in Asana', 'this listing is in a different Asana project from its market\'s. Tell Matt'].map(s => 'Asana could not be updated: ' + s + '. Nothing changed. Try again')); }
     /* a house still being built */
     const TJ = { section: '🏗️TJ New Dev' };
     check('still being built, by its section: no control and one line, on or off; the same house launched has the control', await Promise.all([drawn(book('sale', { stage: 'Prep' }, TJ)), drawn(book('sale', { stage: 'Prep' }, TJ, [])), drawn(book('sale', { stage: 'Prep' }, { section: '🛠️ In Prep to List' }))]), [[null, null, BUILT], [null, null, BUILT], ['Stop this listing', null, null]]);
@@ -4940,6 +4940,42 @@ function part(n) {
       check('one house: the question names the page\'s own title, and Yes asks about the house', [await text(p, '#stageConfirmText'), (await p.click('#stageYes'), await p.waitForSelector('#stageLine'), x.asks)], ['We lost 619 Example Ave. The workspace moves the task in Asana. Nobody is emailed.', [{ p_id: 'p7', p_move: 'lost' }]]);
       await x.ctx.close(); }
     check('one house: no card while it is still being built (by section, or with none stored at In Prep); launched, the card is there', await Promise.all([card(house({ stage: 'Prep' }, TJ)), card(house({ stage: 'Prep', dev_project_id: null }, { section: null })), card(house({ stage: 'Prep' }, { section: '🛠️ In Prep to List' }))]), [[0, null], [0, null], [1, 'Stop this listing']]);
+    /* --- a new house is ready to list, and its way back (0078) --- */
+    { const IN = '🛠️ In Prep to List', FW = S('stage-forward', 'on:NYC,NJ,FL'), SW = [NJ, FW], READY = 'Is it ready to list?', lot = (asana, sw, prop) => book('sale', Object.assign({ stage: 'Prep', dev_project_id: 'd1' }, prop), Object.assign({ section: TJ.section, fields: { [X]: null } }, asana), sw || SW);
+      const one = (asana, sw, prop) => house(Object.assign({ stage: 'Prep' }, prop), Object.assign({ section: TJ.section, fields: { [X]: null } }, asana), sw || SW), OLD = [S(KIND.NJ, 'on+back', { checked_at: iso(Date.now() - 16 * 60e3) })];
+      const box = async (rows, o) => { const x = await go(rows, Object.assign({}, DEV, o)), q = x.page, r = [await n(q, '#stagesCard'), await n(q, '#readyCard'), await text(q, '#stageAskBtn'), await text(q, '#stageBuilding'), await text(q, '#stageAway') !== null, x.errors.length]; await x.ctx.close(); return r; };
+      check('a house of a lot: its card asks if it is ready, and nothing else; once it is a listing, the other moves', await Promise.all([drawn(lot()), drawn(lot({ section: IN })), drawn(lot(null, [NJ]))]), [[READY, null, null], ['Change the stage', null, null], [READY, null, null]]);
+      check('a house of a lot: switched off, on only, or with no section stored, the line says how', await Promise.all([drawn(lot(null, [])), drawn(lot(null, [S(KIND.NJ, 'on')])), drawn(lot({ section: null }))]), Array(3).fill([null, null, BUILT]));
+      check('a house of a lot: an ops manager there may, an agent sees nothing', await Promise.all([drawn(lot(), { members: [JAMES] }), drawn(lot(), AG('NJ'))]), [[READY, null, null], [null, null, null]]);
+      check('a lone house being built: a small box asks it; switched off the box says how; the app gone quiet, it is shut and says why', await Promise.all([box(one()), box(one(null, [])), box(one(null, OLD))]), [[0, 1, READY, null, false, 0], [0, 1, null, BUILT, false, 0], [0, 1, READY, null, true, 0]]);
+      check('a lone house: no box for an agent, with no section stored, or in Florida; one its row never tied to the development has it', await Promise.all([box(one(), AG('NJ')), box(one({ section: null })), box(one(null, [S(KIND.FL, 'on+back')], { market: 'FL' })), box(one(null, SW, { dev_project_id: null }))]), [[0, 0, null, null, false, 0], [0, 0, null, null, false, 0], [0, 0, null, null, false, 0], [0, 1, READY, null, false, 0]]);
+      check('a lone house: held on the pipeline it waits; released, it may', await Promise.all([box(one(null, SW, { asana_gid: HELD })), box(one(null, SW.concat(REL), { asana_gid: HELD }))]), [[0, 1, null, BUILT, false, 0], [0, 1, READY, null, false, 0]]);
+      check('a lone house, a listing now: the card and its moves take the box\'s place', await box(one({ section: IN })), [1, 0, 'Change the stage', null, false, 0]);
+
+      const rows = one(), x = await go(rows, Object.assign({ init: () => { window.__stagePollMs = 100; } }, DEV)), q = x.page;
+      const shot = async nm => { if (process.env.SHOTS) for (const width of [1280, 390]) { await q.setViewportSize({ width, height: 844 }); await settle(q); if (await n(q, '#stageAskHost')) await q.$eval('#stageAskHost', e => e.scrollIntoView({ block: 'center' })); await q.screenshot({ path: process.env.SHOTS + '/house-' + nm + '-' + width + '.png' }); } await q.setViewportSize({ width: 1280, height: 844 }); };
+      await shot('asks');
+      check('a lone house on a phone: the heading and the question each have their own line', await (async () => { await q.setViewportSize({ width: 390, height: 844 }); await settle(q); const r = await q.evaluate(() => { const h = document.querySelector('#readyCard h2').getBoundingClientRect(), b = document.getElementById('stageAskBtn').getBoundingClientRect(); return [b.top >= h.bottom - 13, h.height < 40, document.documentElement.scrollWidth <= innerWidth + 1]; });
+        if (process.env.SHOTS) { await q.click('#stageAskBtn'); await q.waitForTimeout(300); await q.screenshot({ path: process.env.SHOTS + '/house-confirm-390.png' }); await q.keyboard.press('Escape'); }
+        await q.setViewportSize({ width: 1280, height: 844 }); await settle(q); return r; })(), [true, true, true]);
+      await q.click('#stageAskBtn'); if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/house-confirm-1280.png' });
+      check('a lone house: the press opens on the one question, which says what Asana does', await text(q, '#stageConfirmText'), '619 Example Ave is ready to list. Its task in Asana goes from TJ New Dev to In Prep to List. Asana adds its checklist and may email people.');
+      await q.click('#stageYes'); await q.waitForSelector('#stageLine');
+      check('a lone house: Yes asks once, for the house, and the question goes while it is on its way', [x.asks, await text(q, '#stageAskBtn'), /said it's ready to list.*Asana is updating\./.test(await text(q, '#stageLine'))], [[{ p_id: 'p7', p_move: 'ready-to-list' }], null, true]);
+      const w = x.T.asana_writes.filter(r => r.field === 'stage')[0], h = rows.properties.find(r => r.id === 'p7');
+      Object.assign(w, { status: 'done', done_at: iso(Date.now()) }); await q.waitForFunction(() => /Moved in Asana/.test((document.getElementById('stageLine') || {}).textContent || ''));
+      check('a lone house: moved in Asana, its stage the same as before: the box waits for the section', [await n(q, '#readyCard'), await text(q, '#stageAskBtn')], [1, null]); await shot('moved');
+      h.asana = Object.assign({}, h.asana, { section: IN, checklist: [{ steps: [{ name: 'Step', done: false }] }] }); await q.waitForSelector('#stagesCard'); await q.waitForSelector('#stageAskBtn');
+      check('a lone house: once the section is read the page draws itself as a listing, with nothing left saying it is on its way', [await n(q, '#readyCard'), await text(q, '#stageAskBtn'), await text(q, '#stageLine')], [0, 'Change the stage', null]);
+      await q.click('#stageAskBtn'); const offered = await q.$$eval('[data-stage-move]', e => e.map(b => b.dataset.stageMove)); await shot('listing');
+      check('a lone house: the way back is last, at once', [offered.slice(-1), offered[0], offered.indexOf('ready-to-list')], [['still-building'], 'go-active', -1]);
+      await q.click('[data-stage-move="still-building"]');
+      check('a lone house: and says what stays', await text(q, '#stageConfirmText'), '619 Example Ave is still being built. Its task goes back to TJ New Dev in Asana, and Asana may email people. The checklist already on it stays.');
+      await q.click('#stageYes'); await q.waitForSelector('#stageLine');
+      check('a lone house: on its way back nothing else is offered', [x.asks.slice(1), await text(q, '#stageAskBtn')], [[{ p_id: 'p7', p_move: 'still-building' }], null]);
+      Object.assign(x.T.asana_writes.filter(r => r.field === 'stage')[0], { status: 'done', done_at: iso(Date.now()) }); h.asana = Object.assign({}, h.asana, TJ); await q.waitForSelector('#readyCard'); await q.waitForSelector('#stageAskBtn'); await q.click('#stageAskBtn');
+      check('a lone house: back where it was, asked again it warns of a second checklist', [/there will be two/.test(await text(q, '#stageConfirmText')), x.errors], [true, []]);
+      await x.ctx.close(); }
     check('one house: held on the pipeline the card shows and the control waits; off that list, or released, it is there', await Promise.all([card(house({ asana_gid: HELD })), card(house()), card(house({ asana_gid: HELD }, null, [NJ, REL]))]), [[1, null], [1, OFF], [1, OFF]]);
     check('a development of many units has no card', (await card(house(null, null, undefined, { house_listing_id: null })))[0], 0);
     check('one house, off the market: the page still opens, with the way back', await card(house({ stage: 'Off market' }, GR)), [1, BACK]);

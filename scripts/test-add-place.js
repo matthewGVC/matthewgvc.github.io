@@ -45,6 +45,7 @@ async function open(browser, opts) {
     if (table === 'sync_state' && /start-listing/.test(u.search)) return json(r, 200, opts.sw ? [{ kind: 'start-listing', ok: opts.sw.ok !== false, detail: opts.sw.detail, checked_at: opts.sw.at || new Date().toISOString() }].concat(opts.pitch ? [{ kind: 'start-pitch', ok: true, detail: opts.pitch, checked_at: new Date().toISOString() }] : []) : []);
     if (table === 'sync_state' && /stage-write/.test(u.search)) return json(r, 200, (opts.back || ['stage-write']).map(k => ({ kind: k, ok: true, detail: 'on+back', checked_at: new Date().toISOString() })));
     if (table === 'buildings' && /select=id,label,market/.test(u.search)) return json(r, 200, opts.buildings || []);
+    if (table === 'dev_projects') return json(r, 200, opts.devs || []);
     if (table === 'places' && /select=address,town,market/.test(u.search)) return json(r, 200, opts.places || []);
     if (table === 'properties' && /asana_gid,core/.test(decodeURIComponent(u.search))) return json(r, 200, slugged(opts.props));
     if (table === 'properties' && /select=id,slug,label,drive_folder/.test(u.search)) return json(r, 200, slugged(opts.there));
@@ -702,7 +703,7 @@ function part(n) {
     const OLD = x => LISTED(Object.assign({ id: 'O1', stage: 'Sold', created_at: '2019-01-01T00:00:00Z' }, x || {}));
     await at({ there: [OLD({ drive_folder: 'GVC - New York/Building Information/1 East Test/4A/2025 listing' })] });
     check('earlier listing: the path is its home folder, with the sentence', await where(), ['GVC - New York/Building Information/1 East Test/4A', NOTE('listing', true)]);
-    check('earlier listing: one read, by the street number, 50 at most', mine(t, /^properties\?select=id,slug,label,drive_folder/), ['properties?select=id,slug,label,drive_folder,folder_state,kind,side,stage,created_at,core->>address,core->>unit,core->>city&market=eq.NYC&core->>address=ilike.1 *&order=created_at.desc&limit=50']);
+    check('earlier listing: one read, by the street number, 50 at most', mine(t, /^properties\?select=id,slug,label,drive_folder/), ['properties?select=id,slug,label,drive_folder,folder_state,kind,side,stage,created_at,core->>address,core->>unit,core->>city,dev_project_id&market=eq.NYC&core->>address=ilike.1 *&order=created_at.desc&limit=50']);
     await p.fill('#apAddress', '1 Test Street');
     check('earlier listing: typing on makes no second read for the number', [mine(t, /^properties\?select=id,slug,label,drive_folder/).length, (await where())[1]], [1, NOTE('listing', true)]);
     await p.click('#apGo'); await p.waitForSelector('#apSteps');
@@ -1017,6 +1018,18 @@ function part(n) {
     const river = [await put2(p, '12 Test Elm St, Rumson, NJ'), await put2(p, '9 Test River Rd')];
     check('pitch: in New Jersey too, a town the address brought goes when another address takes its place', river, ['Rumson', '']);
     await put2(p, '12 Test Elm St (House 2), Rumson, NJ'); check('pitch: one of two houses: why it stops and what to do next are said, and it cannot go', [await text(p, '#apUnitAsk'), (await goState(p))[0]], ['A house can\'t be started by its number from here yet. Ask Matt to add 12 Test Elm St (House 2).', true]);
+    { const OWN = { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null }, LOT = { id: 'dv', slug: '12-test-elm', label: '12 Test Elm St', market: 'NJ', homes: 2, address: '12 Test Elm St', town: 'Rumson', house_listing_id: null };
+      const H = (u, o) => Object.assign({ id: 'hs' + u, slug: '12-test-elm-house-' + u, label: '12 Test Elm St - House ' + u, market: 'NJ', kind: 'sale', stage: 'Prep', side: 'list', asana_gid: '9', address: '12 Test Elm St', unit: 'House ' + u, city: 'Rumson', dev_project_id: 'dv' }, o || {});
+      const was = [t, p], seen = async (o, list) => { await go(Object.assign({ member: OWN }, o), { market: 'NJ' }); const out = [];
+        for (const [a, u] of list) { await p.fill('#apUnit', ''); await p.fill('#apTown', ''); await put2(p, a); if (u) await p.fill('#apUnit', u); await p.fill('#apTown', 'Rumson'); await p.dispatchEvent('#apTown', 'change'); const g = await p.$('#apHouseGo') || await p.$('#apOpenIt'); out.push([g && await g.getAttribute('href'), (await goState(p))[0]]); } return out; };
+      const TWO = ['../job/?listing=12-test-elm-house-2', true], DEVP = ['../job/?dev=12-test-elm', true];
+      check('a house of a lot, however its number is typed: the way to its own page, and no second one is started', await seen({ devs: [LOT], props: [H(1), H(2)] }, [['12 Test Elm St (House 2)'], ['12 Test Elm St - 2'], ['12 Test Elm St, House 2'], ['12 Test Elm St', 'House 2'], ['12 Test Elm St', '2']]), Array(5).fill(TWO));
+      if (process.env.SHOTS) for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/add-house-' + w + '.png', fullPage: true }); }
+      await t.ctx.close();
+      check('a house with no listing yet: the way to the development, where its task is made', await seen({ devs: [LOT], props: [H(1)] }, [['12 Test Elm St', '2']]), [DEVP]); await t.ctx.close();
+      check('a development that is one house, known by its listing\'s address: its own page', await seen({ devs: [Object.assign({}, LOT, { label: '12 Elm by its short name', address: null, homes: 1, house_listing_id: 'hs1' })], props: [H(1)] }, [['12 Test Elm St (House 1)']]), [DEVP]); await t.ctx.close();
+      check('a third house, one that was sold, or a building\'s unit 2: as it always was', [await seen({ devs: [LOT], props: [H(1), H(2)] }, [['12 Test Elm St', '3']]), (await t.ctx.close(), await seen({ devs: [LOT], props: [H(1)], there: [H(2, { stage: 'Sold' })] }, [['12 Test Elm St', '2']])), (await t.ctx.close(), await seen({ devs: [Object.assign({}, LOT, { homes: null })], props: [] }, [['12 Test Elm St', '2']]))].map(x => x[0][0]), [null, null, null]); await t.ctx.close();
+      [t, p] = was; }
     await put2(p, '9 Test River Rd');
     await p.fill('#apTown', 'Fair Haven'); await p.fill('#apAddress', '12 Test Elm St, Rumson, NJ'); await p.dispatchEvent('#apAddress', 'change');
     check('pitch: a town typed for New Jersey is not a New York home\'s', await (async () => { const x = [await p.inputValue('#apTown')]; await p.click('[data-mkt="NYC"]'); x.push(await p.$('#apTown')); await p.click('[data-mkt="NJ"]'); x.push(await p.inputValue('#apTown')); return x; })(), ['Fair Haven', null, 'Fair Haven']);

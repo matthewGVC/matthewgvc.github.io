@@ -197,7 +197,9 @@ async function writePeople(client, people, now) {
    write and carried under the same rule (and only while offWhy is). `at` is the time of the read (tests pass their own).
    relistAt (R11b) is when the workspace itself sent the listing from Active back to In Prep to be relisted, written just before the move. It is
    kept, for the same task only, while the task is in In Prep to List (or the section can't be read) and, in Active, for WHY_FRESH_MS (the move
-   may not have landed yet); in any other section it goes at once. Left out unless set. */
+   may not have landed yet); in any other section it goes at once. Left out unless set.
+   leftNewDevAt is when a read first found a new house's task out of TJ New Dev, whoever moved it: the days it has been in Prep count from then
+   (stuck.js), since its stage was Prep before and after. Kept for the same task; gone again once the task is back there. Left out unless set. */
 const WHY_FRESH_MS = 10 * 60000;
 function snapshotOf(t, prev, at) {
   const f = t.fields || {}, status = f['Listing Status'] || null;
@@ -228,6 +230,11 @@ function snapshotOf(t, prev, at) {
   if (Number.isFinite(relist)) {
     const sec = t.section ? MAP.norm(t.section) : '';
     if (!sec || sec === 'in prep to list' || (sec === 'active' && (at === undefined ? Date.now() : at) - relist < WHY_FRESH_MS)) out.relistAt = prev.relistAt;
+  }
+  if (prev && prev.gid === t.gid) {
+    const here = s => /TJ New Dev/i.test(String(s || ''));
+    if (here(prev.section) && t.section && !here(t.section)) out.leftNewDevAt = new Date(at === undefined ? Date.now() : at).toISOString();
+    else if (typeof prev.leftNewDevAt === 'string' && !here(t.section)) out.leftNewDevAt = prev.leftNewDevAt;
   }
   return out;
 }

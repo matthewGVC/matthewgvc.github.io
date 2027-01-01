@@ -23,7 +23,7 @@
    The control is drawn only when ALL hold:
      - the page is a listing (not a pitch or a development; a development's one house counts outside New York), not a buy side,
        with an Asana task that is still there;
-     - outside New York, the house is not still being built (GVC_STAGE_MOVES.beingBuilt: one quiet line says so instead), and its task is not on the
+     - outside New York, the house is not still being built (GVC_STAGE_MOVES.beingBuilt: its one move then is "Is it ready to list?", below, and where that can't be asked one quiet line says how), and its task is not on the
        new development pipeline too (onPipeline), unless the sync_state row 'stage-write-pipeline' is fresh and says on;
      - the viewer may mark a stage (GVC_SEES 'markStage': owner, admin, ops) and, for an ops manager, the listing is in
        one of their markets;
@@ -45,6 +45,12 @@
    Graveyard; the read then archives it as Pitch lost), and "It was added by mistake" (the same move, archived as Added by mistake; its folder is left
    alone). An archived pitch then offers "Bring the pitch back" (to Leads, loud), unless Matt archived it or its home is live again. With only the second offered the sheet still opens on its row, never straight on the
    confirm step, and the card's own "Moved on? Change the stage in Asana" stays; it is hidden only while "We won it" is offered here.
+
+   Is it ready to list? (0078, ask_house): a new house in New Jersey has one Asana task, in TJ New Dev until it is finished. This moves that task to In Prep to
+   List; no second one is made. It is the only move a house being built has, so the sheet opens on its confirm step. A house of a two-house lot has it in its
+   Stages and dates card; a development that is one house has no such card yet, so its page draws a small box by the schedule (houseBox) with the same hosts.
+   Afterwards the other moves come, with "It's still being built" last: the way back to TJ New Dev. Its stage is In Prep before and after, so the
+   task's section says when it has landed (houseMoveOf). A blank section offers nothing.
 
    How it is drawn (the styles are in workspace/job/index.html):
      - the trigger is a text link with a small chevron, right-aligned in the card's header: no fill, never a pill;
@@ -125,6 +131,9 @@
     'pitch-lost': { label: 'We didn\'t get it', says: function (n) { return 'We didn\'t get ' + n + '. It is archived here.'; }, yes: 'Yes, we didn\'t get it', did: 'said we didn\'t get it', trigger: 'How did the pitch go?' },
     'pitch-mistake': { label: 'It was added by mistake', says: function (n) { return n + ' was added by mistake. It is archived here and nothing is deleted. In a few minutes the same home can be added again.'; }, yes: 'Yes, it was a mistake', did: 'said it was added by mistake', trigger: 'How did the pitch go?' },
     'pitch-back': { label: 'Bring the pitch back', says: function (n) { return n + ' is a pitch again. Its task goes back to Leads in Asana, and Asana may add teammates to it and email them.'; }, yes: 'Yes, bring it back', did: 'brought the pitch back', trigger: 'Bring the pitch back' },
+    /* a new house (0078): out of TJ New Dev once it is ready, and back there when that was too soon */
+    'ready-to-list':  { label: 'It\'s ready to list', small: 'It goes to In Prep to List.', says: function (n) { return n + ' is ready to list. Its task in Asana goes from TJ New Dev to In Prep to List.'; }, yes: 'Yes, it\'s ready', did: 'said it\'s ready to list', trigger: 'Is it ready to list?' },
+    'still-building': { label: 'It\'s still being built', small: 'It goes back to TJ New Dev.', says: function (n) { return n + ' is still being built. Its task goes back to TJ New Dev in Asana, and Asana may email people.'; }, yes: 'Yes, put it back', did: 'put it back with the houses being built' },
     'deal-fell-through': { label: 'The deal fell through', small: 'It goes back to Active.', trigger: 'Did the deal fall through?', yes: 'Yes, the deal fell through', did: 'marked the deal as fallen through',
       says: function (n) { return 'The deal on ' + n + ' fell through. It goes back to Active.'; },
       rental: { label: 'Application fell through', small: 'It goes back to Active.', trigger: 'Did the application fall through?', yes: 'Yes, it fell through', did: 'marked the application as fallen through',
@@ -160,7 +169,7 @@
     'changed': 'Asana has changed since this page loaded. Reload the page and look again.',
     'bad date': 'Pick a day that has already happened.',
     'no field': 'Asana has no place for that date on this listing. Change it in Asana.',
-    'still being built': 'This house is still being built. Move it in Asana when it\'s ready to list.',
+    'still being built': 'This house is still being built. Reload the page, and say it\'s ready to list first.',
     'there already': 'This home is already a pitch or a listing again. Reload the page.',
     'on the pipeline': 'This listing is on the new development pipeline too. Move it in Asana.'
   };
@@ -181,15 +190,20 @@
   function MK() { return global.GVC_MARKETS; }
   /* the listing this control is for at all (before the switch and the person are asked) */
   function fits(ctx) { return ours(ctx) && hasTask(ctx.row); }
-  function ours(ctx) { var r = ctx.row; return !!(SM() && r && ctx.kind === 'listing' && SM().switchKind(r.market) && houseCard(ctx) && r.side !== 'buy'); }
+  function ours(ctx) { var r = ctx.row; return !!(SM() && r && ctx.kind === 'listing' && SM().switchKind(r.market) && (houseCard(ctx) || houseBox(ctx)) && r.side !== 'buy'); }
   function hasTask(r) { return !!r.asana_gid && !(r.asana && r.asana.gone); }
   /* a development's one house: its row may leave the development unsaid */
   function built(ctx) { return !!SM() && SM().beingBuilt(ctx.dev && !ctx.row.dev_project_id ? Object.assign({}, ctx.row, { dev_project_id: ctx.dev.id }) : ctx.row); }
   /* does this listing's page have the Stages and dates card: always, but on the page of a development that is one house only where its market has one
      (GVC_MARKETS.oneHouseStages) and once the house is no longer being built */
   function houseCard(ctx) { return !ctx.dev || (!!MK() && MK().oneHouseStages(ctx.row.market) && !built(ctx)); }
-  /* never moved from here: still being built, or on the new development pipeline too and not released */
-  function stays(ctx, any) { return built(ctx) || (SM().onPipeline(ctx.row) && !(st.released && st.released.ok === true && st.released.detail === 'on' && fine(st.released, any))); }
+  /* the page of a development that is one house, still being built: no such card, but a box of its own where its one move can be asked for */
+  function houseBox(ctx) { return !!SM() && !!ctx.dev && !houseCard(ctx) && houseMoveOf(ctx) === 'ready-to-list' && may(ctx); }
+  /* a new house's own move from where its task is now, or null (stage-moves.js) */
+  function houseMoveOf(ctx) { return SM() && SM().houseMove ? SM().houseMove(ctx.row, !!ctx.dev) : null; }
+  function isHouse(move) { return !!(SM() && SM().of(move) && SM().of(move).group === 'house'); }
+  /* on the new development pipeline too, and not released: never moved from here */
+  function held(ctx, any) { return (SM().onPipeline(ctx.row) && !(st.released && st.released.ok === true && st.released.detail === 'on' && fine(st.released, any))); }
   function may(ctx) {
     var see = ctx.see, r = ctx.row;
     if (!see || !see.can('markStage')) return false;
@@ -219,8 +233,8 @@
   }
   /* "How did the pitch go?" has been answered and Asana or this page is still catching up: neither answer is offered, nor the link to Asana */
   function answered(ctx) { return ctx.row.stage === 'Pitch' && !!st.write && ofPitch(st.write.value) && inFlight(ctx, st.write.value); }
-  /* a forward move is on its way, or has just landed and this page is still catching up */
-  function goingOn(ctx) { var w = st.write; return !!w && isForward(w.value) && moves(ctx).indexOf(w.value) !== -1 && inFlight(ctx, w.value); }
+  /* a forward move, or a new house's own, is on its way, or has just landed and this page is still catching up */
+  function goingOn(ctx) { var w = st.write; return !!w && (isHouse(w.value) ? houseMoveOf(ctx) === w.value : isForward(w.value) && moves(ctx).indexOf(w.value) !== -1) && inFlight(ctx, w.value); }
   /* the switch is fresh and says a word this move may use: a loud move needs on+back, a reason either word, no move the quiet family;
      back to In Prep to relist needs the market's word (either one) and its own row naming the market */
   /* a switch row is judged at the moment the page read it: a page left open keeps its choices, and the database refuses an ask once the switch is
@@ -234,10 +248,11 @@
   /* the moves offered now, in menu order. `preview` (the owner's View as) runs the same rules and ignores only the in-flight rule: nothing can
      be asked from there, so a waiting row does not hide the control. */
   function movesOf(ctx, preview, any) {
-    if (!fits(ctx) || !may(ctx) || completed(ctx) || stays(ctx, any)) return [];
+    if (!fits(ctx) || !may(ctx) || completed(ctx) || held(ctx, any)) return [];
     var sec = section(ctx).toLowerCase();
     if (!preview && goingOn(ctx)) return [];   // one is on its way: nothing else until it lands
-    return moves(ctx).filter(function (k) {
+    var mine = houseMoveOf(ctx);   // a house being built has this one alone
+    return (built(ctx) ? [] : moves(ctx)).concat(mine || []).filter(function (k) {
       if (!switchOn(ctx, k, any) || SM().dateOf(k, ctx.row) === false) return false;
       var m = SM().of(k);
       if (m.group === 'back' && sec.indexOf('graveyard') === -1) return false;   // a bring-back needs the stored section to be the Graveyard
@@ -292,7 +307,7 @@
     }
     if (w.status === 'failed') return age(w.asked_at) < DAY_MS ? { kind: 'failed', move: move, text: failed(w) } : null;
     if (w.status === 'done') {
-      if ((move === 'finished' ? !SM().of(move).needs.test(section(ctx)) : SM() && SM().endsIn(move).indexOf(ctx.row.stage) !== -1) || (ofPitch(move) && ctx.row.stage !== 'Pitch') || age(w.done_at || w.asked_at) >= WAIT_MS) return null;   // the stage has changed (or this is old news): nothing to say
+      if ((isHouse(move) ? houseMoveOf(ctx) !== move : move === 'finished' ? !SM().of(move).needs.test(section(ctx)) : SM() && SM().endsIn(move).indexOf(ctx.row.stage) !== -1) || (ofPitch(move) && ctx.row.stage !== 'Pitch') || age(w.done_at || w.asked_at) >= WAIT_MS) return null;   // the stage has changed (or this is old news): nothing to say
       // a loud move says only what was done and when, with no claim about the present
       if (loud(move)) { var when = clock(w.done_at || w.asked_at); return { kind: 'done', move: move, text: 'Moved in Asana' + (when ? ' at ' + when : '') + '. This page catches up in a few minutes.' }; }
       return { kind: 'done', move: move, text: 'Asana has been updated. The stage here follows shortly.' };
@@ -352,6 +367,7 @@
     if (move === 'to-prep') return text + (MK().relistReady(ctx.row) !== 'ok' ? WILL + ' If its Exclusive Date is blank there, nothing is moved and this page says so.' :
       ' The workspace moves the task in Asana, and Asana adds no new checklist.' + (MK().asanaRule(ctx.row.market, 'quietPrep') === true ? QUIET : ''));
     if (move === 'pitch-back') return text;
+    if (move === 'still-building') return text + (((ctx.row.asana && ctx.row.asana.checklist) || []).some(function (b) { return (b && b.steps || []).length; }) ? ' The checklist already on it stays.' : '');
     if (move === 'pitch-mistake' && ctx.row.drive_folder) text += ' Its folder and files stay where they are.';
     if (!loud(move)) return text + WILL + (MK().asanaRule(ctx.row.market, 'quietOff') === true ? QUIET : '');
     // a lead's own picture step (New Jersey adds one) is not a checklist
@@ -421,7 +437,7 @@
         '<button class="b ghost" type="button" id="stageNo"' + off + '>Cancel</button></div></div>';
     }
     var list = listed(ctx), fwd = list.some(isForward), back = list.length && SM().of(list[0]).group === 'back';
-    var four = fwd || list.indexOf('to-prep') !== -1;   // the small lines tell the four apart; without the fourth the three stand as they always did
+    var four = fwd || list.indexOf('to-prep') !== -1 || list.some(isHouse);   // the small lines tell the four apart; without the fourth the three stand as they always did
     return '<h3 class="sa-h" id="stageSheetH">' + esc(fwd ? 'What happened with ' + name + '?' : list.length && ofPitch(list[0]) ? 'How did the pitch for ' + name + ' go?' : back ? 'Where does ' + name + ' go back to?' : ctx.row.stage === 'Prep' ? 'Why are we stopping ' + name + '?' : 'Why is ' + name + ' coming off the market?') + '</h3><div class="sa-rows" id="stageAskMenu">' +
       list.map(function (k) { return '<button class="sa-row" type="button" data-stage-move="' + esc(k) + '">' + (four ? '<span>' + esc(rowLabel(ctx, k)) + '<small>' + esc(wordOf(k, ctx).small) + '</small></span>' : esc(rowLabel(ctx, k))) + '</button>'; }).join('') +
       '<button class="sa-row sa-cancel" type="button" id="stageSheetCancel">Cancel</button></div>';
@@ -452,7 +468,7 @@
   /* a listing on the new development pipeline too, not released: why there is no control. Off the market and in a deal the quiet line above says how */
   function pipelineHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
-    if (!SM() || !fits(ctx) || !may(ctx) || completed(ctx) || built(ctx) || !stays(ctx) || s === 'Archived' || !moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1) return '';
+    if (!SM() || !fits(ctx) || !may(ctx) || completed(ctx) || built(ctx) || !held(ctx) || s === 'Archived' || !moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1) return '';
     return '<p class="sa-line sa-quiet" id="stagePipeline">This listing is on the new development pipeline too, so it can\'t be moved from here. ' + (s === 'Pitch' ? 'When it\'s won or lost, ' : s === 'Sold' || s === 'Rented' ? 'When everything is done, ' : 'To change its stage, ') + asanaLink(ctx, s === 'Sold' || s === 'Rented' ? 'move it to Complete in Asana' : 'move it in Asana') + '.</p>';
   }
   /* a listing whose stage could be changed here but for its Asana task: none linked, or the one it had is gone. Why there is no control, and who puts it right */
@@ -465,7 +481,7 @@
   /* Try again, one rule set (R3c): a failed take-off, while the stage is Prep, Live or Off market (ask_stage's retry door) and the switch allows it; a
      failed loud move, or one back to In Prep to relist, only while that same move is offered right now (movesOf: stage, Graveyard section, completed task, switch word, in-flight rule) */
   function retryOk(ctx, l, preview) {
-    if (!fits(ctx) || !may(ctx) || completed(ctx) || stays(ctx)) return false;
+    if (!fits(ctx) || !may(ctx) || completed(ctx) || held(ctx) || (built(ctx) && !isHouse(l.move))) return false;
     if (newer(st.write) || moreSince(ctx, l.move)) return false;   // what the person saw has changed: they look again and choose
     if (single(l.move) || ofPitch(l.move)) return movesOf(ctx, preview).indexOf(l.move) !== -1;
     return switchOn(ctx, l.move) && TRY_STAGES.indexOf(ctx.row.stage) !== -1;
@@ -538,7 +554,7 @@
   }
 
   /* the card's own link to Asana goes while this page can move the listing on itself, or is doing it */
-  function moveLink(ctx) { var m = $('moveOn'); if (m) m.hidden = answered(ctx) || (fits(ctx) && goingOn(ctx)) || movesOf(ctx, !!(ctx.me && ctx.me.preview)).some(function (k) { return k === 'won' || isForward(k); }); }
+  function moveLink(ctx) { var m = $('moveOn'); if (m) m.hidden = answered(ctx) || (fits(ctx) && goingOn(ctx)) || movesOf(ctx, !!(ctx.me && ctx.me.preview)).some(function (k) { return k === 'won' || k === 'ready-to-list' || isForward(k); }); }
   function paint(ctx) {
     var a = $('stageAskHost'), b = $('stageLineHost');
     if (!a || !b) return;
@@ -589,7 +605,7 @@
       var to = $('stageAskBtn') || $('stageLine');
       if (inSheet && to) to.focus();   // the sheet is gone: the focus goes back to what opened it, or to the line that took its place
     };
-    call('/rest/v1/rpc/' + (fwd ? 'ask_forward' : 'ask_stage'), { method: 'POST', body: JSON.stringify(body) }).then(function (r) {
+    call('/rest/v1/rpc/' + (fwd ? 'ask_forward' : isHouse(move) ? 'ask_house' : 'ask_stage'), { method: 'POST', body: JSON.stringify(body) }).then(function (r) {
       var row = Array.isArray(r) ? r[0] : r;
       // the answer is the row that was added; if it did not come back whole, read it
       if (row && row.property_id === ctx.row.id && row.status) { st.write = row; after(); }
@@ -700,9 +716,9 @@
       }
       if (was && was.kind === 'done') {
         if (st.tick % 3) return;   // the stage comes back with the next read of Asana, about a minute: ask less often
-        call('/rest/v1/properties?id=eq.' + encodeURIComponent(st.row.id) + '&select=stage' + (was.move === 'finished' ? ',section:asana->>section' : '')).then(function (rows) {
+        call('/rest/v1/properties?id=eq.' + encodeURIComponent(st.row.id) + '&select=stage' + (was.move === 'finished' || isHouse(was.move) ? ',section:asana->>section' : '')).then(function (rows) {
           var s = rows && rows[0] && rows[0].stage;
-          if (s && (s !== st.row.stage || (was.move === 'finished' && rows[0].section && !SM().of('finished').needs.test(rows[0].section)))) { stop(); if (JP.reload) JP.reload(); }
+          if (s && (s !== st.row.stage || (isHouse(was.move) && rows[0].section && !SM().of(was.move).fromSection.some(function (x) { return rows[0].section.toLowerCase().indexOf(x) !== -1; })) || (was.move === 'finished' && rows[0].section && !SM().of('finished').needs.test(rows[0].section)))) { stop(); if (JP.reload) JP.reload(); }
         }, function () { /* the next tick asks again */ });
         return;
       }
@@ -727,7 +743,7 @@
       stop();
       st = fresh(ctx.row);
       // the line is for everyone who opens the listing, and the switch is only asked about where the control could be drawn
-      if (!ctx.row || ctx.kind !== 'listing' || !SM() || !SM().switchKind(ctx.row.market) || !houseCard(ctx)) return;
+      if (!ctx.row || ctx.kind !== 'listing' || !SM() || !SM().switchKind(ctx.row.market) || !(houseCard(ctx) || houseBox(ctx))) return;
       var mine = st;
       Promise.all([readWrite(ctx), fits(ctx) && may(ctx) ? readSwitch(ctx) : Promise.resolve()]).then(function () {
         if (st !== mine) return;   // the page moved on meanwhile
@@ -737,6 +753,7 @@
     },
     /* "No, it ended" on the phone's question card: the same sheet, with only the ways off the market */
     ended: function () { var b = $('stageAskBtn'); if (b && !b.disabled) { st.off = true; b.click(); } },
+    houseBox: houseBox,     // does a development that is one house, still being built, get the box that asks if it is ready to list
     houseCard: houseCard,   // may this page have the Stages and dates card (steps() in workspace/job/index.html)
     WORDS: WORDS
   };

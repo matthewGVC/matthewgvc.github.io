@@ -281,9 +281,16 @@
   var HINTS = { ccOn: 'The day you expect to close.', closedOn: 'Only once it has closed.' };
   var CLOSED_WORDS = { waited: 'Asana\'s new date has not reached this page yet. Look at it in Asana.', reading: 'Reading Asana\'s new date…' };
 
+  /* a change of another kind is on its way for the same listing (the trigger one_ask_at_a_time): which one, or '' */
+  var OTHER = { stage: 'stage', fix: 'dates', name: 'address' };
+  function onItsWay(e) {
+    var m = /busy with the (stage|fix|name)/.exec(String((e && e.message) || ''));
+    return m ? 'A change to this listing\'s ' + OTHER[m[1]] + ' is on its way to Asana. Try again in a few minutes.' : '';
+  }
   function stepSaid(e) { return said(e, STEP.SAID); }
   function said(e, list) {
-    var m = String((e && e.message) || '');
+    var m = String((e && e.message) || ''), other = onItsWay(e);
+    if (other) return other;
     list = list || SAID;
     for (var k in list) if (own(list, k) && m.indexOf(k) !== -1) return list[k];
     return WORDS && WORDS.refused(e) ? WORDS.REFUSED : NOT_SENT;
@@ -377,5 +384,5 @@
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
     has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, realDay: realDay, clearAsk: clearAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, isAway: isAway, awaySays: awaySays, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
-    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, stepSaid: stepSaid, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
+    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, onItsWay: onItsWay, stepSaid: stepSaid, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

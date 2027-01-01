@@ -3958,6 +3958,7 @@ function part(n) {
         [await no('switched off'), await no('busy'), await no('too many'), await no('not from this stage'), await no('not allowed'), await no('relation "asana_writes" exploded at line 7')].map(x => x[0]),
         ['This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.', 'Asana is being updated for this listing right now. Try again in a few minutes.', 'That is ten changes in an hour. Try again later, or change it in Asana.',
           'This listing has moved on since the page loaded. Reload the page.', 'Only the owner, admins and ops managers can change this.', 'The change did not go through. Try again.']);
+      check('stage ask: a dates or address change on its way is named', [(await no('busy with the fix'))[0], (await no('busy with the name'))[0]], ['dates', 'address'].map(w => 'A change to this listing\'s ' + w + ' is on its way to Asana. Try again in a few minutes.'));
       check('stage ask: a refusal is announced, the popover is taken away and the focus goes back to the trigger', (await no('busy')).slice(1), [0, 'alert', false, 'stageAskBtn']);
     }
 

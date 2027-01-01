@@ -577,6 +577,7 @@
   function said(e, move, ctx) { var t = saidOf(e, move); return ctx.row.stage === 'Pitch' || move === 'pitch-back' ? t.replace(/([Tt])his listing/g, '$1his pitch') : t; }
   function saidOf(e, move) {
     var m = String((e && e.message) || '');
+    var other = global.GVC_ASANA_FIX ? global.GVC_ASANA_FIX.onItsWay(e) : ''; if (other) return other;
     if (m.indexOf('busy') !== -1 && single(move)) { var w = st.write; return w && (w.status === 'waiting' || w.status === 'working') ? SAID.busy : JUST_DONE; }
     for (var k in SAID) if (Object.prototype.hasOwnProperty.call(SAID, k) && m.indexOf(k) !== -1) return SAID[k];
     if (global.GVC_WORDS && global.GVC_WORDS.refused(e)) return global.GVC_WORDS.REFUSED;

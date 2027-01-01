@@ -7,7 +7,7 @@
 --   and a change that is on its way or not read back yet. Whether the new address is taken is the desktop app's to look at.
 --
 --   one_ask_at_a_time: a trigger on asana_writes. A listing's stage, dates and name are changed one at a time: an ask of one kind is refused
---   ('busy') while one of another kind is waiting or being sent and under ten minutes old. Each ask's own rules for its own kind (a newer one
+--   ('busy with the stage', 'the fix' or 'the name') while one of another kind is waiting or being sent and under ten minutes old. Each ask's own rules for its own kind (a newer one
 --   replaces one still waiting, and so on) stay where they are, and no other kind of row is looked at: a step's tick, the folder's tick, and
 --   a zip or a link saved from Facts go on as before. Each ask function takes its own lock first and this one after it, always in that order.
 --
@@ -15,13 +15,13 @@
 -- ============================================================
 create or replace function public.one_ask_at_a_time() returns trigger
 language plpgsql security definer set search_path = public as $$
+declare v_other text;
 begin
   if new.property_id is null or new.status is distinct from 'waiting' or new.field not in ('stage', 'fix', 'name') then return new; end if;
   perform pg_advisory_xact_lock(hashtext('one_ask:' || new.property_id::text));
-  if exists (select 1 from public.asana_writes where property_id = new.property_id and field in ('stage', 'fix', 'name') and field <> new.field
-              and status in ('waiting', 'working') and asked_at > now() - interval '10 minutes') then
-    raise exception 'busy';
-  end if;
+  select field into v_other from public.asana_writes where property_id = new.property_id and field in ('stage', 'fix', 'name') and field <> new.field
+     and status in ('waiting', 'working') and asked_at > now() - interval '10 minutes' order by asked_at desc limit 1;
+  if v_other is not null then raise exception 'busy with the %', v_other; end if;   -- asana-fix.js: onItsWay says which; a page from before reads 'busy'
   return new;
 end $$;
 revoke execute on function public.one_ask_at_a_time() from public, anon, authenticated;

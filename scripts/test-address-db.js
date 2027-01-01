@@ -86,7 +86,10 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
 
   /* one kind at a time, every way round */
   const KIND = { name: p => ok('matthew', p, ...RD), fix: async p => word(await fix(p)), stage: async p => word(await stage(p)) };
-  for (const a of Object.keys(KIND)) for (const b of Object.keys(KIND)) if (a !== b) { const p = await home(); check(a + ' then ' + b, [await KIND[a](p), await KIND[b](p)], ['asked', 'busy']);
+  for (const a of Object.keys(KIND)) for (const b of Object.keys(KIND)) if (a !== b) { await db.exec('delete from public.asana_writes'); const p = await home(); check(a + ' then ' + b, [await KIND[a](p), await KIND[b](p)], ['asked', 'busy with the ' + a]);
+    await db.exec('delete from public.asana_writes');
+    for (const [state, old] of [['waiting', 11], ['working', 11], ['working', 2000], ['failed', 0]]) { const d = await home(); await KIND[a](d); await db.query("update public.asana_writes set status = $2, asked_at = now() - make_interval(mins => $3) where property_id = $1", [d, state, old]);
+      check(a + ' ' + state + ' ' + old + ' minutes (stuck, refused, or the PC off), then ' + b, await KIND[b](d), 'asked'); }
     await db.query("update public.asana_writes set asked_at = now() - interval '11 minutes' where property_id = $1", [p]); check(a + ', dead for ten minutes, then ' + b, await KIND[b](p), 'asked');
     const e = await home(); await KIND[a](e); await end(e, 'done'); check(a + ' done, then ' + b, await KIND[b](e), 'asked'); }
   const o = await home(); for (const f of ['step', 'zip', 'listingUrl', 'agentIds']) await db.query("insert into public.asana_writes (property_id, task_gid, field, asana_field, value) values ($1, 'g', $2, 'x', '1')", [o, f]);

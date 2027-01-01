@@ -184,6 +184,8 @@ check('the note', [FX.note({ exclusiveExpiresOn: { from: '2026-12-20', to: '2027
 
 /* ---------- the words ---------- */
 const told = FX.said;
+check('another change on its way: the page says which, and plain busy as before', ['stage', 'fix', 'name'].map(k => told(new Error('busy with the ' + k))).concat(told(new Error('busy')) === FX.SAID.busy, FX.onItsWay(new Error('busy'))),
+  ['stage', 'dates', 'address'].map(w => 'A change to this listing\'s ' + w + ' is on its way to Asana. Try again in a few minutes.').concat(true, ''));
 check('the database\'s refusals in plain words', ['switched off', 'busy', 'too many', 'changed', 'no field', 'not this listing', 'not your market', 'bad date', 'bad value'].map(m => told({ message: m })).filter(t => !t || t === FX.NOT_SENT), []);
 check('a refused role says who may', told({ message: 'not allowed', code: '42501' }), WORDS.REFUSED);
 check('anything else says it did not go through', told({ message: 'fetch failed' }), FX.NOT_SENT);

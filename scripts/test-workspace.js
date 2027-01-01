@@ -2929,6 +2929,12 @@ function part(n) {
     check('fix here: the way out is a link to the listing', await p.$eval(li('M9') + ' .fxn a', a => [a.textContent, a.getAttribute('href')]), ['take it off the market on its page', '../job/?listing=100-example-st-residence-4a']);
     await p.fill(li('M9') + ' [data-herein]', '2025-01-01'); await p.fill(li('M9') + ' [data-herein]', '2050-01-01'); await p.click(li('M9') + ' [data-heresave]');
     check('fix here: a date that can\'t be right is said on the line, nothing sent', [await text(p, li('M9') + ' .msg'), asks(t).length], ['Check the year for Exclusive ends: 1 Jan 2050.', 0]);
+    { const WF = require('../assets/js/asana-fix.js'), far = WF.nyDay(real - 300 * 864e5), go = li('M9') + ' [data-heresave]';
+      await p.fill(li('M9') + ' [data-herein]', far); await p.dblclick(go); const q = [await text(p, li('M9') + ' .msg'), await text(p, go), asks(t).length];
+      await p.fill(li('M9') + ' [data-herein]', T9);
+      check('fix here: a year that may be a slip is asked about, a double press is not a yes, and another day takes the question away', [q, await text(p, li('M9') + ' .msg'), await text(p, go)], [['Is the year right? Exclusive ends: ' + WF.words(far) + '.', 'Yes, save it', 0], '', 'Save to Asana']);
+      const y = await see(M9), q2 = y.page; await q2.click(li('M9') + ' [data-here]'); await q2.fill(li('M9') + ' [data-herein]', far); await q2.click(go); await q2.waitForTimeout(700); await q2.click(go); await q2.waitForSelector(li('M9') + ' .fxs');
+      check('fix here: a yes sends that very day, once', asks(y).length, 1); check('fix here: and it is the day that was asked about', JSON.stringify(asks(y)).indexOf(far) !== -1, true); await y.ctx.close(); }
     await p.keyboard.press('Escape');
     check('fix here: Escape shuts it and the focus is back on the button', [await form(p, 'M9'), await p.evaluate(() => document.activeElement.hasAttribute('data-here'))], [null, true]);
     await p.click(li('M9') + ' [data-here]'); await p.fill(li('M9') + ' [data-herein]', T9); await p.click(li('M9') + ' [data-heresave]'); await p.waitForSelector(li('M9') + ' .fxs');

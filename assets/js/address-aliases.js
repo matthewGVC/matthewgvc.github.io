@@ -116,7 +116,7 @@
   }
 
   /* a unit written as a word: PHC, PH A, PH-A, Penthouse B, TH, Townhouse, Maisonette, Duplex, Garden, Garden Apt, Ground Floor, Basement */
-  var UNIT_WORD = /^(?:PH(?:[ -]?\d{0,2}[A-Z]?)|PENTHOUSE(?:[ -][A-Z0-9]{1,3})?|TH(?:[ -][A-Z0-9]{1,2})?|(?:TOWN ?HOUSE|MAISONETTE|DUPLEX|TRIPLEX)(?: [A-Z0-9]{1,2})?|(?:GARDEN|GROUND|PARLOU?R|BASEMENT|LOBBY|TOP|LOWER)(?: (?:APT|APARTMENT|UNIT|LEVEL|FL|FLOOR))?\.?)$/i;
+  var UNIT_WORD = /^(?:PH(?:[ -]?\d{0,2}[A-Z]?)|PENT ?HOUSE(?:[ -][A-Z0-9]{1,3})?|TH(?:[ -][A-Z0-9]{1,2})?|(?:TOWN ?HOUSE|MAISONETTE|DUPLEX|TRIPLEX)(?: [A-Z0-9]{1,2})?|(?:GARDEN|GROUND|PARLOU?R|BASEMENT|LOBBY|TOP|LOWER)(?: (?:APT|APARTMENT|UNIT|LEVEL|FL|FLOOR))?\.?)$/i;
   function unitWord(t) { return UNIT_WORD.test(t); }
   /* a unit after " - " has a digit in it, is one capital letter (Le Reve's B, C, E) or is a
      word for one (unitWord); anything else there is a town ("207 Example Ct - Brick") */
@@ -132,18 +132,23 @@
     return m && (m[2] === '#' || unitLike(m[3])) ? { street: m[1], unit: m[3] } : null;
   }
 
+  /* "PH - A" is one unit with a dash in it, and so is "4 - A"; "PH - Lee" is a unit and a name. Read alike by unitKey (the unit by itself)
+     and splitName (after the street), so a unit kept that way is never taken for a shorter one */
+  var DASHED = '(PH|TH|PENT\\s?HOUSE|TOWN\\s?HOUSE)\\s+-\\s+(?=(?:[A-Z]|\\d{1,3}[A-Z]?)(?:$|\\s*,|\\s+-\\s))', NUMBER = '(\\d+)\\s+-\\s+(?=[A-Z](?:$|\\s*,|\\s+-\\s))';
+  function undash(s, before) { return s.replace(new RegExp(before + DASHED, 'i'), '$1$2 ').replace(new RegExp(before + NUMBER, 'i'), '$1$2'); }
+
   function splitName(name) {
     var out = { street: '', unit: '', town: '', house: '' };
     var s = String(name || '').replace(/\s+/g, ' ').trim();
     var h = /\(\s*house\s*([A-Z0-9]+)\s*\)/i.exec(s);
     if (h) out.house = h[1].toUpperCase();
     s = s.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
-    var segs = s.split(/\s*,\s*/);
+    var segs = undash(s, '(\\s-\\s+)').split(/\s*,\s*/);
     var first = segs.shift().split(/\s+-\s+/);
     out.street = first[0].trim();
     if (first.length > 1) {
-      var tail = first[1].trim();
-      if (unitLike(tail)) out.unit = tail; else out.town = tail;
+      var tail = first[1].trim(), word = tail.replace(/^(?:(?:APT|APARTMENT|UNIT|SUITE)\b\.?\s*#?|#)\s*/i, '');
+      if (unitLike(tail)) out.unit = tail; else if (word !== tail && (unitWord(word) || /^[A-Z]$/.test(word))) out.unit = word; else out.town = tail;   // "- Apt PHA", "- #PHA"
     }
     var after = out.unit ? null : unitAfterStreet(out.street);
     if (after) { out.street = after.street.replace(/\s*[\u2013\u2014-]+$/, ''); out.unit = after.unit; }
@@ -185,11 +190,14 @@
   }
 
   /* "11B Rental" → "11B", "Apt 4A - Lawson" → "4A", "18 19E" → "1819E",
-     "6 Floor" / "6FL" → "6" */
+     "6 Floor" / "6FL" → "6", "Penthouse A" / "PH-A" / "PH - A" → "PHA", "Townhouse" → "TH".
+     Stored places are found by this key (places.js): before a change here, look that no stored key would read otherwise */
   function unitKey(s) {
-    var t = String(s || '').toUpperCase()
-      .replace(/\b(APT|APARTMENT|RESIDENCE|UNIT|NO)\b\.?/g, ' ')
-      .replace(/#/g, ' ')
+    var t = String(s || '').toUpperCase().replace(/[\u2010-\u2015]/g, '-')
+      .replace(/\b(APT|APARTMENT|RESIDENCE|UNIT|SUITE|STE|NO)\b\.?/g, ' ')
+      .replace(/\bPENT\s*-?\s*HOUSE\b/g, 'PH').replace(/\bTOWN\s*-?\s*HOUSE\b/g, 'TH')
+      .replace(/#/g, ' ').trim();
+    t = undash(t, '(^)')
       .split(/\s+-\s+|\s+(?=RENTAL\b)/)[0];
     var floor = /\b(FLOOR|FL)\b|^\d+FL$/.test(t.trim());
     t = t.replace(/\bRENTAL\b/g, '').replace(/\s*\b(FLOOR|FL)\b/g, '').replace(/^(\d+)FL$/, '$1');

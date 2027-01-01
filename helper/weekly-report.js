@@ -71,7 +71,7 @@ function news(rows, jobs, week, from, now, today) {
       seen[id] = true;
       const got = (by[id] || []).slice().sort((a, b) => a.at < b.at ? -1 : 1), p = prop[id];
       CH.made(got, j).forEach(t => add(j, '').made.push(t.replace(/^New /, '')));
-      if (p && Date.parse(p.created_at) >= from) { add(j, j.type === 'development' ? 'A home added' : 'New on the board' + (j.stage ? ', ' + j.stage : '')); return; }
+      if (p && Date.parse(p.created_at) >= from) { add(j, j.type === 'development' ? 'A home added' : 'New on the board' + (j.stage ? ', ' + plain(W.stageShown(j, p.asana)) : '')); return; }
       const move = got.filter(c => c.field === 'stage')[0], cost = got.filter(c => c.field === 'price' && c.old_value != null && c.new_value != null);
       if (move && j.type !== 'development' && move.old_value && move.old_value !== j.stage) add(j, 'Moved to ' + W.stageWord(j.stage, j.kind, p && p.asana));
       if (move && j.type === 'development' && p && move.old_value && move.old_value !== p.stage) add(j, p.label + ' moved to ' + W.stageWord(p.stage, p.kind, p.asana));
@@ -80,7 +80,7 @@ function news(rows, jobs, week, from, now, today) {
       if (p && !j.closed && j.stage !== 'Off market') CH.dates(got, p.milestones, today).forEach(d => moved.push({ label: p.label, d }));
       got.filter(c => !c.field && c.note && !NOT_NEWS.test(c.note)).forEach(c => add(j, c.note));
     });
-    CH.homeDates(moved, j.name).forEach(d => { const g = add(j, d.text); if (d.key === 'estListingOn' && d.on) g.lists = d.short; });
+    CH.homeDates(moved, j.baseName || j.name).forEach(d => { const g = add(j, d.text); if (d.key === 'estListingOn' && d.on) g.lists = d.short; });
   });
   SINCE.devLines({ devs: jobs.filter(j => j.type === 'development').map(j => ({ id: j.id, name: j.name, href: j.href, live: W.isLiveDev(j), row: dev[j.id] || {}, homes: [] })),
     changes: week.filter(c => c.dev_project_id && !c.property_id && (c.field !== 'facts' || c.new_value === ((dev[c.dev_project_id] || {}).facts || {}).completion)), from, now,
@@ -93,7 +93,7 @@ function build(rows, opts) {
   const all = W.buildJobs({ properties: rows.properties || [], pitches: rows.pitches || [], devProjects: rows.devProjects || [],
     changes: rows.changes || [], documents: rows.documents || [] }, today);
   // our own purchases (side 'buy') are never a listing of ours
-  const jobs = CH.cleanNames(all, rows).filter(j => !j.archived && j.stage !== 'Archived' && j.side !== 'buy' && j.name !== TEST_JOB && (!market || j.market === market));
+  const jobs = CH.ownNames(CH.cleanNames(all, rows), rows).filter(j => !j.archived && j.stage !== 'Archived' && j.side !== 'buy' && j.name !== TEST_JOB && (!market || j.market === market));
   const listings = jobs.filter(j => j.type === 'listing' || j.type === 'rental');
   // live developments only: a possible return or a finished one isn't work this week (0036)
   const devs = jobs.filter(j => j.type === 'development' && W.isLiveDev(j));
@@ -118,7 +118,8 @@ function build(rows, opts) {
     const late = items.filter(t => B.statusOf(t, today) === 'late').sort((a, b) => a.dueOn < b.dueOn ? -1 : 1);
     return { job: j, done: items.filter(t => t.completed).length, total: items.length, late, due: items.filter(t => B.statusOf(t, today) === 'soon') };
   });
-  const scheduled = devLines.filter(d => d.total).sort((a, b) => b.late.length - a.late.length || (a.job.name < b.job.name ? -1 : 1));
+  const scheduled = devLines.filter(d => d.total && !(d.job.homesListed && d.done === d.total))   // built, and every home a listing: it is in the listings
+    .sort((a, b) => b.late.length - a.late.length || (a.job.name < b.job.name ? -1 : 1));
   const unscheduled = devLines.filter(d => !d.total && !d.job.homesListed);   // one whose every home is a listing is in the listings (D169)
 
   /* errors: one count for every job in this edition, and how many are over a week old */
@@ -156,7 +157,7 @@ function build(rows, opts) {
   });
 
   const stale = live.filter(j => (j.stalePieces || []).length);
-  const s = W.overviewStats(live);
+  const s = W.overviewStats(live.filter(j => !W.goneNow(j)));   // a unit Elliman has dropped is not said to be active
   const counts = { live: s.live, contract: s.contract, closed: closed.length, upcoming: upcoming.length, agenda: agenda.length, errors };
 
   /* the sections with a shape of their own; the rest is layout.js's */
@@ -238,11 +239,11 @@ function build(rows, opts) {
     .concat(stale.length ? [{ body: '<b>Out of date</b><br>' + stale.map(j => link(j) + ' ' + muted('(' + esc(j.stalePieces.map(p => p.label.toLowerCase()).join(', ')) + ')')).join(', ') }] : []));
 
   const groups = agenda.map(a => Object.assign({ say: '' }, a, { over: 0 })), sec = (title, html, note) => ({ title, note, html });
-  const sections = [groups.length ? { title: 'For Monday', groups } : null, sec('Deal dates', dealsBody, 'next two weeks'), sec('Showings', showingsBody, 'this week'), sec('New developments', devBody, devs.length + ' in work'),
+  const sections = [groups.length ? { title: 'For Monday', groups } : null, sec('Deal dates', dealsBody, 'next two weeks'), sec('Showings', showingsBody, 'this week'), sec('New developments', devBody, scheduled.length + unscheduled.length + ' in work'),
     sec(L.EMAIL_HEAD, leadsBody, L.EMAIL_NOTE), sec('What changed this week', changedBody), sec('Marketing', marketingBody), sec('Needs a look', newsletterBody)].filter(x => x && (x.groups || x.html));
   const subject = 'GVC week to ' + W.fmtDay(today) + (market ? ' · ' + MK.name(market) : '') + (preview ? ': ' + preview.split(' · ').slice(0, 2).join(', ') : '');
   const first = agenda.filter(a => a.rows.length && a.rows[0].side).map(a => a.rows[0].name + ' ' + a.rows[0].side).slice(0, 3).join('. ');   // the subject counts; the line under it names
-  const drawn = page({ subject, preview: first || preview || some(agenda.length, 'thing', 'things', 'to decide') || 'Nothing to decide this week', title: 'The week to ' + new Date(today + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }), day: where, photos: opts.photos, site: SITE,
+  const drawn = page({ subject, preview: first || preview || some(agenda.length, 'thing', 'things', 'to decide') || 'Nothing to decide this week', title: 'The week to ' + new Date(today + 'T12:00:00').toLocaleDateString('en-US', { day: 'numeric', month: 'long' }), day: where, photos: opts.photos, site: SITE,
     figures: [{ n: s.live, label: 'Active' }, { n: s.contract, label: 'In contract' }, { n: closed.length, label: 'Closed this week' }, { n: errors, label: 'To fix' }],
     sections: sections.length ? sections : [{ title: 'This week', html: rowsOf([{ body: muted('A quiet week: nothing to report.') }]) }],
     foot: 'Sent every Sunday evening. Questions or something wrong? Reply to this email and it reaches Matt.' });

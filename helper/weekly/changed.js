@@ -8,6 +8,8 @@
                                 differ each says its home ("House 2: Expected to list 1 Apr 2027")
      cleanNames(jobs, rows)   → the jobs, a name Errors flags for the name rule cut to its address ("18 Clay Ct - Smith" → "18 Clay Ct"):
                                 what follows the dash there can be a seller's name
+     ownNames(jobs, rows)     → the jobs, where two places in different towns go by one street name each with its town ("12 Sample Ct, Rumson"), so that
+                                neither's news is ever read as the other's. baseName keeps the name without it
      outdated(job)            → "Showsheet out of date (flip tax changed)" for each stale piece, and [] for none
      noClosing(job, today)    → true for a sale in contract with no closing day, planned or passed
      day(d, today)            → '8 Sep', with the year when it isn't this one or is over half a year off (a step due last January isn't next month's)
@@ -17,6 +19,8 @@
 'use strict';
 const W = require('../../assets/js/workspace-data.js');
 const NAMING = require('../../assets/js/naming.js');
+const MK = require('../../assets/js/markets.js');
+const PL = require('../../assets/js/places.js');
 
 const and = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
 const on = v => { const x = v && typeof v === 'object' ? v.on : v; return x ? W.day(x) : ''; };
@@ -74,7 +78,17 @@ function cleanNames(jobs, rows) {
   return jobs.map(j => leads[j.id] ? Object.assign({}, j, { name: leads[j.id] })
     : flagged[j.id] && / - /.test(j.name || '') ? Object.assign({}, j, { name: j.name.split(' - ')[0] }) : j);
 }
+/* one street name in two towns: each says its town. Where the town doesn't tell homes apart (New York) or only one is known, nothing is added */
+function ownNames(jobs, rows) {
+  const core = {}, by = {}, key = n => String(n || '').trim().toLowerCase();
+  (rows.properties || []).forEach(p => { core[p.id] = p.core || {}; });
+  const townOf = j => String(j.type === 'development' ? (j.facts || {}).town || '' : (core[j.id] || {}).town || (core[j.id] || {}).city || '').trim();
+  const says = j => MK.townMatters(j.market) ? townOf(j) : '';
+  jobs.forEach(j => { const t = says(j); if (t) (by[key(j.name)] = by[key(j.name)] || []).push(t); });
+  const two = n => { const l = by[key(n)] || []; return l.some(t => !PL.sameTown(t, l[0])); };
+  return jobs.map(j => says(j) && two(j.name) ? Object.assign({}, j, { name: j.name + ', ' + says(j), baseName: j.name }) : j);
+}
 /* in contract with no day to close on, planned or passed: worth asking about. today: the reader's day */
 const noClosing = (j, today) => j.type === 'listing' && j.stage === 'In contract' && !(W.closingDate(j, today) || {}).on && !(j.dates || []).some(d => d.key === 'closedOn' && d.on);
 const outdated = j => (j.stalePieces || []).map(p => ({ tool: p.tool, text: (W.STALE_LABEL[p.tool] || p.label) + ' out of date (' + and(p.words) + ' changed)' }));
-module.exports = { dates, made, and, day, cleanNames, noClosing, outdated, homeDates };
+module.exports = { dates, made, and, day, cleanNames, ownNames, noClosing, outdated, homeDates };

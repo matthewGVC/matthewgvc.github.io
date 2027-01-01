@@ -4809,7 +4809,7 @@ function part(n) {
       check('listed: never cleared, said in the form, nothing sent', [await text(q, '#datesErr'), await q.$eval('#datesForm', f => f.hidden), x.fixes.length], ['Listed can be changed but not cleared.', false, 0]);
       await q.fill('#da-listedOn', now); await q.click('#datesSave');
       check('listed: asks before anything is sent', [await text(q, '#datesSureText'), await text(q, '#datesYes'), await focusId(q), x.fixes.length], ['Save the new Listed date? Asana may add a Just Listed step. The person on it and anyone following the task may get an email.', 'Yes, save it', 'datesSureText', 0]);
-      if (process.env.SHOTS) for (const w of [390, 1280]) { await q.setViewportSize({ width: w, height: 900 }); await shot(q, 'listed-ask-' + w); }
+      if (process.env.SHOTS) for (const w of [390, 1280]) { await q.setViewportSize({ width: w, height: 900 }); if (await q.$eval('#datesSure', e => e.hidden)) await q.click('#datesSave'); await shot(q, 'listed-ask-' + w); }
       await q.click('#datesBack');
       check('listed: Back returns to what was typed', [await q.$eval('#datesForm', f => f.hidden), await q.$eval('#da-listedOn', i => i.value), x.fixes.length], [false, now, 0]);
       await q.click('#datesSave'); await q.waitForTimeout(700); await q.click('#datesYes'); await q.waitForSelector('#datesLine');

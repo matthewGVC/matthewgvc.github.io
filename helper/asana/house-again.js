@@ -49,11 +49,13 @@ function fits(dev, props) {
   return rows.length ? { asks: lost(old) ? 'lost' : 'both', rows } : none;
 }
 
-/* who made the link that stands: true only when the log's last word on it is the sync's own */
+/* who made the link that stands: true only when the log's last word on it is the sync's own. The database stamps every line with whoever is signed in, and this
+   app signs in as its own member (role helper): a line under any other account is a person's */
 async function ours(client, dev) {
   const rows = (await client.select('changes', { dev_project_id: dev.id, field: 'house_listing_id' }, 'at,new_value,source,asked_by,user_id')) || [];
   const last = rows.reduce((m, c) => (!m || String(c.at || '') >= String(m.at || '') ? c : m), null);
-  return !!last && last.new_value === dev.house_listing_id && last.source === 'Asana' && !last.asked_by && !last.user_id;
+  if (!last || last.new_value !== dev.house_listing_id || last.source !== 'Asana' || last.asked_by) return false;
+  return !last.user_id || ((await client.select('members', { user_id: last.user_id }, 'role')) || []).some(m => m.role === 'helper');
 }
 
 async function houseAgain({ client, devs, props, save, log }) {

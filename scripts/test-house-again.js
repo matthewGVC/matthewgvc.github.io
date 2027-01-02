@@ -19,14 +19,15 @@ function check(name, got, want) {
   failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
 }
 const NOW = '2026-12-21T12:00:00Z', NJ = 'proj-nj', copy = x => JSON.parse(JSON.stringify(x));
-const TABLES = ['properties', 'asana_writes', 'pitches', 'dev_projects', 'changes', 'sync_runs', 'asana_tasks', 'asana_people', 'de_listings', 'places', 'buildings', 'buy_side_answers', 'source_findings'];
+const TABLES = ['properties', 'asana_writes', 'pitches', 'dev_projects', 'changes', 'sync_runs', 'asana_tasks', 'asana_people', 'de_listings', 'places', 'buildings', 'buy_side_answers', 'source_findings', 'members'];
+const MEMBERS = [{ user_id: 'app', role: 'helper' }, { user_id: 'u1', role: 'owner' }, { user_id: 'u2', role: 'ops' }];
 function fakeDb(seed, o) {
   const T = {}; let n = 0;
   TABLES.forEach(t => { T[t] = (seed[t] || []).map(r => Object.assign({ version: 1 }, copy(r))); });
   const hit = (r, m) => Object.keys(m || {}).every(k => String(r[k]) === String(m[k]));
   return { T, ready: () => true,
     select: async (t, m) => { if (o && o.noLog && t === 'changes' && m && m.field === 'house_listing_id') throw new Error('down'); return T[t].filter(r => hit(r, m)).map(copy); },
-    insert: async (t, rows) => [].concat(rows).map(r => { const x = Object.assign({ id: t + '-' + (++n), version: 1 }, copy(r)); T[t].push(x); return copy(x); }),
+    insert: async (t, rows) => [].concat(rows).map(r => { const x = Object.assign({ id: t + '-' + (++n), version: 1 }, t === 'changes' ? { user_id: 'app' } : {}, copy(r)); T[t].push(x); return copy(x); }),   // the database stamps each line with who is signed in
     upsert: async (t, rows, key) => [].concat(rows).map(r => { const h = T[t].find(x => x[key] === r[key]); if (h) Object.assign(h, copy(r)); else T[t].push(copy(r)); return copy(r); }),
     update: async (t, m, patch) => { if (o && o.clash && t === 'dev_projects' && patch.house_listing_id) throw Object.assign(new Error('changed'), { name: 'ConflictError' }); return T[t].filter(r => hit(r, m)).map(r => { Object.assign(r, copy(patch)); r.version++; return copy(r); }); } };
 }
@@ -36,9 +37,9 @@ const house = (id, o) => Object.assign({ id, slug: id, label: '9 Sample Ct, Rums
   core: { address: '9 Sample Ct', unit: '', city: 'Rumson' }, milestones: {}, asana: { gid: 'g-' + id, name: '9 Sample Ct, Rumson', projectGid: NJ, checklist: [] } }, o);
 const task = (gid, name, o) => Object.assign({ gid, name, projectGid: NJ, market: 'NJ', section: (o || {}).section || 'Active', permalink: null, assignee: null, completed: false, modifiedAt: NOW, history: [], subtasks: [],
   fields: Object.assign({ 'Deal Side': 'List Side', 'Listing Status': 'Active', 'Sale/Rent': 'For Sale', '📍 City/Hood': 'Rumson' }, (o || {}).fields) });
-const link = o => Object.assign({ id: 'c1', dev_project_id: 'd1', field: 'house_listing_id', old_value: null, new_value: 'h1', source: 'Asana', asked_by: null, user_id: null, at: '2026-11-01T00:00:00Z' }, o);
+const link = o => Object.assign({ id: 'c1', dev_project_id: 'd1', field: 'house_listing_id', old_value: null, new_value: 'h1', source: 'Asana', asked_by: null, user_id: 'app', at: '2026-11-01T00:00:00Z' }, o);
 async function sync(seed, tasks, o) {
-  const db = fakeDb(Object.assign({ asana_tasks: [{ gid: 'z', kind: 'listing', project_gid: NJ, name: 'z', fields: {}, history: [], ignored: true }] }, seed), o);
+  const db = fakeDb(Object.assign({ asana_tasks: [{ gid: 'z', kind: 'listing', project_gid: NJ, name: 'z', fields: {}, history: [], ignored: true }], members: MEMBERS }, seed), o);
   const run = list => applyRun({ client: db, run: { ok: true, full: false, kind: 'asana', listings: list || tasks, devs: [], loose: [], readProjects: [NJ] }, now: new Date(NOW), roster: [], initials: {} });
   const out = await run(), by = gid => db.T.properties.find(p => p.asana_gid === gid) || {};
   return { db, out, run, by, house: () => db.T.dev_projects[0].house_listing_id, asks: gid => ((by(gid).match || {}).list || []).filter(m => m.code === 'M29').map(m => m.text),
@@ -63,7 +64,10 @@ const TWO = 'The development 9 Sample Ct still opens this house\'s earlier listi
   r = await sync({ dev_projects: [dev()], properties: [house('h1', { stage: 'Archived' })], changes: [link()] }, NEW);
   check('archived, then listed again: the same', [r.house() === r.by('g-new').id, r.logged().map(x => x[2])], [true, ['The house is listed again: its earlier listing is archived']]);
 
-  for (const [name, log] of [['chosen by Matt', [link({ source: 'Matt', asked_by: 'Matt' })]], ['saved by a person on the site', [link({ source: 'Workspace', user_id: 'u1' })]], ['a person asked for through the sync', [link({ asked_by: 'Matt' })]], ['saved under a person\'s sign-in', [link({ user_id: 'u1' })]], ['whose maker isn\'t on record', []],
+  r = await sync({ dev_projects: [dev()], properties: [house('h1')], changes: [link({ user_id: null })] }, NEW);
+  check('a line from before accounts were kept: the sync\'s own too', r.house() === r.by('g-new').id, true);
+
+  for (const [name, log] of [['chosen by Matt', [link({ source: 'Matt', asked_by: 'Matt' })]], ['saved by a person on the site', [link({ source: 'Workspace', user_id: 'u1' })]], ['a person asked for through the sync', [link({ asked_by: 'Matt' })]], ['saved under a person\'s sign-in', [link({ user_id: 'u1' })]], ['saved under an ops manager\'s', [link({ user_id: 'u2' })]], ['saved under an account that isn\'t there any more', [link({ user_id: 'gone' })]], ['whose maker isn\'t on record', []],
     ['the sync\'s once, then a person\'s', [link({ new_value: 'h0' }), link({ id: 'c2', source: 'Matt', at: '2026-11-05T00:00:00Z' })]], ['not the one the log last says', [link({ new_value: 'h0' })]]]) {
     r = await sync({ dev_projects: [dev()], properties: [house('h1')], changes: log }, NEW);
     check('a link ' + name + ' stays, and Errors asks', [r.house(), r.logged(), r.asks('g-new')], ['h1', [], [ONE]]);

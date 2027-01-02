@@ -95,7 +95,7 @@
         if (!on || old[k] || on < today || on > end) return;
         if (name === null) { var j = byId[p.id]; name = j ? j.name : (p.label || ''); }
         if (!name) return;
-        out.push({ key: on, at: '', full: name, what: DATE_KEYS[k] });
+        out.push({ key: on, at: '', full: name, what: k === 'contractOn' && p.kind === 'rental' ? 'Lease signing' : DATE_KEYS[k] });
       });
     });
     out.sort(function (a, b) { return a.key < b.key ? -1 : a.key > b.key ? 1 : a.at < b.at ? -1 : a.at > b.at ? 1 : a.full.localeCompare(b.full); });

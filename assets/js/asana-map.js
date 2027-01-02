@@ -326,12 +326,19 @@
 
   function dealEnded(history) {
     var all = (history || []).filter(function (h) { return (h.type === 'status' || h.type === 'section') && h.at; }), kind = all.some(function (h) { return h.type === 'status'; }) ? 'status' : 'section';
-    var inDeal = false, before = null, ended = null, isDeal = function (s) { return s === 'Accepted offer' || s === 'In contract' || s === 'Sold'; };
+    var inDeal = false, entered = null, before = null, ended = null, isDeal = function (s) { return s === 'Accepted offer' || s === 'In contract' || s === 'Sold'; };
     all.filter(function (h) { return h.type === kind; }).sort(function (a, b) { return Date.parse(a.at) - Date.parse(b.at); }).forEach(function (h) {
       var to = STAGES[norm(h.to)], was = STAGES[norm(h.from)];
       if (!to) return;
-      if (isDeal(to)) { if (!inDeal && ended && Date.parse(h.at) - Date.parse(ended) <= PUT_RIGHT) ended = before; inDeal = true; }
-      else { if (inDeal || isDeal(was)) { before = ended; ended = h.at; } inDeal = false; }
+      if (isDeal(to)) {
+        if (!inDeal && ended && Date.parse(h.at) - Date.parse(ended) <= PUT_RIGHT) ended = before;
+        else if (!inDeal && !isDeal(was)) entered = h.at;
+        inDeal = true;
+      } else {
+        // in and straight out again was a wrong move put right as well: no deal was there to end
+        if ((inDeal || isDeal(was)) && !(inDeal && entered && Date.parse(h.at) - Date.parse(entered) <= PUT_RIGHT)) { before = ended; ended = h.at; }
+        inDeal = false; entered = null;
+      }
     });
     return ended;
   }

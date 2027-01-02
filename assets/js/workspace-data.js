@@ -353,7 +353,7 @@
       var mark = function (k) { var m = (ms || {})[k]; return m && typeof m === 'object' && at(k) ? m.old : undefined; }, own = mark(stage === 'Accepted offer' ? 'acceptedOfferOn' : stage === 'In contract' ? 'contractOn' : '');
       DEAL_DATES.concat('closedOn').forEach(function (k) {
         if (mark(k) === true) out[k] = own === true && k !== 'closedOn' ? 2 : 1;
-        else if (mark(k) === false && stage !== 'Off market') delete out[k];
+        else if (mark(k) === false && stage !== 'Off market' && !(k === 'closedOn' && from && at(k) < from)) delete out[k];   // a closing before it came back is the earlier sale's, whenever it was typed
       });
     }
     return out;

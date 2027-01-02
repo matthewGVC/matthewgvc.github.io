@@ -909,6 +909,7 @@ check('a one-house development that is a possible return keeps its house as its 
     check('a rental\'s dates go by a rental\'s words, a sale\'s as they were', ['rental', 'sale'].map(k => go(k, 'In contract').dates.map(d => d.label)), [['Application accepted', 'Rented', 'Lease signing'], ['Accepted offer', 'Closed', 'Contract']]);
     check('and so does what is coming up', [W.comingUp([go('rental', 'In contract')], '2026-11-20', 60).soon.map(l => l.label), W.aheadWords('Lease signing', '2026-12-01', '2026-11-20')], [['Lease signing'], 'Lease signing Dec 1']);
   }
+  check('a closing day from before it came back is the earlier sale\'s, even typed afterwards; one on the day or later is this one\'s', ['2026-05-01', '2026-11-01', '2026-11-20'].map(on => W.leftOver('Live', { closedOn: { on, old: false } }, '2026-11-01')), [{ closedOn: 1 }, {}, {}]);
   check('sold keeps them all', W.leftOver('Sold', M({ acceptedOfferOn: ['2026-07-01', true], closedOn: ['2026-11-01', false] })), {});
   check('a relisted home\'s old closing is the earlier sale\'s; a later one isn\'t; with no day known nothing is said', [L('Live', { closedOn: '2025-06-09' }, '2026-10-01'), L('In contract', { closedOn: '2026-12-01' }, '2026-10-01'), L('Live', { closedOn: '2025-06-09' })], [['closedOn'], [], []]);
 }

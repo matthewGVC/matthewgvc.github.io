@@ -53,7 +53,7 @@ function wantOf(p, task, devs, settled) {
     const m = new RegExp('^' + W.NJ_RESALE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/([^/]+)', 'i').exec(placeOf(p.drive_folder));
     const here = placeOf(p.drive_folder);
     const chosen = (settled || []).some(s => under(s, here));
-    o.town = m && (!hood || chosen || townLetters(m[1]) === townLetters(hood)) ? m[1] : hood;
+    o.town = m && (!hood || chosen || oneTownFolder(m[1], hood)) ? m[1] : hood;
   }
   return o;
 }
@@ -61,6 +61,19 @@ function wantOf(p, task, devs, settled) {
 /* a town's letters alone, without its state or a trailing Township, Borough or Village: "Wall Township" is Wall, "Redbank" is Red Bank */
 function townLetters(t) {
   return String(t || '').toLowerCase().replace(/[.,]/g, ' ').replace(/\b(nj|ny|fl)\b/g, ' ').trim().replace(/\s+(township|twp|borough|boro|village)$/, '').replace(/[^a-z]/g, '');
+}
+
+/* is this folder that town's? Its name however it is spelled ("Wall Township" for Wall, "Redbank" for Red Bank), unless the Census has two towns
+   of that name (Chatham, Freehold, Mendham: a borough and a township each): then only the same words will do, and which one is never guessed */
+function oneTownFolder(folder, town) {
+  if (tidy(folder).toLowerCase() === tidy(town).toLowerCase()) return true;
+  const k = townLetters(town);
+  return !!k && townLetters(folder) === k && !sharedName(town);
+}
+let shared = null;
+function sharedName(town) {
+  if (!shared) { shared = {}; (require('../../assets/js/deal-map-data.js').NJ.areas || []).forEach(a => { const k = townLetters(a.n); shared[k] = (shared[k] || 0) + 1; }); }
+  return shared[townLetters(town)] > 1;
 }
 
 function agreement(input) {
@@ -100,4 +113,4 @@ function agreement(input) {
   return rows;
 }
 
-module.exports = { townLetters, agreement, placeOf, wantOf };
+module.exports = { townLetters, sharedName, agreement, placeOf, wantOf };

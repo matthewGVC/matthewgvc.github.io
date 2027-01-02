@@ -43,6 +43,8 @@ check('an NJ resale wants its town folder', agreement({ props: [deal('g', '12 El
   const wall = [deal('w', '40 Chapel Ln', NJR + '/Wall Township/40 Chapel Ln', { market: 'NJ' })];
   const wt = [{ gid: 'g-w', name: '40 Chapel Ln', fields: { '📍 City/Hood': 'Wall' } }];
   check('no run: Wall Township is Wall\'s folder, and another town\'s is not', [agreement({ props: wall, tasks: wt, priorLogs: [] }).length, agreement({ props: wall, tasks: [{ gid: 'g-w', name: '40 Chapel Ln', fields: { '📍 City/Hood': 'Brielle' } }], priorLogs: [] }).map(r => r.want)], [0, [NJR + '/Brielle/40 Chapel Ln']]);
+  const chat = f => agreement({ props: [deal('w', '40 Chapel Ln', NJR + '/' + f + '/40 Chapel Ln', { market: 'NJ' })], tasks: [{ gid: 'g-w', name: '40 Chapel Ln', fields: { '📍 City/Hood': 'Chatham' } }], priorLogs: [] }).length;
+  check('Chatham and Chatham Township are two towns', [chat('Chatham Township'), chat('Chatham Borough'), chat('Chatham')], [1, 1, 0]);
   const far = [{ gid: 'g-w', name: '40 Chapel Ln', fields: { '📍 City/Hood': 'Brielle' } }];   // a town whose name differs, so only the run settles it
   const ran = [{ at: '2026-12-02T10:00:00Z', row: 'P:w', op: 'rename', state: 'done', from: NJR + '/Wall Township/40 Chapel Lane', to: NJR + '/Wall Township/40 Chapel Ln' },
     { at: '2026-12-02T10:00:01Z', row: 'P:w', op: 'row-end', state: 'done' }];

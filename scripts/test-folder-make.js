@@ -192,6 +192,8 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       [['done', NJR + '/Brielle/45 Clover Hill Ln', [NJR + '/Brielle/']], ['done', NJR + '/Hazlet/45 Clover Hill Ln', [NJR + '/Hazlet/']]]);
     check('...a town filed under its longer name is that folder, never a second one', await at(['Wall Township', 'Colts Neck'], 'Wall'), ['done', NJR + '/Wall Township/45 Clover Hill Ln', []]);
     check('...nor for a space or a hyphen', [await at(['Redbank'], 'Red Bank'), await at(['Ho Ho Kus'], 'Ho-Ho-Kus')].map(x => [x[0], x[2]]), [['done', []], ['done', []]]);
+    check('...two towns of one name never share a folder, and neither is guessed', [await at(['Chatham'], 'Chatham Township'), await at(['Chatham Township'], 'Chatham'), await at(['Colts Neck'], 'Freehold')].map(x => [x[0], /more than one town called (Chatham|Freehold)/.test(x[1]), x[2]]), [['failed', true, []], ['failed', true, []], ['failed', true, []]]);
+    check('...but a folder with that very name is used', await at(['Chatham', 'Chatham Township'], 'chatham township'), ['done', NJR + '/Chatham Township/45 Clover Hill Ln', []]);
     check('...and a state is no town', (await at(['Colts Neck'], 'NJ'))[0], 'failed');
     check('...two folders for it are asked about', await at(['Wall Township', 'Wall Twp'], 'Wall'), ['failed', 'There is more than one folder for Wall: Wall Township and Wall Twp. Nothing was made. Ask Matt which one to use.', []]);
     check('...and a name that is no town makes nothing', await at(['Colts Neck'], 'Breille'), ['failed', 'There\'s no Breille folder yet, and it isn\'t on the list of New Jersey towns. Nothing was made. Check the town\'s spelling. If it is right, ask Matt to make the folder.', []]);

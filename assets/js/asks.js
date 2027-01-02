@@ -51,7 +51,7 @@
     return 'Requested by ' + a.asked_name + ' on ' + day(a.asked_at) + (a.need_by ? ', ' + (late(a) ? 'was needed ' : 'needed ') + day(a.need_by) : '') + '.' + (a.status === 'taken' && a.taken_name ? ' Taken by ' + a.taken_name + '.' : '');
   }
   function ended(a) {
-    var word = { done: 'Done', closed: 'Can\'t be done', cancelled: 'Cancelled' }[a.status];
+    var word = { done: 'Done', closed: 'Can\'t be done', cancelled: 'Canceled' }[a.status];
     return word ? word + (a.ended_name ? (a.status === 'closed' ? ', says ' : ' by ') + a.ended_name : '') + (a.ended_at ? ' on ' + day(a.ended_at) : '') + '.' + (a.answer ? ' ' + a.answer : '') : '';
   }
   function order(asks) {

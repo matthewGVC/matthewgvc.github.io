@@ -221,6 +221,45 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   const aw = {}; for (const w of ['agentnj', 'agentfl', 'shared', 'mktg', 'opsnj', 'matt', 'helper']) aw[w] = (await as(w, 'select task_gid g from public.asana_writes order by 1')).map(r => r.g).join();
   check('a listing\'s ticked step is read by whoever opens the listing; a development\'s is not the two\'s', aw, { agentnj: 'Z9', agentfl: '', shared: 'Z9', mktg: 'L2,Z9', opsnj: 'L2,Z9', matt: 'L2,Z9', helper: 'L2,Z9' });
 
+  /* ---------- 0106: Errors lines, our own purchases, the South Street folders ---------- */
+  await q("insert into public.match_claims (owner_table, owner_id, key, fixed_at, fixed_values) values ('dev_projects', $1, 'M1:land', now(), '{\"landClosed\": \"2026-01-02\"}'), ('properties', $2, 'M7:elliman', null, null)", [nj, live]);
+  const mc = {}; for (const w of ['agentnj', 'agentfl', 'shared', 'mktg', 'opsnj', 'admin', 'matt', 'helper']) mc[w] = (await as(w, 'select count(*)::int n from public.match_claims'))[0].n;
+  check('who claimed or fixed an Errors line is the office\'s: none for an agent or the shared sign-in', mc, { agentnj: 0, agentfl: 0, shared: 0, mktg: 2, opsnj: 2, admin: 2, matt: 2, helper: 2 });
+  check('marketing still claims one', await as('mktg', "update public.match_claims set claimed_at = now() where key = 'M7:elliman' returning claimed_name is not null n"), [{ n: true }]);
+  const bought = (await q("insert into public.properties (slug, label, market, side, stage) values ('77-bought-ln', '77 Bought Ln', 'NJ', 'buy', 'Prep') returning id"))[0].id;
+  // one row in every table that hangs on a listing, on a home we bought and on one we list: [table, what to put in, the listing's id as $1]
+  const HANG = [['changes', "(property_id, field, new_value, source) values ($1, 'price', '7', 'folder')"], ['de_listings', "(property_id, de_listing_id, feed, kind, raw) values ($1, 'own-' || left($1::text, 8), 'featured', 'sale', '{}')"],
+    ['asana_tasks', "(property_id, gid, project_gid, kind, name) values ($1, 'own-' || left($1::text, 8), 'p', 'post', 'A post')"], ['asana_writes', "(property_id, task_gid, field, asana_field, value) values ($1, 'own', 'zip', 'x', '1')"],
+    ['calendar_events', "(property_id, event_key, title, starts_at, kind, market, changed_at) values ($1, 'own-' || left($1::text, 8), 'A showing', now(), 'listing_showing', 'NJ', now())"], ['documents', "(property_id, tool, state, version) values ($1, 'brochure', '{}', 1)"],
+    ['floorplans', "(property_id, version, layout) values ($1, 9, 'current')"], ['photos', "(property_id, hash, path) values ($1, 'own', 'own')"], ['piece_requests', "(property_id, tool) values ($1, 'brochure')"], ['streeteasy', "(property_id, url) values ($1, 'https://streeteasy.com/x')"],
+    ['showing_feedback', "(property_id, event_key, text, by_initials, by_user) values ($1, 'own-' || left($1::text, 8), 'fine', 'MB', '" + id.matt + "')"], ['typed_showings', "(property_id, id, event_key, shown_on, by_initials, by_user) values ($1, $1, 'typed:' || $1::text, current_date, 'MB', '" + id.matt + "')"],
+    ['folder_requests', "(property_id, market, type, address) values ($1, 'NJ', 'resale', left($1::text, 8) || ' Made Up Ln')"]];
+  for (const [t, v] of HANG) { await q(`alter table public.${t} disable trigger user`); for (const p of [bought, live]) await q(`insert into public.${t} ${v.split('$1').join("'" + p + "'::uuid")} on conflict do nothing`); await q(`alter table public.${t} enable trigger user`); }
+  for (const p of [bought, live]) await q("insert into storage.objects (bucket_id, name) values ('property-photos', $1)", [p + '/own.jpg']);
+  // the tables a person reads a row of this listing in, by name
+  const reads = async (w, p) => { const out = []; for (const [t] of HANG) { const r = await as(w, `select count(*)::int n from public.${t} where property_id = '${p}'`); if (r[0].n > 0) out.push(t); } const f = await as(w, `select count(*)::int n from storage.objects where name like '${p}/%'`); if (f[0].n > 0) out.push('files'); const h = await as(w, `select count(*)::int n from public.properties where id = '${p}'`); if (h[0].n > 0) out.push('properties'); return out; };
+  const ALL = HANG.map(x => x[0]).concat('files', 'properties');
+  check('a home we bought, and everything that hangs on it: none for an agent or the shared sign-in, all of it for the office', { agentnj: await reads('agentnj', bought), shared: await reads('shared', bought), matt: await reads('matt', bought), opsnj: await reads('opsnj', bought) }, { agentnj: [], shared: [], matt: ALL, opsnj: ALL });
+  check('a home we list reads as before for all of them', { agentnj: await reads('agentnj', live), shared: await reads('shared', live), matt: await reads('matt', live) }, { agentnj: ALL, shared: ALL, matt: ALL });
+  await q("insert into public.folder_requests (listing_id, market, type, address) values ($1, 'NJ', 'resale', '3 Started Ln'), ($2, 'NJ', 'resale', '5 Started Ln')", [bought, live]);
+  const started = async w => (await as(w, "select address a from public.folder_requests where address like '% Started Ln' order by 1")).map(r => r.a[0]).join('');
+  check('a request that started a listing follows that listing', [await started('agentnj'), await started('shared'), await started('opsnj')], ['5', '5', '35']); await q("delete from public.folder_requests where address like '% Started Ln'");
+  // two listings made one: the file stays in the folder named by the old id
+  await q("insert into storage.objects (bucket_id, name) values ('property-photos', 'an-old-id/own.jpg'), ('property-photos', 'an-old-id-2/own.jpg'), ('property-photos', 'nobody/own.jpg')");
+  await q("insert into public.photos (property_id, hash, path) values ($1, 'old', 'an-old-id/own.jpg'), ($2, 'old', 'an-old-id-2/own.jpg')", [live, bought]);
+  const oldOnes = async w => (await as(w, "select name from storage.objects where name ~ '^(an-old|nobody)' ")).map(r => r.name.split('/')[0]).sort();
+  check('a photo kept under an older id is seen by whoever sees its listing', { agentnj: await oldOnes('agentnj'), agentfl: await oldOnes('agentfl'), shared: await oldOnes('shared'), mktg: await oldOnes('mktg') }, { agentnj: ['an-old-id'], agentfl: [], shared: ['an-old-id'], mktg: ['an-old-id', 'an-old-id-2', 'nobody'] });
+  const SS = 'South Street Development Docs/1. Projects/5 Live St', OURS = 'GVC - New Jersey/5 Live St';
+  for (const [a, b] of [[null, SS], [SS, OURS], [OURS, OURS + 'reet']]) await q("insert into public.changes (property_id, field, old_value, new_value, source) values ($1, 'drive_folder', $2, $3, 'folder')", [live, a && JSON.stringify(a), JSON.stringify(b)]);
+  const fold = {}; for (const w of ['agentnj', 'shared', 'mktg', 'opsnj']) fold[w] = (await as(w, `select count(*)::int n from public.changes where field = 'drive_folder' and property_id = '${live}'`))[0].n;
+  check('a listing\'s folder lines: none that names a South Street folder for an agent or the shared sign-in', fold, { agentnj: 1, shared: 1, mktg: 3, opsnj: 3 });
+  const LAST = files.find(f => /_last_land_lines\.sql$/.test(f)), rules = async () => JSON.stringify(await q("select tablename t, policyname p, qual from pg_policies where schemaname in ('public', 'storage') order by 1, 2")), with103 = await rules();
+  await db.exec(read(path.join(UNDO, LAST.slice(0, 4) + '_undo.sql'))); await db.exec(read(path.join(UNDO, LAST.slice(0, 4) + '_undo.sql')));
+  check('its undo takes it all off: the claims, our purchase and the folder lines read as before', (await as('shared', "select (select count(*)::int from public.match_claims) a, (select count(*)::int from public.changes where field = 'drive_folder') b, (select count(*)::int from pg_policies where policyname like 'the shared sign-in follows%') c"))[0], { a: 2, b: 3, c: 0 });
+  check('...and the shared sign-in reads the purchase again, every table', [await reads('shared', bought), await reads('agentnj', bought)], [ALL, ['folder_requests']]);
+  await db.exec(read(path.join(DIR, LAST))); await db.exec(read(path.join(DIR, LAST))); check('and it goes on again, twice', await rules() === with103, true);
+  for (const [t] of HANG) for (const p of [bought, live]) await q(`delete from public.${t} where property_id = $1`, [p]); await q('delete from public.properties where id = $1', [bought]); await q("delete from storage.objects where name like '%/own.jpg'");
+
   /* ---------- TJ's page, and the office screen ---------- */
   const board = async w => { const r = await as(w, 'select public.site_board() r'); return typeof r === 'string' ? r : r[0].r.developments.filter(d => d.slug === '12-sample-ln').map(d => d.tasks.map(t => t.name).sort().join('|'))[0]; };
   check('TJ\'s page: no company step, nothing under one, no money, and the rest as it was (the step for the meter names the HUD and stays)', await board('tj'), 'Close on Property|Frame the house|Order windows|Renders|Send the HUD, take the meter out|Site visit|Survey the lot');
@@ -256,7 +295,8 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
 
   /* ---------- the way back ---------- */
   const state = async where => (await (where || db).query("select (select json_agg(json_build_object('n', p.oid::regprocedure::text, 'b', replace(p.prosrc, chr(13), ''), 'a', p.proacl::text, 'c', p.proconfig, 'd', p.prosecdef) order by p.oid::regprocedure::text) from pg_proc p where p.pronamespace = 'public'::regnamespace) f, (select json_agg(json_build_object('t', tablename, 'p', policyname, 'c', cmd, 'r', permissive, 'q', qual, 'w', with_check) order by tablename, policyname) from pg_policies) p, (select json_agg(viewname) from pg_views where schemaname = 'public') v")).rows[0];
-  const now = await state(); await db.exec(BACK); await db.exec(SQL); await AGAIN();
+  const now = await state(); await db.exec(read(path.join(UNDO, LAST.slice(0, 4) + '_undo.sql'))); await db.exec(BACK);   // the newest off first: its rule for the photo files asks dev_keys()
+  await db.exec(SQL); await AGAIN();
   const alone = new PGlite(); await alone.exec(STUBS);   // the files before this one, then this one on and off: whatever comes later
   await alone.query("insert into auth.users (email, email_confirmed_at) values ('matthew@" + D + "', now()), ('helper@" + D + "', now()), ('team@" + D + "', now()), ('tv@" + D + "', now())");
   for (const f of files.filter(f => f < FILE)) await alone.exec(read(path.join(DIR, f)));
@@ -267,6 +307,9 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   await alone.exec(SQL); const before = await state(alone), file = read(path.join(DIR, PLACES)), undo = read(path.join(UNDO, PLACES.slice(0, 4) + '_undo.sql'));
   await alone.exec(file); const with100 = await state(alone); await alone.exec(undo); await alone.exec(undo);
   check('0102 changes two functions, and its undo puts them back', [with100.f.filter((x, i) => JSON.stringify(x) !== JSON.stringify(before.f[i])).map(x => x.n.replace(/\(.*/, '')), JSON.stringify(await state(alone)) === JSON.stringify(before)], [['ask_dev', 'site_board'], true]);
+  const every = async () => JSON.stringify((await alone.query("select schemaname s, tablename t, policyname p, cmd, permissive, roles::text, qual, with_check from pg_policies order by 1, 2, 3")).rows), was103 = await every();
+  await alone.exec(read(path.join(DIR, LAST))); const on103 = await every(); await alone.exec(read(path.join(UNDO, LAST.slice(0, 4) + '_undo.sql')));
+  check('the last rules come off and leave every rule word for word as it was, the photo files\' too', [on103 !== was103, await every() === was103], [true, true]);
 
   console.log(pass + ' passed, ' + failures.length + ' failed'); failures.forEach(x => console.log('FAIL ' + x)); process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.log('FAIL ' + e.stack); process.exit(1); });

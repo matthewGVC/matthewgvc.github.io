@@ -90,7 +90,7 @@ async function open(browser, opts) {
   for (const code of opts.init || []) await page.addInitScript(code);   // a script run before the page's own, to break one of its parts on purpose
   const T = opts.rows || rowsFor();
   await page.route('**/rest/v1/**', async r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), m = r.request().method();
     if (opts.slow && table === opts.slow && m === 'GET') await new Promise(res => setTimeout(res, 1500));   // a slow read, so a test can look at the page while it waits
     reads.push(m + ' ' + table);
     urls.push(m + ' ' + decodeURIComponent(u.pathname + u.search));
@@ -455,7 +455,7 @@ function part(n) {
   await pp.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await pp.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them
   const T0 = rowsFor({ members: [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] });
-  await pp.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T0[new URL(r.request().url()).pathname.split('/').pop()] || []) }));
+  await pp.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T0[new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '')] || []) }));
   await pp.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u1","email":"m@x"}' }));
   await pp.goto(BASE + '/workspace/', { waitUntil: 'networkidle' });
   check('phone: no sideways scroll', await pp.evaluate(() => document.documentElement.scrollWidth <= 376), true);
@@ -885,7 +885,7 @@ function part(n) {
   await spp.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await spp.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them
   const T1 = rowsFor({ members: [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] });
-  await spp.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T1[new URL(r.request().url()).pathname.split('/').pop()] || []) }));
+  await spp.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T1[new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '')] || []) }));
   await spp.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u1","email":"m@x"}' }));
   await spp.goto(BASE + '/workspace/jobs/', { waitUntil: 'networkidle' });
   {
@@ -1442,7 +1442,7 @@ function part(n) {
     await ctx.route(/mammoth\.browser\.min\.js/, r => r.abort());
     await pg.addInitScript(() => { localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })); delete window.showDirectoryPicker; });
     const T = rowsFor();
-    await pg.route('**/rest/v1/**', r => { const tb = new URL(r.request().url()).pathname.split('/').pop();
+    await pg.route('**/rest/v1/**', r => { const tb = new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '');
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tb === 'members' ? [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] : T[tb] || []) }); });
     await pg.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
     await pg.route('http://localhost:47610/**', r => r.abort());
@@ -2638,7 +2638,7 @@ function part(n) {
       const ctx = await browser.newContext(); await ctx.addInitScript(() => { try { localStorage.removeItem('gvc.words.raw'); } catch (e) { /* about:blank */ } });
       const pg = await ctx.newPage();
       await pg.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
-      await pg.route('**/rest/v1/**', r => { const table = new URL(r.request().url()).pathname.split('/').pop(); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'members' ? [{ name: 'Owen Ownerson', initials: 'OO', role: 'owner' }] : R[table] || []) }); });
+      await pg.route('**/rest/v1/**', r => { const table = new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'members' ? [{ name: 'Owen Ownerson', initials: 'OO', role: 'owner' }] : R[table] || []) }); });
       await pg.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
       await pg.route('http://localhost:47610/**', r => r.abort());
       await pg.goto(BASE + '/workspace/', { waitUntil: 'networkidle' }); await pg.waitForTimeout(400);

@@ -38,7 +38,7 @@ async function open(browser, opts) {
   if (opts.slowMs) await page.addInitScript(ms => { window.__jobSlowMs = ms; }, opts.slowMs);
   if (opts.viewas) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.viewas);
   await page.route('**/rest/v1/**', r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), m = r.request().method();
     if (m === 'GET') reads.push(table + decodeURIComponent(u.search));
     // Start a listing's own reads (the switch row and what the workspace already knows): the test's answers, nothing real
     if (table === 'sync_state' && /start-listing/.test(u.search) && opts.switchDown) return opts.switchDown === 'slow' ? null : json(r, 500, {});

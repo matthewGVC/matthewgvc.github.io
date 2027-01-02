@@ -59,7 +59,7 @@ async function open(browser, opts) {
   await page.addInitScript(ms => { window.__pricePollMs = ms; }, opts.poll || (still ? 60000 : 100));
   if (opts.as) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.as);
   await page.route('**/rest/v1/**', async r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), m = r.request().method();
     const answer = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (table === 'members') return answer(200, opts.members || [{ name: 'Owner Sample', initials: 'OS', role: 'owner' }]);
     if (table === 'contract_price') {

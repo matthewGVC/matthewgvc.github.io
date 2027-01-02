@@ -257,7 +257,7 @@ async function open(browser, opts) {
   }
   const T = opts.rows || rowsFor();
   await page.route('**/rest/v1/**', async r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), m = r.request().method();
     reads.push(m + ' ' + table);
     urls.push(table + u.search);   // the whole request, for the checks that must prove what was asked for (the answers below look at eq. only)
     if ((opts.abortTables || []).indexOf(table) !== -1) return r.abort();

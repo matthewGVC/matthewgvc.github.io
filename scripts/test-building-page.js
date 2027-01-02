@@ -77,7 +77,7 @@ const WHO = {
     const T = { buildings: BUILDINGS, places: PLACES, properties: opts.props || PROPS, deal_sellers: SELLERS };
     const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     await page.route('**/rest/v1/**', r => {
-      const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+      const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, '');
       if (table === 'members') return r.fulfill(json(WHO[opts.who || 'owner']));
       if (r.request().method() !== 'GET') return r.fulfill(json([]));
       let rows = T[table] || [];
@@ -203,7 +203,7 @@ const WHO = {
   {
     const ctx = await browser.newContext(), page = await ctx.newPage();
     await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
-    await page.route('**/rest/v1/**', r => { const tb = new URL(r.request().url()).pathname.split('/').pop(); if (tb === 'members') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(WHO.owner) }); r.abort(); });
+    await page.route('**/rest/v1/**', r => { const tb = new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, ''); if (tb === 'members') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(WHO.owner) }); r.abort(); });
     await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'a@example.com' }) }));
     await page.route('http://localhost:47610/**', r => r.abort());
     await page.goto(BASE + '/workspace/building/?id=' + B1, { waitUntil: 'networkidle' });

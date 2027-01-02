@@ -66,10 +66,9 @@
      GVC_MARKETS.listedSteps(row) → how many people Asana's Just Listed steps could tell when a listing's Listing Date is changed (asana.listedSteps, one a step):
                                     counted under the 50 stop (helper/asana-write.js). 0 where moveWords says nothing
      GVC_MARKETS.priceSteps(row) → how many people Asana's price change steps could tell when a Current Price is changed, at any stage (asana.priceSteps: the
-       most seen in its history, looked at 2027-01-01; Florida has no such rule, and is counted as the most seen anywhere all the same)
+       most seen in its history, looked at 2027-01-01; Florida's rule is from 2027-01-02, so it is counted as the most seen anywhere until it has a history)
      GVC_MARKETS.priceWords(row) → the steps Asana's own rule adds when a Current Price is changed, and whose, said before the press; '' where the rule can't
-       run. Read in Asana 2027-01-01: "Price Change Email" runs in the Active section, State New York or New Jersey, never a New Development. Florida has none
-     GVC_MARKETS.priceNone(row) → where no rule of Asana's ever adds a step for a Current Price, the sentence that says so; '' elsewhere
+       run. Read in Asana 2027-01-02: "Price Change Email" runs in the Active section, a rule for each state, never a New Development. Florida's was added that day (Matt, 05:26 UTC)
      GVC_MARKETS.listedWords(row) → the same as listedSteps, said before the press. "May": about half the changes looked at added none
      GVC_MARKETS.startWords(code, type) → { before, after }: what Asana does with a new listing's task there, before it is made and once it is
                                     done ('' when there is nothing sure to say)
@@ -115,7 +114,7 @@
       needsTownFolder: false, buildingFolders: false,
       nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, piedATerre: false, listedEmailNoFile: false, devHousesOnResale: false, townMatters: true, oneHouseStages: true, pointPerson: false,
       asana: { prepSteps: false, prepEmails: false, quietOff: true, quietPrep: null, moveAdds: { 'go-active': 'Asana may add steps and email people.' },
-        priceSteps: 4, priceState: 'Florida', priceNone: 'Asana adds no steps for a price change in Florida. It may tell the people who follow this task.', listedSteps: 2, listedWords: 'Asana may add steps. The people on them and anyone following the task may get an email.' },   // not confirmed: none came with its two changes looked at 2027-01-01, so it is counted as the most seen elsewhere
+        priceSteps: 4, priceState: 'Florida', priceWords: 'Asana may add two steps: the price change email, for Karl, and the change in Results, for Jonathan.', listedSteps: 2, listedWords: 'Asana may add steps. The people on them and anyone following the task may get an email.' },   // not confirmed: none came with its two changes looked at 2027-01-01, so it is counted as the most seen elsewhere
       // a rental is filed under Resale
       folders: { resale: 'GVC - Florida/Resale', rental: 'GVC - Florida/Resale', newdev: 'GVC - Florida/New Development' },
       mls: ['BeachesMLS', 'Miami MLS', 'Stellar MLS'], timeZone: 'America/New_York', zoneLabel: 'ET' }
@@ -173,10 +172,6 @@
     var active = t.section ? /\bactive\b/i.test(t.section) : !!row && row.stage === 'Live';
     return a.priceWords && active && (!state || state === a.priceState) && !/new dev/i.test(String(f['ℹ️ Property Type'] || '')) ? a.priceWords : '';
   }
-  function priceNone(row) {
-    var a = (BY[row && row.market] || {}).asana || {}, state = String((((row && row.asana) || {}).fields || {})['📍 State'] || '').trim();
-    return a.priceNone && (!state || state === a.priceState) ? a.priceNone : '';
-  }
   function listedWords(row) {
     return moveWords(row, 'go-active', true) ? BY[row.market].asana.listedWords : 'Anyone following the task may get an email.';
   }
@@ -210,7 +205,7 @@
     orDefault: function (code) { return BY[code] ? code : DEFAULT; },
     key: function (code) { return (BY[code] ? code : DEFAULT).toLowerCase(); },
     buildings: flag('buildingFolders'), nycStreets: flag('nycStreets'), hoodAfterStreet: flag('hoodAfterStreet'),
-    coopMaintenance: flag('coopMaintenance'), piedATerre: flag('piedATerre'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), oneHouseStages: flag('oneHouseStages'), pointPerson: function (code) { return (get(code) || BY[DEFAULT]).pointPerson; }, asanaRule: asanaRule, asanaAdds: asanaAdds, relistReady: relistReady, startWords: startWords, prepWho: prepWho, moveWords: moveWords, listedSteps: listedSteps, priceSteps: priceSteps, priceWords: priceWords, priceNone: priceNone, listedWords: listedWords, pitchWords: pitchWords,
+    coopMaintenance: flag('coopMaintenance'), piedATerre: flag('piedATerre'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), oneHouseStages: flag('oneHouseStages'), pointPerson: function (code) { return (get(code) || BY[DEFAULT]).pointPerson; }, asanaRule: asanaRule, asanaAdds: asanaAdds, relistReady: relistReady, startWords: startWords, prepWho: prepWho, moveWords: moveWords, listedSteps: listedSteps, priceSteps: priceSteps, priceWords: priceWords, listedWords: listedWords, pitchWords: pitchWords,
     deck: function (code) { var m = get(code); return m ? m.deck : null; },
     folders: function (code) { var m = get(code); return m ? { resale: m.folders.resale, rental: m.folders.rental, newdev: m.folders.newdev } : null; },
     PITCHES: 'GVC - Marketing/02 - Assets/Pitches',

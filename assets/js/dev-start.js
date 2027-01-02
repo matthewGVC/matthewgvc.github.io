@@ -126,7 +126,7 @@
     var row = { ask: 'new', market: f.market, kind: f.kind, name: nameOf(f), address: clean(f.address), town: tidy(f.town) || null,
       units: f.kind === 'building' && tidy(f.units) ? +f.units : null, start_on: f.startOn || null, confirmed_new: f.confirmedNew === true,
       pipeline: (f.pipeline || []).map(function (l) { return l.lot ? { gid: String(l.gid), lot: String(l.lot) } : { gid: String(l.gid) }; }) };
-    if ((f.differentFrom || []).length) row.different_from = f.differentFrom;   // what the person said it isn't (near-home.js, 0108)
+    if ((f.differentFrom || []).length) row.different_from = f.differentFrom.slice(-40);   // what the person said it isn't (near-home.js, 0108)
     if (f.listingId) row.listing_id = f.listingId;
     return row;
   }

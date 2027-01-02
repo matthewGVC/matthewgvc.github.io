@@ -61,6 +61,7 @@ const WEA = { address: '565 WEA', unit: '3G' };
 ['🏠 565 WEA - 3G', 'Smith - 565 WEA 3G', '565 West End Avenue, Apartment 3G, New York, NY', '565 WEA-3G'].forEach(n => check('the task "' + n + '"', task('NYC', n, WEA) !== 'missed', true));
 ['WEA 565 3G', '565 WEA3G', 'Smith - WEA 3G', 'WEA 3G', '565 W.E.A. 3G'].forEach(n => check('the task "' + n + '"', task('NYC', n, WEA), 'asks'));
 ['Maple Ave 12', 'Maple 12'].forEach(n => check('the task "' + n + '"', task('NJ', n, '12 Maple Ave'), 'asks'));
+check('the task "565 West End Ave - 1202": its own unit, and no other', ['1202', '1201', '3G'].map(unit => task('NYC', '565 West End Ave - 1202', { address: '565 West End Ave', unit })), ['known', 'missed', 'missed']);
 check('the task "NE 7th Ave 640 #4"', task('FL', 'NE 7th Ave 640 #4', { address: '640 NE 7th Ave', unit: '4' }), 'asks');
 { const at = (fields, more, opts) => N.found(WEA, { tasks: [Object.assign(T('565 WEA - 3G'), { section: 'Active', fields }, more)] }, o('NYC', opts)).length, full = { 'Deal Side': 'List Side', 'Sale/Rent': 'For Sale' };
   check('a task by the home\'s exact name: left to the exact check only when it says whose it is and sale or rent', [at({}), at({ 'Deal Side': 'List Side' }), at(full), at(full, {}, { covers: () => false }), at({}, {}, { covers: () => true })], [1, 1, 0, 1, 0]);

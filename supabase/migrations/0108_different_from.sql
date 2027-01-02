@@ -49,7 +49,7 @@ begin
   begin
     update public.dev_requests set status = 'waiting', step = null, message = null, started_at = null, finished_at = null, sent_name = null, team_gid = null, sent_at = null,
       job_gid = null, check_asked_at = null, checked_at = null, check_found = null, notices_ok = coalesce(p_notices_ok, false), near_found = null,
-      different_from = array(select distinct k from unnest(v.different_from || coalesce(p_different, '{}')) k where k is not null),
+      different_from = array(select distinct k from unnest(v.different_from || coalesce(p_different, '{}')) k where k is not null limit 40),
       asked_by = auth.uid(), asked_name = (select name from public.members where user_id = auth.uid()) where id = p_id;
   exception when unique_violation then raise exception 'another ask is open';
   end;

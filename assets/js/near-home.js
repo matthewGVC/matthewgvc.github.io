@@ -73,6 +73,7 @@
       .replace(/\b(TWENTY|THIRTY|FORTY|FIFTY|SIXTY|SEVENTY|EIGHTY|NINETY)(FIRST|SECOND|THIRD|FOURTH|FIFTH|SIXTH|SEVENTH|EIGHTH|NINTH)\b/g, '$1 $2').replace(COUNT, counted)
       .replace(/\b(\d+)(?:\s*[-\s]\s*1\s*\/\s*2|\.5|\s+HALF)(?![A-Z0-9])/g, '$1')   // "12 1/2" is asked about as 12
       .replace(/\b[A-Z](?:\.\s?|\s)(?:[A-Z](?:\.\s?|\s))*[A-Z]\b\.?/g, function (w) { return w.replace(/[.\s]+/g, '') + ' '; })   // "C.P.W.", "W E A"
+      .replace(/^([^A-Z0-9]*\d.*[A-Z].*\s[-\u2013]\s*)(\d{1,4}[A-Z]?)(?=\s*(?:\(.*)?$)/, '$1UNIT $2')   // "565 West End Ave - 1202"
       .replace(/\bB[\s-]?WAY\b/g, 'BROADWAY').replace(/\bPK\b/g, 'PARK').replace(/\bATL\b/g, 'ATLANTIC').replace(/\bUS\s*-?\s*(\d+)\b/g, 'ROUTE $1')
       .replace(/\b(\d+)(NE|NW|SE|SW|[EWNS])(\d{1,3})(?:ST|ND|RD|TH)?\b/g, '$1 $2$3').replace(/\b(NE|NW|SE|SW)(\d{1,3})\b/g, '$1 $2').replace(/\b(APT|APARTMENT|UNIT|SUITE|STE|WEA|CPW|PAS|RSB|[A-Z]{3,}A)(\d+[A-Z]?)\b/g, '$1 $2')   // "118E65", "APT3G", "WEA3G"
       .replace(/\b(?:BLDG|BUILDING|TOWER)\s*([A-Z])[\s,]*(?:UNIT|APT|#|NO\.?|-)*\s*(\d+)\b/g, 'UNIT $1$2').replace(/\b(?:WHOLE|ENTIRE)\s+HOUSE\b/g, 'TH')
@@ -275,7 +276,7 @@
     rows = rows.concat((d.lines || []).filter(function (l) { return l.state === o.market && !l.gone_at && !l.dev_project_id; }).map(line));
     rows = rows.concat((d.tasks || []).filter(function (t) {
       var f = t.fields || {}, side = t.side !== undefined ? t.side : f['Deal Side'], state = t.state !== undefined ? t.state : f['\uD83D\uDCCD State'];
-      if (t.completed_at || t.completed || /graveyard|complete|post-closing/i.test(String(t.section || '').replace(/incomplete/i, ''))) return false;   // that one is over: a home that comes back gets a task of its own
+      if (t.completed_at || t.completed || /graveyard|complete|post-closing|\b(?:sold|closed|rented)\b/i.test(String(t.section || '').replace(/incomplete/i, ''))) return false;   // that one is over: a home that comes back gets a task of its own
       return !t.property_id && !t.pitch_id && !t.ignored && !/^\s*\[duplicate\]/i.test(t.name) && (!side || OURS.test(String(side).trim())) && (!state || !o.state || state === o.state) &&
         (o.dev || !num.test(t.name) || !exact(typed, { address: t.name }, o.readings) || !(o.covers ? o.covers(t) : side && (t.rent !== undefined ? t.rent : f['Sale/Rent'])));   // one that doesn't start with its number, or says too little, is missed by the exact check
     }).map(task));

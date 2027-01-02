@@ -329,7 +329,7 @@ function createMaker(o) {
   }
   const nearOpts = market => ({ market, state: (mkt.get(market) || {}).name, readings: FR.readings, streetsOf: DS.streetsOf, sameTown: GP.sameTown });
   // a task by this home's exact name that checkBefore takes or stops at; any other is asked about
-  const covers = (home, market) => t => LINK.sameHome(Object.assign({}, t, { market }), home, tidy(home.town)) && MAP.isGvcListing(t) && !!LINK.saleRentOf(t);
+  const covers = (home, market) => t => LINK.sameHome(Object.assign({}, t, { market }), home, tidy(home.town)) && MAP.isGvcListing(t) && !!LINK.saleRentOf(t) && LINK.ACTIVE.concat('Pitch').indexOf(MAP.stageOf(t).stage) !== -1;
   const realPath = (D, p) => FW.resolveCI(D, path.posix.dirname(p), [path.posix.basename(p)]);
   const startersIn = p => onlyStarters(path.resolve(root, ...p.split('/')));
 

@@ -20,15 +20,15 @@
     if (was && (!was.data || was.busy || Date.now() - was.at < 60000)) return was.data;   // read again after a minute, and ten seconds after one that failed, so a form left open doesn't ask an old list
     var mine = known[market] = { data: was ? was.data : null, busy: true, at: 0 }, whole = true, home = 'address:core->>address,unit:core->>unit,city:core->>city', m = '&market=eq.' + encodeURIComponent(market), end = '&limit=1000';
     // a thousand rows at a time, to the end
-    var get = function (path, from) {
-      return global.GVC_PROPS.call('/rest/v1/' + path + '&offset=' + (from || 0), { asStored: true }).then(function (r) { r = Array.isArray(r) ? r : []; return r.length < 1000 ? r : get(path, (from || 0) + 1000).then(function (x) { return r.concat(x); }); }, function () { whole = false; return []; });
+    var get = function (k, path, from) {
+      return global.GVC_PROPS.call('/rest/v1/' + path + '&offset=' + (from || 0), { asStored: true }).then(function (r) { r = Array.isArray(r) ? r : []; return r.length < 1000 ? r : get(k, path, (from || 0) + 1000).then(function (x) { return r.concat(x); }); }, function () { whole = false; return (was && was.data && was.data[k]) || []; });   // what was read before stands
     };
     Promise.all([
-      get('properties?select=id,slug,label,stage,kind,side,market,dev_project_id,' + home + m + '&stage=not.is.null&order=id.asc' + end),
-      get('pitches?select=id,slug,label,market,outcome,' + home + m + '&order=id.asc' + end),
-      get('dev_projects?select=id,slug,label,market,status,archived_at,facts' + m + '&order=id.asc' + end),
-      get('dev_pipeline?select=asana_gid,name,state,dev_project_id,gone_at&state=eq.' + encodeURIComponent(market) + '&gone_at=is.null&dev_project_id=is.null&order=asana_gid.asc' + end),
-      get('asana_tasks?select=gid,name,property_id,pitch_id,ignored,side:fields->>Deal%20Side,state:fields->>' + encodeURIComponent('📍 State') + ',rent:fields->>Sale%2FRent,section,completed_at&kind=eq.listing&ignored=is.false&property_id=is.null&order=gid.asc' + end)
+      get('props', 'properties?select=id,slug,label,stage,kind,side,market,dev_project_id,' + home + m + '&stage=not.is.null&order=id.asc' + end),
+      get('pitches', 'pitches?select=id,slug,label,market,outcome,' + home + m + '&order=id.asc' + end),
+      get('devs', 'dev_projects?select=id,slug,label,market,status,archived_at,facts' + m + '&order=id.asc' + end),
+      get('lines', 'dev_pipeline?select=asana_gid,name,state,dev_project_id,gone_at&state=eq.' + encodeURIComponent(market) + '&gone_at=is.null&dev_project_id=is.null&order=asana_gid.asc' + end),
+      get('tasks', 'asana_tasks?select=gid,name,property_id,pitch_id,ignored,side:fields->>Deal%20Side,state:fields->>' + encodeURIComponent('📍 State') + ',rent:fields->>Sale%2FRent,section,completed_at&kind=eq.listing&ignored=is.false&property_id=is.null&order=gid.asc' + end)
     ]).then(function (r) { mine.data = { props: r[0], pitches: r[1], devs: r[2], lines: r[3], tasks: r[4] }; mine.busy = false; mine.at = Date.now() - (whole ? 0 : 50000); done(); });
     return mine.data;
   }

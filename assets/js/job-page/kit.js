@@ -238,17 +238,19 @@
   /* the Photos row points at the whole Photos folder, not its newest file (Sydney's note):
      the folder of that file up to its "Photos" folder, else the file's own folder */
   function photosDir(cur, own) {
-    var segs = String((cur && cur.path) || '').split('/').slice(0, -1);
+    var at = String((cur && cur.path) || ''), name = '/' + ((cur && cur.name) || '');   // Drive allows a slash in a file's own name
+    var segs = name !== '/' && at.slice(-name.length) === name ? at.slice(0, -name.length).split('/') : at.split('/').slice(0, -1);
     if (own && segs.length) return segs.join('/');   // an agent's link goes to the finished set itself, not to the raw photos beside it
     for (var i = 0; i < segs.length; i++) if (/^photos$/i.test(segs[i])) return segs.slice(0, i + 1).join('/');
     return segs.length ? segs.join('/') : 'Photos';
   }
   /* a folder's Drive link in the live tree ('Photos/Edits'), or null */
   function dirUrl(tree, rel) {
-    var node = tree;
-    String(rel || '').split('/').filter(Boolean).forEach(function (n) {
-      node = node && (node.children || []).filter(function (c) { return c.kind === 'directory' && c.name === n; })[0];
-    });
+    var node = tree, left = String(rel || '');
+    while (node && left) {   // a folder's own name can hold a slash too ("10/12 shoot"): the longest name that fits is the folder
+      node = (node.children || []).filter(function (c) { return c.kind === 'directory' && (left + '/').indexOf(c.name + '/') === 0; }).sort(function (a, b) { return b.name.length - a.name.length; })[0];
+      if (node) left = left.slice(node.name.length + 1);
+    }
     return node && node !== tree && DRIVE_LINK.test(node.url || '') ? node.url : null;
   }
   function pieceHref(ctx, tool, rebuild) {

@@ -241,6 +241,9 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   const ALL = HANG.map(x => x[0]).concat('files', 'properties');
   check('a home we bought, and everything that hangs on it: none for an agent or the shared sign-in, all of it for the office', { agentnj: await reads('agentnj', bought), shared: await reads('shared', bought), matt: await reads('matt', bought), opsnj: await reads('opsnj', bought) }, { agentnj: [], shared: [], matt: ALL, opsnj: ALL });
   check('a home we list reads as before for all of them', { agentnj: await reads('agentnj', live), shared: await reads('shared', live), matt: await reads('matt', live) }, { agentnj: ALL, shared: ALL, matt: ALL });
+  await q("insert into public.folder_requests (listing_id, market, type, address) values ($1, 'NJ', 'resale', '3 Started Ln'), ($2, 'NJ', 'resale', '5 Started Ln')", [bought, live]);
+  const started = async w => (await as(w, "select address a from public.folder_requests where address like '% Started Ln' order by 1")).map(r => r.a[0]).join('');
+  check('a request that started a listing follows that listing', [await started('agentnj'), await started('shared'), await started('opsnj')], ['5', '5', '35']); await q("delete from public.folder_requests where address like '% Started Ln'");
   // two listings made one: the file stays in the folder named by the old id
   await q("insert into storage.objects (bucket_id, name) values ('property-photos', 'an-old-id/own.jpg'), ('property-photos', 'an-old-id-2/own.jpg'), ('property-photos', 'nobody/own.jpg')");
   await q("insert into public.photos (property_id, hash, path) values ($1, 'old', 'an-old-id/own.jpg'), ($2, 'old', 'an-old-id-2/own.jpg')", [live, bought]);

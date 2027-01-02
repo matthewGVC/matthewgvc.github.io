@@ -1,5 +1,5 @@
 -- 0103: the last places an agent ('team') or the shared sign-in ('shared') could read about land we bought (after 0100 and 0101; every table looked at 2027-01-02).
--- Nothing stored changes; running it twice is fine. The way back: supabase/undo/0103_undo.sql.
+-- Nothing stored changes; running it twice is fine. After 0101 is ever run again, run this again: 0101 puts back its own rule for the photo files. The way back: supabase/undo/0103_undo.sql.
 
 -- 1. Who claimed or fixed a line on the Errors page (0011). Neither has that page, and a fixed line keeps the values it was fixed with: a land date could be one.
 drop policy if exists "error claims stay with the office" on public.match_claims;
@@ -21,9 +21,10 @@ end $$;
 -- a request for a folder carries the address and the folder's path: 0092 asks an agent's state only, so this one is for both
 drop policy if exists "folder requests follow the listings" on public.folder_requests;
 create policy "folder requests follow the listings" on public.folder_requests as restrictive for select to authenticated
-  using (coalesce((select public.member_role()), '') not in ('team', 'shared') or property_id is null or property_id in (select p.id from public.properties p));
+  using (coalesce((select public.member_role()), '') not in ('team', 'shared') or ((property_id is null or property_id in (select p.id from public.properties p))
+    and (listing_id is null or listing_id in (select p.id from public.properties p))));   -- listing_id: a listing started from the workspace
 -- and the photo files themselves: 0101's rule for agents, for both. A file is in a folder named by its listing's id, or by an older id when two
--- listings were made one (12 files of 3 listings on 2027-01-02, which an agent could not open): then the photos table says whose it is
+-- listings were made one (8 files of a listing for sale on 2027-01-02, which an agent could not open): then the photos table says whose it is
 drop policy if exists "agents read their own photo files" on storage.objects;
 create policy "agents read their own photo files" on storage.objects as restrictive for select to authenticated
   using (bucket_id <> 'property-photos' or coalesce((select public.member_role()), '') not in ('team', 'shared') or name in (select h.path from public.photos h)

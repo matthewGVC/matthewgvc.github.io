@@ -99,5 +99,9 @@ check('posts since it was listed and before the cut', [run(Object.assign({ posts
 check('posts alone are no reason to show', run({ posts }), null);
 check('no price and no file name leaves', /900|1000|mine/.test(JSON.stringify(run(hand))), false);
 
+// the end of a change's day is New York's, whatever clock the device keeps: winter, summer, and the two days the clocks change
+check('dayEnd: New York\'s midnight', ['2027-01-15T04:30:00Z', '2027-01-15T05:30:00Z', '2027-07-15T03:30:00Z', '2027-03-14T12:00:00Z', '2027-11-07T12:00:00Z'].map(t => new Date(P.dayEnd(t)).toISOString()),
+  ['2027-01-15T04:59:59.999Z', '2027-01-16T04:59:59.999Z', '2027-07-15T03:59:59.999Z', '2027-03-15T03:59:59.999Z', '2027-11-08T04:59:59.999Z']);
+
 console.log(pass + ' passed' + (bad.length ? ', ' + bad.length + ' failed\n\n  ' + bad.join('\n\n  ') : ''));
 process.exit(bad.length ? 1 : 0);

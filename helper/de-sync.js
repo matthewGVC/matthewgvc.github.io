@@ -28,10 +28,12 @@ const { checkTotals, checkDrop, diffRuns } = require('./de/checks.js');
 const { resolveLnks } = require('./folders/lnk.js');
 const A = require('../assets/js/address-aliases.js');
 
+const { nyDay } = require('../assets/js/markets.js');
+
 const REPO = path.join(__dirname, '..');
 const DRIVE = 'G:\\Shared drives';
 
-function today() { return new Date().toISOString().slice(0, 10); }
+function today() { return nyDay(); }   // New York's, as the pages have it
 function relDrive(abs) {
   if (!abs) return null;
   const p = abs.replace(/\//g, '\\');

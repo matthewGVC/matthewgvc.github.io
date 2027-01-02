@@ -2,7 +2,7 @@
    NEW DEV BOARD: the pipeline's lines, changed in Asana from the board (0073), and a new one added.
 
      GVC_PIPE_EDIT.make(o) → E
-       o: { see, me, call, esc, today, listing(gid) → is this line a listing's own task too? ('maybe' when that couldn't be read), rows() → the board's lines, devs() → its developments, { name, names (its streets too), town, market }, changed(row, fresh) the line as Asana has it now, redraw() }
+       o: { see, me, call, esc, today, devOf(id) → the development's { href } when this person may open it, listing(gid) → is this line a listing's own task too? ('maybe' when that couldn't be read), rows() → the board's lines, devs() → its developments, { name, names (its streets too), town, market }, changed(row, fresh) the line as Asana has it now, redraw() }
      E.load()              → a promise: the switch and the last asks are read (nothing is drawn before it)
      E.buttons(lines)      → "Edit" for each line this person may change; on a development's own row, "Edit pipeline", and its house where it has two lines
      E.under(lines)        → the form of the one that is open, or where a line's change stands
@@ -41,10 +41,16 @@
     var shutIn = function () { return st.busy && st.busy === st.open ? ' disabled' : ''; };   // while it is being sent, what is typed is what was sent
 
     function say(html, role) { return '<p class="pe-say"' + (role ? ' role="' + role + '" tabindex="-1"' : '') + '>' + html + '</p>'; }
+    /* the way to a line: to where it is on this page, else to the page of the development it sits with. '' when it has neither */
+    function way(gid, name) {
+      if (global.document.getElementById('line-' + gid)) return '<a href="#line-' + esc(gid) + '">' + esc(name) + '</a>';
+      var r = rowOf(gid), d = r && r.dev_project_id && o.devOf ? o.devOf(r.dev_project_id) : null;
+      return d ? '<a href="../' + esc(d.href) + '">' + esc(name) + '</a>' : '';
+    }
     /* the line that may be this one already, with a way to it */
     function like(a) {
       var x = a.result && a.result.like; if (!x || !/^\d+$/.test(x.gid)) return '';
-      return ' ' + (global.document.getElementById('line-' + x.gid) ? '<a href="#line-' + esc(x.gid) + '">' + esc(x.name) + '</a>' : '<a href="' + esc(D.taskLink(x.gid)) + '" target="_blank" rel="noopener">Open ' + esc(x.name) + ' in Asana</a>');
+      return ' ' + (way(x.gid, x.name) || '<a href="' + esc(D.taskLink(x.gid)) + '" target="_blank" rel="noopener">Open ' + esc(x.name) + ' in Asana</a>');
     }
     /* a new line that failed after another was asked for: still said, until that name is asked for again */
     function older() {
@@ -70,9 +76,9 @@
 
     function name(r, many) { return many && r.lot ? 'House ' + r.lot : ''; }
     function buttons(lines) {
-      lines = (lines || []).filter(mayLine);
-      return lines.map(function (r) {
-        var n = name(r, lines.length > 1), key = String(r.asana_gid);
+      var many = (lines || []).length > 1;   // counted before those that can't be edited are left out, so the one that can still says which house it is
+      return (lines || []).filter(mayLine).map(function (r) {
+        var n = name(r, many), key = String(r.asana_gid);
         return '<button class="pe-btn" type="button" data-pe="' + esc(key) + '" aria-expanded="' + (st.open === key) + '"' + (quiet('line', r.state) ? ' disabled aria-describedby="peAway"' : locked(key) ? ' disabled' : '') + '>Edit' + (r.dev_project_id ? ' pipeline' : '') + (n ? ', ' + esc(n) : '') + '<span class="sr">: ' + esc(r.name) + ' in the pipeline list</span></button>';
       }).join('');
     }
@@ -186,7 +192,7 @@
       // a development here already, with no line of its own, is the same place too
       var dev = twin ? null : (o.devs ? o.devs() : []).filter(function (x) { return x.market === v.state && x.names.some(function (n) { return n && D.near(n, v.name, x.town, v.town); }); })[0];
       if (dev) { st.msg.add = esc(dev.name) + ' is on New Dev already. If this is another place, give it a name of its own.'; o.redraw(); return land('add', true); }
-      if (twin) { var on = global.document.getElementById('line-' + twin.asana_gid); st.msg.add = (on ? '<a href="#line-' + esc(twin.asana_gid) + '">' + esc(twin.name) + '</a>' : esc(twin.name)) + (alike ? ' may be this one already' : ' is in the pipeline already') + (on ? '' : ', under ' + esc(twin.section || 'its development')) + '.' + (alike ? ' If it is another place, ' + (twin.town && !D.tidy(d.town) ? 'add its town or ' : '') + 'give it a name of its own.' : ''); o.redraw(); return land('add', true); }
+      if (twin) { var on = global.document.getElementById('line-' + twin.asana_gid); st.msg.add = (way(twin.asana_gid, twin.name) || esc(twin.name)) + (alike ? ' may be this one already' : ' is in the pipeline already') + (on ? '' : ', under ' + esc(twin.section || 'its development')) + '.' + (alike ? ' If it is another place, ' + (twin.town && !D.tidy(d.town) ? 'add its town or ' : '') + 'give it a name of its own.' : ''); o.redraw(); return land('add', true); }
       send('add', 'newline', v, null);
     }
     function shut() { var key = st.open; unasked(key); st.open = null; st.sure = false; delete st.draft[key]; delete st.msg[key]; o.redraw(); to(key === 'add' ? '[data-pe-add]' : '[data-pe="' + CSS.escape(key) + '"]'); }

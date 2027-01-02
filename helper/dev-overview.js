@@ -6,7 +6,8 @@
      unitsOf(dev, { deRows, houses, changes, now })
          → { total, seen, listed, contract, sold, offElliman, left, listedOn, contractOn, approx: true, typed?, own? } (typed: the total is facts.units;
            own: { listed, contract, sold }, new houses Elliman doesn't show, by their own stage. Never in the other counts, which are Elliman's;
-           GVC_DEVMS.unitsNow adds them)
+           GVC_DEVMS.unitsNow adds them; open: { sale, rent }, only on a building with no typed number, whose total is 0: how many homes it has isn't known,
+           so a page says what is for sale and never "of" anything)
            dev      the dev_projects row (facts.units, when set, is the total)
            houses   properties where dev_project_id = dev.id: { id, side, stage, de_listing_id, kind, unit }
            deRows   de_listings linked to those deals: { de_listing_id, kind, property_id, first_seen,
@@ -17,8 +18,8 @@
            - one unit per unit key (address-aliases unitKey), as dev-units.js groups them
            - a unit is gone when every row is over 30 days unseen and none is Sold (dev-units.js
              stageOf); a gone unit isn't seen on Elliman, so it counts as left
-           - total = facts.units, else 2 for a two-home lot (workspace-data.js homesOf), else the deals that are listings (side 'list', stage not
-             Archived or Off market; a sold house counts)
+           - total = facts.units, else the homes a house development is known to have (workspace-data.js homesOf). Houses with neither: each different
+             home once, listed here or on Elliman, a sold one too. A building with neither: 0, not known
            - left = total − contract − sold (never below 0)
            - listedOn = the earliest change moving a unit's deal to Live; contractOn = the earliest
              Elliman change to In contract or Archived. Only a move from another stage counts: a deal's
@@ -69,7 +70,7 @@ function unitsOf(dev, o) {
   }
   const seenAt = d => { const t = d.last_seen ? Date.parse(d.last_seen) : NaN; return isNaN(t) ? Infinity : t; };
   let seen = 0, listed = 0, contract = 0, sold = 0;
-  const listDays = [], unitDeals = new Set(), shown = new Set();
+  const listDays = [], unitDeals = new Set(), shown = new Set(), units = [], onSale = [];
   for (const rows of groups.values()) {
     const soldRow = rows.find(r => r.mapped === 'Sold');
     const rep = soldRow || rows.slice().sort((a, b) => seenAt(b.d) - seenAt(a.d))[0];
@@ -78,10 +79,10 @@ function unitsOf(dev, o) {
     rows.forEach(r => unitDeals.add(r.d.property_id));
     if (gone) continue;
     rows.forEach(r => shown.add(r.d.property_id));
-    seen++;
+    seen++; units.push(rep.d.unit);
     if (rep.mapped === 'Sold') sold++;
     else if (rep.mapped === 'In contract') contract++;
-    else if (rep.mapped === 'Live') listed++;
+    else if (rep.mapped === 'Live') { listed++; onSale.push(rep.d.unit); }
     // the day this unit went on Elliman: its deal's move to Live
     const ids = new Set(rows.map(r => r.d.property_id));
     listDays.push(earliest(changes.filter(c => ids.has(c.property_id) && moved(c) && valueOf(c.new_value) === 'Live').map(c => day(c.at))));
@@ -98,10 +99,12 @@ function unitsOf(dev, o) {
     if (hs.some(h => ['Sold', 'Archived', 'Off market', 'In contract', 'Live'].indexOf(h.stage) === -1)) continue;   // one being got ready again
     if (is('In contract')) own.contract++; else if (is('Live')) { if (hs.some(h => h.stage === 'Live' && !linked.has(h.id))) own.listed++; } else if (is('Sold')) own.sold++;
   }
-  const typed = Number.isInteger(+facts.units) && +facts.units > 0;
-  const total = typed ? +facts.units
-    : W.homesOf(dev) > 1 ? W.homesOf(dev)
-    : houses.filter(h => h.side === 'list' && h.stage !== 'Archived' && h.stage !== 'Off market').length;
+  const typed = Number.isInteger(+facts.units) && +facts.units > 0, homes = W.homesOf(dev), unknown = !typed && !homes && facts.kind !== 'sfh';
+  // never the number of listings: a home for sale and for rent has two, and a sold one's may be archived
+  const each = list => new Set(list.map(houseKey)).size, onHere = houses.filter(h => h.side === 'list' && h.stage !== 'Archived' && h.stage !== 'Off market');
+  const total = typed ? +facts.units : homes || (unknown ? 0 : each(onHere.map(h => h.unit).concat(units)));
+  const live = k => onHere.filter(h => h.stage === 'Live' && (h.kind === 'rental') === k && (k || !unitDeals.has(h.id))).map(h => h.unit);
+  const open = unknown ? { sale: each(live(false).concat(onSale)), rent: each(live(true)) } : null;
   const contractOn = earliest(changes.filter(c => unitDeals.has(c.property_id) && c.source === 'DE' && moved(c) &&
     ['In contract', 'Archived'].includes(valueOf(c.new_value))).map(c => day(c.at)));
   return Object.assign({
@@ -109,7 +112,7 @@ function unitsOf(dev, o) {
     offElliman: Math.max(0, total - seen),
     left: Math.max(0, total - contract - sold),
     listedOn: earliest(listDays), contractOn, approx: true
-  }, typed ? { typed: true } : {}, own.listed + own.contract + own.sold ? { own } : {});
+  }, typed ? { typed: true } : {}, open ? { open } : {}, own.listed + own.contract + own.sold ? { own } : {});
 }
 
 function openOf(schedule) {

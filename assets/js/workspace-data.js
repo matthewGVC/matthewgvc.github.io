@@ -163,25 +163,20 @@
   function WD() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : window.GVC_WORDS; }   // the one writer of dates
 
   function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-  /* a timestamp's day on this computer's clock (a 9:30 pm change in New York
+  /* a timestamp's day in New York, the team's day on every device (a 9:30 pm change there
      is that day, not the next UTC day); a plain date is left as it is */
   function day(s) {
     if (!s) return null;
     s = String(s);
-    return s.indexOf('T') === -1 ? s.slice(0, 10) : ymd(new Date(s));
+    return s.indexOf('T') === -1 ? s.slice(0, 10) : MK.nyDay(s);
   }
-  function today(now) { return ymd(now || new Date()); }
-  /* n months from d, kept inside the target month (Aug 31 - 6 months = Feb 28) */
-  function addMonths(d, n) {
-    var t = new Date(d.getFullYear(), d.getMonth() + n, 1), last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
-    t.setDate(Math.min(d.getDate(), last)); return t;
-  }
+  function today(now) { return MK.nyDay(now); }   // New York's too: "late" and "today" are the same for everyone
   function mondayOf(s) { var d = new Date(day(s) + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); }
   // a date outside this year says its year, so last December never reads as coming up (overhaul 1b)
   function fmtDay(s) {
     if (!s) return '';
     var d = new Date(day(s) + 'T12:00:00');
-    return WD().date(d, { year: d.getFullYear() !== new Date().getFullYear() });
+    return WD().date(d, { year: String(d.getFullYear()) !== today().slice(0, 4) });
   }
   function fmtDayYear(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return WD().date(d, { year: true }); }
   // on the reader's own clock: for when something synced or changed, never for an appointment (apptOf)
@@ -516,9 +511,7 @@
         .sort(function (a, b) { return ms[a].on < ms[b].on ? -1 : ms[a].on > ms[b].on ? 1 : 0; })[0];
       if (first) next = { key: first, label: DEV_LABEL[first], on: day(ms[first].on) };
     }
-    // its Asana project was deleted (M47): the dates are old, so none of them is late
-    var gone = ((d.match || {}).list || []).some(function (m) { return m.code === 'M47' && m.values && m.values.lost === 'deleted'; });
-    if ((still || gone) && next && next.on && next.on < today) next = null;
+    if (M && !M.canBeLate(d) && next && next.on && next.on < today) next = null;
     if (next) next.overdue = !!(next.on && next.on < today);
     var slips = 0;
     Object.keys((nm && nm.slips) || {}).forEach(function (g) { slips += +(nm.slips[g] && nm.slips[g].count) || 0; });
@@ -842,6 +835,7 @@
     if (c.field === 'asana name') return c.new_value ? 'Renamed in Asana: ' + (c.old_value ? c.old_value + ' → ' : '') + c.new_value : 'A rename in Asana didn\'t go through';   // asana-name-fix.js; the note says why
     if (c.field === 'folder_state' && c.new_value === 'broken') return 'Folder moved or renamed';
     if (c.field === 'drive_folder') return 'Folder linked';
+    if (c.field === 'budget_sheet') return c.new_value ? 'Budget sheet linked' : 'Budget sheet link removed';   // its value is only the sheet's id
     if (c.field === 'match' || c.field === 'milestones' || c.field === 'milestone_hints') return c.note || 'Changed';
     if (c.field === 'agentIds') return (c.new_value && c.new_value.length) ? 'Agents: ' + names(c.new_value) : 'Agents cleared';
     if (c.field === 'suggestedAgentIds') return (c.new_value && c.new_value.length) ? 'Asana suggests ' + names(c.new_value) : 'Asana suggests no agents';
@@ -860,7 +854,7 @@
       return df[1] + (!is ? ' cleared' + (was ? ', it was ' + was : '') : was && was !== is ? ' ' + was + ' → ' + is : ' set to ' + is);
     }
     if (/^piece:/.test(c.field)) return c.note || 'A piece was made';   // "Showsheet made"; its value is the file's name
-    var F = factsApi(), f = factField(c.field), label = fieldLabel(c.field);
+    var F = factsApi(), f = factField(c.field), label = c.field === 'kind' && /^(sfh|multi)$/.test(c.new_value || c.old_value) ? 'What it is' : fieldLabel(c.field);   // a development's kind is a house or a building
     var kind = f ? f.kind : DATE_LABEL[c.field] || DATES.indexOf(c.field) !== -1 ? 'date' : LINKS.indexOf(c.field) !== -1 ? 'link' : 'text';
     var deBlank = function (v) { return c.source === 'DE' && F && F.deBlank && F.deBlank(c.field, v); };
     if (deBlank(c.new_value)) return label + ' is blank on DE';
@@ -868,6 +862,7 @@
       if (deBlank(v) || v === null || v === undefined || v === '') return '';
       if (kind === 'date') return fmtDay(v);
       if (typeof v === 'object' && !Array.isArray(v)) return '';
+      if (c.field === 'kind' && /^(sfh|multi)$/.test(v)) return v === 'sfh' ? 'House' : 'Building';
       if (c.field === 'kind' || c.field === 'outcome') return cap(v);
       return factWords(kind, v);
     };
@@ -1118,7 +1113,7 @@
      showing (M44, which clears by itself). That page shows the listing; nobody changes it there */
   function ellimanPage(j) {
     var u = String((j && j.listingUrl) || '');
-    return /^https:\/\/www\.elliman\.com\//.test(u) && !/\/sales\/detail\//.test(u) && !offElliman(j) ? u : null;
+    return /^https:\/\/www\.elliman\.com\//.test(u) && !/\/sales\/detail\//.test(u) && !offElliman(j) && !(j.stage === 'Prep' && !j.deId) ? u : null;   // in prep and not on Elliman yet: a link typed here is an earlier sale's
   }
   /* where Elliman has it, in a phone's few words, { text, soon }: "Elliman: active", "Elliman: gone since Dec 20", "Elliman: not linked" (soon: one that needs a look) */
   function ellimanWord(j) {
@@ -1203,7 +1198,7 @@
     return out;
   }
 
-  return { DATE_KEY: DATE_KEY, leftOver: leftOver, oldWord: oldWord, dayWord: dayWord, aheadWords: aheadWords, lateWords: lateWords, dateLine: dateLine, roomsOf: roomsOf, ellimanWord: ellimanWord, ellimanPage: ellimanPage, devAgentIds: devAgentIds, keyDate: keyDate, closingDate: closingDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
+  return { DATE_KEY: DATE_KEY, leftOver: leftOver, oldWord: oldWord, dayWord: dayWord, aheadWords: aheadWords, lateWords: lateWords, dateLine: dateLine, roomsOf: roomsOf, ellimanWord: ellimanWord, ellimanPage: ellimanPage, devAgentIds: devAgentIds, keyDate: keyDate, closingDate: closingDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf,
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, homeNo: homeNo, buildJobs: buildJobs, devJob: devJob, coversOf: coversOf, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, runReason: runReason, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, isBuilding: isBuilding, droppedOn: droppedOn, goneNow: goneNow, stageShown: stageShown, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, apptOf: apptOf, money: money,

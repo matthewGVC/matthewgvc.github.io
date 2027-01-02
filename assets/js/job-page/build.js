@@ -55,8 +55,8 @@
     var on = g.done && !g.off && g.on ? g.on : c.inProgress && !c.off && c.seen ? c.seen : '';
     return on ? 'Building since ' + ctx.W.fmtDay(on) : '';
   }
-  /* the day lateness is measured from: nothing is late on a development that is paused, finished or archived (as New Dev and the emails have it) */
-  function going(ctx) { var r = ctx.row; return !r.archived_at && (!r.status || r.status === 'active'); }
+  /* the day lateness is measured from: nothing is late on a development that is paused, finished or archived, or whose Asana project was deleted (the one rule, GVC_DEVMS.canBeLate) */
+  function going(ctx) { return global.GVC_DEVMS.canBeLate(ctx.row); }
   function lateBy(ctx, today) { return going(ctx) ? today : '0001-01-01'; }
   /* what is late and what is ahead, from today; a day that has gone is never ahead, paused or not */
   function ahead(ctx, items, today) { var x = B.lateAndNext(items, today); return going(ctx) ? x : { late: [], ahead: x.ahead, next: x.next }; }

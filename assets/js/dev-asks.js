@@ -103,10 +103,9 @@
     if (/^\d+(?:st|nd|rd|th)\s/.test(s)) s = s.replace(/\.$/, '').replace(TYPE, '');   // "1st Avenue" is "First Ave"
     return { name: s.replace(/&/g, ' and ').replace(/[^a-z0-9]/g, ''), phase: phase };
   }
-  function townKey(t) { var s = tidy(t).toLowerCase(); return (s.replace(/[.,]/g, ' ').replace(/\b(?:township|twp|borough|boro|nj|fl)\b/g, ' ') || s).replace(/[^a-z0-9]/g, ''); }
   /* may these two lines be one place? "Delray" may be "Delray Beach", so one town that starts another tells nothing. Two different towns, where both are known, are two places; so are two different homes of one lot, and two phases */
   function near(a, b, townA, townB) {
-    var x = nameKey(a), y = nameKey(b), t = townKey(townA), u = townKey(townB);
+    var x = nameKey(a), y = nameKey(b), t = AD().townKey(townA), u = AD().townKey(townB);
     if (t && u && t.indexOf(u) !== 0 && u.indexOf(t) !== 0 || x.phase && y.phase && x.phase !== y.phase) return false;
     if (x.lot && y.lot && x.lot !== y.lot) return false;
     return (x.street ? x.street === y.street : !!x.name && x.name === y.name) || AD().names(a, b, townA || townB) || AD().names(b, a, townB || townA);   // or one holds the other: "🚧 12 Oak St", "Oak House - 12 Oak St", "12 Oak St Red Bank"

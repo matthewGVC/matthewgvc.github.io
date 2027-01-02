@@ -50,7 +50,7 @@ const GP = require('../../assets/js/places.js');
 const MAP = require('../../assets/js/asana-map.js');
 const G = require('./guard.js');
 const C = require('../fub/counts.js');
-const { addrOf, saleRentOf, isDuplicate } = require('../asana/link.js');
+const { addrOf, saleRentOf, isDuplicate, withoutDuplicate } = require('../asana/link.js');
 const { findPlace } = require('../place-store.js');
 const { keyOf } = require('../../assets/js/track-map.js');
 const MLS = require('./mls-sales.js');
@@ -244,10 +244,12 @@ function build(o) {
   const isRental = t => /^(tenant|landlord)$/i.test(String((t.fields || {})['Deal Side']).trim()) || MAP.stageOf(t).stage === 'Rented' || saleRentOf(t) === 'rental';
   /* every purchase the workspace or a person says is ours, whatever its stage, and when its task was since removed or marked [Duplicate]: what they said stays true */
   const mine = [], sold = [];   // sold: the sales with a seller's task of ours, whose row is never our purchase
+  let unsure = 0;   // answered "It's ours", and no sale can be told to be it
   (o.tasks || []).forEach(t => {
     const market = marketOf[t.project_gid], f = t.fields || {}, side = SIDES[String(f['Deal Side'] || '').trim().toLowerCase()];
     if (!market || (t.kind && t.kind !== 'listing') || (side !== 'buy' && side !== 'list') || isRental(t)) return;
-    const { a, town } = placeOf(t, market); if (a.why) return;
+    const { a, town } = placeOf(Object.assign({}, t, { name: withoutDuplicate(t.name) }), market);
+    if (a.why) { if (side === 'buy' && ours({ gid: t.gid, spot: spot(market, addrOf(t.name).street || '', null, null), gone_id: t.property_id || null }, t) === OURS) unsure++; return; }
     const street = fix.right({ market, address: a.street, town }), here = spot(market, street, a.unit, town), on = day(f['🗓️ Closing Date']);
     if (side === 'list') { if (on) sold.push({ spot: here, on }); return; }
     if (ours({ gid: t.gid, spot: here, gone_id: t.property_id || null }, t) === OURS) mine.push({ spots: [here].concat(before0(logOf(t), here, market, a.street, a.unit, town)), on, by: day(t.completed_at || t.modified_at) });
@@ -456,18 +458,17 @@ function build(o) {
     placeOf: r => { const p = findPlace(cache, { core: { address: r.address, unit: r.unit || '', city: r.town }, market: r.market }); return p ? p.id : null; } });
   out.push(...more.rows);
   /* our own purchases the record has as well: the row stays and is counted, marked so that an agent isn't given it (team_track_record). Only when a single sale can be it:
-     with a closing date on the task, the one within NEAR days of it (of several, the one within 7); with none, the only sale there in the two years before the task was
-     finished (last changed, when nobody ticked it). Never one a seller's task of ours is nearer to: that is the house, sold on. What can't be told is left
-     unmarked and counted in the log, for somebody to look at */
-  let unsure = 0;
+     with a closing date on the task, the one within NEAR days of it (of several, the one within 7); with none, the only sale there up to the day the task was finished
+     (last changed, when nobody ticked it), no more than two years before. Never one a seller's task of ours is as near to: that is the house, sold on. What can't be
+     told is left unmarked and counted in the log, for somebody to look at */
   mine.forEach(m => {
-    const beside = out.filter(r => r.state === 'closed' && r.kind === 'sale' && (!r.side || r.side === 'buy') && r.closed_on && m.spots.some(s => s.market === r.market && A.sameStreet(r.address, s.address)));   // another unit or town too: only ever counted
-    const there = beside.filter(r => m.spots.some(s => samePlace(at(r), s)));
-    const gap = (r, d) => Math.abs(daysFrom(r.closed_on, d)), sellers = r => sold.filter(s => samePlace(s.spot, at(r))).map(s => gap(r, s.on)), notSold = r => !sellers(r).some(n => n <= 7 || (m.on && n < gap(r, m.on)));
-    const fit = there.filter(r => (m.on ? gap(r, m.on) <= NEAR && (gap(r, m.on) <= 7 || notSold(r)) : notSold(r) && m.by && daysFrom(r.closed_on, m.by) >= -NEAR && daysFrom(r.closed_on, m.by) <= 730));
-    const close = m.on ? fit.filter(r => gap(r, m.on) <= 7) : [], is = fit.length === 1 ? fit : close.length === 1 ? close : [];
-    is.forEach(r => { r.our_purchase = true; });
-    if (!is.length && beside.length) unsure++;
+    const beside = out.filter(r => r.state === 'closed' && r.kind === 'sale' && r.closed_on && m.spots.some(s => s.market === r.market && A.sameStreet(r.address, s.address)));   // another unit or town, or a seller's side, too: only ever counted
+    const gap = (r, d) => Math.abs(daysFrom(r.closed_on, d)), sellers = r => sold.filter(s => s.spot.market === r.market && A.sameStreet(s.spot.address, r.address) && (!s.spot.unit || !r.unit || samePlace(s.spot, at(r)))).map(s => gap(r, s.on));
+    const there = beside.filter(r => (!r.side || r.side === 'buy') && m.spots.some(s => samePlace(at(r), s)) && !sellers(r).some(n => (m.on ? n <= gap(r, m.on) : n <= NEAR)));
+    const fit = there.filter(r => (m.on ? gap(r, m.on) <= NEAR : m.by && daysFrom(r.closed_on, m.by) >= -NEAR)), close = m.on ? fit.filter(r => gap(r, m.on) <= 7) : [];
+    const is = fit.length === 1 ? fit : close.length === 1 ? close : [];
+    if (is.length && (m.on || daysFrom(is[0].closed_on, m.by) <= 730)) is[0].our_purchase = true;
+    else if (beside.length) unsure++;
   });
   counts.oursUnsure = unsure;
   counts.mls = more.rows.length; counts.mlsLeft = more.left.length;

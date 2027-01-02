@@ -125,6 +125,8 @@ async function open(browser, opts) {
     }
     if (m !== 'GET') { writes.push(m + ' ' + table + ' ' + (r.request().postData() || '').replace(/,"id":"[0-9a-f-]{36}"(?=}$)/, '')); return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); }
     if (opts.missing && opts.missing.indexOf(table) !== -1) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'relation "public.' + table + '" does not exist' }) });
+    const sts = table === 'piece_asks' && /^in\.\((.*)\)$/.exec(u.searchParams.get('status') || '');   // the open ones and the ended ones are read apart
+    if (sts) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((T[table] || []).filter(x => hit(x) && sts[1].split(',').includes(x.status))) });
     if (eqs.length) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((T[table] || []).filter(hit)) });
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T[table] || []) });
   });
@@ -154,7 +156,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3, 3, 1, 3, 1];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3, 3, 1, 3, 1, 1];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -3378,6 +3380,34 @@ function part(n) {
     const t = await open(browser, { rows: Object.assign(rowsFor(), { client_deals: WHOLE }) });
     await t.page.evaluate(() => sessionStorage.setItem('gvc.viewas', 'agent-nyc')); await t.page.reload({ waitUntil: 'networkidle' }); await t.page.waitForTimeout(300);
     check('View as an agent: only that agent\'s', await t.page.$$eval('#clients b', e => e.map(x => x.textContent)), ['1 Buyer Example St']); await t.ctx.close();
+  }
+
+  /* what was asked of marketing (asks-card.js): all of it for those who do the work, a person's own for everyone else */
+  if (part(22)) {
+    const KATIE = [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }], MKT = [{ name: 'Sydney Manno', initials: 'SM', role: 'marketing' }];
+    const ask = (id, o) => Object.assign({ id, property_id: null, pitch_id: null, dev_project_id: null, job_name: '1 Sample Ask St', what: 'photos', change: false, note: 'Front of the house', need_by: null, status: 'open', asked_name: 'Katie Cook', asked_at: new Date().toISOString(), taken_name: null, taken_at: null, ended_name: null, ended_at: null, properties: null, pitches: null }, o);
+    const ROWS = () => Object.assign(rowsFor(), { piece_asks: [ask('q1', { properties: { slug: 'one' } }), ask('q2', { job_name: 'Sample <i>Development</i>', dev_project_id: 'dv9' })], asks_tasks: {} });
+    const asks = t => t.urls.filter(u => /piece_asks/.test(u));
+    for (const [say, members, head, viewport] of [['marketing', MKT, 'Requests', { width: 1280, height: 900 }], ['marketing on a phone', MKT, 'Requests', { width: 375, height: 812 }], ['an agent', KATIE, 'Your requests', { width: 1280, height: 900 }], ['an agent on a phone', KATIE, 'Your requests', { width: 375, height: 812 }]]) {
+      const t = await open(browser, { members, rows: ROWS(), viewport }), p = t.page;
+      await p.waitForSelector('#askedCard');
+      check('asks, ' + say + ': the card, its jobs as text, one open link, no page errors', [await text(p, '#askedCard h2'), await p.$$eval('#askedCard b', e => e.map(x => x.textContent)), await p.$$eval('#askedCard i', e => e.length), await p.$$eval('#askedCard a.ask-j', e => e.map(x => x.getAttribute('href'))), t.errors],
+        [head, ['1 Sample Ask St', 'Sample <i>Development</i>'], 0, ['job/?listing=one'], []]);
+      check('...only their own asked for, unless they do the work; no sideways scroll', [asks(t).every(u => /asked_name=eq\.Katie Cook/.test(u)), await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)], [members === KATIE, false]);
+      if (viewport.width < 720) check('...a thumb can press each job', await p.$$eval('#askedCard a', e => e.filter(a => a.getBoundingClientRect().height < 40).map(a => a.textContent)), []);
+      if (process.env.SHOTS) { await p.$$eval('#askedCard b', e => e.forEach(x => { x.textContent = x.textContent.replace(/<\/?i>/g, ''); })); await p.screenshot({ path: require('path').join(process.env.SHOTS, 'asks-overview-' + say.replace(/\W+/g, '-') + '.png') }); }
+      await t.ctx.close();
+    }
+    for (const side of ['asks_tasks', 'dev_projects']) {
+      const t = await open(browser, { members: MKT, rows: ROWS() }), p = t.page;
+      await p.route('**/' + side + '?*', r => r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' })); await p.route('**/' + side, r => r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' }));
+      await p.evaluate(async () => { const me = await GVC_PROPS.whoAmI(); await GVC_ASKS_CARD.mount(document.getElementById('asked'), { me, see: GVC_SEES.of(me) }); });
+      check('asks: ' + side + ' not read: the asks are still there', await p.$$eval('#askedCard .ask', e => e.length), 2); await t.ctx.close();
+    }
+    let t = await open(browser, { members: KATIE, rows: Object.assign(rowsFor(), { piece_asks: [] }) });
+    check('asks: nothing asked, no card', [await t.page.$eval('#asked', e => e.innerHTML + (e.hidden ? '' : 'shown')), await visible(t.page, '#board'), t.errors], ['', true, []]); await t.ctx.close();
+    t = await open(browser, { members: KATIE, missing: ['piece_asks'] }); await t.page.waitForSelector('#askedCard');
+    check('asks: a list that can\'t be read says so, and the Overview is whole', [/couldn't be read/.test(await text(t.page, '#askedCard')), await visible(t.page, '#board')], [true, true]); await t.ctx.close();
   }
 
   if (part(21)) {

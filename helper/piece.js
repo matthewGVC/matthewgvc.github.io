@@ -8,7 +8,9 @@
      pieceRoute({ db, render, driveRoot, driveLink, today, sleep })
        → async (body, cfg) → { ok, path, name, size, modified, url, pages, archived, moved, left, leftMore, folderMade }
      jobFolderOf(row, root, noun)      → the job folder's absolute path, checked (or throws)
-     writePiece({ jobAbs, spec, row, file, doc, today, driveLink, sleep, linkMs })
+     wouldMove({ jobAbs, spec, tool, row, doc, seen })
+                                       → what the move below would do now (archive.js plan); reads only
+     writePiece({ jobAbs, spec, row, file, doc, today, driveLink, sleep, linkMs, seen })
                                        → the file written, the older one archived, its link
                                          (looked for once a second for linkMs, 10 s unless said)
 
@@ -27,8 +29,8 @@ const fs = require('fs'), path = require('path');
 const { isPaperworkFolder, hasPaperworkWord } = require('../assets/js/drive-rules.js');
 const { ROOTS, isDealPaperwork } = require('./backfill/snapshot.js');
 const { PIECES } = require('./pieces.js');
-const { pieceDir } = require('./pdf/piece-folder.js');
-const { archiveOld } = require('./pdf/archive.js');
+const { pieceDir, findPieceDir } = require('./pdf/piece-folder.js');
+const { plan, archiveOld } = require('./pdf/archive.js');
 const { insideJobPiece } = require('./pdf/guard.js');
 const { placeTrouble, realTrouble } = require('./drive-guard.js');
 const { savePdf } = require('./pdf/name.js');
@@ -43,13 +45,7 @@ const PAPERS = ['a5', 'letter', 'half'];
 /* the address part of the file name: the job's own, no control characters, at most 80 characters.
    Paperwork words are not stripped (an address can hold one: "510 Deal Lake Drive"); writePiece
    checks the finished label with labelAllowed. */
-function safeLabel(s) {
-  const t = String(s || '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (t.length <= 80) return t;
-  // a cut in the middle of a word drops that word, so a cut can't turn "Offering" into "Offer"
-  const cut = t.slice(0, 80);
-  return (t.charAt(80) === ' ' || cut.indexOf(' ') === -1 ? cut : cut.replace(/\s+\S*$/, '')).trim();
-}
+const safeLabel = require('../assets/js/file-marks.js').label;   // the page promises a name by the same rule
 
 /* A label may hold the word Deal or Deals only when the job's own place path (its drive_folder, which
    jobFolderOf has already passed) carries that word too ("Resale/Deal/510 Deal Lake Drive"): the address is
@@ -120,6 +116,22 @@ function jobFolderOf(row, root, noun) {
   return jobAbs;
 }
 
+/* the address part of the piece's file name */
+function labelOf(o) {
+  const core = o.row.core || {};
+  return safeLabel([core.address, core.unit].filter(Boolean).join(' ')) || safeLabel(o.row.label) || safeLabel((o.file || {}).label) || 'Job';
+}
+/* what archive.js is told, the same for the look beforehand and the move itself */
+function archiveArgs(o, dir) {
+  const core = o.row.core || {}, doc = o.doc || {};
+  return { jobAbs: o.jobAbs, dir, spec: o.spec, tool: o.tool, home: { address: core.address, unit: core.unit, label: labelOf(o) }, outputs: [doc.output].concat(doc.outputs || []),
+    allowed: n => labelAllowed(n, o.row.drive_folder), seen: o.seen || null, idOf: o.idOf, pressed: o.pressed || null, shared: !!o.shared };
+}
+function wouldMove(o) {
+  const dir = findPieceDir(o.jobAbs, o.spec);
+  if (!dir) return { dir: null, move: [], left: [] };
+  return Object.assign({ dir }, plan(Object.assign(archiveArgs(o, dir), { keep: path.join(dir, 'the new one'), before: Date.now() })));
+}
 /* Is this folder another open listing's too? A home with one Asana task for its sale and one for its rental has one folder for both, and each keeps
    its own current pieces there. When it can't be told, it counts as shared: then only this listing's own earlier pieces are moved. */
 const OVER = ['Sold', 'Rented', 'Archived'];   // off the market counts as open when it is the other kind: it may come back, its pieces with it
@@ -144,8 +156,7 @@ async function writePiece(o) {
   }
   const rel = abs => path.relative(jobAbs, abs).split(path.sep).join('/');
   if (rel(dir).split('/').some(s => isPaperworkFolder(s) || hasPaperworkWord(s))) throw fail(403, 'The workspace doesn\'t write into that folder.');
-  const core = o.row.core || {};
-  const label = (safeLabel([core.address, core.unit].filter(Boolean).join(' ')) || safeLabel(o.row.label) || safeLabel(o.file.label) || 'Job') + (o.shared && o.row.kind === 'rental' ? ' rental' : '');
+  const label = labelOf(o) + (o.shared && o.row.kind === 'rental' ? ' rental' : '');
   if (!labelAllowed(label, o.row.drive_folder)) throw fail(403, 'The workspace doesn\'t write a file with that name.');
   const file = await savePdf(o.file.pdf, dir, spec.prefix, label, o.today(), spec.ext);
   if (!insideJobPiece(file, jobAbs, dir)) throw fail(500, 'The helper wrote somewhere it shouldn\'t have: ' + file);
@@ -155,10 +166,11 @@ async function writePiece(o) {
   // only the current version stays at the folder's top (D124); one that couldn't be moved is said (archive.js)
   let moved = [], left = [];
   try {
-    ({ moved, left } = archiveOld({ jobAbs, dir, keep: file, spec, outputs: doc.outputs, shared: o.shared, allowed: n => labelAllowed(n, o.row.drive_folder) }));
+    ({ moved, left } = archiveOld(Object.assign(archiveArgs(o, dir), { keep: file })));
   } catch (e) { left = [{ name: null, why: 'unread' }]; }   // the folder couldn't be looked through: said, never swallowed
-  const leftMore = Math.max(0, left.length - MAX_LEFT);
-  left = left.slice(0, MAX_LEFT);
+  const late = left.filter(l => l.why === 'new'), rest = left.filter(l => l.why !== 'new');   // one that turned up during the make is nothing to tidy
+  const leftMore = Math.max(0, rest.length - MAX_LEFT);
+  left = rest.slice(0, MAX_LEFT).concat(late.slice(0, MAX_LEFT));
   const prev = doc.output && doc.output.via === 'helper' && doc.output.path ? String(doc.output.path).split(/[\\/]+/).pop().toLowerCase() : null;
   const gone = prev && moved.filter(m => m.from.split('/').pop().toLowerCase() === prev)[0], stays = prev && left.filter(l => l.name && l.name.toLowerCase() === prev)[0];
   const archived = gone || (stays ? { left: doc.output.path, why: stays.why } : null);
@@ -197,6 +209,14 @@ function pieceRoute(o) {
     const noun = table === 'pitches' ? 'pitch' : 'listing';
     if (!row) throw fail(404, 'No ' + noun + ' with that id.');
     const jobAbs = jobFolderOf(row, root, noun);
+    // files a person added are waiting to be named and moved in this folder (file_marks, 0096): the builder's makes are refused by the database
+    const filing = async () => {
+      if (!hasP) return;
+      const rows = await Promise.all(['waiting', 'working'].map(s => client.select('file_marks', { property_id: row.id, status: s }, 'id', { limit: 1 }).catch(e => { if (e.status === 404) return []; throw e; })));
+      if (rows.some(r => r && r.length)) throw fail(409, 'Files are waiting to be sorted into this listing\'s folder, or being sorted now. Nothing was made. Try again when that\'s done.');
+    };
+    await filing();
+    const pressed = Date.now();
 
     const owner = table === 'pitches' ? { pitch_id: row.id, tool: body.tool } : { property_id: row.id, tool: body.tool };
     const doc = (await client.select('documents', owner, 'output,outputs'))[0] || {};
@@ -207,11 +227,12 @@ function pieceRoute(o) {
       r = await capped(o.render({ tool: body.tool, state: body.state, paper, siteBase: cfg.siteBase }), renderMs,
         'The ' + spec.words + ' took too long to draw. Nothing was saved; try again.');
     }
+    await filing();
     // checked again: drawing takes minutes, and the folder may lead elsewhere by now
-    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc, shared: await sharedFolder(client, row, hasQ), today, sleep, driveLink: o.driveLink });
+    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, tool: body.tool, row, file: r, doc, shared: await sharedFolder(client, row, hasQ), pressed, today, sleep, driveLink: o.driveLink });
     return { ok: true, path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url, pages: r.pages,
       archived: w.archived, moved: w.moved, left: w.left, leftMore: w.leftMore, folderMade: w.folderMade };
   };
 }
 
-module.exports = { sharedFolder, pieceRoute, labelAllowed, safeLabel, jobFolderOf, writePiece, capped, fail, localDay, RENDER_MS };
+module.exports = { sharedFolder, pieceRoute, labelAllowed, safeLabel, jobFolderOf, wouldMove, writePiece, capped, fail, localDay, RENDER_MS };

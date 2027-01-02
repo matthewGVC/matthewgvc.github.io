@@ -24,7 +24,7 @@
   function go(ctx, p, check) {
     if (check && ctx.canAsk) return '<button class="b sm ghost" type="button" data-oldprice-row="' + ctx.esc(p.tool) + '" aria-label="Look at the ' + ctx.esc(p.label) + '">Look at it</button>';
     if (!check && makes(ctx, p.tool)) return '<button class="b sm ghost" type="button" data-oldprice-row="' + ctx.esc(p.tool) + '" aria-label="Update the ' + ctx.esc(p.label) + '">Update</button>';
-    return asks(ctx) ? '<button class="b sm ghost" type="button" data-oldprice-ask="' + ctx.esc(p.tool) + '" aria-label="Ask for a new ' + ctx.esc(p.label) + '">Ask for a new one</button>' : '';
+    return asks(ctx) ? '<button class="b sm ghost" type="button" data-oldprice-ask="' + ctx.esc(p.tool) + '" aria-label="Request a new ' + ctx.esc(p.label) + '">Request a new one</button>' : '';
   }
   function html(ctx, x, failed) {
     last = null;

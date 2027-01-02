@@ -120,7 +120,7 @@ function rowsFor(data, kit) {
       const link = driveUrl(((doc && doc.output) || {}).url) || driveUrl(req && req.result.url) || driveUrl(file && file.url);
       let state, notes = '';
       if (s.state === 'untracked') state = 'Not tracked';
-      else if (s.state === 'fresh' || s.state === 'stale') {
+      else if (s.state === 'fresh' || s.state === 'added' || s.state === 'stale') {
         const old = date && date < '2026';
         state = old ? 'Made before 2026' : s.state === 'stale' ? 'Out of date' : 'Done';
         if (s.state === 'stale' && !old) notes = global.GVC_STALE.words(s.changes || []);

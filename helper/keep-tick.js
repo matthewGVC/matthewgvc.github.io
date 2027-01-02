@@ -1,9 +1,9 @@
 /* A step ticked done (or opened again) from a page goes on our kept copy at once, so New Dev, the Overview and the step's own line don't show it as
-   open until the next read. Nothing here may fail the tick: that read puts it right. A paused or finished development's project isn't among the ones
-   read, so asana-sync.js reads it for two hours more after a change made here (askedAt).
+   open until the next read. On a paused or finished development nothing else would: its project isn't read (asana-sync.js). Nothing here may fail the
+   tick, so a save that doesn't go through is tried four times, then logged.
      keepTick(db, w, at, log) → true when our copy was changed. w: the asana_writes row; at: when Asana says it was ticked, or null when it was so already */
 'use strict';
-const OV = require('./dev-overview.js');
+const OV = require('./dev-overview.js'), TRIES = 4;
 
 /* { table, id, version, patch } for this step, or null when our copy doesn't hold it or has it that way already */
 async function ofDev(db, w, gid, done, at) {
@@ -16,12 +16,12 @@ async function ofDev(db, w, gid, done, at) {
 async function keepTick(db, w, at, log) {
   const gid = String(w.task_gid || ''), done = w.value.done;
   if (!w.dev_project_id) return false;
-  for (let i = 0; i < 2; i++) try {
+  for (let i = 1; i <= TRIES; i++) try {
     const c = await ofDev(db, w, gid, done, at || null);
     if (!c) return false;
     await db.update(c.table, { id: c.id }, c.patch, { version: c.version });
     return true;
-  } catch (e) { if (e.name !== 'ConflictError' || i) { log('a tick waits for the next read: ' + e.message); return false; } }
+  } catch (e) { if (i === TRIES) log('a tick is in Asana but not on our copy: ' + e.message); }
   return false;
 }
 module.exports = { keepTick };

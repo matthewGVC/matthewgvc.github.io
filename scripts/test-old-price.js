@@ -58,6 +58,8 @@ check('one postcard line, never the sold card\'s file', [said(run({ pieces: { po
 check('a rental has no postcard', run({ pieces: { postcard: [f('card.pdf', BEFORE)] } }, rent(), [ch(AT, 5000, 4500)]), null);
 check('a sign prints no price', run({ pieces: { signage: [f('sign.pdf', BEFORE)] } }), null);
 
+check('added and marked current', said(run({ docs: [{ tool: 'brochure', built_at: AFTER, output: { via: 'added', name: 'mine.pdf', madeAt: AFTER } }], pieces: { brochure: [f('mine.pdf', BEFORE), f('back.pdf', AFTER)] } })).check, ['brochure']);
+
 /* ---------- what it was made with never stands for it ---------- */
 const old1 = f('brochure.pdf', BEFORE, { path: 'Brochure/brochure.pdf' }), later = p => f(p.split('/').pop(), AFTER, { path: p });
 check('a newer PDF in Links, Design or an old folder: the old one is still said, ours and a hand-made one', ['Brochure/Links/logo.pdf', 'Brochure/Design/draft.pdf', 'Brochure/2 - Design/v2/draft.pdf', 'Marketing/Brochure/Working Files/a.pdf', 'Brochure/Old/b.pdf'].map(p =>

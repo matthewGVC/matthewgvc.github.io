@@ -28,12 +28,13 @@ async function run(db, root, say) {
   let move = 0, stay = 0;
   for (const d of docs) {
     const spec = PIECES[d.tool], table = d.pitch_id ? 'pitches' : 'properties';
-    const row = (await db.select(table, { id: d.pitch_id || d.property_id }, 'id,drive_folder,label'))[0];
+    const row = (await db.select(table, { id: d.pitch_id || d.property_id }, 'id,drive_folder,label,core'))[0];
     if (!row) { say(d.tool + ': its job isn\'t there any more'); continue; }
     try {
       const jobAbs = jobFolderOf(row, root, d.pitch_id ? 'pitch' : 'listing'), dir = folderOf(jobAbs, spec);
       if (!dir) { say(row.label + ', ' + spec.words + ': no folder, nothing would move'); continue; }
-      const p = plan({ jobAbs, dir, keep: path.join(dir, 'the new one'), before: Date.now(), spec, outputs: d.outputs, allowed: n => labelAllowed(n, row.drive_folder) });
+      const p = plan({ jobAbs, dir, keep: path.join(dir, 'the new one'), before: Date.now(), spec, tool: d.tool,
+        home: { address: (row.core || {}).address, unit: (row.core || {}).unit, label: row.label }, outputs: d.outputs, allowed: n => labelAllowed(n, row.drive_folder) });
       move += p.move.length; stay += p.left.length;
       say(row.label + ', ' + spec.words);
       p.move.forEach(n => say('   to Archive: ' + n));

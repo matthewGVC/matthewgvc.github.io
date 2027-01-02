@@ -98,11 +98,8 @@ function missingOf(projects, listingTasks) {
 /* a loose task's needles come from a linked development's label: no need to read its schedule, match or scan */
 const DEV_COLS = 'id,label,asana_project_gid';
 /* the projects the live developments here are linked to: read whether or not a portfolio names them. An archived, finished or paused one's is
-   read only when a portfolio still names it, as before, or for two hours after a step in it was changed from the workspace (askedAt: keep-tick.js,
-   dev-asks.js), so what that change did in Asana is read here too. Never an archived one's */
-const CHANGED_MS = 2 * 3600000;
-const justChanged = (d, at) => { const ago = at - Date.parse(d.askedAt || (d.overview || {}).askedAt); return !d.archived_at && ago > -CHANGED_MS && ago < CHANGED_MS; };
-const devProjectsOf = (devs, at) => devs.filter(d => isLiveDev(d) || justChanged(d, +(at || new Date()))).map(d => d.asana_project_gid).filter(Boolean);
+   read only when a portfolio still names it, as before */
+const devProjectsOf = devs => devs.filter(isLiveDev).map(d => d.asana_project_gid).filter(Boolean);
 
 async function dryRun(opts) {
   const o = opts || {};
@@ -203,11 +200,12 @@ async function syncOnce(o) {
     fulls.reverse().forEach(r => Object.assign(lastOpen, r.totals.open || {}));
     const linked = (await client.select('dev_projects', null, DEV_COLS)).filter(d => d.asana_project_gid);   // the needles need only these (egress: the whole row is ~340 KB)
     // which of them are live: a small read of its own, and only when something is linked
-    const live = linked.length ? await client.select('dev_projects', null, 'asana_project_gid,status,archived_at,askedAt:overview->>askedAt') : [];
+    const live = linked.length ? await client.select('dev_projects', null, 'asana_project_gid,status,archived_at') : [];
     const full = !!(o.full || o.plan || !last);
     // since is only for the modified_since query; a full read asks for (and details) every task
+    const notLoose = linked.length ? await require('./ask-tasks.js').known(client, o.home || cfg.home || require('./config.js').home()) : null;
     const unsaid = [];
-    run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked), devProjects: devProjectsOf(live, now), also: full ? [] : await relinked(client, unsaid) });
+    run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked), notLoose, devProjects: devProjectsOf(live), also: full ? [] : await relinked(client, unsaid) });
     if (unsaid.length) run.warnings = (run.warnings || []).concat(unsaid);
   }
   const res = await applyRun({ client, run, now, asana, home: o.home || cfg.home, plan: o.plan, asanaListings: cfg.asana && cfg.asana.listings, helperVersion: require('./package.json').version });
@@ -244,7 +242,7 @@ async function planNow(opts) {
   return { ok: true, plan, files, report: Object.assign(summary(run), { warnings: run.warnings.concat(warnings) }) };
 }
 
-module.exports = { dryRun, syncNow, relinked, devProjectsOf };
+module.exports = { dryRun, syncNow, relinked };
 
 function done(r) {
   const rep = r.report || {};

@@ -1377,16 +1377,18 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     { const at = async (n, busy) => { let gets = 0, left = busy, sent = 0; const x = await go({ subs: [], onRead: w => { if (++gets === n) Object.assign(w, { completed: true, completed_at: '2026-12-28T17:00:00.000Z', completed_by: { gid: 'james' } }); }, put: q => { sent++; if (left-- > 0) return q.res(null, 429); q.land(true); return q.res(JSON.parse(JSON.stringify(q.world))); } }); return [x.row.status, sent, x.row.seen, x.world.completed_by.gid]; };
       check('step: ticked by hand just before, or while Asana was busy: theirs stays, and it is not ours to take back', [await at(2, 0), await at(3, 1)], [['done', 0, null, 'james'], ['done', 1, null, 'james']]); }
 
+    let drops = 3;
     // our own copy follows at once, on a paused or finished development too: its project isn't read, so nothing else would put it right (P2-1)
     {
       const slab = o => Object.assign({ gid: '55', parentGid: null, name: 'Pour the slab', completed: false, completedAt: null, dueOn: '2026-12-20' }, o), frame = { gid: '57', parentGid: null, name: 'Framing', completed: false, completedAt: null, dueOn: '2027-01-10' };
       const dev = (o, s) => ({ status: 'dormant', version: 7, schedule: { tasks: [slab(s), frame], more: 1 }, overview: Object.assign({ units: 3 }, o) }), of = x => x.kept.map(([p, v]) => [p.schedule.tasks.map(t => [t.gid, t.completed, t.completedAt]), p.schedule.more, p.overview.units, p.overview.open.map(s => s.label), p.overview.steps, p.overview.lastDone, v]);
       const ON = [[['55', true, '2026-12-28T17:00:00.400Z'], ['57', false, null]], 1, 3, ['Framing'], { done: 1, total: 2 }, '2026-12-28', { version: 7 }];
       for (const status of ['active', 'dormant', 'finished']) { r = await go({ dev: Object.assign(dev(), { status }) }); check('our copy: a tick is on it at once, with what is counted from it (' + status + ')', [said(r), of(r)], [['done', null, 1], [ON]]); }
-      check('our copy: it says when, so a read that began before it leaves it alone, and a paused one is read again', Math.abs(Date.now() - Date.parse(r.kept[0][0].overview.askedAt)) < 60000, true);
+      check('our copy: it says when, so a read that began before it leaves it alone', Math.abs(Date.now() - Date.parse(r.kept[0][0].overview.askedAt)) < 60000, true);
       r = await go({ dev: dev(), task: { completed: true, completed_at: '2026-12-28T15:00:00.000Z' } }); check('our copy: done in Asana already, and our copy still said open: it is put right', [said(r), of(r)[0][0]], [['done', null, 0], [['55', true, null], ['57', false, null]]]);
       r = await go({ dev: dev({}, { completed: true, completedAt: '2026-12-28T16:00:00.000Z' }), row: { value: { done: false }, seen: { completedAt: '2026-12-28T16:00:00.000Z' } }, task: { completed: true, completed_at: '2026-12-28T16:00:00.000Z', completed_by: { gid: 'me' } } });
       check('our copy: an Undo opens it again there too', [said(r), of(r)[0][0], of(r)[0][4]], [['done', null, 1], [['55', false, null], ['57', false, null]], { done: 0, total: 2 }]);
+      r = await go({ dev: dev(), keep: n => { if (drops-- > 0) throw new Error('cut off'); } }); check('our copy: three saves cut off, the fourth goes', [said(r), r.kept.length], [['done', null, 1], 1]);
       const clash = () => Object.assign(new Error('changed'), { name: 'ConflictError' });
       r = await go({ dev: dev(), keep: (() => { let n = 0; return () => { if (!n++) throw clash(); }; })() }); check('our copy: someone saved at the same moment: read again and put on theirs', [said(r), r.kept.length], [['done', null, 1], 1]);
       for (const [what, keep] of [['twice over', () => { throw clash(); }], ['the database down', () => { throw new Error('down'); }]]) { r = await go({ dev: dev(), keep }); check('our copy: not kept (' + what + '): the tick is done all the same', [said(r), r.kept.length], [['done', null, 1], 0]); }

@@ -92,7 +92,7 @@ and if Elliman is the wrong one, change it there first. Those two lines carry bo
 A home for sale and for rent at once has one task in Asana: when its Sale/Rent is the other deal, its Current Price is said as that deal's ("Asana has the rent, $29,995 a month") and is never counted or offered to be changed (`otherDeal`, as the Errors page's price line has it).
 
 ## After a price change
-At the top of a listing's Marketing card, one line says which pieces still show the old price or may (`old-price.js`, drawn by `job-page/old-price.js`). The owner, admin, ops and marketing see it; an agent doesn't. In Prep or Active only.
+At the top of a listing's Marketing card, one line says which pieces still show the old price or may (`old-price.js`, drawn by `job-page/old-price.js`). The owner, admin, ops and marketing see it; an agent doesn't. In Prep or Active only. Where the home's sale and rental share the folder (`shares`), a file that says it is the other deal's is left out, and a newer one that doesn't say whose it is never hides an old one.
 
 - "Still the old price": the workspace made it, and its record holds another price. "Check these": made by hand and saved on or before the day of the change, or Google's date can't be trusted (it moves when anything about a file is touched, so last night's scan has to agree before a file is cleared).
 - The day comes from the listing's own `changes` rows, for 90 days. With no row that ends at today's price, no day is claimed.

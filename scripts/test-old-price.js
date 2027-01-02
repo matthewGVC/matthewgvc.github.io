@@ -87,6 +87,20 @@ check('a scan from before the marks can\'t tell, and says so: ours, a hand-made 
 check('but not of one at the top of the folder, one made at today\'s price, four design files, or while Drive is being read', [blind([N('Brochure.pdf', { top: true })]), blind([B, N('logo.pdf')], { docs: [made('brochure', row())] }), blind(['a', 'b', 'c', 'd'].map(n => N(n + '.ai'))), blind([B, N('logo.pdf')], { pending: true })], [null, null, null, null]);
 check('Google\'s later date isn\'t backed by a file of that name in Links', said(run({ pieces: { brochure: [f('mine.pdf', AFTER, g)] } }, scanned([f('mine.pdf', AFTER, { work: true })]))).check, ['brochure ?']);
 
+/* ---------- a sale and a rental in one folder ---------- */
+{
+  const two = (o, r) => said(run(Object.assign({ shares: true }, o), r)), flat = row({ kind: 'rental' }, { price: 4500 }), FLAT = [ch(AT, 5000, 4500)], RENTAL = 'brochure 1A rental.pdf';
+  const flatWas = Object.assign({}, flat, { core: Object.assign({}, flat.core, { price: 5000 }) });
+  check('a newer rental\'s beside the sale\'s old one: the sale\'s is still said, ours or made by hand', [two({ docs: [made('brochure', was)], pieces: { brochure: [f('brochure.pdf', BEFORE), f(RENTAL, AFTER)] } }), two({ pieces: { brochure: [f('mine.pdf', BEFORE), f(RENTAL, AFTER)] } })],
+    [{ old: ['brochure'], check: [], unread: false }, { old: [], check: ['brochure'], unread: false }]);
+  check('and the other way round: the rental\'s old one is never hidden by the sale\'s', [said(P.list({ row: flat, changes: FLAT, now: NOW, live: true, shares: true, judge: t => (t === 'brochure' ? { state: 'stale', changes: [{ field: 'price', was: 5000 }] } : null), docOf: t => t === 'brochure' ? made('brochure', flatWas, { name: RENTAL }) : null, pieces: { brochure: [f(RENTAL, BEFORE), f('1A for sale.pdf', AFTER)] } })),
+    said(P.list({ row: flat, changes: FLAT, now: NOW, live: true, shares: true, judge: () => null, docOf: () => null, pieces: { brochure: [f(RENTAL, BEFORE), f('1A for sale.pdf', AFTER)] } }))], [{ old: ['brochure'], check: [], unread: false }, { old: [], check: ['brochure'], unread: false }]);
+  check('a newer one that doesn\'t say whose it is: to be checked, never silence', [two({ docs: [made('brochure', was)], pieces: { brochure: [f('brochure.pdf', BEFORE), f('new.pdf', AFTER)] } }), two({ pieces: { brochure: [f('mine.pdf', BEFORE), f('new.pdf', AFTER)] } })],
+    [{ old: [], check: ['brochure ?'], unread: false }, { old: [], check: ['brochure ?'], unread: false }]);
+  check('one newer file alone, or a newer one that says it is this deal\'s: nothing to say', [two({ pieces: { brochure: [f('new.pdf', AFTER)] } }), two({ pieces: { brochure: [f('mine.pdf', BEFORE), f('1A for sale.pdf', AFTER)] } })], [null, null]);
+  check('a folder of its own is judged as before, whatever a file is called', run({ pieces: { brochure: [f('mine.pdf', BEFORE), f(RENTAL, AFTER)] } }), null);
+}
+
 /* ---------- when it shows ---------- */
 const hand = { pieces: { brochure: [f('mine.pdf', BEFORE)] } };
 check('Prep and Active only', ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Off market', 'Archived'].map(s => !!run(hand, row({ stage: s }))), [true, true, false, false, false, false, false]);

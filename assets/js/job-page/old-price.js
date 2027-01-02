@@ -14,7 +14,7 @@
   var JP = global.GVC_JP = global.GVC_JP || {}, last = null, FOLD = 'kit-oldprice';
   var ROW = { 'postcard-listed': 'postcard' };
 
-  function day(ctx, v) { return ctx.W.fmtDay(v); }   // New York's day, as the history's
+  function day(ctx, v) { return ctx.W.fmtDay(new Date(v).toISOString()); }   // New York's day, as the history's
   function makes(ctx, tool) { return ctx.mayMake ? ctx.mayMake(tool) : ctx.canAsk; }
   function asks(ctx) { return !!(JP.asks && JP.asks.may(ctx)); }   // Ask for a piece, where the page has it
   /* check: made by hand, so its row has no Update. Whoever makes the pieces is taken there to look; the others ask */

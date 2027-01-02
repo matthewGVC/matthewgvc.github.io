@@ -178,6 +178,18 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
     check('a milestone filled from a task that was never a step of the schedule is read by an agent', asKind, { loose: told, post: told, listing: told, dev: keeps });
     await q('delete from public.changes'); await q("insert into public.changes (dev_project_id, field, old_value, new_value, note, source) values ($1, 'milestones', $2, $3, 'Website live: Filled from Asana: Frame', 'Asana')", [nj, JSON.stringify({ note: 'Asana: Site', asanaGid: G }), JSON.stringify({ note: 'Asana: Frame', asanaGid: S })]);
     await q("insert into public.asana_tasks (gid, project_gid, kind, name) values ($1, 'p', 'loose', 'Site')", [G]);
+    // a land step moved out of its project is stored as a loose task too: its words still name the project
+    { const moved = JSON.stringify({ done: true, on: '2026-01-02', note: 'Asana: 🚧 12 Sample, Quiet title', asanaGid: G }), bare = JSON.stringify({ done: true, on: '2026-01-02', note: 'Quiet title', asanaGid: G });
+      const keep = await q('select id from public.changes'), seen = [];
+      for (const m of [moved, bare]) {
+        await q("insert into public.changes (dev_project_id, field, new_value, note, source) values ($1, 'milestones', $2, 'Agreement: Filled from Asana: Quiet title', 'Asana')", [nj, m]);
+        await q("insert into public.changes (dev_project_id, field, old_value, note, source) values ($1, 'milestones', $2, 'Agreement: No longer ticked in Asana', 'Asana')", [nj, m]);
+        await q('update public.dev_projects set milestones = $1, schedule = $2 where id = $3', [JSON.stringify({ agreement: JSON.parse(m) }), JSON.stringify({ tasks: [work] }), nj]);
+        const a = (await as('agentnj', 'select milestones m from public.dev_projects_seen where id = $1', [nj]))[0].m.agreement;
+        seen.push([a.note || null, a.asanaGid || null, a.on, (await as('agentnj', 'select note from public.changes')).filter(r => /^Agreement/.test(r.note)).length]);
+        await q('delete from public.changes where not (id = any ($1))', [keep.map(r => r.id)]);
+      }
+      check('a land step moved out of its project is still not named to an agent', seen, [[null, null, '2026-01-02', 0], [null, null, '2026-01-02', 0]]); }
     check('so is one that took over from such a task', (await tell([work]))[3], ['Website live: Filled from Asana: Frame']);
     await q('delete from public.asana_tasks where gid = $1', [G]);
     await q('delete from public.changes'); await q('update public.dev_projects set milestones = $1, schedule = $2 where id = $3', [JSON.stringify(was.milestones), JSON.stringify(was.schedule), nj]);

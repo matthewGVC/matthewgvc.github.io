@@ -83,7 +83,8 @@ $$;
 
 -- a milestone's entry (or a line of its history) that names a hidden step: by its id, its words, or its name. An Asana id that isn't a step shown today
 -- counts too: the step may have been deleted since, and nothing says any more where it sat. One our copy of Asana has as another kind of task (a post, a
--- listing, a marketing task) was never a step: the view and the history below hand those in with the shown ones, so what they filled still shows
+-- listing, a marketing task) was never a step, and what it filled still shows: the view and the history below see to that. A step moved out of its project
+-- can be stored as one of those later, so the words have to agree: they say "Asana: " and the task, where a step's words name its 🚧 project, or have no "Asana: "
 create or replace function public.names_land(p jsonb, p_names text[], p_gids text[], p_shown text[]) returns boolean
 language sql immutable parallel safe set search_path = public as $$
   select case when jsonb_typeof(p) is distinct from 'object' then false else
@@ -188,7 +189,8 @@ cross join (select coalesce(public.member_role(), '') in ('team', 'shared') as n
 -- once a row, and only for the two who get the cleaned copy
 cross join lateral (select case when w.narrow then public.hidden_steps(d.schedule -> 'tasks') end as h,
   case when w.narrow then coalesce((select array_agg(a.gid) from public.asana_tasks a where a.kind in ('post', 'listing', 'loose')
-    and a.gid in (select x from jsonb_each(case when jsonb_typeof(d.milestones) = 'object' then d.milestones else '{}'::jsonb end) e, unnest(array[e.value ->> 'asanaGid', e.value ->> 'evidence']) x)), '{}') end as others offset 0) k
+    and a.gid in (select x from jsonb_each(case when jsonb_typeof(d.milestones) = 'object' then d.milestones else '{}'::jsonb end) e, unnest(array[e.value ->> 'asanaGid', e.value ->> 'evidence']) x
+      where e.value ->> 'note' like 'Asana: %' and e.value ->> 'note' not like '%🚧%')), '{}') end as others offset 0) k
 where w.member;
 comment on view public.dev_projects_seen is 'dev_projects as the person asking may read it (0101). Read only.';
 -- a new view comes with every right for everybody, and one like this could be written through, past the table's rules
@@ -236,8 +238,9 @@ language sql stable security definer set search_path = public as $$
      and not public.land_words(c.note) and not public.land_words(c.old_value::text) and not public.land_words(c.new_value::text)
      -- names_land, written out: a call for each of a line's three parts was most of the time this took
      and not exists (select 1 from (values (jsonb_build_object('note', c.note)), (c.old_value), (c.new_value)) v(p)
+                      cross join lateral (select coalesce(v.p ->> 'note' like 'Asana: %' and v.p ->> 'note' not like '%🚧%', false) as other) w
                       where jsonb_typeof(v.p) = 'object' and (v.p ->> 'asanaGid' = any (d.gids) or v.p ->> 'evidence' = any (d.gids) or public.land_words(v.p ->> 'note')
-                            or (v.p ->> 'asanaGid' ~ '^\d{10,}$' and not (v.p ->> 'asanaGid' = any (d.shown || o.gids))) or (v.p ->> 'evidence' ~ '^\d{10,}$' and not (v.p ->> 'evidence' = any (d.shown || o.gids)))
+                            or (v.p ->> 'asanaGid' ~ '^\d{10,}$' and not (v.p ->> 'asanaGid' = any (d.shown || case when w.other then o.gids else '{}' end))) or (v.p ->> 'evidence' ~ '^\d{10,}$' and not (v.p ->> 'evidence' = any (d.shown || case when w.other then o.gids else '{}' end)))
                             or exists (select 1 from unnest(d.names) x where btrim(x) <> '' and strpos(v.p ->> 'note', x) > 0)))
 $$;
 revoke execute on function public.dev_lines_seen() from public, anon;

@@ -26,6 +26,13 @@ check('a town written as one word or two is one search', ['red bank', 'redbank']
   check('the team\'s rows: a count and no dollar, by year and by building, the year alone on a row', [T.sentence(g.rows, 'sale'), T.sum(g.rows), T.groups(g.rows, 'year', g.labels, {}, A.normalize).map(x => [x.title, T.groupLine(x.rows, 'sale')]), T.filter(g.rows, { kind: 'sale', market: '', q: 'example house' }, g.labels, A.normalize).closed.length, g.rows.map(r => T.soft(r, () => 'A DAY'))],
     ['2 sales in 2024.', 0, [['2024', '1 sale'], ['No date', '1 sale']], 1, ['We listed it \u00b7 2024', 'No date']]);
   check('...and no row has a price to show', g.rows.some(r => 'price' in r), false); }
+{ const S = require('../assets/js/street-name.js'), list = r => T.addresses(r.map(row), A, S.out);
+  check('the addresses to paste: a New York street in full, each home once however it is typed, in the order given, no price', list([{ address: '999 E57', unit: '4A' }, { address: '999 East 57th Street', unit: '4A', side: 'buy' }, { address: '999 East 57th Street', unit: 'PHM' }, { address: '10 Example Place', unit: '' }]),
+    ['999 East 57th Street, 4A', '999 East 57th Street, PHM', '10 Example Place']);
+  check('...outside New York with its town and state; one street in two towns is two homes', list([{ market: 'NJ', address: '12 Elm St', unit: '3', town: 'Red Bank' }, { market: 'NJ', address: '12 Elm St', unit: '3', town: 'Brielle' }, { market: 'NJ', address: '12 Elm Street', unit: '3', town: 'Redbank' }, { market: 'FL', address: '9 Palm Way', unit: null, town: null }]),
+    ['12 Elm St, 3, Red Bank, NJ', '12 Elm St, 3, Brielle, NJ', '9 Palm Way, FL']);
+  check('...a town that carries its state says it once, and a unit with no town says it is one', list([{ market: 'NJ', address: '12 Elm St', unit: '3', town: 'Red Bank, NJ 07701' }, { market: 'FL', address: '9 Palm Way', unit: 'PH 21C', town: '' }]), ['12 Elm St, 3, Red Bank, NJ', '9 Palm Way, Unit PH 21C, FL']);
+  check('...and nothing for a row with no address', list([{ address: '' }, { address: null }]), []); }
 check('market', T.filter(rows, Object.assign({}, all, { market: 'NJ' }), {}, A.normalize).closed.length, 1);
 
 const view = (list, by) => T.groups(T.filter(list, all, LABELS, A.normalize).closed, by, LABELS, NAMES, A.normalize).map(x => [x.title, x.rows.length, x.own]);

@@ -61,7 +61,7 @@ language sql immutable parallel safe set search_path = public as $$
     union
     select k.parent from shown s join link k on k.gid = s.gid where k.parent in (select gid from l) and k.parent not in (select gid from own)
   ), gone as materialized (select distinct gid from l where gid not in (select gid from shown))
-  select jsonb_build_object('gids', (select coalesce(jsonb_agg(gid order by gid), '[]'::jsonb) from gone), 'names',
+  select jsonb_build_object('gids', (select coalesce(jsonb_agg(gid order by gid), '[]'::jsonb) from gone), 'shown', (select coalesce(jsonb_agg(gid order by gid), '[]'::jsonb) from (select distinct gid from shown) s), 'names',
          (select coalesce(jsonb_agg(distinct name), '[]'::jsonb) from l where lvl = 1 and name is not null and gid in (select gid from gone)
              and name not in (select o.name from l o where o.lvl = 1 and o.name is not null and o.gid not in (select gid from gone))))
 $$;
@@ -81,11 +81,13 @@ language sql immutable parallel safe set search_path = public as $$
   select coalesce(array_agg(distinct gid), '{}') from public.step_lines(p_tasks) where public.company_words(name) or public.company_words(section)
 $$;
 
--- a milestone's entry (or a line of its history) that names a hidden step: by its id, its words, or its name
-create or replace function public.names_land(p jsonb, p_names text[], p_gids text[]) returns boolean
+-- a milestone's entry (or a line of its history) that names a hidden step: by its id, its words, or its name. An Asana id that isn't a step shown today
+-- counts too: the step may have been deleted since, and nothing says any more where it sat
+create or replace function public.names_land(p jsonb, p_names text[], p_gids text[], p_shown text[]) returns boolean
 language sql immutable parallel safe set search_path = public as $$
   select case when jsonb_typeof(p) is distinct from 'object' then false else
     coalesce(p ->> 'asanaGid' = any (p_gids), false) or coalesce(p ->> 'evidence' = any (p_gids), false) or public.land_words(p ->> 'note')
+    or coalesce(p ->> 'asanaGid' ~ '^\d{10,}$' and not (p ->> 'asanaGid' = any (p_shown)), false) or coalesce(p ->> 'evidence' ~ '^\d{10,}$' and not (p ->> 'evidence' = any (p_shown)), false)
     or exists (select 1 from unnest(p_names) x where btrim(x) <> '' and strpos(p ->> 'note', x) > 0) end
 $$;
 
@@ -101,10 +103,10 @@ language sql immutable parallel safe set search_path = public as $$
 $$;
 
 -- the milestones: the land purchase only as done, for its phase. One filled from a hidden step keeps its day, never the step's name or id
-create or replace function public.seen_milestones(p jsonb, p_names text[], p_gids text[]) returns jsonb
+create or replace function public.seen_milestones(p jsonb, p_names text[], p_gids text[], p_shown text[]) returns jsonb
 language sql immutable parallel safe set search_path = public as $$
   select case when jsonb_typeof(p) is distinct from 'object' then p else
-    (select coalesce(jsonb_object_agg(e.key, case when jsonb_typeof(e.value) = 'object' and public.names_land(e.value, p_names, p_gids) then e.value - array['note', 'asanaGid', 'evidence'] else e.value end), '{}'::jsonb)
+    (select coalesce(jsonb_object_agg(e.key, case when jsonb_typeof(e.value) = 'object' and public.names_land(e.value, p_names, p_gids, p_shown) then e.value - array['note', 'asanaGid', 'evidence'] else e.value end), '{}'::jsonb)
        from jsonb_each(p - 'landClosed') e)
     || case when p #>> '{landClosed,done}' = 'true' then '{"landClosed": {"done": true}}'::jsonb else '{}'::jsonb end end
 $$;
@@ -159,7 +161,7 @@ select
   d.market,
   d.size_band,
   d.unit_count,
-  case when w.narrow then public.seen_milestones(d.milestones, public.texts(k.h -> 'names'), public.texts(k.h -> 'gids')) else d.milestones end as milestones,
+  case when w.narrow then public.seen_milestones(d.milestones, public.texts(k.h -> 'names'), public.texts(k.h -> 'gids'), public.texts(k.h -> 'shown')) else d.milestones end as milestones,
   d.drive_folder,
   d.folder_state,
   d.pipeline_slug,
@@ -219,7 +221,7 @@ end $$;
 -- with the whole schedule. Every milestone line starts with the milestone's name; one that doesn't say is kept back. Worked out once for a read
 create or replace function public.dev_lines_seen() returns table (id uuid)
 language sql stable security definer set search_path = public as $$
-  with d as materialized (select h.id, public.texts(h.h -> 'names') as names, public.texts(h.h -> 'gids') as gids
+  with d as materialized (select h.id, public.texts(h.h -> 'names') as names, public.texts(h.h -> 'gids') as gids, public.texts(h.h -> 'shown') as shown
     from (select p.id, public.hidden_steps(p.schedule -> 'tasks') as h from public.dev_projects p where public.is_member() offset 0) h),
   -- the few lines worth reading first (138 of 13,159 on 2027-01-02): without this, Postgres looks for the words in every line
   few as materialized (select c.id, c.dev_project_id, c.field, c.note, c.old_value, c.new_value from public.changes c
@@ -230,6 +232,7 @@ language sql stable security definer set search_path = public as $$
      -- names_land, written out: a call for each of a line's three parts was most of the time this took
      and not exists (select 1 from (values (jsonb_build_object('note', c.note)), (c.old_value), (c.new_value)) v(p)
                       where jsonb_typeof(v.p) = 'object' and (v.p ->> 'asanaGid' = any (d.gids) or v.p ->> 'evidence' = any (d.gids) or public.land_words(v.p ->> 'note')
+                            or (v.p ->> 'asanaGid' ~ '^\d{10,}$' and not (v.p ->> 'asanaGid' = any (d.shown))) or (v.p ->> 'evidence' ~ '^\d{10,}$' and not (v.p ->> 'evidence' = any (d.shown)))
                             or exists (select 1 from unnest(d.names) x where btrim(x) <> '' and strpos(v.p ->> 'note', x) > 0)))
 $$;
 revoke execute on function public.dev_lines_seen() from public, anon;
@@ -532,8 +535,8 @@ do $$
 declare f text;
 begin
   -- called only from the view, the rules and site_board; a rule and the view's columns run as the person asking, so a signed-in person may
-  foreach f in array array['names_land(jsonb, text[], text[])', 'land_words(text)', 'company_words(text)', 'usual_section(text)', 'step_lines(jsonb)', 'land_steps(jsonb)', 'company_steps(jsonb)', 'hidden_steps(jsonb)', 'texts(jsonb)', 'seen_schedule(jsonb, text[])',
-                           'seen_milestones(jsonb, text[], text[])', 'seen_next(jsonb, jsonb, text[], text[])', 'seen_overview(jsonb, text[])', 'seen_match(jsonb)', 'seen_scan(jsonb)'] loop
+  foreach f in array array['names_land(jsonb, text[], text[], text[])', 'land_words(text)', 'company_words(text)', 'usual_section(text)', 'step_lines(jsonb)', 'land_steps(jsonb)', 'company_steps(jsonb)', 'hidden_steps(jsonb)', 'texts(jsonb)', 'seen_schedule(jsonb, text[])',
+                           'seen_milestones(jsonb, text[], text[], text[])', 'seen_next(jsonb, jsonb, text[], text[])', 'seen_overview(jsonb, text[])', 'seen_match(jsonb)', 'seen_scan(jsonb)'] loop
     execute 'revoke execute on function public.' || f || ' from public, anon';
     execute 'grant execute on function public.' || f || ' to authenticated';
   end loop;

@@ -159,6 +159,22 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   check('a development that isn\'t there is still a conflict', await as('agentnj', "select public.save_job('dev_projects', gen_random_uuid(), 1, '{}'::jsonb, '[{\"note\":\"x\"}]'::jsonb) r"), 'conflict');
   check('and an agent still changes none of its fields', await as('agentnj', "select public.save_job('dev_projects', $1, 1, '{\"facts\":{}}'::jsonb, '[]'::jsonb) r", [nj]), 'not allowed');
 
+  /* ---------- a step that was deleted in Asana since ---------- */
+  {
+    const G = '1200000000000001', S = '1200000000000002', was = (await q('select milestones, schedule from public.dev_projects where id = $1', [nj]))[0];
+    const tell = async ts => {
+      await q('update public.dev_projects set milestones = $1, schedule = $2 where id = $3', [JSON.stringify({ agreement: { done: true, on: '2026-01-02', note: 'Asana: Quiet title', asanaGid: G }, permits: { done: true, on: '2026-02-02', note: 'Asana: Frame', asanaGid: S } }), JSON.stringify({ tasks: ts }), nj]);
+      const m = (await as('agentnj', 'select milestones m from public.dev_projects_seen where id = $1', [nj]))[0].m;
+      return [m.agreement.note || null, m.agreement.on, m.permits.note || null, (await as('agentnj', 'select note from public.changes order by note')).map(r => r.note)];
+    };
+    await q('delete from public.changes');
+    for (const [id, name] of [[G, 'Quiet title'], [S, 'Frame']]) await q("insert into public.changes (dev_project_id, field, new_value, note, source) values ($1, 'milestones', $2, $3, 'Asana')", [nj, JSON.stringify({ note: 'Asana: ' + name, asanaGid: id }), 'Agreement: Filled from Asana: ' + name]);
+    const land = T(G, 'Quiet title', 'Purchase'), work = T(S, 'Frame');
+    const keeps = [null, '2026-01-02', 'Asana: Frame', ['Agreement: Filled from Asana: Frame']];
+    check('a land step\'s name stays hidden, in the milestone and the history, after the step is deleted in Asana', [await tell([land, work]), await tell([work])], [keeps, keeps]);
+    await q('delete from public.changes'); await q('update public.dev_projects set milestones = $1, schedule = $2 where id = $3', [JSON.stringify(was.milestones), JSON.stringify(was.schedule), nj]);
+  }
+
   /* ---------- the history ---------- */
   await q('delete from public.changes');
   const line = (o, f, a, b, n, who) => q('insert into public.changes (' + o[0] + ', field, old_value, new_value, note, source, user_id) values ($1, $2, $3, $4, $5, $6, $7)', [o[1], f, a && JSON.stringify(a), b && JSON.stringify(b), n, 'Asana', who || null]);

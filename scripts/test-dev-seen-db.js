@@ -221,6 +221,26 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   const aw = {}; for (const w of ['agentnj', 'agentfl', 'shared', 'mktg', 'opsnj', 'matt', 'helper']) aw[w] = (await as(w, 'select task_gid g from public.asana_writes order by 1')).map(r => r.g).join();
   check('a listing\'s ticked step is read by whoever opens the listing; a development\'s is not the two\'s', aw, { agentnj: 'Z9', agentfl: '', shared: 'Z9', mktg: 'L2,Z9', opsnj: 'L2,Z9', matt: 'L2,Z9', helper: 'L2,Z9' });
 
+  /* ---------- 0103: Errors lines, our own purchases, the South Street folders ---------- */
+  await q("insert into public.match_claims (owner_table, owner_id, key, fixed_at, fixed_values) values ('dev_projects', $1, 'M1:land', now(), '{\"landClosed\": \"2026-01-02\"}'), ('properties', $2, 'M7:elliman', null, null)", [nj, live]);
+  const mc = {}; for (const w of ['agentnj', 'agentfl', 'shared', 'mktg', 'opsnj', 'admin', 'matt', 'helper']) mc[w] = (await as(w, 'select count(*)::int n from public.match_claims'))[0].n;
+  check('who claimed or fixed an Errors line is the office\'s: none for an agent or the shared sign-in', mc, { agentnj: 0, agentfl: 0, shared: 0, mktg: 2, opsnj: 2, admin: 2, matt: 2, helper: 2 });
+  check('marketing still claims one', await as('mktg', "update public.match_claims set claimed_at = now() where key = 'M7:elliman' returning claimed_name is not null n"), [{ n: true }]);
+  const bought = (await q("insert into public.properties (slug, label, market, side, stage) values ('77-bought-ln', '77 Bought Ln', 'NJ', 'buy', 'Prep') returning id"))[0].id;
+  for (const p of [bought, live]) { await q("insert into public.changes (property_id, field, new_value, source) values ($1, 'price', '1', 'folder')", [p]); await q("insert into public.de_listings (de_listing_id, property_id, feed, kind, raw) values ($1, $2, 'featured', 'sale', '{}')", ['own-' + p.slice(0, 8), p]); }
+  const own = {}; for (const w of ['agentnj', 'shared', 'mktg', 'opsnj', 'matt']) own[w] = Object.values((await as(w, `select (select count(*)::int from public.properties where side = 'buy') p, (select count(*)::int from public.changes where property_id = '${bought}' and field = 'price') a, (select count(*)::int from public.de_listings where property_id = '${bought}') b,
+    (select count(*)::int from public.changes where property_id = '${live}' and field = 'price' and new_value = '1') c, (select count(*)::int from public.de_listings where property_id = '${live}' and de_listing_id like 'own-%') d`))[0]);
+  check('a home we bought, and what hangs on it: the office only. A home we list reads as before', own, { agentnj: [0, 0, 0, 1, 1], shared: [0, 0, 0, 1, 1], mktg: [1, 1, 1, 1, 1], opsnj: [1, 1, 1, 1, 1], matt: [1, 1, 1, 1, 1] });
+  const SS = 'South Street Development Docs/1. Projects/5 Live St', OURS = 'GVC - New Jersey/5 Live St';
+  for (const [a, b] of [[null, SS], [SS, OURS], [OURS, OURS + 'reet']]) await q("insert into public.changes (property_id, field, old_value, new_value, source) values ($1, 'drive_folder', $2, $3, 'folder')", [live, a && JSON.stringify(a), JSON.stringify(b)]);
+  const fold = {}; for (const w of ['agentnj', 'shared', 'mktg', 'opsnj']) fold[w] = (await as(w, `select count(*)::int n from public.changes where field = 'drive_folder' and property_id = '${live}'`))[0].n;
+  check('a listing\'s folder lines: none that names a South Street folder for an agent or the shared sign-in', fold, { agentnj: 1, shared: 1, mktg: 3, opsnj: 3 });
+  for (const t of ['changes where property_id', 'de_listings where property_id', 'properties where id']) await q('delete from public.' + t + ' = $1', [bought]);
+  const LAST = files.find(f => /_last_land_lines\.sql$/.test(f)), rules = async () => JSON.stringify(await q("select tablename t, policyname p, qual from pg_policies where schemaname = 'public' order by 1, 2")), with103 = await rules();
+  await db.exec(read(path.join(UNDO, LAST.slice(0, 4) + '_undo.sql'))); await db.exec(read(path.join(UNDO, LAST.slice(0, 4) + '_undo.sql')));
+  check('its undo takes it all off: the claims, our purchase and the folder lines read as before', (await as('shared', "select (select count(*)::int from public.match_claims) a, (select count(*)::int from public.changes where field = 'drive_folder') b, (select count(*)::int from pg_policies where policyname like 'the shared sign-in follows%') c"))[0], { a: 2, b: 3, c: 0 });
+  await db.exec(read(path.join(DIR, LAST))); await db.exec(read(path.join(DIR, LAST))); check('and it goes on again, twice', await rules() === with103, true);
+
   /* ---------- TJ's page, and the office screen ---------- */
   const board = async w => { const r = await as(w, 'select public.site_board() r'); return typeof r === 'string' ? r : r[0].r.developments.filter(d => d.slug === '12-sample-ln').map(d => d.tasks.map(t => t.name).sort().join('|'))[0]; };
   check('TJ\'s page: no company step, nothing under one, no money, and the rest as it was (the step for the meter names the HUD and stays)', await board('tj'), 'Close on Property|Frame the house|Order windows|Renders|Send the HUD, take the meter out|Site visit|Survey the lot');

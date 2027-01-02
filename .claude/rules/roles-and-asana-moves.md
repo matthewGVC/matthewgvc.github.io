@@ -111,6 +111,7 @@ the milestones and the history. A page asks for `/rest/v1/dev_projects?...` as b
   runs the same schedules through both, and fails while the view lacks a column the table has.
 - A milestone filled from an Asana task that isn't a step shown today is kept back, since a deleted land step looks the same. One filled from a task our copy has
   as a post, a listing or a loose task shows, as long as its words start "Asana: " and don't name the 🚧 project (a step moved out of its project still does).
+- 0103 closes the last of it for agents and the shared sign-in: who claimed or fixed an Errors line (`match_claims`; a fixed line keeps its values, and one could be a land date), and a listing's old line naming a South Street folder. The shared sign-in also reads none of our own purchases, nor what hangs on one. A new table with a `property_id` needs the same rule, "the shared sign-in follows the listings".
 - It is read on every page an agent opens, so it must stay quick. The hidden steps are worked out once per development (`hidden_steps()`), the word rules are
   single expressions with no `set` (one with a `set` starts afresh on each call, and the first version took half a second), and `dev_lines_seen()` has
   `names_land()` written out in it: change those two together, and time an agent's read on a copy of the real data after any change.

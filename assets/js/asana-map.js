@@ -200,7 +200,7 @@
   /* which house and apartment a name says: "(House 2)" and "- House 2" are one house, and an apartment may stand in brackets (a year, a day or a name there is none) */
   function homeIn(t, houses) {
     var n = nameOf(t), house = n.house || '', unit = n.unit || '', m;
-    if (!house && !unit && (m = /\(\s*((?:unit|apt\.?|ph|#)?\s*#?(?!(?:19|20)\d\d\s*\))\d{1,4}\s?-?[a-z]?)\s*\)\s*$/i.exec(t.name || ''))) unit = m[1];
+    if (!house && !unit && (m = /\(\s*((?:unit|apt\.?|ph|#)?\s*#?(?!(?:19|20)\d\d\s*\))\d{1,4}\s?-?[a-z]?|(?:ph|penthouse)\s?-?[a-z]?)\s*\)\s*(?:,|$)/i.exec(t.name || ''))) unit = m[1];
     if (!house && (m = (houses ? /^(?:house\s*)?#?\s*(\d+)$/i : /^house\s*#?\s*(\d+)$/i).exec(unit.trim()))) { house = m[1]; unit = ''; }
     return { house: house, unit: addr().unitKey(unit) || '' };
   }

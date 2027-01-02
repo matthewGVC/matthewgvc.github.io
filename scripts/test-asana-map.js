@@ -93,8 +93,8 @@ check('maybeOurs: beside a TJ New Dev listing, by that listing\'s street', M.may
     .map(([b, s]) => ask(buy('In Contract', null, { name: b }), { places: [LOT], tasks: [sell('Active', null, { name: s })] })), [L1, L1, L1]);
   check('...one house or apartment written two ways is one home', [['(House 2)', '- House 2'], ['(House 2)', '- 2'], ['- 2', '(House 2)'], ['- House 2', '- 2'], ['(4A)', '- 4A'], ['- #4A', '- Apt 4A'], ['(closing 1/5)', ''], ['(2026)', ''], ['(Sample, 2 of 2)', '']]
     .map(([b, s]) => ask(buy('In Contract', null, { name: '30 Lot Rd ' + b }), { places: [LOT], tasks: [sell('Active', null, { name: '30 Lot Rd ' + s })] })), Array(9).fill(null));
-  check('...and two are two', [['(4A)', '(5A)'], ['(House 2)', '- House 1'], ['(House 2)', '- 1'], ['- House 2', '- 2B']]
-    .map(([b, s]) => ask(buy('In Contract', null, { name: '30 Lot Rd ' + b }), { places: [LOT], tasks: [sell('Active', null, { name: '30 Lot Rd ' + s })] })), [L1, L1, L1, L1]);
+  check('...and two are two', [['(4A)', '(5A)'], ['(PH A)', '(PH B)'], ['(4A), Rumson', '(5A), Rumson'], ['(House 2)', '- House 1'], ['(House 2)', '- 1'], ['- House 2', '- 2B']]
+    .map(([b, s]) => ask(buy('In Contract', null, { name: '30 Lot Rd ' + b }), { places: [LOT], tasks: [sell('Active', null, { name: '30 Lot Rd ' + s })] })), Array(6).fill(L1));
   check('...one in another state\'s list is another home', [['1', '2'], ['1', '1']].map(([b, s]) => ask(buy('In Contract', null, { projectGid: b }), { places: [LOT], tasks: [sell('Active', null, { projectGid: s })] })), [L1, null]);
   check('one of the two is marked closed first: still a client\'s while the two days are near each other', [ask(buy('Complete', '2026-02-02'), { places: [LOT], tasks: [sell('In Contract', '2026-02-02')] }), ask(buy('In Contract', '2026-02-02'), { places: [LOT], tasks: [sell('Complete', '2026-02-03')] }),
     ask(buy('Complete', '2025-02-02'), { places: [LOT], tasks: [sell('In Contract', '2026-02-02')] })], [null, null, L1]);

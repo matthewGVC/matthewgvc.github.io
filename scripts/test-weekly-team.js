@@ -198,19 +198,22 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
     /* the words themselves come from since.js and changed.js, so a form added there without a sentence here is caught */
     const SINCE = require('../assets/js/since.js'), W = require('../assets/js/workspace-data.js'), now = Date.parse(NOW), at = '2026-12-24T15:00:00Z', made = new Set();
     const fields = ['stage', 'price', 'rent', 'agentIds', 'piece:showsheet', 'piece:brochure', 'ccOn', 'listedOn', 'beds', 'baths'], k = { from: now - SINCE.WEEK, now, dateKeys: ['ccOn', 'listedOn'], factNames: ['beds', 'baths'] };
-    for (let n = 1; n < 1 << fields.length; n++) {
-      const changes = fields.filter((f, i) => n >> i & 1).map(field => ({ property_id: 'w1', field, old_value: field === 'stage' ? 'Prep' : 1, new_value: field === 'stage' ? 'Live' : 2, at }));
-      SINCE.lines(Object.assign({ jobs: [{ id: 'w1', name: N, href: '', stage: 'Live', kind: 'sale' }], stageWord: W.stageWord, changes }, k)).forEach(l => made.add(l.text));
-      const ms = n & 1 ? { landClosed: true } : {}, dev = field => ({ dev_project_id: 'd1', field, at });
-      const more = [n & 1 && Object.assign(dev('milestones'), { old_value: {}, new_value: { landClosed: { done: true, on: '2026-12-24' } } }), n & 2 && Object.assign(dev('facts'), { old_value: n & 4 ? 'Q3' : null, new_value: 'Q4' }), n & 8 && Object.assign(dev('facts'), { old_value: 1, new_value: 2 })].filter(Boolean);
-      SINCE.devLines(Object.assign({ devs: [{ id: 'd1', name: N, href: '', live: true, homes: [{ id: 'w1' }], row: { id: 'd1', slug: 'd', status: 'active', facts: { completion: 'Q4' }, milestones: n & 1 ? { landClosed: { done: true, on: '2026-12-24' } } : ms } }],
-        phaseOf: r => n & 16 ? (r.milestones.landClosed ? 'Building' : 'Land') : null, labels: W.DEV_LABEL, changes: changes.filter(c => c.field !== 'stage').concat(more) }, k)).forEach(l => made.add(l.text));
+    const rowsOf = (list, n) => list.filter((f, i) => n >> i & 1).map(field => ({ property_id: 'w1', field, old_value: field === 'stage' ? 'Prep' : 1, new_value: field === 'stage' ? 'Live' : 2, at, source: 'Asana' }));
+    for (let n = 1; n < 1 << fields.length; n++)
+      SINCE.lines(Object.assign({ jobs: [{ id: 'w1', name: N, href: '', stage: 'Live', kind: 'sale' }], stageWord: W.stageWord, changes: rowsOf(fields, n) }, k)).forEach(l => made.add(l.text));
+    const ticks = ['landClosed', 'permits', 'renders'], homeFields = ['price', 'rent', 'agentIds', 'piece:showsheet', 'piece:brochure', 'ccOn'];
+    for (let n = 0; n < 1 << homeFields.length; n++) for (let t = 0; t <= 3; t++) for (let b = 0; b < 16; b++) {   // b: a phase, a completion date, one before it, other facts
+      const row = (field, o, v) => ({ dev_project_id: 'd1', field, old_value: o, new_value: v, at, source: 'Matt' }), ms = {}; ticks.slice(0, t).forEach((x, i) => { ms[x] = { done: true, on: '2026-12-2' + (2 + i), source: 'Matt' }; });
+      const own = Object.keys(ms).map(x => row('milestones', null, ms[x])).concat(b & 2 ? row('facts', b & 4 ? 'Q3' : null, 'Q4') : [], b & 8 ? row('facts', 'x', 'y') : [], b & 8 && b & 4 ? row('facts', 'v', 'w') : []);
+      SINCE.devLines(Object.assign({ devs: [{ id: 'd1', name: N, href: '', live: true, homes: [{ id: 'w1' }], row: { id: 'd1', slug: 'd', status: 'active', facts: { completion: 'Q4' }, milestones: ms } }],
+        phaseOf: r => b & 1 ? (Object.keys(r.milestones).length ? 'Building' : 'Land') : null, labels: W.DEV_LABEL, changes: rowsOf(homeFields, n).concat(own) }, k)).forEach(l => made.add(l.text));
     }
     const CHK = CH.dates(['estListingOn', 'listedOn', 'exclusiveExpiresOn', 'ccOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'].map(f => ({ field: f, old_value: '2026-12-01', at })), {}, '2026-12-27')
       .concat(CH.dates(['estListingOn', 'listedOn', 'exclusiveExpiresOn', 'ccOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'].map(f => ({ field: f, old_value: null, at })), Object.fromEntries(['estListingOn', 'listedOn', 'exclusiveExpiresOn', 'ccOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'].map(f => [f, { on: '2027-01-09' }])), '2026-12-27'));
     CHK.forEach(d => made.add(d.text)); Object.keys(W.STALE_LABEL).forEach(t => { CH.made([{ field: 'piece:' + t }], {}).forEach(x => made.add(x)); CH.outdated({ stalePieces: [{ tool: t, words: ['price', 'beds'] }] }).forEach(x => made.add(x.text)); });
     const texts = [...made], VERB = / (is|are|was|were|has|moved|changed|also changed|now ends)( |$)/;
-    check('every line the two files can make was tried', texts.length > 100, true);
+    const KINDS = ['^Moved to Live$', '^Moved to Building, ', '^Ticked off Land closed$', '^Ticked off Land closed and ', '^Ticked off 3 milestones', ' ticked off', '^(Price|Rent) changed$', '^New agents$', 'new piece ready$', '2 new pieces ready$', '^Completion date set$', '^New completion date$', '^Details updated$', '^1 detail updated$', '^2 details updated$', '^1 date changed$', '^2 dates changed$', 'the completion date', ' also changed', 'taken out$', 'out of date', '^Expected to list ', '^New showsheet$'];
+    check('every kind of line the two files can make was tried', KINDS.filter(x => !texts.some(t => new RegExp(x).test(t))), []);
     check('and each is a sentence: no colon, a verb in every part, the name once and in the first', texts.filter(t => { const l = X.news(N, t); return l.some(s => /:/.test(s) || !VERB.test(s) || /^[a-z]/.test(s)) || l[0].split(N).length !== 2 || l.slice(1).some(s => s.indexOf(N) !== -1); }), []);
     const C = (o) => X.counts(o);
     check('one of each', C({ making: 1, blocked: 1, ending: 1, ended: 0, closing: 1, shown: 1, steps: 1, ahead: 1 }).concat(X.updates(1), X.open(1), X.jobs(1)), ['1 home is ready to make', '1 home is waiting', '1 exclusive is ending', '1 closing needs confirming', '1 showing needs feedback', '1 development is behind', '1 date is coming up', '1 update came in', '1 task is still open in Asana', '1 job is open']);

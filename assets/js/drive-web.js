@@ -15,6 +15,7 @@
      await GVC_DRIVE_WEB.state()    → 'connected' | 'needs-click' | 'error'
      await GVC_DRIVE_WEB.connect()  → signs in with Google again, asking for Drive (a page change)
      await GVC_DRIVE_WEB.root()     → the "Shared drives" folder object
+     GVC_DRIVE_WEB.fresh()          the next read asks Google again
      await GVC_DRIVE_WEB.pathOf(id) → a folder's path under Shared drives ('GVC - New York/…')
 
    Drive comes with the Google sign-in (9b, Matt 11-03): the sign-in asks for
@@ -24,7 +25,9 @@
    sessionStorage for its hour, never in a log.
 
    Each file and folder object also carries its real Drive link (url), so the
-   job page opens a file or folder on drive.google.com, never a downloaded copy.
+   job page opens a file or folder on drive.google.com, never a downloaded copy,
+   its Drive id, and when it arrived in Drive (created: a copied-in file keeps its
+   old saved date). A folder read from two says so (joined).
    ============================================================ */
 (function (global) {
   'use strict';
@@ -92,7 +95,7 @@
   function children(id, driveId) {
     var out = [];
     function page(token) {
-      var q = { q: "'" + id + "' in parents and trashed = false", fields: 'nextPageToken,files(id,name,mimeType,size,modifiedTime)',
+      var q = { q: "'" + id + "' in parents and trashed = false", fields: 'nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink)',
         pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' };
       if (driveId) { q.corpora = 'drive'; q.driveId = driveId; }
       if (token) q.pageToken = token;
@@ -117,21 +120,22 @@
     return { next: function () { return list().then(function (xs) { return i < xs.length ? { value: xs[i++], done: false } : { value: undefined, done: true }; }); } };
   }
   function fileHandle(f, path) {
-    return { kind: 'file', name: f.name, _path: path, url: 'https://drive.google.com/file/d/' + encodeURIComponent(f.id) + '/view',
-      meta: { size: f.size == null ? undefined : +f.size, modified: f.modifiedTime },
+    return { kind: 'file', name: f.name, id: f.id, _path: path, url: 'https://drive.google.com/file/d/' + encodeURIComponent(f.id) + '/view',
+      meta: { size: f.size == null ? undefined : +f.size, modified: f.modifiedTime, created: f.createdTime || undefined, thumb: f.thumbnailLink || undefined },
       getFile: function () {
         return get('/files/' + encodeURIComponent(f.id), { alt: 'media', supportsAllDrives: 'true' }).then(function (b) {
           return new File([b], f.name, { type: b.type, lastModified: Date.parse(f.modifiedTime) || Date.now() });
         });
       } };
   }
-  function dirHandle(name, path, list, id) {
+  /* joined: two folders in Drive are read as this one (folderOf) */
+  function dirHandle(name, path, list, id, joined) {
     var cache = null;
     var kids = function () { return cache || (cache = list().catch(function (e) { cache = null; throw e; })); };
     var find = function (n, kind) {
       return kids().then(function (xs) { var h = xs.filter(function (x) { return x.name === n && x.kind === kind; })[0]; if (!h) throw notFound(n); return h; });
     };
-    return { kind: 'directory', name: name, _path: path, url: id ? 'https://drive.google.com/drive/folders/' + encodeURIComponent(id) : undefined,
+    return { kind: 'directory', name: name, id: id, joined: !!joined, _path: path, url: id ? 'https://drive.google.com/drive/folders/' + encodeURIComponent(id) : undefined,
       values: function () { return iterate(kids); },
       getDirectoryHandle: function (n) { return find(named(n), 'directory'); },
       getFileHandle: function (n) { return find(n, 'file'); } };
@@ -171,15 +175,31 @@
         });
         return out.map(function (o) { return o.dir ? folderOf(o.dir, path + '/' + o.dir.name, driveId) : fileHandle(o.file, path + '/' + o.file.name); });
       });
-    }, f.id);
+    }, f.id, !!(f.more && f.more.length));
   }
   var top = null;
   function root() {
-    top = top || dirHandle('Shared drives', '', function () {
+    if (top) return Promise.resolve(top);
+    var t = dirHandle('Shared drives', '', function () {
       return drives().then(function (ds) { return ds.map(function (d) { return folderOf({ id: d.id, name: d.name }, d.name, d.id); }); });
     });
+    // Google lists only the drives this person is on. A drive that isn't there is one they can't open, never a folder that moved;
+    // and it is asked again next time, since somebody may have added them
+    var open = t.getDirectoryHandle;
+    t.getDirectoryHandle = function (n) {
+      return open(n).catch(function (e) {
+        if (!e || e.name !== 'NotFoundError') throw e;
+        if (top === t) top = null;
+        var no = new Error(global.GVC_MARKETS ? global.GVC_MARKETS.driveAccess(n) : 'You don\'t have access to the shared drive this folder is in.');
+        no.name = 'NoDriveError'; throw no;
+      });
+    };
+    top = t;
     return Promise.resolve(top);
   }
+
+  /* what was read is kept for the page's life; the links to Google's small pictures run out sooner, so files.js can ask for a new read */
+  function fresh() { top = null; }
 
   /* a folder id (from a pasted Drive link) → 'Shared drive name/Folder/Sub', walking up its parents */
   function pathOf(id) {
@@ -200,5 +220,5 @@
     }, function (e) { throw /refused|answered 404/.test(e.message) ? new Error('Google Drive couldn\'t open that link. Check it\'s a folder you can see.') : e; });
   }
 
-  global.GVC_DRIVE_WEB = { active: active, state: state, connect: connect, root: root, pathOf: pathOf };
+  global.GVC_DRIVE_WEB = { active: active, state: state, connect: connect, root: root, fresh: fresh, pathOf: pathOf };
 })(window);

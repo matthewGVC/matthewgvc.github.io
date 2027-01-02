@@ -428,6 +428,7 @@ function plainReason(e) {
   const S = STAGE_SAY, said = e && e.said, t = String((e && e.message) || e || '').trim();
   if (said && (e.notSent || Object.keys(S).some(k => S[k] === said))) return said;
   if (/refused the helper/i.test(t)) return S.refused;
+  if (/^Asana answered 5\d\d/.test(t)) return S.away;   // Asana is down: no refusal
   if (/^Asana answered \d+/.test(t)) return S.no;
   if (/^Asana couldn.t be reached/.test(t)) return S.away;
   if (/^Asana is busy/.test(t)) return S.busy;
@@ -483,7 +484,11 @@ async function writeStage(taskGid, projectGid, target, opts) {
     if (LINK.isDuplicate(task.name)) throw stop('The Asana task is marked as a duplicate', STAGE_SAY.duplicate);   // there already or not: a date is never sent to one either
     if (!wantSection.length) throw new Error('There is no section to move the task to');
     if (o.notBuilt && MOVES.beingBuilt({ market: o.notBuilt, asana: { section: before.section } })) throw stop('The Asana task is in TJ New Dev', STAGE_SAY.built);
-    if (wantSection.indexOf(MAP.norm(before.section)) !== -1) { if (o.hold) o.hold(task); return true; }
+    if (wantSection.indexOf(MAP.norm(before.section)) !== -1) {
+      // there already, but its status still says the stage it was to leave: "done" would leave it reading In contract here
+      if (o.statusToo && before.status && o.statusToo(MAP.stageOf({ section: null, fields: { [STAGE_FIELD]: before.status } }).stage)) throw stop('The task\'s section (' + before.section + ') and Listing Status (' + before.status + ') disagree', STAGE_SAY.split);
+      if (o.hold) o.hold(task); return true;
+    }
     if (o.fromSection) {
       const from = [].concat(o.fromSection).map(MAP.norm).filter(Boolean);
       if (from.indexOf(MAP.norm(before.section)) === -1) throw o.moved ? stop('The Asana task is not in the section this move starts from', STAGE_SAY.moved) : stop('The Asana task is not in the Graveyard section any more', STAGE_SAY.notGrave);
@@ -648,6 +653,13 @@ function moveDate(w, move, x, taskGid) {
   const d = { owed: null, landed: false };
   if (!name || !on) return Object.assign(d, { hold: () => {}, send: async () => {} });
   if (FIX.yearWrong(on, NY.nyDay(x.at)) || on > NY.nyDay(x.at)) throw stop('That is not a day this can have happened', STAGE_SAY.wrong);
+  // right before the date is sent: a task finished, marked [Duplicate] or moved elsewhere in that moment gets none, as the move itself would be refused
+  const places = [].concat(move.fromSection || [], move.section).map(MAP.norm);
+  const still = task => {
+    if (!task || task.completed) throw stop('The Asana task is marked complete', STAGE_SAY.complete);
+    if (LINK.isDuplicate(task.name)) throw stop('The Asana task is marked as a duplicate', STAGE_SAY.duplicate);
+    if (!(task.memberships || []).some(m => m && m.section && places.indexOf(MAP.norm(m.section.name)) !== -1)) throw stop('The Asana task is not in the section this move starts from', STAGE_SAY.moved);
+  };
   d.hold = task => {
     const field = fieldOf(task);
     if (!field || (field.resource_subtype || field.type) !== 'date') throw stop('The Asana task has no ' + name + ' field', STAGE_SAY.dateNoField);
@@ -665,7 +677,7 @@ function moveDate(w, move, x, taskGid) {
     const at = '/tasks/' + encodeURIComponent(taskGid) + FIX_READ, has = t => { const f = fieldOf(t); return !!f && sameIn(f, valueOf(f), on); };
     let answer = null, lost = false;
     try {
-      const r = await lastLook(x.call, 'PUT', at, { data: { custom_fields: { [field.gid]: valueFor(field, on) } } }, async () => { d.hold(await x.call('GET', at)); return !d.owed; });
+      const r = await lastLook(x.call, 'PUT', at, { data: { custom_fields: { [field.gid]: valueFor(field, on) } } }, async () => { const t = await x.call('GET', at); still(t); d.hold(t); return !d.owed; });
       if (r.there) { d.landed = true; return; }
       answer = r.data;
     } catch (e) { if (e.notSent || (e.status >= 400 && e.status < 500)) throw e; lost = true; }   // refused: nothing was written. Anything else may have landed, or may still
@@ -838,7 +850,7 @@ async function writeStageRow(w, x) {
   if (word === 'pitch-back') opts.also = () => nowhereElse(p, w.task_gid, x, projectGid);
   // the marker goes in just before the move, after every refusal; one that can't be stored is logged and the move is still made
   if (prep) Object.assign(opts, prepOptions(market, p.kind, p.side), { before: async () => { marked = await markRelist(x.db, p, x.at, x.log); } });
-  else if (move.fromSection) { opts.fromSection = move.fromSection; if (['pitch', 'house'].indexOf(move.group) !== -1 || forward) opts.moved = true; if (forward) Object.assign(opts, { hold: date.hold, before: date.send }); } else opts.allowed = stage => MOVES.allowedFrom(word, stage);
+  else if (move.fromSection) { opts.fromSection = move.fromSection; if (['pitch', 'house'].indexOf(move.group) !== -1 || forward) opts.moved = true; if (forward) Object.assign(opts, { hold: date.hold, before: date.send }); } else { opts.allowed = stage => MOVES.allowedFrom(word, stage); if (move.group === 'fell') opts.statusToo = opts.allowed; }
   let res;
   try { res = await writeStage(w.task_gid, projectGid, { section: move.section }, opts); }
   catch (e) {
@@ -1471,6 +1483,7 @@ const START_SAY = {
   away: 'Asana couldn\'t be reached. Nothing was made. Try again.',
   maybe: 'The Asana task may have been made. Check Asana before trying again.',
   deleted: 'The Asana task was deleted in Asana. Ask Matt.',
+  over: 'The Asana task is finished or marked as a duplicate now. Ask Matt.',
   look: 'Look in Asana for this listing\'s task before trying again. Ask Matt.',
   failing: 'This keeps failing. Ask Matt.',
   noProject: 'Asana does not show the listings project to this account. Ask Matt.',
@@ -1566,13 +1579,16 @@ async function checkBefore(call, req, rows, o) {
   o = o || {};
   const b = o.budget || makeBudget(CHECK_MS), now = typeof o.now === 'function' ? +o.now() : Date.now();
   const lc = s => FR.tidy(s).toLowerCase();
+  const over = t => t.completed === true || LINK.isDuplicate(t.name);   // finished, or marked [Duplicate]: never taken for a new listing
   const getTask = async gid => {
     try { return (await call('GET', '/tasks/' + encodeURIComponent(gid) + '?opt_fields=name,completed', undefined, b.until)) || {}; }
     catch (e) { if (e && e.status === 404) return null; throw readFailure(e, false); }
   };
   // the request's own row (the app puts a stopped request back in the queue)
   if (req.task_gid) {
-    if (!(await getTask(req.task_gid))) throw stop(START_SAY.deleted);
+    const t = await getTask(req.task_gid);
+    if (!t) throw stop(START_SAY.deleted);
+    if (over(t)) throw stop(START_SAY.over);
     return { adopt: { gid: String(req.task_gid), own: true } };
   }
   if (req.step === 'sending') throw stop(START_SAY.look);
@@ -1584,7 +1600,9 @@ async function checkBefore(call, req, rows, o) {
   // earlier requests that hold a task and whose task is not yet a listing (a listing holding it means that request is finished business)
   const held = earlier.filter(r => r.task_gid && !props.some(p => String(p.asana_gid || '') === String(r.task_gid)))
     .sort((x, y) => (Date.parse(y.asked_at) || 0) - (Date.parse(x.asked_at) || 0)).slice(0, EARLIER_TASKS);
-  for (const r of held) if (await getTask(r.task_gid)) {
+  for (const r of held) {
+    const t = await getTask(r.task_gid);
+    if (!t || over(t)) continue;
     if ((r.pitch === true) !== pitch) throw stop(r.pitch === true ? START_SAY.pitch : START_SAY.taken);   // the other sort: never one task for both
     return { adopt: { gid: String(r.task_gid), own: false, from: r.id } };
   }
@@ -1597,6 +1615,10 @@ async function checkBefore(call, req, rows, o) {
   const no = MK.townMatters(req.market) && kindOf(req) !== 'rental' ? FR.houseOf(req) : null;
   if (no && props.some(p => { const q = FR.houseOf(p); return !!q && q.n === no.n && (q.said || no.said) && p.side !== 'buy' && (p.kind || 'sale') === 'sale' && GP.LIVE.indexOf(p.stage) !== -1 &&
     ADDR.sameStreet(q.address, no.address) && (!p.city || !req.town || GP.sameTown(p.city, req.town)); })) throw stop(START_SAY.taken);
+  // one task for a home that is for sale and for rent, held here as the other kind (GP.isFor)
+  const both = props.find(p => p.side !== 'buy' && GP.LIVE.indexOf(p.stage) !== -1 && (p.kind || 'sale') !== kindOf(req) && GP.isFor(p, kindOf(req)) && (p.stage !== 'Pitch' || p.asana_gid) &&
+    LINK.sameAddress(taskNameOf(req), { address: p.address, unit: p.unit, city: p.city }) && (!MK.townMatters(req.market) || GP.sameTown(p.city, req.town)));
+  if (both) throw stop(both.stage === 'Pitch' ? START_SAY.pitch : START_SAY.taken);
   const task = { gid: 'new-listing', name: taskNameOf(req), market: req.market, fields: { 'Sale/Rent': kindOf(req) === 'rental' ? 'For Rent' : 'For Sale', '📍 City/Hood': FR.tidy(req.town) || null } };
   const withCore = props.map(p => Object.assign({}, p, { core: { address: p.address, unit: p.unit, city: p.city, driveLink: p.driveLink } }));
   const m = LINK.matchTask(task, { properties: withCore, pitches: [] }, 'listing');
@@ -1615,10 +1637,12 @@ async function checkBefore(call, req, rows, o) {
   // the cache of Asana's tasks: a live task at this address the sync has not made a listing of yet
   const tasks = rows.tasks || [];
   if (tasks.length >= READ_CAP) throw stop(START_SAY.wide);
-  const hits = tasks.filter(t => t && t.property_id == null && t.ignored !== true && !LINK.isDuplicate(t.name) && MAP.isGvcListing(t) && LINK.hasNumber(t.name) && LINK.sameHome(Object.assign({}, t, { market: req.market }), coreOf(req), FR.tidy(req.town)) &&
+  const all = tasks.filter(t => t && t.property_id == null && t.ignored !== true && !LINK.isDuplicate(t.name) && MAP.isGvcListing(t) && LINK.hasNumber(t.name) && LINK.sameHome(Object.assign({}, t, { market: req.market }), coreOf(req), FR.tidy(req.town)) &&
     LINK.saleRentOf(t) === kindOf(req) && (LINK.ACTIVE.indexOf(MAP.stageOf(t).stage) !== -1 || MAP.stageOf(t).stage === 'Pitch'))
     .sort((x, y) => { const a = LINK.ACTIVE.indexOf(MAP.stageOf(x).stage), c = LINK.ACTIVE.indexOf(MAP.stageOf(y).stage);
       return (a === -1 ? 9 : a) - (c === -1 ? 9 : c) || String(y.modified_at || '').localeCompare(String(x.modified_at || '')); });
+  const hits = [];   // what we hold of Asana can be half an hour old, so each is looked at as it is now
+  for (const t of all.slice(0, EARLIER_TASKS)) { const now1 = await getTask(t.gid); if (now1 && !over(now1)) { hits.push(t); break; } }
   if (hits.length && (MAP.stageOf(hits[0]).stage === 'Pitch') !== pitch) throw stop(pitch ? START_SAY.taken : START_SAY.pitch);   // the other sort: never one task for both
   if (hits.length) return { adopt: { gid: String(hits[0].gid), own: false, cached: true } };
   return unanswered ? { adopt: null, unanswered: true } : { adopt: null };

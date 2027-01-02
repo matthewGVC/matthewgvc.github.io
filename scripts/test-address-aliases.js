@@ -19,6 +19,26 @@ function check(name, got, want) {
 
 check('W BROADWAY', A.same('347 W BROADWAY', '347 West Broadway'), true);
 check('PLZ is Plaza (DE: "1 Carriage City Plz,")', A.sameStreet('1 Carriage City Plz,', '1 Carriage City Plaza'), true);
+/* one address each line, however it is typed: every spelling on a line is the same home, and none is a home on another line */
+{ const ONE = [['102 SE 5th Ave', '102 Southeast 5th Avenue', '102 S.E. 5th Ave', '102 S E 5th Ave', '102 South East Fifth Ave', '102 SE5th Ave', '102 South-East 5th Ave.'], ['102 NE 5th Ave', '102 Northeast 5th Avenue'], ['102 SW 5th Ave', '102 Southwest 5th Ave'],
+    ['102 NW 5th Ave', '102 North West 5th Ave'], ['102 SE 5th St', '102 Southeast Fifth Street'], ['102 SE 5th Ct'], ['102 E 5th Ave'], ['102 S 5th Ave'], ['102 5th Ave', '102 Fifth Avenue'], ['104 SE 5th Ave'], ['102 SE 6th Ave'], ['12 SE Mizner Blvd', '12 Southeast Mizner Blvd', '12 S.E. Mizner Boulevard'],
+    ['12 S East Ave', '12 South East Avenue'], ['12 S E St', '12 South E Street'],
+    ['10 Route 35', '10 Rt 35', '10 Rt. 35', '10 Rte 35', '10 Rt35', '10 Highway 35', '10 Hwy 35', '10 State Route 35', '10 State Hwy 35', '10 State Road 35', '10 SR 35', '10 NJ-35', '10 NJ 35', '10 N.J. Route 35', '10 Route #35'],
+    ['10 Route 35N', '10 Rt 35 N', '10 Highway 35 North'], ['10 Route 35 South', '10 Rt 35S'], ['10 Route 34'], ['10 Route 350'], ['10 Old Route 35', '10 Old Highway 35'], ['10 County Road 35', '10 County Route 35', '10 CR 35'], ['10 E 35th St', '10 E35'],
+    ['10 US 1', '10 US Highway 1', '10 U.S. Route 1', '10 Hwy 1', '10 US-1'], ['10 A1A', '10 State Road A1A', '10 Highway A1A'], ['5 Mt Vernon Ave', '5 Mt. Vernon Avenue', '5 Mount Vernon Ave'], ['5 Vernon Ave'], ['5 Ft Washington Ave', '5 Fort Washington Ave'], ['5 Washington Ave'],
+    ['100 Bway', '100 Broadway', '100 B\'way'], ['100 W Broadway', '100 West Bway'], ['12 Ocean Hwy', '12 Ocean Highway'], ['12 Ocean Ave'], ['12 Oak Terr', '12 Oak Ter', '12 Oak Terrace'], ['12 Oak Pky', '12 Oak Pkwy'], ['12 Pt Rd', '12 Point Rd'], ['12 Port Rd'], ['12 Dr King Blvd', '12 Doctor King Blvd']];
+  const wrong = []; ONE.forEach((g, i) => ONE.forEach((h, j) => g.forEach(a => h.forEach(b => { if (A.sameStreet(a, b) !== (i === j)) wrong.push((i === j ? 'missed: ' : 'joined: ') + a + ' = ' + b); }))));
+  check('one home however its street is typed, and two homes never one', wrong, []);
+  check('...with a unit too, and never another unit', [A.same('102 SE 5th Ave - A', '102 Southeast 5th Avenue, Apt A'), A.same('102 SE 5th Ave - A', '102 Southeast 5th Avenue - B')], [true, false]);
+  check('...nor in another town', [A.same('10 Route 35, Wall', '10 Highway 35, Red Bank'), A.same('10 Route 35, Wall', '10 Highway 35, Wall')], [false, true]);
+  check('the stored keys keep the short form', [A.normalize('102 SE 5th Ave'), A.normalize('102 Southeast 5th Avenue')], ['102 se 5 avenue', '102 se 5 avenue']);
+  check('a state and then an address in a title is not a road', [A.names('Rumson NJ 12 Oak St', '12 Oak St', 'Rumson'), A.names('House - 102 Southeast 5th Ave Delray Beach', '102 SE 5th Ave', 'Delray Beach')], [true, true]);
+  check('a storage room is no road', [A.unitKey(A.splitName('12 E79 - 6B/SR14').unit), /route/.test(A.normalize('12 E79 - 6B/SR14'))], ['6BSR14', false]); }
+{ const ONE = [['Mount Laurel', 'Mt Laurel', 'Mt. Laurel, NJ', 'Mt. Laurel Twp'], ['Laurel'], ['Spring Lake Heights', 'Spring Lake Hts', 'Spring Lake Hts.'], ['Spring Lake'], ['Sea Girt', 'Seagirt', 'Sea-Girt'], ['Point Pleasant Beach', 'Pt. Pleasant Bch', 'Pt Pleasant Beach'], ['Point Pleasant', 'Pt Pleasant', 'Point Pleasant Boro'],
+    ['Wall', 'Wall Township', 'Wall Twp', 'Wall, NJ 07719'], ['West Palm Beach', 'W Palm Beach', 'W. Palm Bch'], ['Palm Beach'], ['Delray Beach', 'Delray', 'Delray Bch, FL'], ['Boca Raton', 'Boca'], ['Boynton Beach'], ['Fort Lauderdale', 'Ft. Lauderdale'], ['Lanoka Harbor', 'Lanoka Hbr'], ['Port St. Lucie', 'Port Saint Lucie'], ['South Amboy', 'S. Amboy'], ['Ocean Grove'], ['Ocean Ridge'], ['Ocean', 'Ocean Township']], wrong = [];
+  ONE.forEach((g, i) => ONE.forEach((h, j) => g.forEach(a => h.forEach(b => { if ((A.townKey(a) === A.townKey(b)) !== (i === j)) wrong.push((i === j ? 'missed: ' : 'joined: ') + a + ' = ' + b); }))));
+  check('one town however it is typed, and two towns never one', wrong, []);
+  check('no town is no town', ['', null, 'NJ', ' , '].map(A.townKey), ['', '', '', '']); }
 check('PARK AVE S', A.same('404 PARK AVE S', '404 PAS'), true);
 check('W END AVE', A.same('565 W END AVE', '565 WEA'), true);
 check('EAST END AVE', A.same('45 EAST END AVE', '45 EEA'), true);

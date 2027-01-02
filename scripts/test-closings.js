@@ -216,6 +216,15 @@ const why = b => b.held.map(h => h.why);
   b = story('a home and its storage room', { list: [line('12 Example Street', '6B', '2025-03-01'), line('12 Example Street', '6A', '2025-03-03')], tasks: [task('12 Example St - 6B/SR14', '2025-03-01')] });
   check('...is not counted twice', [b.own.length, why(b)], [2, ['the sold list has one much like it']]);
 
+  const ch = (f, o, n, at) => ({ property_id: 'p1', field: f, old_value: o, new_value: n, at: (at || '2026-12-01') + 'T15:00:00Z' }), P1 = { property: 'p1' };
+  const putRight = (name, list, changes, on) => { const x = story(name, { list, tasks: [task(name, on === undefined ? '2025-03-05' : on, 'List Side', P1)], properties: [{ id: 'p1' }], changes, skipCount: on === null }); return [x.own.length, why(x)]; }, WAS = ['the sold list has it at the address it had before'];
+  check('a unit put right here, and the sold list has the old one: one sale, held for a look', putRight('12 Example St - 4B', [line('12 Example Street', '4A', '2025-03-01')], [ch('unit', '4A', '4B')]), [1, WAS]);
+  check('...a house number the same', putRight('14 Example St - 4A', [line('12 Example Street', '4A', '2025-03-01')], [ch('address', '12 Example St', '14 Example St')]), [1, WAS]);
+  check('...put right twice, and the number and the unit together', putRight('14 Example St - 4C', [line('12 Example Street', '4A', '2025-03-01')], [ch('unit', '4A', '4B', '2026-11-01'), ch('address', '12 Example St', '14 Example St', '2026-11-02'), ch('unit', '4B', '4C', '2026-11-03')]), [1, WAS]);
+  check('...when the sold list has the right one it joins it', putRight('12 Example St - 4B', [line('12 Example Street', '4B', '2025-03-01')], [ch('unit', '4A', '4B')]), [1, []]);
+  check('...a sale there years before is another sale', putRight('12 Example St - 4B', [line('12 Example Street', '4A', '2019-03-01')], [ch('unit', '4A', '4B')]), [2, []]);
+  check('...and a home never put right is two homes, as before', putRight('12 Example St - 4B', [line('12 Example Street', '4A', '2025-03-01')], [ch('price', 1, 2)]), [2, []]);
+
   b = story('one deal spelled two ways after the list ends', { list: TOWNS, tasks: [task('12 Exampel St - 4A', '2026-11-01', 'List Side', { gid: 900 }), task('12 Example St - 4A', '2026-11-03', 'Buy Side', { gid: 901 })] });
   check('...one row, the other held and pointed at it', [b.own.length, b.held], [1, [{ gid: '901', why: 'much like another deal', with: ['900'] }]]);
   b = story('a misspelled street, dated and undated', { list: [line('12 Example Street', '4A', '2025-03-01')], tasks: [task('12 Exmple St - 4A', '2025-03-01'), task('12 Exampl St - 4A', null)] });
@@ -311,10 +320,10 @@ const why = b => b.held.map(h => h.why);
   check('its log line is counts', a.log, ['track record 2026-12-21: 1 deals (1 sales, 0 rentals, 0 under contract), 1 held: 1 words left over in the name'.replace('1 words left over in the name', '1 a town that is not known') + '; 0 from the MLS', 'track record map: 0 addresses looked up; 1 on the map, 0 could not be placed']);
   check('...and once a day', [(await go(c, { home: a.h })).r.skipped, c.calls.length], ['Already built today.', 1]);
   check('it asks for the light columns and our own people only', [c.asked.find(x => x[0] === 'deal_parties')[1], /terms|\*/.test(c.asked.map(x => x[2]).join()), c.asked.find(x => x[0] === 'sync_runs')[1]], [{ ours: true }, false, { kind: 'asana', ok: true, 'totals->>full': 'true' }]);
-  check('with no home back on its old task the change log isn\'t read', c.asked.some(x => x[0] === 'changes'), false);
+  check('with no home back on its old task and none sold here the change log isn\'t read', c.asked.some(x => x[0] === 'changes'), false);
   { const mv = (at, from, to) => ({ type: 'status', at: at + 'T15:00:00Z', from, to });
     c = db({ asana_tasks: [task('12 Example St - 4A', null, 'List Side', { status: 'Active', property: 'p1', history: [mv('2025-06-10', 'Pending', 'Complete'), mv('2026-10-01', 'Complete', 'Active')] }), task('14 Example St - 1', '2025-03-10', 'List Side', { property: 'p2' })], changes: [{ property_id: 'p1', field: 'closedOn', old_value: '2025-06-09', new_value: null, at: '2026-10-01T15:00:00Z' }] }); a = await go(c);
-    check('...and with one, only that home\'s lines are', [a.r.ok, c.asked.filter(x => x[0] === 'changes').map(x => x[3].where)], [true, [['property_id=in.(p1)']]]); }
+    check('...and with one, only that home\'s lines are, and an address put right on a sold one', [a.r.ok, c.asked.filter(x => x[0] === 'changes').map(x => x[3].where)], [true, [['property_id=in.(p1)'], ['property_id=in.(p2)', 'field=in.(address,unit)']]]); }
   c = db({ buy_side_answers: new Error('column buy_side_answers.id does not exist') }); a = await go(c);
   check('when the answers about Buy Side tasks can\'t be read nothing is replaced, and the log says why in our words', [a.r.ok, c.calls.length, /what was answered about Buy Side tasks could not be read/.test(a.log[0]), /column/.test(a.log.join())], [false, 0, true, false]);
   c = db({ de_listings: [] }); a = await go(c); check('with no sold New Jersey rows from Elliman nothing is replaced, and the log says why', [a.r.ok, c.calls.length, /New Jersey sales from the MLS could not be read/.test(a.log[0])], [false, 0, true]);

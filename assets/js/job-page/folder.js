@@ -71,10 +71,10 @@
   function folder(ctx) {
     var r = ctx.row, key = r.drive_folder;
     if (!cache[key]) {
-      cache[key] = timed(global.GVC_DRIVE.tree(key, { depth: 4, timeoutMs: ms() })).then(function (raw) {
-        var tree = global.GVC_DRIVE_RULES.jobTree(raw);   // again here: whatever GVC_DRIVE returns, only the allowed shape is used
+      cache[key] = timed(global.GVC_DRIVE.tree(key, { depth: 4, timeoutMs: ms(), home: r })).then(function (raw) {
+        var tree = global.GVC_DRIVE_RULES.of(r).jobTree(raw);   // again here: whatever GVC_DRIVE returns, only the allowed shape is used
         var root = String(key).split('/')[0];
-        return { tree: tree, health: global.GVC_HEALTH.health(tree, { market: r.market, driveRoot: root, isNew: false, together: global.GVC_HEALTH.togetherOf(ctx.docs) }) };
+        return { tree: tree, health: global.GVC_HEALTH.health(tree, { market: r.market, driveRoot: root, isNew: false, home: r, together: global.GVC_HEALTH.togetherOf(ctx.docs) }) };
       });
       cache[key].catch(function () { /* each card shows the failure itself */ });
     }
@@ -190,7 +190,7 @@
     var out = notesHtml(h.notes, ctx);
     if (t.broken) return out;
     out += JP.files.html(t, ctx);
-    var doc = (t.children || []).filter(function (c) { return c.kind === 'file' && global.GVC_DRIVE_RULES.allowedInJob(c.name); });
+    var doc = (t.children || []).filter(function (c) { return c.kind === 'file' && global.GVC_DRIVE_RULES.of(ctx.row).allowedInJob(c.name); });
     if (doc.length) out += '<div class="hl"><span class="x">' + ctx.I('file') + 'Details doc</span><span class="k">' + doc.length + ' found</span></div>';
     var loose = h.counts.looseTop;
     if (loose) out += '<div class="hl"><span class="x">Files outside the folders</span><span class="k">' + loose + ', open in Drive</span></div>';

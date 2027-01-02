@@ -77,7 +77,7 @@ function createBuilder(o) {
       const w = wouldMove({ jobAbs, spec, tool: req.tool, row, doc, shared: await sharedFolder(db, row, !!req.pitch_id), seen, pressed, idOf: o.idOf });
       if (w.left.some(l => l.why === 'new')) throw fail(409, 'A file was added to the ' + path.basename(w.dir) + ' folder after you looked. Look again, then press Make.');
     }
-    const tree = o.treeOf(jobAbs, 4);
+    const tree = o.treeOf(jobAbs, 4, row);
 
     const lay = await capped(o.layPiece({ tool: req.tool, kind: req.pitch_id ? 'pitch' : 'listing', row, docs, tree, jobAbs, siteBase: o.siteBase }),
       o.layMs || LAY_MS, 'The ' + spec.words + ' took too long to lay out. Nothing was saved; ask again.');
@@ -180,7 +180,7 @@ function startBuilder(cfg, look) {
     layPiece: x => require('./pdf/lay.js').layPiece(x),
     render: x => require('./pdf/render.js').renderPiece(x),
     driveLink: (abs, isFolder) => require('./drive-link.js').driveLink(abs, isFolder),
-    treeOf: (abs, depth) => require('./scan.js').treeOf(abs, depth),
+    treeOf: (abs, depth, home) => require('./scan.js').treeOf(abs, depth, home),
     log: m => console.log(new Date().toISOString() + ' ' + m)
   });
   current.start(undefined, look);

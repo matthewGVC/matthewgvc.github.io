@@ -54,6 +54,13 @@
                                                             dot file, a template's _keep.txt). Never a piece, a photo or a count:
                                                             jobTree drops them, the walkers skip them.
 
+     GVC_DRIVE_RULES.of(listing)                        → the same rules for one home: its own address is left out of a name
+                                                            before the words are read, so "510 Deal Lake Dr floorplan.pdf" is a
+                                                            floorplan and "510 Deal Lake Dr deal sheet.pdf" is still paperwork.
+                                                            listing: its row, its folder's path, or { address, unit, label, city }.
+                                                            Every reader of a listing's own files asks these, never the bare rules
+     GVC_DRIVE_RULES.folderShown('Brochure/Smith CMA')  → false: a folder with a private word is only counted, like such a file
+
    Paths are relative to the job folder; "\" or "/" both work.
    Loads in the browser (window.GVC_DRIVE_RULES) and in Node (require).
    ============================================================ */
@@ -74,7 +81,7 @@
 
   /* a paperwork folder: its name starts with one of these whole words ("Docs", "Offers 2024",
      "Deal Sheet"); "Dock photos" and "Offering plan" are not paperwork */
-  var PAPERWORK = /^(docs?|documents?|offers?|contracts?|deals?|commissions?|exclusives?|closings?)\b/i;
+  var PAPERWORK = /^(paper ?works?|docs?|documents?|offers?|contracts?|deals?|commissions?|exclusives?|closings?)\b/i;
 
   /* Windows drops trailing dots and spaces from a name, so ".. " or "..."
      could still mean "up a folder": any segment made only of dots and
@@ -92,9 +99,83 @@
      is paperwork; "Dealer.pdf" and "Floorplan v2.pdf" are not. NYC co-op paperwork too (12-01): a board
      package ("BP Cover.doc", "Board Package.pdf"), a seller's disclosure, a bona fide offer form */
   var PAPER_ANYWHERE = /\b(offers?|contracts?|exclusives?|commissions?|closings?|deals?|leases?|agreements?|signed|board\s*packages?|bp|disclosures?|bona\s*fide)\b/i;
-  function hasPaperworkWord(name) {
-    var s = String(name == null ? '' : name).replace(/_/g, ' ');   // "1A_Offer_Smith.pdf": an underscore parts words too
+  /* where a listing stands, not its papers: "Under Contract Postcard", "In Contract.jpg", "For Lease Sign". A list of what may be beside those words, not
+     of what may not: one word that isn't here ("Under Contract - Smith", "… to sign", "Rider …") and the name is a paper's. Without a piece's own word it
+     must be a picture or a video with nothing else in its name: "Under Contract.pdf" and "Under Contract 2.jpg" may be the contract */
+  var STAGE_WORDS = /\b(?:under|in) contract\b|\bfor lease(?: signs?(?: riders?)?\b)?/ig, STAGE_FILE = /\.(jpe?g|png|webp|gif|hei[cf]|psd|ai|mp4|mov|m4v)$/i,
+    STAGE_PIECE = /\b(post ?cards?|signage|flyers?|graphics?|banners?|e ?blasts?|social|story|stories|reels?|show ?sheets?|brochures?)\b/ig,
+    STAGE_BESIDE = /\b(post|posts|announcement|instagram|ig|facebook|fb|linkedin|just|now|new|final|finals|draft|copy|front|back|web|print|square|vertical|horizontal|portrait|landscape|small|large|edit|edits|gvc|logo|template|open house|home|v ?\d+|\d+ ?x ?\d+|\d+|st|nd|rd|th|px)\b/ig;
+  function withoutStage(s) {
+    var cut = s.replace(STAGE_WORDS, ' ');
+    if (cut === s) return s;
+    var words = cut.slice(0, cut.length - ending(cut).length).replace(/\|/g, ' '), rest = words.replace(STAGE_PIECE, ' '), piece = rest !== words || /\bfor lease sign/i.test(s);
+    return (piece ? /[a-z0-9]/i.test(rest.replace(STAGE_BESIDE, ' ')) : !STAGE_FILE.test(s) || /[a-z0-9]/i.test(rest)) ? s : cut;
+  }
+  function hasPaperworkWord(name, home) {
+    var s = withoutOwn(name, home).replace(/_/g, ' ');   // "1A_Offer_Smith.pdf": an underscore parts words too
+    s = withoutStage(s);
     return PAPER_ANYWHERE.test(s) || PAPER_ANYWHERE.test(s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').replace(/([A-Za-z])(\d)/g, '$1 $2').replace(/(\d)([A-Za-z])/g, '$1 $2'));   // and so do a capital and a figure: "ContractSigned.pdf", "Offer2.pdf"
+  }
+
+  /* ---------- the home's own address, left out of a name before its words are read ---------- */
+  var TYPES_OF = { st: 'street', street: 'st', ave: 'avenue', av: 'avenue', avenue: 'ave', rd: 'road', road: 'rd', dr: 'drive', drive: 'dr', ln: 'lane', lane: 'ln', ct: 'court', court: 'ct',
+    pl: 'place', place: 'pl', blvd: 'boulevard', boulevard: 'blvd', ter: 'terrace', terr: 'terrace', terrace: 'ter', cir: 'circle', circle: 'cir', way: 'way', hwy: 'highway', highway: 'hwy', pkwy: 'parkway', parkway: 'pkwy' };
+  function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function str(v) { return String(v == null ? '' : v); }
+  function ending(name) { var m = /\.(?=[a-z0-9]*[a-z])[a-z0-9]{1,12}$/i.exec(str(name)); return m ? m[0].toLowerCase() : ''; }
+  /* words parted by single spaces, the ending gone */
+  function wordsOf(name) { var s = str(name); return s.slice(0, s.length - ending(s).length).replace(/['’‘`]/g, '').replace(/[-–—_.+,()#\s]+/g, ' ').trim(); }
+  var UNIT = /^#? ?((unit|apt|apartment|penthouse|ph|th|townhouse) ?)?#? ?([a-z]{0,2} ?-?\d{1,4} ?[a-z]{0,2}|[a-z]{1,2})$|^(penthouse|ph)$/i;   // what a folder's name is taken to be a unit for: "4C", "PH 2", never "Offers"
+  var OWN_PIECE = /\b(floor ?plans?|show ?sheets?|brochures?|post ?cards?|signage|for (?:sale|lease) signs?|maps?|flyers?)\b/i;   // not "sign", "front" or "back": a form is signed, and has a front
+  function listedWord(s) { return PRIVATE.test(s) || PAPER_ANYWHERE.test(s); }
+  // words that make a name read as papers even when it ends like a street: "2 Offers In Place", "1 Offer Pending Ct", "3 Signed Contracts Way"
+  var NO_STREET = /\b(in|from|under|pending|to|of|for|with|signed|executed|accepted|final|draft|offers|contracts|exclusives|commissions|closings|deals|leases|agreements|disclosures)\b/i;
+  /* a listing's row, its folder's path, or { address, unit, label, city } → { address, unit, label, city, at: [{ address, unit }] }, at = what its folder is called */
+  function homeOf(x) {
+    if (!x || (typeof x !== 'string' && typeof x !== 'object')) return null;   // a list's own .some(R.isPaperwork) passes a number here
+    if (Array.isArray(x.at)) return x;
+    var c = x.core || x, folder = typeof x === 'string' ? x : x.drive_folder, at = [], town = '';
+    segsOf(folder).forEach(function (s, i, all) {
+      if (!/^\d+[a-z]?(-\d+)? +\S*[a-z]/i.test(s) || isYearFolder(s)) return;
+      var parts = s.split(','), next = str(parts[1] || all[i + 1]).trim();
+      town = town || all[i - 1] || '';   // used only with the state after it, so a folder that is no town does no harm
+      at.push({ address: parts[0], unit: UNIT.test(next) ? next : '' });
+    });
+    return typeof x === 'string' ? { city: town, at: at } : { address: c.address, unit: c.unit, label: x.label, city: c.city || town, at: at };
+  }
+  /* the street address in a name, however its last word is written ("Drive", "Dr" or left off), then the unit after it. It must
+     start with a number: a bare street name could be a word that means something. A street named with a listed word ("12 Lease St") is
+     taken out only with its type: "12 Lease.pdf" may be a lease */
+  function withoutHome(name, home) {
+    var s = wordsOf(name), h = homeOf(home) || {}, list = [{ address: h.address, unit: h.unit, own: true }, { address: h.label, unit: h.unit, own: true }].concat(h.at || []);
+    list.forEach(function (x) {
+      var w = wordsOf(str(x.address) + ' ').toLowerCase().split(' ').filter(Boolean);
+      if (w.length < 2 || !/^\d/.test(w[0])) return;
+      var last = w[w.length - 1], type = TYPES_OF[last], unit = wordsOf(str(x.unit) + ' ').toLowerCase(), street = w.slice(1, type ? -1 : undefined).join(' ');
+      var words = street.split(' '), end = words[words.length - 1], listed = listedWord(street);
+      if (listed && (!type || (!x.own && NO_STREET.test(street)))) return;   // the record's own street is a street ("9 Forest of Deal Rd"); a folder's name may not be
+      var needs = listed && (listedWord(end) || !listedWord(words.slice(0, -1).join(' ')));   // the street ends on the word: "12 Old Lease" may be one; "510 Deal Lake" isn't
+      // "W9" or "BP" may be the unit or the form: the record's own unit is, in a name that also says what piece it is
+      if (unit && listedWord(unit) && !(x.own && UNIT.test(unit) && OWN_PIECE.test(s))) unit = '';
+      var body = (type ? w.slice(0, -1) : w).map(esc).join(' ');
+      if (type && w.length > 2) body += '(?: (?:' + Object.keys(TYPES_OF).filter(function (k) { return k === last || TYPES_OF[k] === last || k === type || TYPES_OF[k] === type; }).join('|') + '))' + (needs ? '' : '?');
+      else if (type) body += ' ' + esc(last);
+      if (unit) body += '(?: (?:unit |apt )?' + esc(unit) + ')?';
+      // its town too, only with the state after it ("… Deal NJ"): "12 Ocean Ave Deal sheet" is still a deal sheet
+      if (wordsOf(str(h.city) + ' ')) body += '(?: ' + esc(wordsOf(str(h.city) + ' ')) + ' (?:nj|ny|fl)(?: \\d{5})?)?';
+      s = s.replace(new RegExp('(^| )' + body + '(?= |$)', 'ig'), function (m, lead, off, all) {
+        // written without its type, the street's last word may belong to what follows: "12 Bank Details" on Bank St
+        var next = all.slice(off + m.length).trim().split(' ').slice(0, 2).join(' ');
+        return m.toLowerCase().trim() === w[0] + ' ' + street && !listed && listedWord(end + ' ' + next) && !listedWord(next) ? m : lead + '|';
+      });
+    });
+    s = s.replace(/\b(show ?sheets?|brochures?|postcards?)( v ?\d+)?( us)? letter\b/ig, '$1');   // the paper size, not a letter to somebody
+    return s.replace(/\s+/g, ' ').trim();
+  }
+  /* the name as it is when the home's address isn't in it */
+  function withoutOwn(name, home) {
+    var n = str(name), w = home ? withoutHome(n, home) : '';
+    return w.indexOf('|') === -1 ? n : w + ending(n);
   }
 
   /* "2026 Sale", "2016 Purchase", "2025 - Rental": a deal's year folder inside a place, holding that deal's
@@ -127,8 +208,8 @@
   var SHOW_TYPES = /\.(jpe?g|png|webp|gif|heic|heif|tiff?|dng|psd|psb|ai|eps|svg|indd|pdf|mp4|mov|m4v|dwg|dxf)$/i;
   var SHOW_TOPS = /^(photos?|pictures|floor ?plans?|show ?sheets?|brochures?|postcards?|signage|signs|videos?|film)$/i;
   var SHOW_OFF = /\b(archives?|archived|old|previous|raws?)\b|\b(docs?|documents?)$/i;
-  var PIECE_WORD = /\b(floor ?plans?|fps?|plans?|layouts?|show ?sheets?|ss|brochures?|post ?cards?|signs?|signage|maps?|flyers?|just (listed|sold)|open house|(feature|home) sheets?|elevations?|renderings?|floors?|(un)?branded|trifold|booklet|front|back)\b/i;
-  var ADDRESS = /^(?!(19|20)\d{2}\b(?! (e|w|n|s|east|west|north|south|broadway)\b))\d+[a-z]?( \d+)? ?[a-z]/i;   // "77 W 55 4 C", "1 3 Minetta Street"; not "2024 …", a year
+  var PIECE_WORD = /\b(floor ?plans?|fps?|plans?|layouts?|show ?sheets?|ss|brochures?|post ?cards?|signs?|signage|maps?|flyers?|mailers?|coming soon|just (listed|sold|leased|rented|reduced)|open house|(feature|home|listing|spec|fact) sheets?|one ?pagers?|elevations?|renderings?|floors?|(un)?branded|trifold|booklet|front|back)\b/i;
+  var ADDRESS_ONLY = new RegExp('^(?!(19|20)\\d{2}\\b(?! (e|w|n|s|east|west|north|south|broadway)\\b))(?=.*[a-z|])(\\|( (' + Object.keys(TYPES_OF).join('|') + '))?( (e|w|n|s|east|west|north|south))?|\\d+[a-z]?( \\d+)? ?((e|w|n|s|east|west|north|south) ?)?(\\d+ ?(st|nd|rd|th)?( (street|st))?|broadway|park ave(nue)?( south)?|central park( (s|w|south|west))?|([a-z]+ ){1,4}(' + Object.keys(TYPES_OF).join('|') + ')( (e|w|n|s))?))( (unit|apt|apartment|penthouse|ph|th|residence|res|no))?(( #?| ph| th)([a-z]|\\d{1,4}([a-z]|st|nd|rd|th)?|[a-z]\\d{1,4}[a-z]?)){0,2}( ([a-z]+ ){1,3}(nj|ny|fl)( \\d{5})?)?( (alt|v ?\\d+|final|finals|copy|\\d+|small|web|print|letter|a5|gvc|branding|no background|new|updated?|rev( ?\\d+)?|(for )?print|(high|hi|low|lo) ?res|((with|no) )?bleed|proof|mls|\\d+ ?x ?\\d+|(new|reduced) price|reduced))*$', 'i');   // "77 W 55 4 C", "12 Elm Street 2 B v2", and nothing else: "12 Elm St Bank Info" says more than an address; not "2024 …", a year. | is the home's own, taken out
   /* in the Floorplan folder a plan is often named by its home alone: "Unit 4C", "PH A", "Residence 301", "A1" */
   var HOME = /^((unit|apt|apartment|residence|res|penthouse|ph|th|town ?(home|house)|model|lot|building|bldg|level|house|type|plan) ?)?(\d{1,4} ?[a-z]?|[a-z] ?\d{0,3})( ?(alt|v ?\d+))?$|^(penthouse|basement|cellar|roof|(lower|main|upper|ground|first|second|third) (level|fl))$/i;
   // every one is read off plainName, so a space here is any space, dash, dot, underscore or join in the name
@@ -138,33 +219,37 @@
     '(guest|client|price|contact|mailing|email|lead) ?lists?', 'leads', 'contacts', 'attendees?', 'sign ?ins?', 'call ?notes?', 'feedback', 'wires?', 'wiring', 'escrows?', 'deposits?', 'pay ?stubs?', 'settlement', 'mortgages?', 'appraisals?',
     'credit ?(reports?|scores?)', 'power of attorney', 'poa', 'deeds?', 'surveys?', 'alta', 'hud(?= ?1\\b|$)', 'pcds', 'terminations?', 'amendments?', '(offering|estate|business|marketing|listing) plans?', 'trust', 'board (minutes|app\\w*)', 'listing auth\\w*', 'erts', 'coi', 'insurance', 'decree', 'certificates?', 'questionnaires?', 'pay ?offs?', 'estoppel', 'ledgers?', 'arrears', 'lien', 'nda', '(traffic|sales|engineers?) reports?', '(showing|visitor) logs?', 'visitors', 'resumes?', '\\w+ letter', 'text messages?', 'phone numbers?', 'emails?(?! ?(header|banner|blast|graphic|version|size))', 'passwords?', 'keys and codes', '(green card|dl) (front|back)', '(tax|mls input|agency|consent|status change) (records?|forms?)', 'taxes', '(inspection|title) (reports?|search)', 'inspections?', 'bank ?(statements?|details|letters?)', 'stmts?', 'tax (returns?|bills?|forms?)', 'financ(e|es|ing|ials?)(?! district)', 'loans?', 'rent ?rolls?', 'pricing',
     'expenses?', 'estimates?', 'quotes?', 'bills?', 'applications?', 'payments?', 'proposals?', 'receipts?', 'referral', 'comm splits?', 'counter ?offers?', '(alarm|door|lock ?box|access|gate) ?codes?', 'lock ?box', 'pro ?formas?',
-    'confidential', 'internal(?! (stair|courtyard|way))', 'private(?! (terrace|garden|patio|roof|deck|balcony|elevator|entrance|entry|entryway|dining|outdoor|beach|dock|pool|yard|backyard|courtyard|landing|foyer|study|office|garage|street|lane|road|cabanas?|lanai|club|spa|gym|porch|screened|storage|lobby|theat(er|re)|wine|cellar|marina|lake|fitness|bath|bathroom|bedroom|suite|hall|hallway|golf|park|pier|slip|sauna|drive|driveway|way))', 'checks?', 'cheques?'].join('|') + ')\\b|\\bstatements?( \\d+)?$|contract(?!or)|agreement|disclosure|commission|invoice|counteroffer', 'i');
+    'confidential', 'internal(?! (stair|courtyard|way))', 'private(?! (terrace|garden|patio|roof|deck|balcony|elevator|entrance|entry|entryway|dining|outdoor|beach|dock|pool|yard|backyard|courtyard|landing|foyer|study|office|garage|street|lane|road|cabanas?|lanai|club|spa|gym|porch|screened|storage|lobby|theat(er|re)|wine|cellar|marina|lake|fitness|bath|bathroom|bedroom|suite|hall|hallway|golf|park|pier|slip|sauna|drive|driveway|way)(s|es)?\\b)(?! balconies)', 'checks?(?! ?in (desk|area|counter|lobby))', 'cheques?', '(fully )?executed', 'counter ?signed', 'bank ?info(rmation)?', 'paper ?works?'].join('|') + ')\\b|\\bstatements?( \\d+)?$|contract(?!or)|agreement|disclosure|commission|invoice|counteroffer', 'i');
   /* a name as its words: no ending, no apostrophes, every dash, dot and underscore a space, joined words and digits parted ("OfferLetter",
      "CMA2024"); "69 W9" and "20 W2" are streets, not tax forms */
   function plainName(n) {
-    return String(n).replace(/\.[a-z0-9]{2,4}$/i, '').replace(/['’‘`]/g, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Za-z]{3,})(\d)/g, '$1 $2').replace(/[-–—_.+,()\s]+/g, ' ').trim()
+    return String(n).replace(/\.g(doc|sheet|slides|draw|form|map|site|jam|script|link)$/i, '').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/['’‘`]/g, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Za-z]{3,})(\d)/g, '$1 $2').replace(/(\d)([A-Z][a-z]{2,})/g, '$1 $2').replace(/[-–—_.+,()\s]+/g, ' ').trim()
       .replace(/\b\d{2,3} (w|west) ?[29]\b/ig, '0 street');
   }
   /* a private or paperwork word in a file's name or a folder's: such a picture is never drawn, in any photo set (photos.js, kit.js) */
-  function privateName(path) {
-    return (rel(path) || '').split('/').some(function (x, i, all) { var p = plainName(i < all.length - 1 ? x + '.dir' : x); return PRIVATE.test(p) || hasPaperworkWord(p); });
+  function privateName(path, home) {
+    return (rel(path) || '').split('/').some(function (x, i, all) { var o = withoutStage(withoutOwn(x, home).replace(/_/g, ' ')), p = plainName(i < all.length - 1 ? o + '.dir' : o).replace(/ *\| */g, ' home '); return PRIVATE.test(p) || hasPaperworkWord(o) || hasPaperworkWord(p); });
   }
-  function showable(path) {
-    if (!allowedInJob(path)) return false;
+  /* may a folder's own name be shown? path: the folder's, every folder above it read too */
+  function folderShown(path, home) {
+    return !(rel(path) || '').split('/').some(function (x) { var o = withoutOwn(x, home), p = plainName(o + '.dir').replace(/ *\| */g, ' home '); return isPaperworkFolder(x) || PRIVATE.test(p) || hasPaperworkWord(o) || hasPaperworkWord(p); });
+  }
+  function showable(path, home) {
+    if (!allowedInJob(path, home)) return false;
     var s = rel(path).split('/'), name = s[s.length - 1], dirs = s.slice(0, -1).map(function (x) { return plainName(x + '.dir'); });
     if (isJunk(name) || !SHOW_TYPES.test(name)) return false;
     if (isDealFolder(s[0])) { s.shift(); dirs.shift(); }
     if (/^marketing$/i.test(s[0])) { s.shift(); dirs.shift(); }
     if (s.length < 2 || !SHOW_TOPS.test(s[0].trim())) return false;
     if (dirs.some(function (x, i) { return SHOW_OFF.test(x) || photoSet(s[i]) === 'raw'; })) return false;
-    var plain = plainName(name);
-    if (privateName(s.join('/'))) return false;
-    return !/\.pdf$/i.test(name) || PIECE_WORD.test(plain) || ADDRESS.test(plain) || (/^floor ?plans?$/i.test(s[0].trim()) && HOME.test(plain));
+    var plain = plainName(withoutOwn(name, home));
+    if (privateName(s.join('/'), home)) return false;
+    return !/\.pdf$/i.test(name) || PIECE_WORD.test(plain) || ADDRESS_ONLY.test(plain) || (/^floor ?plans?$/i.test(s[0].trim()) && HOME.test(plain));
   }
   /* Google's small copy of a file: only from the one host it serves them on */
   function thumbOk(u) { return /^https:\/\/lh3\.googleusercontent\.com\//.test(u || ''); }
 
-  function allowedInJob(path) {
+  function allowedInJob(path, home) {
     var r = rel(path);
     if (!r) return false;
     var parts = r.split('/');
@@ -172,7 +257,7 @@
     // in any segment, file name included: "Marketing/Offer from Buyer.pdf" is paperwork,
     // "Marketing/Offering plan.pdf" and "Photos/Edited/Dock view.jpg" are not
     for (var i = 0; i < parts.length; i++) {
-      if (hasPaperworkWord(parts[i])) return false;
+      if (hasPaperworkWord(parts[i], home)) return false;
       if (i < parts.length - 1 && isPaperworkFolder(parts[i])) return false;
     }
     if (isDealFolder(parts[0])) {
@@ -182,7 +267,7 @@
     if (parts.length === 1) {
       var name = parts[0].toLowerCase();
       if (READABLE.indexOf(name) !== -1) return true;              // the folder itself
-      return /\.docx$/.test(name) && name.indexOf('details') !== -1 && !PAPER_WORDS.test(name.replace(/_/g, ' '));
+      return /\.docx$/.test(name) && name.indexOf('details') !== -1 && !PAPER_WORDS.test(withoutOwn(name, home).replace(/_/g, ' '));
     }
     return READABLE.indexOf(parts[0].toLowerCase()) !== -1;
   }
@@ -204,10 +289,10 @@
 
   /* sidecars and system files: Lightroom / Premiere .xmp and .xmpses (also after another
      extension, "clip.m4v.xmpses.xmp"), Windows desktop.ini and Thumbs.db, Office's "~$" lock
-     files, macOS ._ AppleDouble files, .DS_Store and any other dot file, and the _keep.txt a folder template
+     files, a download that hasn't finished, macOS ._ AppleDouble files, .DS_Store and any other dot file, and the _keep.txt a folder template
      leaves in its empty folders (The Edge had 36 of them counted as marketing). A readme is a person's file and stays one:
      a folder that holds one isn't empty (helper/folder-make.js) */
-  var JUNK = /(\.xmp|\.xmpses)$|^(desktop\.ini|thumbs\.db|_keep\.txt)$|^~\$|^\./i;
+  var JUNK = /(\.xmp|\.xmpses|\.crdownload|\.part|\.partial|\.download|\.tmp)$|^(desktop\.ini|thumbs\.db|_keep\.txt)$|^~\$|^\./i;
   function isJunk(name) { return JUNK.test(String(name == null ? '' : name).trim()); }
 
   function isPaperworkFolder(name) { return PAPERWORK.test(String(name || '').replace(/_/g, ' ').trim()); }
@@ -241,7 +326,7 @@
   }
   /* a floorplan file of an alternate layout, by its name: "x Alternate v2.jpg", "x_Alternate.jpg", "Alt.png", "Option B.pdf" */
   function isAlternate(name) { return /(^|[^a-z0-9])(alt|alternate|option)([^a-z0-9]|$)/i.test(String(name == null ? '' : name)); }
-  function isPaperwork(name) { return isPaperworkFolder(name) || hasPaperworkWord(name); }
+  function isPaperwork(name, home) { return isPaperworkFolder(name) || hasPaperworkWord(name, home); }
 
   /* A job folder's listing cut down to what the workspace may show (plan §9):
        - a paperwork folder at the top stays as one { name: 'Docs' | 'Paperwork',
@@ -250,10 +335,10 @@
        - a paperwork file at the top is only counted (looseCount), never named;
        - any other top file stays (the details doc, or a loose file that
          GVC_HEALTH counts or reports as a piece at the top);
-       - below the top, anything allowedInJob refuses is dropped entirely.
+       - below the top, anything allowedInJob refuses is only counted on its folder (held, heldDirs).
      The input is not changed; running it twice gives the same tree. */
   var DRIVE_URL = /^https:\/\/drive\.google\.com\//;
-  function jobTree(raw) {
+  function jobTree(raw, home) {
     if (!raw || raw.kind !== 'directory' || raw.broken) return raw;
     var out = { name: raw.name, kind: 'directory', children: [], looseCount: +raw.looseCount || 0, otherCount: +raw.otherCount || 0 };
     if (DRIVE_URL.test(raw.url || '')) out.url = raw.url;
@@ -263,17 +348,19 @@
       if (c.modified != null) f.modified = c.modified;
       if (c.clock === 'google') f.clock = 'google';   // the date is Google's, not G:'s
       if (DRIVE_URL.test(c.url || '')) f.url = c.url;   // Drive through Google: the file's real link
-      if (path && thumbOk(c.thumb) && showable(path)) f.thumb = c.thumb;
+      if (path && thumbOk(c.thumb) && showable(path, home)) f.thumb = c.thumb;
       return f;
     }
     function inside(node, segs) {
       var d = { name: node.name, kind: 'directory', children: [] };
       if (DRIVE_URL.test(node.url || '')) d.url = node.url;
       if (node.more) d.more = true;
+      if (+node.held) d.held = +node.held;   // refused before it got here: counted, never named
+      if (+node.heldDirs) d.heldDirs = +node.heldDirs;
       (node.children || []).forEach(function (c) {
         if (!c || c.skipped || (c.kind !== 'directory' && isJunk(c.name))) return;
         var path = segs.concat(String(c.name));
-        if (!allowedInJob(path.join('/'))) return;
+        if (!allowedInJob(path.join('/'), home) || (c.kind === 'directory' && isPaperwork(c.name, home))) { if (c.kind === 'directory') d.heldDirs = (d.heldDirs || 0) + 1; else d.held = (d.held || 0) + 1; return; }
         d.children.push(c.kind === 'directory' ? inside(c, path) : file(c, path.join('/')));
       });
       return d;
@@ -282,10 +369,10 @@
       if (!c) return;
       var name = String(c.name == null ? '' : c.name);
       if (c.kind !== 'directory' && isJunk(name)) return;     // never named, never counted
-      var paper = c.skipped || isPaperwork(name);
+      var paper = c.skipped || isPaperwork(name, home);
       if (c.kind === 'directory') {
         if (paper) out.children.push({ name: /^docs?$/i.test(name.trim()) ? 'Docs' : 'Paperwork', kind: 'directory', skipped: true });
-        else if (allowedInJob(name)) out.children.push(inside(c, [name]));
+        else if (allowedInJob(name, home)) out.children.push(inside(c, [name]));
         else out.otherCount++;
       } else if (paper) out.looseCount++;
       else if (rel(name)) out.children.push(file(c));
@@ -428,10 +515,20 @@
     return { missing: [], renames: renames };
   }
 
-  return { rel: rel, allowedInJob: allowedInJob, showable: showable, privateName: privateName, thumbOk: thumbOk, finishFile: finishFile, isPaperworkFolder: isPaperworkFolder, hasPaperworkWord: hasPaperworkWord,
+  /* every rule above, for one home */
+  function of(x) {
+    var h = homeOf(x), o = {};
+    Object.keys(api).forEach(function (k) { o[k] = api[k]; });
+    ['allowedInJob', 'showable', 'privateName', 'folderShown', 'hasPaperworkWord', 'isPaperwork', 'jobTree'].forEach(function (k) { o[k] = function (v) { return api[k](v, h); }; });
+    return o;
+  }
+
+  var api = { rel: rel, allowedInJob: allowedInJob, showable: showable, privateName: privateName, thumbOk: thumbOk, finishFile: finishFile, isPaperworkFolder: isPaperworkFolder, hasPaperworkWord: hasPaperworkWord,
+    of: of, homeOf: homeOf, withoutHome: withoutHome, ending: ending, folderShown: folderShown,
     isPaperwork: isPaperwork, isJunk: isJunk, jobTree: jobTree, planPlace: planPlace, inWorkFolder: inWorkFolder, isAlternate: isAlternate,
     layout: layout, missingFolders: missingFolders, TYPES: Object.keys(TYPES),
     standardName: standardName, ownChange: ownChange, photoSet: photoSet, usablePhotos: usablePhotos,
     STARTER: STARTER.slice(), DEAL_FOLDER: DEAL_FOLDER, LISTING_FOLDER: LISTING_FOLDER, isYearFolder: isYearFolder, isDealFolder: isDealFolder,
     freshBase: freshBase, freshName: freshName, freshOf: freshOf };
+  return api;
 });

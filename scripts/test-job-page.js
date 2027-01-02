@@ -151,10 +151,10 @@ const FAKE_DRIVE = `(function () {
     top('Photos').children = [d('5 Finals', Array.from({ length: 30 }, function (x, i) { return pic('Room ' + (i + 1) + '.jpg', '08'); }).concat([pic('Newest <b>one</b>.jpg', '20'), pic('Invoice 4471.jpg', '21'), f('Price List.xlsx', '21')])),
       d('1 Raw', [f('IMG_1.CR3', '07')]), d('Deep', [d('Deeper', [])])];
     top('Photos').children[2].children[0].more = true;
-    tree.children.push(d('Brochure', [pic('Room 1 plan.pdf', '09'), f('Smith POF.pdf', '10')]), d('Pitch', [f('Jane Client deck.pdf', '10')]));
+    tree.children.push(d('Brochure', [pic('Room 1 plan.pdf', '09'), f('Smith POF.pdf', '10'), f('Seller Net Sheet.pdf', '13'), d('Smith CMA', [pic('Room 1.jpg', '14')])]), d('Pitch', [f('Jane Client deck.pdf', '10')]));
     if (cfg.odd) {   // names Drive allows: a slash, a quote, HTML, two folders of one name, and folders whose files are all held
       top('Photos').children.push(d('10/12 shoot', [pic('Slash.jpg', '11')]), d('Final', [pic('First.jpg', '11')]), d('Final', [pic('Second.jpg', '12')]), d('"<i>Ω</i>\\'s', [pic('Marks.jpg', '12')]), Object.assign(d('Twin', []), { more: true }), Object.assign(d('Twin', []), { more: true }));
-      tree.children.push(d('Signage', [f('For Lease Sign.pdf', '10')]));
+      tree.children.push(d('Signage', [f('Signed permit.pdf', '10')]));
       top('Photos').children[0].children.push(pic('A very long photo name from the photographer that goes on 100 Example Street Apartment 4A final v2.jpg', '22'));
     }
     window.__deep = [pic('Terrace.jpg', '11'), f('Seller Report.pdf', '11')];
@@ -5771,7 +5771,7 @@ function part(n) {
   const dir = path => '#folderBody [data-ff-dir="' + path + '"]';
   const press = async (page, path) => { await page.click(dir(path) + ' > summary'); await page.waitForTimeout(60); };
   const names = (page, sel) => page.$$eval((sel || '#folderBody') + ' .ff-n', e => e.map(x => x.textContent));
-  const SECRET = /Invoice 4471|Price List|Smith POF|Jane Client|Seller Report|IMG_1/;
+  const SECRET = /Smith CMA|Net Sheet|Invoice 4471|Price List|Smith POF|Jane Client|Seller Report|IMG_1/;
   const x = await shown(), q = x.page;
   check('files: nothing is named or pictured until a folder is opened', [await names(q), x.pics.length], [[], 0]);
   await press(q, 'Photos'); await press(q, 'Photos/5 Finals');
@@ -5793,6 +5793,8 @@ function part(n) {
   await q.waitForFunction(() => /Terrace/.test(document.querySelector('#folderBody').textContent));
   check('files: a folder read only in part is read when it is opened', [await names(q, dir('Photos/Deep/Deeper')), await q.evaluate(() => window.__driveLog.list.filter(l => /Deeper/.test(l)))], [['Terrace.jpg'], ['Photos/Deep/Deeper']]);
   check('files: no private file is named, found or pictured with every folder open', [SECRET.test(await q.$eval('#folderCard', e => e.outerHTML)), x.pics.some(u => SECRET.test(u))], [false, false]);
+  check('files: a folder with a private name is only counted, beside the files', await text(q, dir('Brochure') + ' > .tri > .troff'), '2 more and 1 folder here, not shown. Open in Drive');
+  check('files: a newer private file is never the brochure', await q.$$eval('#kitCard .kt-row', e => e.map(x => x.textContent).filter(t => /^\s*Brochure/.test(t)).map(t => [/Oct 9/.test(t), /Oct 13/.test(t)])), [[true, false]]);
   check('files: a pitch folder and a raw set are only counts', [await text(q, dir('Pitch') + ' .troff'), await text(q, dir('Photos/1 Raw') + ' .troff')], ['1 file here, not shown. Open in Drive', '1 file here, not shown. Open in Drive']);
   check('files: no file name is written on a button; a screen reader hears which file', [await q.$$eval('#folderBody .ff-b > *', e => [...new Set(e.map(b => b.textContent))]), await q.$eval(dir('Brochure') + ' .ff-b', e => [...e.children].map(b => b.getAttribute('aria-label')))], [['Open', 'Copy link'], ['Open Room 1 plan.pdf', 'Copy link to Room 1 plan.pdf']]);
   await q.click(dir('Brochure') + ' [data-ff-copy]'); await settle(q);
@@ -5851,7 +5853,7 @@ function part(n) {
   check('files: two unread folders of one name are a way to Drive, never one read for the other', [await at(7), await at(8), await n.evaluate(() => window.__driveLog.list.filter(l => /Twin/.test(l)).length)],
     [['Twin', '', 'Not shown here. Open in Drive'], ['Twin', '', 'Not shown here. Open in Drive'], 0]);
   await press(n, 'Signage');
-  check('files: a folder whose files are all held is never called empty', [await text(n, dir('Signage') + ' summary .k'), await text(n, dir('Signage') + ' .troff')], ['Nothing to show', 'Nothing to show here. Open in Drive']);
+  check('files: a folder whose files are all held is never called empty', [await text(n, dir('Signage') + ' summary .k'), await text(n, dir('Signage') + ' .troff')], ['1 file, only in Drive', '1 file here, not shown. Open in Drive']);
   // a read that ends while the person is searching, or after the page was drawn again
   await n.evaluate(() => { window.__deepWait = 220; });
   await press(n, 'Photos/Deep'); await press(n, 'Photos/Deep/Deeper');
@@ -5872,7 +5874,11 @@ function part(n) {
   check('files: an agent has no list of the folder, and no private name on the page', [await g.page.$$eval('#folderCard, .ff, [data-ff-dir]', e => e.length), (SECRET.exec(await g.page.evaluate(() => document.body.outerHTML.replace(/<script[\s\S]*?<\/script>/g, '').replace(/([\s\S]{0,160})(Invoice 4471|Price List|Smith POF|Jane Client|Seller Report|IMG_1)/, (m, b, c) => { window.__near = b + c; return m; }))) ? await g.page.evaluate(() => window.__near) : false), g.errors], [0, false, []]);
   const sets = await g.page.$$eval('#photosCard .phs > *', e => e.map(x => x.textContent.replace(/\d+/, '')));
   check('photos: an agent is offered finished photos only, never raw, PS or staged', [sets.length > 0, sets.filter(x => !/^(Selects|Finals|Edits)$/.test(x))], [true, []]);
-  const opened = await g.page.evaluate(() => { const u = []; window.open = x => { u.push(String(x)); return null; }; const b = document.querySelector('[data-open-dir]'); if (b) b.click(); return new Promise(ok => setTimeout(() => ok([!!b].concat(u.map(decodeURIComponent))), 300)); });
+  const opened = await g.page.evaluate(async () => {   // pressed until Drive has been read, however busy this computer is
+    const u = []; window.open = x => { u.push(decodeURIComponent(String(x))); return null; };
+    for (let i = 0; i < 50 && !/5 Finals/.test(u[u.length - 1] || ''); i++) { const b = document.querySelector('[data-open-dir]'); if (b) b.click(); await new Promise(ok => setTimeout(ok, 300)); }
+    return [!!document.querySelector('[data-open-dir]'), u[u.length - 1]];
+  });
   check('photos: an agent\'s Open folder goes to the finished set, not to the folder with the raw photos in it', [opened[0], /5 Finals/.test(opened[1] || '')], [true, true]);
   await g.ctx.close();
   const held = await shown();
@@ -6158,11 +6164,11 @@ function part(n) {
     check('ops: one press reads Drive afresh, once, with the keyboard in the confirm', [await x.page.evaluate(() => [window.__fresh, window.__driveLog.piece, !!document.activeElement.closest('#makeSheet')])], [[1, 1, true]]); await x.ctx.close();
     { const r = none(); r.properties[0].folder_state = 'broken'; x = await go(OPS, { rows: r }); await x.press(); check('ops: a broken folder link says so, with no Connect Drive', [/link to this listing's Drive folder is broken/.test(await x.sheet()), !!(await x.page.$('#makeSheet [data-connect-drive]'))], [true, false]); await x.ctx.close(); }
     // one of ours at an address with a paperwork word in it: the app knows it by its size and date, the page only by its name
-    { const r = rowsFor(), SH = 'Showsheet - 510 Deal Lake Drive - 2026-10-01.pdf', d = recorded(r);
-      r.properties[0].core = Object.assign({}, r.properties[0].core, { address: '510 Deal Lake Drive', unit: null });
+    for (const [ADDR, want] of [['12 Exclusive', /This moves to ArchiveFlyer\.pdfThis moves too, unless it was changed by hand since it was madeShowsheet - 12 Exclusive - 2026-10-01\.pdf/], ['510 Deal Lake Drive', /These 2 move to Archive(?=.*Flyer\.pdf)(?=.*Showsheet - 510 Deal Lake Drive - 2026-10-01\.pdf)(?!.*unless it was changed)/]]) { const r = rowsFor(), SH = 'Showsheet - ' + ADDR + ' - 2026-10-01.pdf', d = recorded(r);
+      r.properties[0].core = Object.assign({}, r.properties[0].core, { address: ADDR, unit: null });
       d.built_from = null; d.output = { via: 'added', name: 'Flyer.pdf', files: [{ id: 'FLY' + LOW, name: 'Flyer.pdf' }] }; d.outputs = [{ via: 'helper', name: SH, path: 'Showsheet/' + SH }, d.output];
       x = await go(OPS, { rows: r }, ONE([F('FLY', 'Flyer.pdf'), F('OURS', SH)])); await x.press();
-      check('ops: one that moves unless somebody changed it is said apart', /This moves to ArchiveFlyer\.pdfThis moves too, unless it was changed by hand since it was madeShowsheet - 510 Deal Lake Drive - 2026-10-01\.pdf/.test(await x.sheet()), true); await x.ctx.close(); }
+      check('ops: one that moves unless somebody changed it is said apart, and a street\'s own name is no reason to: ' + ADDR, want.test((await x.sheet()).replace(/\n/g, '')), true); await x.ctx.close(); }
     x = await go(OPS, { rows: none(), sheet: true });
     check('ops: one made by hand, never marked: no Make, and a way to ask', [await x.page.$$eval('[data-build]', e => e.length), await x.page.$$eval('#kitCard [data-kit="showsheet"] [data-ask-for]', e => e.map(b => b.textContent))], [0, ['Request a change']]); await x.ctx.close();
     const seen = [];

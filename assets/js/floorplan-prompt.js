@@ -37,12 +37,12 @@
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
   function inDesign(f) { return !!f.design || R.planPlace(String(f.path || '')) === 'design'; }   // the night's scan keeps no path, so it marks a reference itself
-  function isReference(f) {
+  function isReference(f, mine) {
     var s = segs(f), name = nameOf(f);
     if (!inDesign(f)) return false;
     if (s.length > 3 && /^archive$/i.test(s[2])) return false;
     if (!REF.test(name) || /^plan\.json$/i.test(name) || /^run-v.*\.md$/i.test(name)) return false;
-    return !s.some(function (x) { return R.hasPaperworkWord(x); });
+    return !s.some(function (x) { return mine.hasPaperworkWord(x); });
   }
 
   function build(row, files, recorded) {
@@ -52,7 +52,7 @@
     var folder = null;
     files.forEach(function (f) { var s = segs(f); if (!folder && s.length > 1 && FOLDER.test(s[0])) folder = s[0]; });
     if (!folder) return { ok: false, reason: NO_FOLDER };
-    var refs = files.filter(isReference);
+    var refs = files.filter(function (f) { return isReference(f, R.of(row)); });
     if (!refs.length) return { ok: false, reason: NO_REF };
 
     var top = 0;

@@ -22,6 +22,7 @@ function check(name, got, want) {
   failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
 }
 
+const MK = require('../assets/js/markets.js');
 const NOW = Date.now();
 const dayOff = n => new Date(NOW + n * 864e5).toISOString().slice(0, 10);
 const said = s => { const d = new Date(s + 'T12:00:00'); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + ' ' + d.getDate() + (d.getFullYear() !== new Date(NOW).getFullYear() ? ', ' + d.getFullYear() : ''); };   // another year is said
@@ -199,7 +200,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     await p.fill('#ndQ', '');
     await p.check('#ndArch');
     check('Show archived brings it back, in its own group, in its state', [(await rowOf(p, 'westwood') || {}).group, (await rowOf(p, 'westwood') || {}).state], ['archived', 'NJ']);
-    check('the reads: the developments, the pipeline, then the house by id and the homes\' photos', o.reads.filter(r => /dev_projects|dev_pipeline|properties/.test(r)).map(r => r.split('?')[0]), ['dev_projects', 'dev_pipeline', 'properties', 'properties']);
+    check('the reads: the developments, the pipeline, then the house by id and the homes\' photos', (l => l.slice(0, 2).sort().concat(l.slice(2)))(o.reads.filter(r => /dev_projects|dev_pipeline|properties/.test(r)).map(r => r.split('?')[0])), ['dev_pipeline', 'dev_projects', 'properties', 'properties']);   // the first two go out together, in either order
     check('the pipeline read asks for the live lines only, in gid order, at most 300', (q => [q.get('gone_at'), q.get('order'), q.get('limit')])(new URLSearchParams(o.reads.find(r => /^dev_pipeline/.test(r)).slice('dev_pipeline'.length))), ['is.null', 'asana_gid', '300']);
     const text = await p.evaluate(() => document.body.innerText);
     check('no "DE" or "helper" shown', /\bDE\b|helper/i.test(text), false);
@@ -346,7 +347,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     o = await open(browser, { pipeline: PIPE.map(r => Object.assign({}, r, { read_at: ISO(-3) })) });
     await o.page.waitForFunction(() => window.__ndOut);
     check('stalled read (newest read over two days old): one muted line with the date, and no line says how fresh it is', await o.page.evaluate(() => [[...document.querySelectorAll('.nd-stall:not(.nd-fed)')].map(x => x.textContent), document.querySelectorAll('.nd-fresh').length, document.querySelectorAll('.nd-pl').length]),
-      [['The pipeline list hasn\'t been read since ' + (d => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1] + ' ' + +d.slice(8, 10))(ISO(-3))], 0, 5]);
+      [['The pipeline list hasn\'t been read since ' + (d => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1] + ' ' + +d.slice(8, 10))(MK.nyDay(Date.parse(ISO(-3))))], 0, 5]);
     await o.ctx.close();
     o = await open(browser, { pipeFail: true });
     await o.page.waitForFunction(() => window.__ndOut);

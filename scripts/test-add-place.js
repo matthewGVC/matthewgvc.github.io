@@ -718,7 +718,7 @@ function part(n) {
     const OLD = x => LISTED(Object.assign({ id: 'O1', stage: 'Sold', created_at: '2019-01-01T00:00:00Z' }, x || {}));
     await at({ there: [OLD({ drive_folder: 'GVC - New York/Building Information/1 East Test/4A/2025 listing' })] });
     check('earlier listing: the path is its home folder, with the sentence', await where(), ['GVC - New York/Building Information/1 East Test/4A', NOTE('listing', true)]);
-    check('earlier listing: one read, by the street number, 50 at most', mine(t, /^properties\?select=id,slug,label,drive_folder/), ['properties?select=id,slug,label,drive_folder,folder_state,kind,side,stage,created_at,core->>address,core->>unit,core->>city,dev_project_id&market=eq.NYC&core->>address=ilike.1 *&order=created_at.desc&limit=50']);
+    check('earlier listing: one read, by the street number, 50 at most', mine(t, /^properties\?select=id,slug,label,drive_folder/), ['properties?select=id,slug,label,drive_folder,folder_state,kind,side,stage,created_at,core->>address,core->>unit,core->>city,dev_project_id,milestones,stage_source,asana_gid,off_why:asana->>offWhy,gone:asana->>gone&market=eq.NYC&core->>address=ilike.1 *&order=created_at.desc&limit=50']);
     await p.fill('#apAddress', '1 Test Street');
     check('earlier listing: typing on makes no second read for the number', [mine(t, /^properties\?select=id,slug,label,drive_folder/).length, (await where())[1]], [1, NOTE('listing', true)]);
     await p.click('#apGo'); await p.waitForSelector('#apSteps');
@@ -749,6 +749,13 @@ function part(n) {
     await p.click('[data-type="rental"]');
     check('off market: not for the other kind', await text(p, '#apBack'), '');
     await t.ctx.close();
+    const LOST = x => OLD(Object.assign({ stage: 'Archived', stage_source: 'Asana', asana_gid: '77', milestones: { pitchedOn: { on: '2019-01-01', planned: false } } }, x));
+    await at({ there: [LOST()] });
+    check('a pitch we lost: the page says so, with its link, and the form can still go', [await text(p, '#apBack'), await p.$eval('#apBack a', a => a.getAttribute('href')), (await goState(p))[0]], ['We pitched this home before and didn\'t win it. If we have it now, open it and bring the pitch back instead, so its dates stay on one page. Open 1 Test St - 4A', '../job/?listing=slug-O1', false]);
+    await t.ctx.close();
+    for (const [what, x] of [['added by mistake', { off_why: 'mistake' }], ['whose Asana task is gone', { gone: '2026-01-01' }], ['with no Asana task', { asana_gid: null }], ['that was listed after all', { milestones: { pitchedOn: { on: '2019-01-01' }, listedOn: { on: '2019-02-01' } } }]]) {
+      await at({ there: [LOST(x)] }); check('a pitch ' + what + ': nothing is said', await text(p, '#apBack'), ''); await t.ctx.close();
+    }
     await at({ there: [OLD({ id: 'O2', created_at: '2024-01-01T00:00:00Z' }), OLD({ stage: 'Off market' })] });
     check('off market: not when a newer listing of the kind sold', await text(p, '#apBack'), '');
     await t.ctx.close();

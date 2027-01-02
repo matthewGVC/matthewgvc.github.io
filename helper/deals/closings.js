@@ -345,12 +345,17 @@ function build(o) {
     r.tasks = r.tasks.filter(t => odd.indexOf(t) === -1);
   });
 
+  /* two houses, never one deal: one street and number in two towns that are both named, each sold by us as the listing side, on two days. A listing side task and a
+     buyer's may be one deal with its town said two ways, and so may two on one day, so those still wait for a look */
+  const twoHomes = (a, b) => { const ta = a.tasks, tb = b.tasks; return a.spot.market !== 'NYC' && !!a.on && !!b.on && a.on !== b.on && A.sameStreet(a.spot.address, b.spot.address) && ta.concat(tb).every(t => t.side !== 'buy') &&
+    ta.every(x => tb.every(y => named(x.spot.town) && named(y.spot.town) && !GP.sameTown(x.spot.town, y.spot.town))); };
+
   /* rows made from tasks alone: of two that look like one deal spelled two ways, one stays */
   const first = r => r.tasks.map(t => t.gid).sort(byGid)[0], kept = [];
   dated.concat(alone).filter(r => r.tasks.length)
     .sort((a, b) => (b.spot.unit ? 1 : 0) - (a.spot.unit ? 1 : 0) || (b.on ? 1 : 0) - (a.on ? 1 : 0) || byGid(first(a), first(b)))
     .forEach(r => {
-      const twin = kept.find(k => lookAlike(k, r));
+      const twin = kept.find(k => lookAlike(k, r) && !twoHomes(k, r));
       if (twin) r.tasks.forEach(t => hold(t, 'much like another deal', [first(twin)]));
       else kept.push(r);
     });

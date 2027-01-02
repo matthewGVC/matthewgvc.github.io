@@ -250,7 +250,7 @@
     var m = /^(\d+)\s+\S/.exec(FR.tidy(f.address)), key = m && f.market + '|' + m[1];
     if (!key || !f.market || there[key]) return;
     there[key] = [];
-    P.call('/rest/v1/properties?select=id,slug,label,drive_folder,folder_state,kind,side,stage,created_at,core->>address,core->>unit,core->>city,dev_project_id&market=eq.' + f.market +
+    P.call('/rest/v1/properties?select=id,slug,label,drive_folder,folder_state,kind,side,stage,created_at,core->>address,core->>unit,core->>city,dev_project_id,milestones,stage_source,asana_gid,off_why:asana->>offWhy,gone:asana->>gone&market=eq.' + f.market +
       '&core->>address=ilike.' + m[1] + encodeURIComponent(' ') + '*&order=created_at.desc&limit=50').then(function (r) { there[key] = r || []; if (!req) refresh(); }, function () { /* the page then promises only the rule's path */ });
   }
   function earlierHere() {
@@ -268,9 +268,11 @@
       return { path: GVC_DRIVE_RULES.freshBase(last.drive_folder), note: 'This address has ' + (FR.LIVE_STAGES.indexOf(last.stage) !== -1 ? 'another' : 'an earlier') + ' listing. The new one gets its own ' + fresh + ' folder, inside the same ' + (h.unit ? 'apartment ' : '') + 'folder.' };
     return { path: w.path, note: 'If there is already a folder for this home, the new one gets its own ' + fresh + ' folder inside it.' };
   }
-  // the newest earlier listing of this kind is only off the market: it may be the same one coming back
+  // the newest earlier listing of this kind is only off the market: it may be the same one coming back. Or it is a pitch we didn't win, and may have now
   function backHtml(s) {
     var kind = f.type === 'rental' ? 'rental' : 'sale', last = s ? null : earlierHere().filter(function (r) { return (r.kind || 'sale') === kind; })[0];
+    if (last && last.asana_gid && GVC_PLACES.lostPitch(last) && !GVC_PLACES.mistaken(last) && !GVC_PLACES.pitchRemoved(last)) return 'We pitched this home before and didn\'t win it. ' + (pitching() ? 'If you are pitching it again, ' : 'If we have it now, ') +
+      (backOn.indexOf(f.market) !== -1 ? 'open it and bring the pitch back' : 'bring the pitch back in Asana') + ' instead, so its dates stay on one page. <a class="tap" href="' + esc(jobHref(last)) + '">Open ' + esc(last.label || 'the pitch') + '</a>';
     return last && last.stage === 'Off market' ? 'The earlier listing is off the market. If this is the same listing coming back, ' + (backOn.indexOf(f.market) !== -1 ? 'bring it back' : 'move it back in Asana') + ' instead. <a class="tap" href="' + esc(jobHref(last)) + '">Open ' + esc(last.label || 'the listing') + '</a>' : '';
   }
   /* under the stop: a clean year folder for the listing already here, when it is in Prep and its folder is one the standard keeps it in */

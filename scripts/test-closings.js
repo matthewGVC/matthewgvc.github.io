@@ -237,6 +237,14 @@ const why = b => b.held.map(h => h.why);
 
   b = story('one deal spelled two ways after the list ends', { list: TOWNS, tasks: [task('12 Exampel St - 4A', '2026-11-01', 'List Side', { gid: 900 }), task('12 Example St - 4A', '2026-11-03', 'Buy Side', { gid: 901 })] });
   check('...one row, the other held and pointed at it', [b.own.length, b.held], [1, [{ gid: '901', why: 'much like another deal', with: ['900'] }]]);
+  /* one street and number in two New Jersey towns, sold in the same two months: two deals */
+  { const two = (a, b, more) => story('two towns', Object.assign({ list: TOWNS, tasks: [task('12 Example St, Brielle', '2026-05-01', a, { m: 'NJ', gid: 900 }), task('12 Example St, Red Bank', b, 'List Side', { m: 'NJ', gid: 901 })] }, more));
+    const x = two('List Side', '2026-05-20');
+    check('two towns, one street and number, sold weeks apart: both are in the record', [x.own.map(r => r.town).sort(), x.held], [['Brielle', 'Red Bank'], []]);
+    check('...on one day, or one of them a buyer\'s: one waits for a look', [two('List Side', '2026-05-01'), two('Buy Side', '2026-05-20')].map(y => [y.own.length, why(y)]), [[1, ['much like another deal']], [1, ['much like another deal']]]);
+    const y = story('two towns, two spellings', { list: TOWNS, tasks: [task('12 Example St, Brielle', '2026-05-01', 'List Side', { m: 'NJ', gid: 900 }), task('12 Exampel St, Red Bank', '2026-05-20', 'List Side', { m: 'NJ', gid: 901 })] });
+    check('...and a street spelled two ways still waits', [y.own.length, why(y)], [1, ['much like another deal']]); }
+
   b = story('a misspelled street, dated and undated', { list: [line('12 Example Street', '4A', '2025-03-01')], tasks: [task('12 Exmple St - 4A', '2025-03-01'), task('12 Exampl St - 4A', null)] });
   check('...both held', [b.own.length, b.held.length], [1, 2]);
   check('two units of one building in one month are two deals', story('two units', { tasks: [task('12 Example St - 4A', '2026-11-01'), task('12 Example St - 4B', '2026-11-03')] }).own.length, 2);

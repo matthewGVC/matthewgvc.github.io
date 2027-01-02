@@ -193,13 +193,22 @@
      nothing). Either both are open (a house still in TJ New Dev isn't for sale yet), or their closing dates are within 60 days of each other, whichever
      of the two is marked closed first. Without that a finished one is asked about: land is often bought long before the house on it is listed */
   function sameHome(a, b) {
-    var A = addr(), x = nameOf(a), y = nameOf(b);
-    return atHome(a, b) && x.house === y.house && (A.unitKey(x.unit) || '') === (A.unitKey(y.unit) || '');
+    var x = homeIn(a), y = homeIn(b);
+    if (!x.house !== !y.house) { x = homeIn(a, !!y.house); y = homeIn(b, !!x.house); }   // "- 2" is house 2 beside a name that says which house
+    return atHome(a, b) && x.house === y.house && x.unit === y.unit;
   }
+  /* which house and apartment a name says: "(House 2)" and "- House 2" are one house, and an apartment may stand in brackets (a year, a day or a name there is none) */
+  function homeIn(t, houses) {
+    var n = nameOf(t), house = n.house || '', unit = n.unit || '', m;
+    if (!house && !unit && (m = /\(\s*((?:unit|apt\.?|ph|#)?\s*#?(?!(?:19|20)\d\d\s*\))\d{1,4}\s?-?[a-z]?)\s*\)\s*$/i.exec(t.name || ''))) unit = m[1];
+    if (!house && (m = (houses ? /^(?:house\s*)?#?\s*(\d+)$/i : /^house\s*#?\s*(\d+)$/i).exec(unit.trim()))) { house = m[1]; unit = ''; }
+    return { house: house, unit: addr().unitKey(unit) || '' };
+  }
+  function projectOf(t) { return String(t.projectGid || t.project_gid || ''); }
   function boughtFromUs(t, tasks) {
     var done = stageOf(t).stage === 'Sold', on = Date.parse(closesOn(t));
     return (tasks || []).some(function (o) {
-      if (!o || o.gid === t.gid || !isGvcListing(o) || !sameHome(t, o)) return false;
+      if (!o || o.gid === t.gid || !isGvcListing(o) || (projectOf(o) && projectOf(t) && projectOf(o) !== projectOf(t)) || !sameHome(t, o)) return false;   // another state's street of the same name is another home
       var s = stageOf(o).stage;
       if (!done && !inTj(o) && OWN_STAGES.indexOf(s) !== -1) return true;
       return ['Accepted offer', 'In contract', 'Sold'].indexOf(s) !== -1 && Math.abs(on - Date.parse(closesOn(o))) <= 60 * 864e5;   // a missing date is never within it

@@ -427,7 +427,7 @@ async function writeRun(o, sr, out, now) {
   /* ---------- developments first: they say which house rows belong where ---------- */
   const devOfListing = {}, devOfLoose = {};
   const allListing = new Map(cacheRows.filter(c => c.kind === 'listing')   // a deleted task's line too: what it filled on its development stays
-    .map(c => [c.gid, { gid: c.gid, name: c.name, section: c.section, fields: c.fields || {}, history: c.history || [] }]));
+    .map(c => [c.gid, { gid: c.gid, name: c.name, section: c.section, project_gid: c.project_gid, fields: c.fields || {}, history: c.history || [] }]));
   fresh.forEach((t, g) => allListing.set(g, Object.assign({}, t, { history: t.history || (allListing.get(g) || {}).history || [] })));
 
   // a duplicate no listing holds is no house or land task of a development
@@ -565,7 +565,10 @@ async function writeRun(o, sr, out, now) {
     if (!c || ((c.kind === 'dev' || c.kind === 'loose') && c.name !== nameless(l.gid))) entries.push(cacheEntry(Object.assign({}, l, { name: nameless(l.gid), fields: {} }), 'loose', { dev_project_id: null }));
   });
   const listingTasks = siteTasks;   // MAP.maybeOurs's TJ New Dev listings
-  const sellers = siteTasks.filter(t => t.section !== GONE_SECTION && !L.isDuplicate(t.name));   // a deleted task or a duplicate says nothing about who sold a home
+  // a deleted task or a duplicate says nothing about who sold a home. Deleted: not in this full read, or not seen since the last one (the deal records' rule, closings.js)
+  const lastFull = run.full ? null : ((await client.select('sync_runs', { kind: 'asana', ok: true, 'totals->>full': 'true' }, 'started_at', { order: 'started_at.desc', limit: 1 }).catch(() => [])) || [])[0];   // not known: every line counts
+  const inAsana = t => fresh.has(t.gid) || (!run.full && !(lastFull && Date.parse((cache.get(t.gid) || {}).last_seen) < Date.parse(lastFull.started_at)));
+  const sellers = siteTasks.filter(t => inAsana(t) && t.section !== GONE_SECTION && !L.isDuplicate(t.name));
 
   /* ---------- listings ---------- */
   const factsOf = t => { const f = MAP.factsOf(t); delete f.kind; return f; };

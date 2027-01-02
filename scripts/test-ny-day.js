@@ -61,4 +61,6 @@ check('the year is said by New York\'s year', [at('2027-01-01T04:30:00Z', () => 
 const read = f => require('fs').readFileSync(path.join(__dirname, '..', f), 'utf8');
 check('no file works the day out for itself again', ['assets/js/dev-asks.js', 'assets/js/deals-page.js', 'assets/js/asana-fix.js', 'helper/asana-sync.js', 'helper/de-sync.js'].filter(f => !/nyDay\((ms)?\)/.test(read(f)) || /new Date\(\)\.toISOString\(\)\.slice\(0, 10\)|\.getFullYear\(\)/.test(read(f))), []);
 
+check('no workspace page reads a day off the device\'s clock', ['index.html', 'job/index.html', 'deals/index.html', 'match/index.html', 'calendar/index.html'].filter(f => /\.getFullYear\(|\.getDate\(|new Date\(\)\.toISOString\(\)\.slice/.test(read('workspace/' + f))), []);
+
 console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

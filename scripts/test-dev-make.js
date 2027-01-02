@@ -316,6 +316,8 @@ const only = (a, b) => a.sent.length - a.refused;
   }
   {
     const h = home(), w = world({ D: { properties: [h, home({ stage: 'Sold', core: { address: '12 Sample St', city: 'Red Bank' } })], dev_requests: [ask()] } }), r = await w.run();
+    const said = (w.D.changes || []).filter(c => c.field === 'house_listing_id');
+    check('the history says the link was made, as the Asana read would, and by nobody', said.map(c => [c.dev_project_id === r.id, c.old_value, c.new_value === h.id, c.source, c.asked_by || null, c.user_id || null]), [[true, null, true, 'Asana', null, null]]);
     check('the house in TJ New Dev becomes its house, the one sold before stays as it was', [r.status, h.dev_project_id === r.id, w.D.dev_projects[0].house_listing_id === h.id, r.listing_id === h.id, w.D.properties[1].dev_project_id], ['done', true, true, true, null]);
   }
   {

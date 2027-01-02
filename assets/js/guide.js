@@ -140,7 +140,7 @@
     var twin = sameAs(c);
     var ex = c.examples.map(function (e) {
       return '<div class="gex"><div class="gname"><b>' + esc(e.name) + '</b>' +
-        (e.projectTitle ? '<span class="gnote">the project is titled ' + esc(e.projectTitle) + '</span>' : '') +
+        (e.projectTitle ? '<span class="gnote">the project is titled <span data-raw>' + esc(e.projectTitle) + '</span></span>' : '') +
         (e.cityHood ? '<span class="gnote">City/Hood: ' + esc(e.cityHood) + '</span>' : '') +
         '<span class="chip">' + esc(e.market) + '</span></div>' +
         '<div class="gpath" title="Where it lives on the shared drive">In Drive: ' + esc(e.path) + '</div></div>';

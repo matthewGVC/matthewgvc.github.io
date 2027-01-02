@@ -234,7 +234,7 @@ async function search(page, q) {
       const building = () => dev('dC', 'le-reve', 'Le Reve', { market: 'FL', facts: { town: 'Delray Beach' } });
       const UNITS = () => [unit('c1', 'B', 'Live', { match: gone }), unit('c2', 'C', 'In contract'), unit('c3', 'F', 'Live'), unit('c4', 'D', 'In contract', { match: gone }), unit('c5', 'H', 'Off market')];
       const withU = on => { const bk = BOOK(); bk.dev_projects.push(building()); if (on) bk.properties.push(...UNITS()); bk.typed_showings = []; return bk; };
-      const rowsOf = page => page.$$eval('#jobs h3.ov-g, #jobs a.pj', es => { const out = {}; let g = ''; es.forEach(e => { if (e.tagName === 'H3') g = e.firstChild.textContent.trim(); else if (/beach-/.test(e.getAttribute('href'))) out[e.getAttribute('href').slice(-1)] = [g, [...e.querySelectorAll('.chip, .pj-w')].map(c => c.textContent).join('|'), /Le Reve/.test(e.querySelector('.pj-m').textContent)]; }); return out; });
+      const rowsOf = page => page.$$eval('#jobs h3.ov-g, #jobs a.pj', es => { const out = {}; let g = ''; es.forEach(e => { if (e.tagName === 'H3') g = e.firstChild.textContent.trim(); else if (/beach-/.test(e.getAttribute('href'))) out[e.getAttribute('href').slice(-1)] = [g, [...e.querySelectorAll('.chip, .pj-w')].map(c => c.textContent).join('|'), /Le Rêve/.test(e.querySelector('.pj-m').textContent)]; }); return out; });
       const rest = page => page.evaluate(() => [['#need', '#up', '#since', '#devLate', '#mmTotal'].map(s => (document.querySelector(s) || {}).textContent || ''), [...document.querySelectorAll('#jobs a.pj')].map(a => a.getAttribute('href')).filter(h => !/beach-/.test(h)).sort()]);
       for (const who of ['matt', 'jonathan', 'james', 'marketing']) {
         const was = await open(browser, who, '', { book: withU(false) }), a = await rest(was.page); await was.ctx.close();
@@ -277,7 +277,7 @@ async function search(page, q) {
           check('units: both dropped' + (chip ? ', the Active chip' : ''), (await view(two(true, true), chip))[0], chip ? [] : [['Not on Elliman', 'beach-k', 'Sale \u00b7 Last seen on Elliman Dec 4|Rental \u00b7 Last seen on Elliman Dec 4']]);
         }
         t = await open(browser, 'matt', '', { book: withU(true) }); await t.page.click('#chips [data-f="archived"]');
-        check('units: one off the market is in Archived, by its building, and not as sold', await t.page.$$eval('#archived a.pj[href*="beach-"]', as => as.map(a => [a.getAttribute('href').slice(-1), /Le Reve/.test(a.textContent), /sold/i.test(a.textContent)])), [['h', true, false]]); await t.ctx.close();
+        check('units: one off the market is in Archived, by its building, and not as sold', await t.page.$$eval('#archived a.pj[href*="beach-"]', as => as.map(a => [a.getAttribute('href').slice(-1), /Le Rêve/.test(a.textContent), /sold/i.test(a.textContent)])), [['h', true, false]]); await t.ctx.close();
       }
       // an agent's own calendar showing at a unit says which, and opens it; one at no listing still says so
       for (const phone of [false, true]) {

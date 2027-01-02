@@ -22,7 +22,7 @@
 const fs = require('fs'), path = require('path');
 const A = require('../assets/js/asks.js');
 const W = require('./asana-write.js'), NT = require('./notices.js');
-const { findField } = require('./asana/allow.js');
+const { findField } = require('./asana/allow.js'), { isDuplicate } = require('./asana/link.js');
 
 const KIND = 'ask-tasks', OFF_FILE = 'ask-tasks-off.json', MADE = 'ask-tasks-made.json', PRESSED = 'ask-tasks-presses.json', IDS = 'ask-tasks-ids.json', KEPT = 'ask-tasks-unsaved.json';
 const HOUR = 36e5, DAY = 24 * HOUR, MINUTE = 6e4;
@@ -31,6 +31,7 @@ const SITE = 'https://matthewgvc.github.io/workspace/job/';
 const READ = '?opt_fields=completed,completed_at,completed_by.gid,completed_by.name,assignee.gid,assignee.name,assignee.email,due_on,name,memberships.project.gid';
 const SETTINGS = ['gid', 'name', 'resource_subtype', 'enum_options.gid', 'enum_options.name', 'enum_options.enabled'].map(k => 'custom_field.' + k).join(',');
 const SAY = {
+  twice: 'This is marked as a duplicate in Asana, so it was left alone.',
   changed: 'Somebody changed this in Asana. Here is how it stands now.', unsent: 'This didn\'t reach Asana. Press again.', off: 'Sending to Asana is off for now.',
   person: 'You can\'t do that on this request any more.', account: 'Your Asana account wasn\'t found. Ask Matt.', cap: 'That\'s 60 changes to Asana today, the most there can be. Change this one in Asana.',
   refused: 'Asana didn\'t take this.', refusedPress: 'Asana didn\'t take this. Change it in Asana.', gone: 'This was deleted in Asana.', lost: 'It may not be in Asana. Ask Matt or Sydney to look.'
@@ -126,12 +127,13 @@ function createWorker(o) {
         if (+clock() > late) throw stop(SAY.unsent);
         const r = await look(p.task_gid);
         if (met(want, r)) return true;
+        if (isDuplicate(r.t.name)) throw stop(SAY.twice);
         if (r.gid !== ((p.seen && p.seen.gid) || null) || r.completed !== !!(p.seen && p.seen.completed)) throw stop(SAY.changed);
         return false;
       };
       if (!await last()) {
         await db.update('piece_ask_presses', { id: p.id }, { want });   // from here on a restart knows something may have been sent
-        await W.lastLook(NT.telling(o.call, NT.press('a marketing request')), 'PUT', taskAt(p.task_gid), { data: Object.prototype.hasOwnProperty.call(want, 'gid') ? { assignee: want.gid } : { completed: want.completed } }, last);
+        await W.lastLook(NT.telling(o.call, NT.press('a marketing request', { extra: want.gid ? 1 : 0 })), 'PUT', taskAt(p.task_gid), { data: Object.prototype.hasOwnProperty.call(want, 'gid') ? { assignee: want.gid } : { completed: want.completed } }, last);
       }
     } catch (e) { if (e.say) say = e.say; else if (e.said) say = e.said; else if (refused(e) && [401, 404, 429].indexOf(e.status) === -1) say = SAY.refusedPress; log('requests in Asana: a press was not sent, or had no answer: ' + (e.say || e.message)); }
     await settled(p, want, say);

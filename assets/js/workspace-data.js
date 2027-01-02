@@ -539,7 +539,7 @@
     var tco = !facts.completion && !done('tco') ? day((ov.asanaOpen || {}).tco) : null;
     var phases = M ? M.PHASES.map(function (p) { return p.name; }) : [];
     return {
-      id: d.id, slug: d.slug, type: 'development', market: d.market || '', name: d.label, status: status,
+      id: d.id, slug: d.slug, type: 'development', market: d.market || '', name: d.label && WD() && WD().named ? WD().named(d.label) : d.label, status: status,
       stage: d.archived_at ? 'Archived' : M ? M.stageWord(d) : 'Not tracked yet', phase: null, phaseNow: phaseNow,
       archived: !!d.archived_at, archivedWhy: d.archived_at ? 'Archived by hand' : null, chip: 'pre', price: '', rooms: '', place: facts.town || d.size_band || '',
       folder: d.drive_folder || null, folderState: d.folder_state,

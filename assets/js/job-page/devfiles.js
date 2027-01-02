@@ -27,7 +27,7 @@
     var t = Date.parse(v);
     if (isNaN(t)) return '';
     var d = new Date(t);
-    return global.GVC_WORDS.date(d, { year: d.getFullYear() !== new Date().getFullYear() });
+    return global.GVC_WORDS.date(d, { year: String(d.getFullYear()) !== global.GVC_MARKETS.nyDay().slice(0, 4) });
   }
 
   /* a folder's icon by what its name says it holds */

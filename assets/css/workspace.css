@@ -560,7 +560,7 @@ span.cal-place{color:var(--gvc-text-2)}
 .cal-msg{font-size:13px;color:var(--danger);margin:0}
 .cal-msg:empty{display:none}
 .cal-empty{padding:32px 16px}
-@media (min-width:721px){ .cal-empty{justify-items:start;text-align:left;padding:8px 0} #later + .cal-earlier{margin-top:0;padding-top:12px} }
+@media (min-width:721px){ .cal-empty{justify-items:start;text-align:left;padding:8px 0} }
 .cal-sub{font:800 12px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted);margin:16px 0 4px}
 #showingsHost:empty{display:none}
 #showingsCard .cal-list .cal-main{grid-template-columns:minmax(0,1fr) auto}

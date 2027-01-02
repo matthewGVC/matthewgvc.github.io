@@ -3318,7 +3318,7 @@ function part(n) {
     const GONE = () => { const T = HR('M44', { lastSeen: '2026-12-20' }); T.properties[0].de_status = 'Active'; T.properties[0].core = Object.assign({}, T.properties[0].core, { agentIds: ['jonathan-conlon'] }); return T; };
     for (const v of [PH, { width: 1280, height: 900 }]) {
       t = await open(browser, { path: '/workspace/jobs/', rows: GONE(), members: [OWN], viewport: v, folded: true }); p = t.page;
-      check('Resell at ' + v.width + ': Elliman stopped showing it', await p.$$eval(v === PH ? '#list .rs-el' : '#rows td .chip', e => e.map(x => x.textContent.trim()).filter(x => /gone/i.test(x))), [v === PH ? 'Elliman: gone since Dec 20' : 'Gone since Dec 20']);
+      check('Resell at ' + v.width + ': Elliman stopped showing it', await p.$$eval(v === PH ? '#list .rs-el' : '#rows td .chip', e => e.map(x => x.textContent.trim()).filter(x => /last seen/i.test(x))), [v === PH ? 'Elliman: last seen Dec 20' : 'Last seen Dec 20']);
       if (v === PH) {
         const who = await p.evaluate(() => (GVC_AGENT('jonathan-conlon') || {}).name || '');
         await p.click('#wsSearchBtn'); await p.fill('#wsSearchPop input[type="search"]', who.split(' ').pop()); await p.waitForTimeout(500);
@@ -3447,6 +3447,15 @@ function part(n) {
     check('Undo takes it back', t.writes.filter(w => /answer_buy_side/.test(w)), ['POST answer_buy_side {"p_gid":"2100","p_ours":null}']);
     await t.ctx.close();
   }
+  // a finished purchase makes no listing, so one press says it
+  { const fin = o => { const r = held(buyRows(o)); Object.assign(r.sync_runs[0].totals.unlinked[0], { done: true, at: null }); return r; };
+    t = await open(browser, { path: '/workspace/match/', rows: fin(), members: [{ name: 'Someone', initials: 'S', role: 'ops', market: 'NYC' }] });
+    check('a finished purchase is asked about without a street', /A finished purchase[\s\S]*was once in TJ New Dev/.test(await text(t.page, '.mline[data-key="own:2100"]')), true);
+    check('...with its task in Asana beside the two answers', await t.page.$eval('.mline[data-key="own:2100"] .act > a', a => a.getAttribute('href')), 'https://app.asana.com/0/0/2100');
+    await t.page.click('.mline[data-key="own:2100"] button[data-own="1"]'); await t.page.waitForTimeout(400);
+    check('...and one press says it is ours', t.writes.filter(w => /answer_buy_side/.test(w)), ['POST answer_buy_side {"p_gid":"2100","p_ours":true}']); await t.ctx.close();
+    t = await open(browser, { path: '/workspace/match/', rows: fin({ buy_side_answers: [{ task_gid: '2100', ours: true }] }), members: [{ name: 'Someone', initials: 'S', role: 'ops', market: 'NYC' }] });
+    check('...answered, it promises no listing', await text(t.page, '.mline[data-key="own:2100"] .claim'), 'Ours. This line goes at the next sync'); await t.ctx.close(); }
   t = await open(browser, { path: '/workspace/match/', rows: held(buyRows()), missing: ['buy_side_answers'] });
   check('the answers can\'t be read: the page opens, and asks nothing that may be answered already', [await t.page.$$eval('.mline[data-key="own:2100"]', l => l.length), t.errors], [0, []]);
   await t.ctx.close();

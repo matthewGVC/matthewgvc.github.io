@@ -393,14 +393,14 @@
     }
     // a Buy Side task at a development of ours: somebody who may say so says whose it is (answer_buy_side, 0091)
     if (it.own) {
-      if (main) menu.unshift(main.replace('b sm quiet ', 'link '));
-      if (it.own.said === null) main = '<button class="b sm primary" type="button" data-own="1">It\'s ours</button><button class="b sm" type="button" data-own="0">A client\'s</button>';
-      else { main = ''; st.push('<span class="claim">' + (it.own.said ? 'Ours. It becomes a listing at the next sync' : 'A client\'s. This line goes at the next sync') + '</span><button class="lnk" type="button" data-own="">Undo</button>'); }
+      var open = main; if (main && !it.own.look) menu.unshift(main.replace('b sm quiet ', 'link '));
+      if (it.own.said === null) main = (it.own.look ? open : '') + '<button class="b sm primary" type="button" data-own="1"' + (it.own.done ? ' data-sure="1"' : '') + '>It\'s ours</button><button class="b sm" type="button" data-own="0">A client\'s</button>';
+      else { main = it.own.look ? open : ''; st.push('<span class="claim">' + (!it.own.said ? 'A client\'s. This line goes at the next sync' : it.own.done ? 'Ours. This line goes at the next sync' : 'Ours. It becomes a listing at the next sync') + '</span><button class="lnk" type="button" data-own="">Undo</button>'); }
     }
     // a link to paste somewhere else is copied from the line itself, before the button that goes there
     if (it.paste) main = '<button class="b sm quiet" type="button" data-copy="' + esc(it.paste) + '" title="' + esc(it.paste) + '">Copy link</button>' + main;
     var full = itText, few = here.btn && EF.brief(it);
-    if (few && it.offSince) few += ', and not on Elliman since ' + W.fmtDay(it.offSince);
+    if (few && it.offSince) few += ', and last seen on Elliman ' + W.fmtDay(it.offSince);
     if (few) itText = few;
     var code = '<span class="code" title="' + esc(it.code + (KEY[it.code] ? ': ' + KEY[it.code] : '')) + '">' + esc(it.code === 'roster' ? 'Roster' : NAME(it.code)) + '</span>';
     var about = code + (few ? '<span>' + esc(full) + '</span>' : '') + (it.since ? '<span class="when">Since ' + esc(W.fmtDay(it.since)) + '</span>' : '') + (it.who && it.who.length ? '<span class="names">' + esc(it.who.join(', ')) + '</span>' : '');
@@ -970,7 +970,7 @@
     if (b.hasAttribute('data-ans')) { b.closest('.mline').querySelector('[data-here]').click(); pick(b.closest('.mline'), 1); return; }
     if (b.hasAttribute('data-link')) { linkLine(b.closest('.mline')); return; }
     if (b.hasAttribute('data-relink')) { relinkLine(b.closest('.mline')); return; }
-    // ours makes it a listing the whole team sees, under its name in Asana: the first click says so, the second does it
+    // ours makes an open purchase a listing the whole team sees, under its name in Asana: the first click says so, the second does it. A finished one makes nothing
     if (b.hasAttribute('data-own')) {
       var ol = b.closest('.mline');
       if (b.dataset.own === '1' && !b.dataset.sure) {

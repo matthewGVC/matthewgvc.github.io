@@ -8,7 +8,7 @@ const key = r => (r.address + '|' + (r.unit || '') + '|' + r.town).toLowerCase()
 const sale = (date, town, price, more) => Object.assign({ date, town, county: 'Monmouth', price, agent: 'Jamie Lister', side: 'Seller' }, more);
 const home = (street, city, closePrice, more) => Object.assign({ property_id: null, ignored: false, street, unit: null, city, zip: '08000', closePrice }, more);
 const deal = (address, town, price, closed_on, more) => Object.assign({ market: 'NJ', state: 'closed', kind: 'sale', address, unit: null, town, price, closed_on, side: null, agents: [] }, more);
-const run = (rows, history, elliman) => { const b = M.add({ rows, history, elliman, same: (a, x) => key(a) === key(x), alike: (a, x) => key(a) !== key(x) && !(a.unit && x.unit && a.unit !== x.unit) && a.address.split(' ')[0] === x.address.split(' ')[0] && a.address[3] === x.address[3], idsOf: n => n.map(s => s.toLowerCase().replace(' ', '-')), placeOf: () => 'place-1', ours: r => /^7 Lot/.test(r.address) }); return b; };
+const run = (rows, history, elliman) => { const b = M.add({ rows, history, elliman, same: (a, x) => key(a) === key(x), alike: (a, x) => key(a) !== key(x) && !(a.unit && x.unit && a.unit !== x.unit) && a.address.split(' ')[0] === x.address.split(' ')[0] && a.address[3] === x.address[3], idsOf: n => n.map(s => s.toLowerCase().replace(' ', '-')), placeOf: () => 'place-1', ours: r => (/^7 Lot/.test(r.address) ? 'our own purchase' : '') }); return b; };
 const brief = b => [b.rows.map(r => r.address), b.matched, b.left.map(l => l.why)];
 
 let b = run([], [sale('2025-03-01', 'Neptune Twp', 500000)], [home('10 Example Rd', 'Neptune Township', 500000)]);

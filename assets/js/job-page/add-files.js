@@ -52,7 +52,7 @@
     var age = function (t) { return Date.now() - (Date.parse(t) || 0); };
     if (m.status === 'waiting' && age(m.asked_at) > HOUR) return Object.assign({}, m, { status: 'failed', error: 'The office computer was off, so nothing was moved. Press again.' });
     if (m.status === 'working' && +m.tries >= 3 && age(m.beat_at || m.asked_at) > HOUR / 12) return Object.assign({}, m, { status: 'failed', error: 'The office computer stopped before this was finished. Look in the folder, then press again.' });
-    if (m.status === 'working' && age(m.beat_at || m.asked_at) > HOUR / 12) return Object.assign({}, m, { halted: true });   // off half way: it goes on by itself, or is cancelled (0101)
+    if (m.status === 'working' && age(m.beat_at || m.asked_at) > HOUR / 12) return Object.assign({}, m, { halted: true });   // off half way: it goes on by itself, or is cancelled (0103)
     return m;
   }
   function openMark(ctx) { return (ctx.marks || []).map(told).filter(function (m) { return m.status === 'waiting' || m.status === 'working'; })[0] || null; }

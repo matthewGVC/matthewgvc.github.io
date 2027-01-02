@@ -78,7 +78,7 @@
     boardInterviewOn:   { asana: '🗓️ BI Date', name: 'Board interview', date: true, clear: true, quiet: true },
     boardApprovedOn:    { asana: '🗓️ BA Date', name: 'Board approved', date: true, clear: true, quiet: true },
     ccOn:               { asana: '🗓️ CC Date', name: 'Contract closing', date: true, clear: true, sale: true },
-    closedOn:           { asana: '🗓️ Closing Date', name: 'Closed', date: true, past: true, clear: true },
+    closedOn:           { asana: '🗓️ Closing Date', name: 'Closed', rental: 'Rented', date: true, past: true, clear: true },
     zip:                { asana: '📍 Zip', name: 'Zip' },
     listingUrl:         { asana: '🛜 Elliman Link', name: 'Elliman link' },
     /* Asana moves a task to the section its status names, and a section can bring a checklist and emails: so only the status of the section the

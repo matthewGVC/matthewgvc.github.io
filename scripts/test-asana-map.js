@@ -81,6 +81,29 @@ check('maybeOurs: a borough spelling is the same town', M.maybeOurs(buyTask('30 
 
 check('maybeOurs: said by our own street, never by what else is in the task\'s name', M.maybeOurs(buyTask('30 Lot Rd, Rumson (Sample Client)', 'Active'), { places: [LOT] }), { at: '30 Lot Rd' });
 check('maybeOurs: beside a TJ New Dev listing, by that listing\'s street', M.maybeOurs(buyTask('30 Lot rd, Rumson', 'Active'), { tasks: [task({ gid: 'tj', name: '30 Lot Rd, Rumson', section: 'TJ New Dev', fields: { 'Deal Side': 'List Side' } })] }), { at: '30 Lot Rd' });
+{
+  const buy = (status, on, more) => task(Object.assign({ gid: 'b', name: '30 Lot Rd, Rumson (Sample Client)', fields: { 'Deal Side': 'Buy Side', 'Listing Status': status, '🗓️ Closing Date': on || null } }, more));
+  const sell = (status, on, more) => task(Object.assign({ gid: 's', name: '30 Lot Rd, Rumson', fields: { 'Deal Side': 'List Side', 'Listing Status': status, '🗓️ Closing Date': on || null } }, more));
+  const TJ = { history: [{ type: 'section', from: 'TJ New Dev', to: 'In Contract' }] }, L1 = { at: '30 Lot Rd' }, ask = (t, c) => M.maybeOurs(t, Object.assign({ done: true }, c));
+  check('a finished purchase on our lot: asked only when finished ones are', [ask(buy('Complete', '2026-02-02'), { places: [LOT] }), M.maybeOurs(buy('Complete', '2026-02-02'), { places: [LOT] })], [L1, null]);
+  check('...our house there is for sale since, so it stays a question', ask(buy('Complete', '2026-02-02'), { places: [LOT], tasks: [sell('Active')], deals: [{ place_id: 'pl-lot', side: 'list', stage: 'Live' }] }), L1);
+  check('...we sold it within 60 days: a client\'s. Longer apart, or with a date missing: a question', ['2026-03-30', '2026-04-20', null].map(d => ask(buy('Complete', '2026-02-02'), { places: [LOT], tasks: [sell('Complete', d)] })), [null, L1, L1]);
+  check('an open purchase beside our open listing: a client\'s, also once it has left TJ New Dev', [ask(buy('In Contract'), { places: [LOT], tasks: [sell('In Contract')] }), ask(buy('In Contract'), { tasks: [sell('Active', null, TJ)] })], [null, null]);
+  check('...beside one that is another house on the lot, another apartment, or doesn\'t say which: a question', [['30 Lot Rd, Rumson (House 2)', '30 Lot Rd, Rumson (House 1)'], ['30 Lot Rd - 2B, Rumson', '30 Lot Rd - 5A, Rumson'], ['30 Lot Rd, Rumson', '30 Lot Rd, Rumson (House 1)']]
+    .map(([b, s]) => ask(buy('In Contract', null, { name: b }), { places: [LOT], tasks: [sell('Active', null, { name: s })] })), [L1, L1, L1]);
+  check('...one house or apartment written two ways is one home', [['(House 2)', '- House 2'], ['(House 2)', '- 2'], ['- 2', '(House 2)'], ['- House 2', '- 2'], ['(4A)', '- 4A'], ['- #4A', '- Apt 4A'], ['(closing 1/5)', ''], ['(2026)', ''], ['(Sample, 2 of 2)', '']]
+    .map(([b, s]) => ask(buy('In Contract', null, { name: '30 Lot Rd ' + b }), { places: [LOT], tasks: [sell('Active', null, { name: '30 Lot Rd ' + s })] })), Array(9).fill(null));
+  check('...and two are two', [['(4A)', '(5A)'], ['(PH A)', '(PH B)'], ['(4A), Rumson', '(5A), Rumson'], ['(House 2)', '- House 1'], ['(House 2)', '- 1'], ['- House 2', '- 2B']]
+    .map(([b, s]) => ask(buy('In Contract', null, { name: '30 Lot Rd ' + b }), { places: [LOT], tasks: [sell('Active', null, { name: '30 Lot Rd ' + s })] })), Array(6).fill(L1));
+  check('...one in another state\'s list is another home', [['1', '2'], ['1', '1']].map(([b, s]) => ask(buy('In Contract', null, { projectGid: b }), { places: [LOT], tasks: [sell('Active', null, { projectGid: s })] })), [L1, null]);
+  check('one of the two is marked closed first: still a client\'s while the two days are near each other', [ask(buy('Complete', '2026-02-02'), { places: [LOT], tasks: [sell('In Contract', '2026-02-02')] }), ask(buy('In Contract', '2026-02-02'), { places: [LOT], tasks: [sell('Complete', '2026-02-03')] }),
+    ask(buy('Complete', '2025-02-02'), { places: [LOT], tasks: [sell('In Contract', '2026-02-02')] })], [null, null, L1]);
+  check('...beside one that is another house number, or another town: a question', [sell('Active', null, { name: '32 Lot Rd, Rumson' }), sell('Active', null, { name: '30 Lot Rd, Brielle' })].map(s => ask(buy('In Contract'), { places: [LOT], tasks: [s] })), [L1, L1]);
+  check('a task that was itself in TJ New Dev: a question that never says its street', [ask(buy('Complete', '2026-02-02', TJ), {}), M.maybeOurs(buy('In Contract', null, TJ), {})], [{ at: null }, { at: null }]);
+  check('...so is one beside another buyer\'s task that was', ask(buy('Complete', '2026-02-02'), { tasks: [buy('Complete', '2025-01-01', Object.assign({ gid: 'b2' }, TJ))] }), { at: null, beside: true });
+  check('a lot of two houses', ask(buy('In Contract'), { places: [Object.assign({}, LOT, { key: 'NJ|30 lot|HOUSE2' })] }), L1);
+  check('a finished lease, or any other side, is never asked about', [ask(buy('Rented'), { places: [LOT] }), ask(sell('Complete', '2026-02-02', TJ), { places: [LOT] })], [null, null]);
+}
 ['Tenant', 'Buy (Direct)', 'List Side', null].forEach(v => check('maybeOurs: never ' + v, M.maybeOurs(task({ name: '30 Lot Rd, Rumson', fields: { 'Deal Side': v, 'Listing Status': 'Active' } }), { places: [LOT] }), null));
 check('isClientSide: a buyer\'s and a tenant\'s, and not one of ours or one with nothing in it', ['Buy Side', 'Buy (Direct)', 'Tenant', 'List Side', 'Direct', 'Landlord', '', ' ', null].map(v => M.isClientSide(task({ fields: { 'Deal Side': v } }))), [true, true, true, false, false, false, false, false, false]);
 
@@ -160,6 +183,26 @@ check('offMarketOn: a move straight to Graveyard is the off-market date',
   M.datesOf(task({}), hist(['status', '2026-07-15T15:00:00.000Z', null, 'Active'], ['status', '2026-09-22T15:00:00.000Z', 'Active', 'Graveyard']), TODAY).offMarketOn, { on: '2026-09-22', planned: false });
 check('history local day (late UTC evening is still the NY day)',
   M.datesOf(task({}), [{ type: 'status', at: '2026-06-05T02:30:00.000Z', from: 'TJ New Dev', to: 'Active' }], TODAY).listedOn.on, '2026-06-04');
+/* whose deal a date is, by the day it was typed (datesOf's `old`) */
+{
+  const S = (at, from, to) => ({ type: 'status', at, from, to }), D = (at, key, to, from) => ({ type: 'date', at, key, from: from || null, to });
+  const FELL = [S('2026-07-01T15:00:00.000Z', 'Active', 'Accepted Offer'), D('2026-07-01T15:05:00.000Z', 'acceptedOfferOn', '2026-07-01'), D('2026-07-01T15:06:00.000Z', 'ccOn', '2026-12-15'), S('2026-08-10T15:00:00.000Z', 'Accepted Offer', 'Active')];
+  const F = { '🗓️ AO Date': '2026-07-01', '🗓️ CC Date': '2026-12-15' };
+  const old = (h, f) => { const d = M.datesOf(task({ fields: f || F }), h, TODAY); return [(d.acceptedOfferOn || {}).old, (d.ccOn || {}).old]; };
+  check('a deal that ended: its dates were typed before', old(FELL), [true, true]);
+  check('no deal has ended: no mark', old(FELL.slice(0, 3)), [undefined, undefined]);
+  check('no line for the date, or the history holds another day: nothing is guessed', [old(FELL.filter(h => h.type !== 'date')), old(FELL, { '🗓️ AO Date': '2026-07-02', '🗓️ CC Date': '2026-12-15' })], [[undefined, undefined], [undefined, true]]);
+  check('typed for the new deal', old(FELL.concat(S('2026-10-01T15:00:00.000Z', 'Active', 'Accepted Offer'), D('2026-10-01T15:01:00.000Z', 'acceptedOfferOn', '2026-10-01', '2026-07-01')), { '🗓️ AO Date': '2026-10-01', '🗓️ CC Date': '2026-12-15' }), [false, true]);
+  check('cleared, then typed again with the same day: the new deal\'s', old(FELL.concat(D('2026-10-01T15:00:00.000Z', 'ccOn', null, '2026-12-15'), D('2026-10-01T15:01:00.000Z', 'ccOn', '2026-12-15'))), [true, false]);
+  check('a day given here with a stage move, the one Asana held already', (d => [d.acceptedOfferOn.old, d.ccOn.old])(M.datesOf(task({ fields: F }), FELL, TODAY, { said: { acceptedOfferOn: { on: '2026-07-01', at: '2026-10-01T15:00:00Z' }, ccOn: { on: '2026-01-01', at: '2026-10-01T15:00:00Z' } } })), [false, true]);
+  check('back in the deal within two hours was a wrong move put right; three hours later is a new deal', [M.dealEnded(FELL.concat(S('2026-08-10T16:30:00.000Z', 'Active', 'Accepted Offer'))), M.dealEnded(FELL.concat(S('2026-08-10T18:30:00.000Z', 'Active', 'Accepted Offer')))], [null, '2026-08-10T15:00:00.000Z']);
+  { const s = (d, h, a, b) => S('2026-08-' + d + 'T' + h + ':00.000Z', a, b), A = 'Active', O = 'Accepted Offer', C = 'Post-Closing';
+    check('into a deal and straight back out was a wrong move: nothing ended, and an earlier end stands', [M.dealEnded([s('10', '15:01', A, O), s('10', '15:03', O, A)]), M.dealEnded([s('10', '15:01', A, C), s('10', '15:03', C, A)]), M.dealEnded([s('01', '15:00', A, O), s('05', '15:00', O, A), s('10', '15:01', A, O), s('10', '15:03', O, A)])], [null, null, '2026-08-05T15:00:00.000Z']);
+    check('a real deal, left by mistake and put back, then ended within two hours of that: it has ended', M.dealEnded([s('01', '15:00', A, O), s('05', '15:00', O, A), s('05', '15:30', A, O), s('05', '16:00', O, A)]), '2026-08-05T16:00:00.000Z');
+    check('a deal of three hours is a deal', M.dealEnded([s('10', '15:00', A, O), s('10', '18:01', O, A)]), '2026-08-10T18:01:00.000Z'); }
+  check('from deal to deal, and sold, nothing has ended; off the market or back to a lead, it has', [['Accepted Offer', 'Fully Executed/Board Package'], ['Fully Executed/Board Package', 'Post-Closing'], ['Fully Executed/Board Package', 'TOTM'], ['Accepted Offer', 'Lead'], ['Post-Closing', 'Active']].map(m => !!M.dealEnded([S('2026-08-10T15:00:00.000Z', m[0], m[1])])), [false, false, true, true, true]);
+  check('sections are read only where no status was kept', [M.dealEnded([{ type: 'section', at: '2026-08-10T15:00:00.000Z', from: 'Accepted Offer', to: 'Active' }]), M.dealEnded(FELL.slice(0, 1).concat({ type: 'section', at: '2026-08-10T15:00:00.000Z', from: 'Accepted Offer', to: 'Active' })), M.dealEnded([]), M.dealEnded(null)], ['2026-08-10T15:00:00.000Z', null, null, null]);
+}
 check('every date key', Object.keys(M.datesOf(nyc.find(t => t.gid === '9000000000068'), [], TODAY)),
   ['acceptedOfferOn', 'contractOn', 'boardPackageOn', 'closedOn']);
 check('all keys map', Object.keys(M.datesOf(task({ fields: {

@@ -110,7 +110,7 @@ const HELPER_TREE = { name: '100 Example St', kind: 'directory', looseCount: 1, 
     { name: '03.jpg', kind: 'file', size: 1000, modified: '2026-10-08T10:00:00.000Z' }] }] }] };
 
 async function open(browser, opts) {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, timezoneId: opts.zone });
   const page = await ctx.newPage();
   const errors = [], saves = [], pieces = [], helper = [], asks = [];
   // dialogs: none is expected any more (the print confirm went with print recording); any seen is kept
@@ -464,6 +464,14 @@ function part(n) {
     images: [{ id: 1, path: 'Photos/Edited/03.jpg', role: 'info-top', name: '03.jpg' }, { id: 2, path: 'Photos/Edited/01.jpg', role: 'exclude', name: '01.jpg' }],
     floorplans: [{ id: 5, path: 'Floorplan/v2/Level 2 v2.jpg', label: 'Upper floor', zoom: 1.4, tx: 3, ty: 0 }],
     gallery: [{ rows: [{ cells: [{ id: 1 }] }] }] } };
+  // the day it was made is New York's, wherever the device is: a minute into New York's today, and the minute before it
+  { const MK = require('../assets/js/markets.js'), today = MK.nyDay(), noon = Date.parse(today + 'T12:00:00Z'); let at = noon - 12 * 36e5; while (MK.nyDay(at) !== today) at += 36e5;
+    const said = [];
+    for (const zone of ['Pacific/Midway', 'Pacific/Kiritimati']) for (const made of [at + 6e4, at - 6e4]) {
+      const iso = new Date(made).toISOString(); o = await open(browser, { path: BRO, zone, documents: [Object.assign({}, SAVED2, { built_at: iso, output: { name: 'Brochure.pdf', url: 'https://drive.google.com/file/d/BR/view', madeAt: iso, via: 'helper' } })] });
+      said.push(/^Made today/.test(await text(o.page, '#pieceState')) || /^Made [A-Z][a-z]{2} (\d+)/.exec(await text(o.page, '#pieceState'))[1]); await o.ctx.close();
+    }
+    const before = String(+MK.nyDay(at - 6e4).slice(8)); check('made today: New York\'s day, on a device far from it', said, [true, before, true, before]); }
   o = await open(browser, { path: BRO, documents: [SAVED2] });
   s = await pstate(o.page);
   const byName = n => s.images.filter(i => i.name === n)[0] || {};

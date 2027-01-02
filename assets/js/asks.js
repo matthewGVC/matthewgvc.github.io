@@ -53,7 +53,7 @@
   var TWIN = 'It was marked a duplicate in Asana.';   // copy_ask()'s own words
   function ended(a) {
     if (a.status === 'closed' && a.answer === TWIN) return 'Closed as a duplicate' + (a.ended_name ? ' by ' + a.ended_name : '') + (a.ended_at ? ' on ' + day(a.ended_at) : '') + '.';
-    var word = { done: 'Done', closed: 'Can\'t be done', cancelled: 'Cancelled' }[a.status];
+    var word = { done: 'Done', closed: 'Can\'t be done', cancelled: 'Canceled' }[a.status];
     return word ? word + (a.ended_name ? (a.status === 'closed' ? ', says ' : ' by ') + a.ended_name : '') + (a.ended_at ? ' on ' + day(a.ended_at) : '') + '.' + (a.answer ? ' ' + a.answer : '') : '';
   }
   function order(asks) {

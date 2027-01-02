@@ -88,13 +88,15 @@
   function rpc(name, body) {
     return P.call('/rest/v1/rpc/' + name, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return Array.isArray(r) ? r[0] : r; });
   }
-  function day(v) { var d = new Date(v); return isNaN(d) ? '' : global.GVC_WORDS.date(d, { year: d.getFullYear() !== new Date().getFullYear() }); }
+  // New York's day, as the listing's page says it, whatever the device's clock; a time of day (clock) goes with the reader's own
+  function nyDay(v) { return global.GVC_MARKETS.nyDay(v); }
+  function day(v) { var d = v ? nyDay(v) : ''; return d && global.GVC_WORDS.date(d, { year: d.slice(0, 4) !== nyDay().slice(0, 4) }); }
   function clock(v) {
     var d = new Date(v);
     if (isNaN(d)) return '';
     var h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0');
     var t = ((h % 12) || 12) + ':' + m + ' ' + (h < 12 ? 'am' : 'pm');
-    return d.toDateString() === new Date().toDateString() ? t : day(v) + ', ' + t;
+    return d.toDateString() === new Date().toDateString() ? t : global.GVC_WORDS.date(d, { year: d.getFullYear() !== new Date().getFullYear() }) + ', ' + t;
   }
   function money(n) { return '$' + Math.round(n).toLocaleString('en-US'); }
   function shownValue(name, v) {
@@ -232,7 +234,7 @@
     if (s.state === 'untracked') return ST.UNSURE;
     var when = (out && out.madeAt) || M.doc.built_at;
     if (s.state === 'added') return 'Added ' + day(when) + (out.by ? ' by ' + out.by : '') + ', not made here';
-    var made = (new Date(when).toDateString() === new Date().toDateString() ? 'Made today' : 'Made ' + day(when)) +
+    var made = (nyDay(when) === nyDay() ? 'Made today' : 'Made ' + day(when)) +
       (out && out.paper ? ' · ' + String(out.paper).toUpperCase() : '') + (out && out.via === 'print' ? ' · printed by hand, file not tracked' : '');
     return s.state === 'stale' ? 'Stale: ' + ST.words(s.changes) + ' · ' + made : made;
   }
@@ -762,7 +764,7 @@
     if (M.driveFailed) return 'Matt\'s computer couldn\'t read the ' + NOUN + '\'s folder.';
     if (M.loading || M.reading) return 'The ' + NOUN + '\'s folder was still being read.';
     var miss = A.missing ? A.missing(M.failed || []) : (M.failed || [])[0];
-    if (miss) return 'Drive hasn\'t downloaded ' + miss.split('/').pop() + ' on Matt\'s desktop yet. Open the folder in File Explorer once, then ask again.';
+    if (miss) return 'Drive hasn\'t downloaded ' + miss.split('/').pop() + ' on Matt\'s desktop yet. Once its folder has been opened in File Explorer there, it can be made again.';
     return A.notReady ? A.notReady() : null;
   }
   M.buildPayload = function () {

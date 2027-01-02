@@ -12,7 +12,7 @@ check('title', [A.title(ask()), A.title(ask({ what: 'photos', change: false })),
 check('line: asked, needed, taken', A.line(ask({ need_by: (Y + 1) + '-01-15', status: 'taken', taken_name: 'Blake Sample' })), 'Requested by Avery Sample on Oct 12, ' + (Y - 1) + ', needed Jan 15, ' + (Y + 1) + '. Taken by Blake Sample.');
 check('a moment is New York\'s day, a day is itself', [A.day('2020-10-13T02:00:00Z'), A.day('2020-10-13'), A.day(''), A.day('x')], ['Oct 12, 2020', 'Oct 13, 2020', '', '']);
 check('late: only before today, only while it is going', [shift(-1), shift(0), shift(1)].map(d => A.late(ask({ need_by: d }))).concat(A.late(ask({ need_by: shift(-1), status: 'done' }))), [true, false, false, false]);
-check('ended, each way', ['done', 'closed', 'cancelled', 'open'].map(s => A.ended(ask({ status: s, ended_name: 'B', ended_at: '2020-10-14T15:00:00Z', answer: s === 'closed' ? 'No photos yet.' : null }))), ['Done by B on Oct 14, 2020.', 'Can\'t be done, says B on Oct 14, 2020. No photos yet.', 'Cancelled by B on Oct 14, 2020.', '']);
+check('ended, each way', ['done', 'closed', 'cancelled', 'open'].map(s => A.ended(ask({ status: s, ended_name: 'B', ended_at: '2020-10-14T15:00:00Z', answer: s === 'closed' ? 'No photos yet.' : null }))), ['Done by B on Oct 14, 2020.', 'Can\'t be done, says B on Oct 14, 2020. No photos yet.', 'Canceled by B on Oct 14, 2020.', '']);
 check('order: late, then by day, then oldest; no day last', A.order([ask({ id: 1, asked_at: '2020-02-02' }), ask({ id: 2, asked_at: '2020-01-01' }), ask({ id: 3, need_by: shift(3) }), ask({ id: 4, need_by: shift(-3) })]).map(a => a.id), [4, 3, 2, 1]);
 { // "ask" is the code's word: people read "request" (2027-01-01). Comments and names in the code are left out of the look
   const fs = require('fs'), path = require('path'), bad = [];
@@ -93,6 +93,11 @@ check('pressed: on its way, why not, and nothing an hour later or once it went',
   check('the Overview: one that is in Asana, with its link; one that isn\'t; the mark', [/3 open/.test(host.innerHTML), (host.innerHTML.match(/Open in Asana/g) || []).length, /Asana didn't take this\. It's saved here\./.test(host.innerHTML.replace(/&#39;/g, '\'')), /No longer needed, says Avery Sample/.test(host.innerHTML)], [true, 1, true, true]);
 
   check('the Overview: a development\'s address is read by itself; one that can\'t be read has no link', [urls.some(u => /piece_asks.*dev_projects\(/.test(u)), urls.filter(u => /v1\/dev_projects/.test(u)), /job\/\?dev=the-dev/.test(host.innerHTML), (host.innerHTML.match(/class="ask-j" href/g) || []).length], [false, ['/rest/v1/dev_projects?select=id,slug&id=in.(d1,d2)'], true, 2]);
+
+  { const h = {}, rows = [ask({ id: 'p', job_name: 'Old Name', properties: { slug: 's', label: 'New Name', stage: 'Sold' } }), ask({ id: 'q', job_name: 'Hidden', properties: null }), ask({ id: 'r', job_name: 'R', properties: { slug: 'r', label: 'R', stage: 'Live' } })];
+    o.GVC_PROPS = { call: async p => /piece_asks/.test(p) ? rows : /asks_tasks/.test(p) ? {} : [] };
+    await o.GVC_ASKS_CARD.mount(h, { me: { name: 'B' }, see: { can: () => true } });
+    check('the Overview: a listing goes by the name it has now, and says it sold; one that can\'t be read keeps its name', [/New Name/.test(h.innerHTML), /Old Name/.test(h.innerHTML), /Hidden/.test(h.innerHTML), (h.innerHTML.match(/Sold/g) || []).length, />Live</.test(h.innerHTML)], [true, false, true, 1, false]); }
 
 console.log(pass + ' passed' + (bad.length ? ', ' + bad.length + ' failed\n\n  ' + bad.join('\n\n  ') : ''));
 process.exit(bad.length ? 1 : 0);

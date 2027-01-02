@@ -152,6 +152,7 @@ const modelOf = (jobs) => R.model(boardOf(jobs), jobs, '2026-12-14');
   {
     const ms = { acceptedOfferOn: '2026-10-01', contractOn: '2026-12-15', ccOn: '2026-12-16' }, at = stage => R.model({ properties: [raw('a', { stage, milestones: ms })] }, [job('a', 'A St', stage)], '2026-12-14').dates.map((d) => d.what);
     check('a deal that fell through leaves no date on the board', [at('Live'), at('In contract')], [[], ['Contract signing', 'Contract closing']]);
+    check('a rental signs a lease', R.model({ properties: [raw('a', { kind: 'rental', stage: 'Accepted offer', milestones: { contractOn: '2026-12-15' } })] }, [job('a', 'A St', 'Accepted offer')], '2026-12-14').dates.map((d) => d.what), ['Lease signing']);
   }
   check('a Closing Date ahead is never a date on the board', m.dates.map((d) => d.what).filter((w) => /^Clos/.test(w)), []);
   check('5 dates: 3 and 2, one page a pass', [pick(a, 'dates'), pick(b, 'dates'), pick(c, 'dates')], [['1-3/5'], ['4-5/5'], ['1-3/5']]);

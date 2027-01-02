@@ -146,7 +146,7 @@
       '<div class="track"><i class="' + (j.chip === 'contract' ? 'c' : '') + '" style="width:' + pctv + '%"></i></div>';
   }
   /* Elliman's status, or since when it has not shown a home it had (M44): the last status it gave is out of date then */
-  function deWord(j) { return W.offElliman(j).replace(/^Not on Elliman/, 'Gone') || W.deLabel(j.deStatus) || ''; }
+  function deWord(j) { return W.offElliman(j).replace(/^Last seen on Elliman/, 'Last seen') || W.deLabel(j.deStatus) || ''; }
   function rows(all, js) { return GVC_PLACES.shown(all, js, visibleRows()); }
   function pass(j) {
     return (!f.market || j.market === f.market) && (!f.type || j.type === f.type || (f.type === 'listing' && j.type === 'rental')) && (!f.q || GVC_SEEK.match(f.q, [j.name, j.place || '', j.market || ''].concat(agentsOf[j.id] || []).join(' ')));

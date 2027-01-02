@@ -195,7 +195,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     const root = drive(), T = baseTables();
     const r = await run(root, T, { market: 'FL', address: '9 Palm Way', unit: '2B' });
     check('FL resale', [r.req.status, r.req.result && r.req.result.path], ['done', FLR + '/9 Palm Way - 2B']);
-    for (const name of ['9 Palm Way 2B', '9 Palm Way #2B', '9 Palm Way Unit 2B', '9 Palm Way-2B']) {
+    for (const name of ['9 Palm Way 2B', '9 Palm Way #2B', '9 Palm Way Unit 2B', '9 Palm Way-2B', '9 Palm Way -2B', '9 Palm Way 2-B', '9 Palm Way - 2-B']) {
       const root2 = drive(), T2 = baseTables(); fs.mkdirSync(path.join(root2, FLR, name, 'Photos', '2 Edits'), { recursive: true }); fs.writeFileSync(path.join(root2, FLR, name, 'Photos', '2 Edits', 'a.jpg'), 'x');
       const was = tree(root2), q = await run(root2, T2, { market: 'FL', address: '9 Palm Way', unit: '2B' });
       check('FL: a unit whose folder is named "' + name + '": that one is used or named, and no second folder is made beside it', [fs.readdirSync(path.join(root2, FLR)).filter(x => /^9 Palm/.test(x)), was.every(x => tree(root2).includes(x)), q.req.status === 'done' ? q.req.result.path.indexOf(FLR + '/' + name) === 0 : (q.req.message || '').indexOf(name) !== -1], [[name], true, true]);

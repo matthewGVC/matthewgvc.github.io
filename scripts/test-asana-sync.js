@@ -1469,6 +1469,17 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     check('price: Current filled with what Original already said: the app\'s line alone', await both('current', null, 1300000, [null, 1300000], [1300000, 1300000]), { got: 'done', app: 1, sync: 0, ask: true });
     check('price: an Original Price, on Elliman or not: the sync says it, never the app (off Elliman the page\'s price moves with it)', [await both('original', 1300000, 1350000, [null, 1300000], [null, 1350000]), await both('original', 1300000, 1350000, [null, 1300000], [null, 1350000], 1250000)].map(x => [x.got, x.app, x.fields]), [['done', 0, 'originalPrice,price'], ['done', 0, 'originalPrice']]);
     check('price: the note goes with the task', [snapshotKeeps('g-pr'), snapshotKeeps('other')], [true, false]);
+    // whose deal a date is, kept with the date, in each market; a day given here with a stage move is this deal's
+    for (const [market, project] of [['NJ', NJ], ['NYC', NYC], ['FL', 'fl-listings']]) {
+      const d = omDb(), H = [].concat(omH(['2026-03-01T15:00:00.000Z', 'Active', 'Accepted Offer'], ['2026-04-01T15:00:00.000Z', 'Accepted Offer', 'Active'], ['2026-09-01T15:00:00.000Z', 'Active', 'Accepted Offer']),
+        [{ type: 'date', at: '2026-03-01T15:01:00.000Z', key: 'acceptedOfferOn', from: null, to: '2026-03-01' }, { type: 'date', at: '2026-03-01T15:02:00.000Z', key: 'ccOn', from: null, to: '2026-12-15' }]);
+      const t = omTask('g-old', '14 Sample Ln, Rumson', 'Accepted Offer', H, { market, projectGid: project, fields: { '🗓️ AO Date': '2026-03-01', '🗓️ CC Date': '2026-12-15' } });
+      await omApply(d, [t]); await omApply(d, [t]);
+      const p = omJob(d, 'g-old'), marks = () => ['acceptedOfferOn', 'ccOn'].map(k => omJob(d, 'g-old').milestones[k].old), n = d.T.changes.length, before = marks();
+      d.T.asana_writes.push({ id: 'w1', field: 'stage', status: 'done', property_id: p.id, task_gid: 'g-old', value: 'offer-in', stage_on: '2026-03-01', done_at: '2026-09-01T15:00:01.000Z' }, { id: 'w2', field: 'stage', status: 'failed', property_id: p.id, task_gid: 'g-old', value: 'signed', stage_on: '2026-03-01', done_at: '2026-09-02T15:00:01.000Z' });
+      await omApply(d, [t]);
+      check(market + ': an earlier deal\'s dates are marked; the day given with our own move is this deal\'s, and no change is logged for a mark', [before, marks(), d.T.changes.slice(n).filter(c => c.source !== 'match').length], [[true, true], [false, true], 0]);
+    }
     function snapshotKeeps(gid) { return 'priceAsk' in require('../helper/asana/apply.js').snapshotOf(at(1, 1), { gid, priceAsk: { field: 'current' } }, Date.parse(OM_NOW)); }
   }
 

@@ -157,6 +157,9 @@
     boardPackageOn: ['Board package', 'Board package'], boardInterviewOn: ['Board interview', 'Board interview'], boardApprovedOn: ['Board approved', 'Board approval'],
     ccOn: ['Contract closing', 'Contract closing'], closedOn: ['Closed', 'Closed (date ahead)'], exclusiveExpiresOn: ['Exclusive expired', 'Exclusive expires'], offMarketOn: ['Off market', 'Off market']
   };
+  // a rental's own words for three of them, as its stages say (RENT_WORD)
+  var RENT_DATE = { acceptedOfferOn: ['Application accepted', 'Application accepted'], contractOn: ['Lease signed', 'Lease signing'], closedOn: ['Rented', 'Rented (date ahead)'] };
+  function dateLabel(k, ahead, kind) { return ((kind === 'rental' && RENT_DATE[k]) || DATE_LABEL[k])[ahead ? 1 : 0]; }
   var PIECE_LABEL = { floorplan: 'Floorplan', showsheet: 'Showsheet', photos: 'Photos', brochure: 'Brochure' };
   var FIX = ['Asana', 'DE', 'Drive', 'Matt'];
   var MK = typeof module === 'object' && module.exports && typeof require === 'function' ? require('./markets.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_MARKETS;   // what differs by market (markets.js)
@@ -334,7 +337,10 @@
      would read "Contract closing Dec 15". With no deal on, every one is left over, unless an offer or a contract is dated after the day the listing
      came back (since, asana.statusSince): then a new deal is being put in and its stage is a step behind. At Accepted offer, a contract signed
      before this offer was the last deal's, and so are the closing and board days up to this offer. A later one may be either's (2): it is listed as one to check, never as a plan. A
-     closing day from before the listing came back (since) is the earlier sale's. One closed keeps them all. */
+     closing day from before the listing came back (since) is the earlier sale's. One closed keeps them all.
+     Where Asana's history has when a date was typed (`old` on it, asana-map.js datesOf), that decides, in every market: true is the last deal's, false is this one's,
+     even on the same day. While this deal's own first date (the offer's, or the contract's once signed) is an old one too, either the same deal is back or nobody
+     has changed it yet, so each old one is 2. */
   var DEAL_DATES = ['acceptedOfferOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn', 'ccOn'];
   function leftOver(stage, ms, since) {
     var out = {}, at = function (k) { var m = (ms || {})[k]; return day(typeof m === 'string' ? m : m && m.on) || ''; };
@@ -343,16 +349,23 @@
     else if (['Prep', 'Live', 'Off market'].indexOf(stage) !== -1 && !(from && stage !== 'Off market' && (ao >= from || cs >= from))) gone = DEAL_DATES;
     if (from && at('closedOn') && at('closedOn') <= from && ['Prep', 'Live', 'Accepted offer', 'In contract', 'Off market'].indexOf(stage) !== -1) gone = gone.concat('closedOn');
     gone.forEach(function (k) { if (at(k)) out[k] = stage === 'Accepted offer' && k !== 'closedOn' && at(k) > ao ? 2 : 1; });
+    if (['Prep', 'Live', 'Off market', 'Accepted offer', 'In contract'].indexOf(stage) !== -1) {
+      var mark = function (k) { var m = (ms || {})[k]; return m && typeof m === 'object' && at(k) ? m.old : undefined; }, own = mark(stage === 'Accepted offer' ? 'acceptedOfferOn' : stage === 'In contract' ? 'contractOn' : '');
+      DEAL_DATES.concat('closedOn').forEach(function (k) {
+        if (mark(k) === true) out[k] = own === true && k !== 'closedOn' ? 2 : 1;
+        else if (mark(k) === false && stage !== 'Off market' && !(k === 'closedOn' && from && at(k) < from)) delete out[k];   // a closing before it came back is the earlier sale's, whenever it was typed
+      });
+    }
     return out;
   }
   function oldWord(n) { return n === 2 ? ' (maybe the earlier deal\'s, check Asana)' : n ? ' (earlier deal)' : ''; }
-  function datesOf(ms, today, stage, since) {
+  function datesOf(ms, today, stage, since, kind) {
     ms = ms || {};
     var old = leftOver(stage, ms, since);
     return Object.keys(DATE_LABEL).filter(function (k) { return ms[k] && ms[k].on; }).map(function (k) {
       var on = day(ms[k].on), planned = on > today;
       // a left-over one is still listed, and said to be, but it is never a plan
-      return old[k] ? { key: k, label: DATE_LABEL[k][0] + oldWord(old[k]), on: on, planned: false, old: true } : { key: k, label: DATE_LABEL[k][planned ? 1 : 0], on: on, planned: planned };
+      return old[k] ? { key: k, label: dateLabel(k, false, kind) + oldWord(old[k]), on: on, planned: false, old: true } : { key: k, label: dateLabel(k, planned, kind), on: on, planned: planned };
     }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
   }
 
@@ -672,7 +685,7 @@
         deStatus: p.de_status || de.status || null, deId: p.de_listing_id || null, listingUrl: core.listingUrl || de.listingUrl || null,
         folder: p.drive_folder || null, folderState: p.folder_state, pitchedOn: pitchedOn,
         steps: steps, stageIdx: steps.indexOf(p.stage === 'Rented' && steps.indexOf('Rented') === -1 ? 'Sold' : p.stage), done: done, bars: bars, ticks: ticks,
-        dates: datesOf(p.milestones, today, p.stage, (p.asana || {}).statusSince || p.status_since), match: match, offSince: offSinceOf(p.match), mismatches: match.length, asanaUrl: asanaUrlOf(p), asanaGone: !!(p.asana && p.asana.gone), saleRent: saleRentOf(p), agents: namesOf(core), agentIds: (core.agentIds || []).slice(), suggestedAgentIds: (core.suggestedAgentIds || []).slice(), stale: staleOf(p, sheets).stale, stalePieces: staleOf(p, sheets).stalePieces,
+        dates: datesOf(p.milestones, today, p.stage, (p.asana || {}).statusSince || p.status_since, p.kind), match: match, offSince: offSinceOf(p.match), mismatches: match.length, asanaUrl: asanaUrlOf(p), asanaGone: !!(p.asana && p.asana.gone), saleRent: saleRentOf(p), agents: namesOf(core), agentIds: (core.agentIds || []).slice(), suggestedAgentIds: (core.suggestedAgentIds || []).slice(), stale: staleOf(p, sheets).stale, stalePieces: staleOf(p, sheets).stalePieces,
         activity: (p.scan && p.scan.weeks) || {}, flags: flags, last: dates.length ? dates[dates.length - 1] : null,
         href: 'job/?listing=' + encodeURIComponent(p.slug), version: p.version,
         closed: CLOSED.indexOf(p.stage) !== -1, archivedWhy: isArchived(p) ? archivedWhy(p, closedOn, movedOn) : null,
@@ -995,8 +1008,9 @@
       if (ign[u.gid]) return;
       // could be our own purchase: only somebody who may say so is asked (answer_buy_side, 0091)
       if (u.why === 'ours or a client') {
-        if (o.canAsk) out.push({ fixAt: 'Asana', who: [], item: { job: u.at || 'One of our developments', href: null, id: null, table: null, code: 'Link', key: 'own:' + u.gid,
-          text: 'Asana has a Buy Side task at this address. Is it our own purchase, or a client\'s?', since: since, asanaUrl: url, paste: null, market: u.market || null, own: { gid: String(u.gid), said: o.answers && u.gid in o.answers ? o.answers[u.gid] : null } } });
+        if (o.canAsk) out.push({ fixAt: 'Asana', who: [], item: { job: u.at || (u.done ? 'A finished purchase' : 'A purchase'), href: null, id: null, table: null, code: 'Link', key: 'own:' + u.gid,
+          text: (u.at ? 'Asana has a ' + (u.done ? 'finished ' : '') + 'Buy Side task at this address. Is it' : 'A ' + (u.done ? 'finished ' : '') + 'Buy Side task in Asana, asked about because ' + (u.beside ? 'another task at its address' : 'it') +
+            ' was once in TJ New Dev. Its name can hold a client\'s, so it isn\'t shown here: open it in Asana, then say. Is it') + ' our own purchase, or a client\'s?', since: since, asanaUrl: url, paste: null, market: u.market || null, own: { gid: String(u.gid), done: !!u.done, look: !u.at, said: o.answers && u.gid in o.answers ? o.answers[u.gid] : null } } });
         return;
       }
       out.push({ fixAt: 'Asana', who: [], item: { job: u.name || 'Asana task ' + u.gid, href: null, id: null, table: null, code: 'Link', key: 'link:' + u.gid,
@@ -1100,14 +1114,14 @@
   function aheadDates(j, today) {
     return (j.dates || []).filter(function (d) {
       return !d.old && d.on >= today && !(inDeal(j) && (d.key === 'listedOn' || d.key === 'estListingOn')) && (!KEY_SKIP[d.key] || (d.key === 'pitchedOn' && j.type === 'pitch' && j.stage === 'Pitch')) && DATE_LABEL[d.key] && !(d.key === 'exclusiveExpiresOn' && d.on > addDays(today, EXCL_DAYS));
-    }).map(function (d) { return { key: d.key, label: DATE_LABEL[d.key][1], on: d.on }; }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
+    }).map(function (d) { return { key: d.key, label: dateLabel(d.key, true, j.kind), on: d.on }; }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
   }
   function lineOf(j, code) { return ((j && j.match) || []).filter(function (m) { return m.code === code; })[0] || null; }
-  /* "Not on Elliman since Dec 20" for an open listing Elliman stopped showing, else '': the Errors line M44 (match-check.js), or M9 which takes it in
+  /* "Last seen on Elliman Dec 20" for an open listing Elliman stopped showing, else '': the Errors line M44 (match-check.js), or M9 which takes it in
      when the exclusive has ended too (offSince, kept when that line is dismissed: it was the exclusive that was answered), in the same words, for its page */
   function offElliman(j) {
     var on = (j && j.offSince) || [lineOf(j, 'M44'), lineOf(j, 'M9')].map(function (m) { return m && m.values && day(m.values.lastSeen); }).filter(Boolean)[0];
-    return on ? 'Not on Elliman since ' + fmtDay(on) : '';
+    return on ? 'Last seen on Elliman ' + fmtDay(on) : '';
   }
   /* the listing's page on elliman.com, or null where it only opens "Page not found": an address in its old form, or a listing its site has stopped
      showing (M44, which clears by itself). That page shows the listing; nobody changes it there */
@@ -1115,10 +1129,10 @@
     var u = String((j && j.listingUrl) || '');
     return /^https:\/\/www\.elliman\.com\//.test(u) && !/\/sales\/detail\//.test(u) && !offElliman(j) && !(j.stage === 'Prep' && !j.deId) ? u : null;   // in prep and not on Elliman yet: a link typed here is an earlier sale's
   }
-  /* where Elliman has it, in a phone's few words, { text, soon }: "Elliman: active", "Elliman: gone since Dec 20", "Elliman: not linked" (soon: one that needs a look) */
+  /* where Elliman has it, in a phone's few words, { text, soon }: "Elliman: active", "Elliman: last seen Dec 20", "Elliman: not linked" (soon: one that needs a look) */
   function ellimanWord(j) {
     var off = offElliman(j), w = deLabel(j.deStatus), due = DE_EXPECTED.indexOf(j.stage) !== -1;
-    if (off) return { text: off.replace(/^Not on Elliman/, 'Elliman: gone'), soon: true };
+    if (off) return { text: off.replace(/^Last seen on Elliman/, 'Elliman: last seen'), soon: true };
     if (w) return { text: 'Elliman: ' + w.charAt(0).toLowerCase() + w.slice(1), soon: false };
     return { text: 'Elliman: ' + (j.deId ? 'no status' : due ? 'not linked' : 'not on it yet'), soon: due };
   }
@@ -1170,7 +1184,7 @@
     return out;
   }
   /* a date in words, the same on the Overview's cards (with its weekday), on a listing's row and on Resell */
-  var DATE_KEY = {}; Object.keys(DATE_LABEL).forEach(function (k) { DATE_KEY[DATE_LABEL[k][1]] = k; });
+  var DATE_KEY = {}; Object.keys(DATE_LABEL).forEach(function (k) { DATE_KEY[DATE_LABEL[k][1]] = k; if (RENT_DATE[k]) DATE_KEY[RENT_DATE[k][1]] = k; });
   function dayWord(on, today, weekday) { return on === today ? 'today' : weekday ? WD().date(on, { weekday: true, year: on.slice(0, 4) !== today.slice(0, 4) }) : fmtDay(on); }
   function aheadWords(label, on, today, weekday) {
     var k = DATE_KEY[label];
@@ -1202,5 +1216,5 @@
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, homeNo: homeNo, buildJobs: buildJobs, devJob: devJob, coversOf: coversOf, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, runReason: runReason, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, isBuilding: isBuilding, droppedOn: droppedOn, goneNow: goneNow, stageShown: stageShown, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, apptOf: apptOf, money: money,
-    changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, mayAlsoRent: mayAlsoRent, alsoRentPath: alsoRentPath, alsoRent: alsoRent, alsoRentWord: alsoRentWord, DATE_LABEL: DATE_LABEL };
+    dateLabel: dateLabel, changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, mayAlsoRent: mayAlsoRent, alsoRentPath: alsoRentPath, alsoRent: alsoRent, alsoRentWord: alsoRentWord, DATE_LABEL: DATE_LABEL };
 });

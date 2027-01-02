@@ -41,7 +41,7 @@ Anyone who can open a job can ask for a piece or a change on it (`ask_piece`, `m
 
 - Written through those two functions, `press_ask` and `want_ask` alone. Nothing is emailed.
 - Twenty a day each. The same piece asked for twice while the first is open is told so. Pressing Send again after a dropped line is the same ask, by its id.
-- A pitch and the listing it became, or a house and its development, are one job for "already requested" (0100). The rental of a home that is for sale too is named "…, rental", on the cards and in Asana.
+- A pitch and the listing it became, or a house and its development, are one job for "already requested" (0103). The rental of a home that is for sale too is named "…, rental", on the cards and in Asana.
 - **Nothing is done over what the page hasn't shown**: every button sends how the request read there (`p_status`, `p_taken`), and one that has changed since is refused and drawn as it stands.
 - On a slow line the form says Sending, then that the line is slow, and nothing in it can be changed meanwhile. No answer in 20 seconds (`times` in `job-page/asks.js`) is said as just that; Send again is the same request, and one changed after no answer first looks whether the earlier one arrived.
 - An ask never closes by itself. A newer file made by the workspace is only said beside it.

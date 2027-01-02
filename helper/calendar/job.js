@@ -298,22 +298,24 @@ async function runCalendar(o) {
     return { work: s.work, kind: s.kind, cancelled: s.cancelled, place, sameEvent: true, agentInitials: s.agentInitials || '' };
   };
   /* Only an event both readers call work is work. The second reader gets the same question and nothing of the first's
-     answer; when it says anything else the event is unsure and never reaches the page, but for one that says "showing" or "open house"
-     in its title: there the first reader's yes is enough unless the second says no, since nobody is asked about it. When it can't
+     answer; when it says anything else the event is unsure and never reaches the page, but for one that says "showing" in its title, or
+     "open house", "tour" or the like at one of our places (a school has an open house too): there the first reader's yes is enough unless the second says no, since nobody is asked about it. When it can't
      answer (slow, down, or the day's questions are used) the error goes up, nothing is stored and the event stays queued;
      the first answer is kept by a hash of the question, so the next run asks only the second. Three slow answers in three
      runs, or one that can't be used, end it: unsure. */
   /* work that no page can show: not a showing or an open house, and at none of our places, so it can't be a listing's shoot either.
-     It isn't stored, and costs no second question (Matt, 2027-01-02: only showings). A title that says showing, or a row already tied to a listing, goes on */
+     It isn't stored, and costs no second question (Matt, 2027-01-02: only showings). A title that says showing goes on, and so does a row people worked on */
   const saysVisit = g => g.copies.some(c => VISIT.test((eventOf(c) || {}).summary || ''));
-  const neverSeen = (g, v) => v.work === 'yes' && v.kind === 'other_work' && v.place === -1 && !(g.sameStart && !v.sameEvent) && !saysVisit(g) && !(store.byKey(g.key) || {}).property_id;
+  const neverSeen = (g, v) => v.work === 'yes' && v.kind === 'other_work' && v.place === -1 && !(g.sameStart && !v.sameEvent) && !saysVisit(g);
+  /* a stored row tied to a listing, or one with feedback: it is never taken off for being work no page can show, nor on another date's answer */
+  const workedOn = async g => { const r = store.byKey(g.key); return !!r && (!!r.property_id || (await client.select('showing_feedback', { event_key: g.key }, 'event_key')).length > 0); };
   async function readTwice(g, cands) {
     const id = second ? crypto.createHash('sha1').update(C.promptFor(g, cands)).digest('hex').slice(0, 24) : null;
     const held = second && seen.half(id);
     let v;
     if (held) v = held.v;
     else { counts.asked++; v = await C.verdict({ ask, group: g, candidates: cands }); }
-    if (neverSeen(g, v)) { if (held) seen.dropHalf(id); return Object.assign({}, v, { work: 'no' }); }
+    if (neverSeen(g, v) && !(await workedOn(g))) { if (held) seen.dropHalf(id); return Object.assign({}, v, { work: 'no' }); }
     if (!second || v.work !== 'yes' || (g.sameStart && !v.sameEvent)) return v;
     if (!held) seen.recordHalf(id, v);
     let v2;
@@ -325,7 +327,7 @@ async function runCalendar(o) {
     }
     seen.dropHalf(id);
     if (g.sameStart && !v2.sameEvent) return Object.assign({}, v, { sameEvent: false });   // not one event to both: each is read on its own
-    const says = v2.work === 'unsure' && v.kind !== 'other_work' && saysVisit(g);
+    const says = v2.work === 'unsure' && v.kind !== 'other_work' && (v.place !== -1 ? saysVisit(g) : g.copies.some(c => /\bshowing\b/i.test((eventOf(c) || {}).summary || '')));
     return v2.work === 'yes' || says ? Object.assign({}, v, { twice: true }) : Object.assign({}, v, { work: 'unsure', twice: true });
   }
   /* an answer the other dates of a repeating meeting may take: "work" only once both readers said so */
@@ -335,11 +337,11 @@ async function runCalendar(o) {
     const askNow = () => readTwice(g, cands);
     if (!key) return askNow();
     const stored = seen.series(key), known = shareable(stored) ? fromSeries(stored, cands) : null;
-    if (known) { counts.series++; return known; }
+    if (known && !(known.work === 'no' && await workedOn(g))) { counts.series++; return known; }
     if (seriesAsks.has(key)) {
       const first = await seriesAsks.get(key).catch(e => { if (e && (e.waits || e.stopAsking)) throw e; return null; });
       const shared = shareable(first) ? fromSeries({ work: first.work, kind: first.kind, cancelled: first.cancelled, placeId: first.placeId, agentInitials: first.agentInitials }, cands) : null;
-      if (shared) { counts.series++; return shared; }
+      if (shared && !(shared.work === 'no' && await workedOn(g))) { counts.series++; return shared; }
       return askNow();
     }
     const p = askNow().then(v => Object.assign({}, v, { placeId: v.place >= 0 && cands[v.place] ? cands[v.place].id : null }));

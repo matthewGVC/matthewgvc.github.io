@@ -428,7 +428,8 @@ async function open(browser, opts) {
     }
     const eqs = [...u.searchParams].filter(([, v]) => /^eq\./.test(v)).map(([k, v]) => [k, v.slice(3)]);
     const neqs = [...u.searchParams].filter(([, v]) => /^neq\./.test(v)).map(([k, v]) => [k, v.slice(4)]);
-    const hit = row => eqs.every(([k, v]) => String(row[k]) === v) && neqs.every(([k, v]) => String(row[k]) !== v);
+    const ins = [...u.searchParams].filter(([, v]) => /^in\.\(.*\)$/.test(v)).map(([k, v]) => [k, v.slice(4, -1).split(',').map(x => x.replace(/^"|"$/g, ''))]);
+    const hit = row => eqs.every(([k, v]) => String(row[k]) === v) && ins.every(([k, v]) => !(k in row) || v.includes(String(row[k]))) && neqs.every(([k, v]) => String(row[k]) !== v);
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((T[table] || []).filter(hit)) });
   });
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
@@ -2598,12 +2599,12 @@ function part(n) {
   t = await open(browser, { path: LISTING, rows: SH() });
   p = t.page;
   check('showings: the card is there, counting this deal\'s dates only', [await card(p, '#showingsN'), await p.$$eval('#showingsCard .cal-row', e => e.length)], ['3', 3]);
-  check('showings: coming up first (soonest first), then past', await p.$$eval('#showingsCard .cal-sub', e => e.map(x => x.textContent)), ['Coming up', 'Past', 'Removed from the calendar']);
+  check('showings: coming up first (soonest first), then past', await p.$$eval('#showingsCard .cal-sub', e => e.map(x => x.textContent)), ['Coming up', 'Past', 'Dates no longer shown']);
   check('showings: the titles in that order, as written', await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent)), ['KC - Showing - next', 'Open house', 'GK: Showing - past [Elliman - John]']);
   check('showings: a canceled date says so; agents show as faces', [await card(p, '#showingsCard .cal-row.cancelled .chip.stale'), await p.$$eval('#showingsCard .cal-row', rows => [...rows[0].querySelectorAll('.face img')].map(x => x.alt))], ['Canceled', ['Katie Cook']]);
   check('showings: the calendar\'s note and the workspace line sit under their date; text is as typed',
     await p.$$eval('#showingsCard .cal-row:last-child .cal-fbt', e => e.map(x => x.textContent)), ['Liked it; thinks the price is high.', 'Buyer asked about the board package [helper]']);
-  check('showings: feedback on a date that left the calendar is under Removed from the calendar', await p.$$eval('#showingsGone .cal-fbt', e => e.map(x => x.textContent)), ['Feedback on a date that left the calendar [DE]']);
+  check('showings: feedback on a date that left the calendar is under Dates no longer shown', await p.$$eval('#showingsGone .cal-fbt', e => e.map(x => x.textContent)), ['Feedback on a date that left the calendar [DE]']);
   check('showings: the owner has an add box on every date but the cancelled one, and may remove another person\'s line', [await p.$$eval('#showingsCard [data-fbadd]', e => e.length), await p.$$eval('#showingsCard [data-rm]', e => e.length)], [2, 1]);
   await p.fill('#showingsCard .cal-row:first-child [data-fbtext]', 'Second showing booked');
   await p.click('#showingsCard .cal-row:first-child [data-fbadd]');
@@ -2616,7 +2617,7 @@ function part(n) {
   check('showings: nothing recorded and a person who can\'t add one: no card', await t.page.$('#showingsCard'), null);
   await t.ctx.close();
   t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { calendar_events: [] }) });
-  check('showings: feedback alone brings the card (everything under Removed from the calendar)', [await card(t.page, '#showingsN'), await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#showingsGone .cal-fbt', e => e.length)], ['0', 0, 2]);
+  check('showings: feedback alone brings the card (everything under Dates no longer shown)', [await card(t.page, '#showingsN'), await t.page.$$eval('#showingsCard .cal-row', e => e.length), await t.page.$$eval('#showingsGone .cal-fbt', e => e.length)], ['0', 0, 2]);
   await t.ctx.close();
   t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { calendar_events: [], showing_feedback: [] }) });
   check('showings: nothing recorded and a person who may add one: the card says so and offers it', [await card(t.page, '#showingsNone'), await card(t.page, '#shwAdd'), await t.page.$('#showingsWait')], ['No showings recorded yet.', 'Add a showing', null]);
@@ -2676,7 +2677,7 @@ function part(n) {
   check('showings: a calendar and a written one that day are one row, with both halves\' feedback', [await p.$$eval('#showingsCard .cal-row', e => e.length), (await p.$$eval('#showingsCard .cal-fbt', e => e.map(x => x.textContent))).sort(), await card(p, '[data-shrm]'), await p.$('#showingsGone')],
     [1, ['From the calendar half', 'From the written half'], 'Remove what was written here', null]);
   await p.click('[data-shrm]'); await p.click('[data-shrm]'); await settle(p);
-  check('showings: the row stays as the calendar\'s, and typed lines are never Removed from the calendar', [await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent)), await p.$('[data-shrm]'), await p.$('#showingsGone')], [['GK: Showing - past [Elliman - John]'], null, null]);
+  check('showings: the row stays as the calendar\'s, and typed lines are never Dates no longer shown', [await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent)), await p.$('[data-shrm]'), await p.$('#showingsGone')], [['GK: Showing - past [Elliman - John]'], null, null]);
   await t.ctx.close();
 
   // who may do what

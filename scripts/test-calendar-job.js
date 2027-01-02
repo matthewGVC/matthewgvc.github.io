@@ -643,6 +643,20 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     x = setup('never-series', weekly0()); await go(x, says(x.b, 'yes'), { ask: workAt(-1) });
     check('other work: a repeating meeting costs one question for all its dates', [titles(x), x.a.length, x.b.length], [[], 1, 0]);
 
+    /* a row people worked on is never taken off for being work no page can show */
+    for (const [name, seed, left] of [['linked', { property_id: 'pr1' }, 1], ['with-feedback', {}, 1], ['untouched', {}, 0]]) {
+      x = setup('kept-' + name, [mk('a', 'Budget review', 60)]); await go(x, says(x.b, 'yes'), { ask: async p => ({ work: 'yes', kind: 'listing_showing', cancelled: false, place: -1, agentInitials: '' }) });
+      Object.assign(x.d.T.calendar_events[0], seed); if (name === 'with-feedback') x.d.T.showing_feedback.push({ id: 'f1', event_key: x.d.T.calendar_events[0].event_key, text: 'Liked it' });
+      x.g.put('c-all', mk('a', 'Budget review, part two', 60, { updated: '2027-01-01T00:00:00Z' })); await go(x, says(x.b, 'yes'), { ask: workAt(-1) });
+      check('other work: a stored row, ' + name + ': read again, and kept only when worked on', [x.a.length, x.d.T.calendar_events.length], [1, left]);
+    }
+    /* the title rule: showing always, open house only at one of our places */
+    for (const [title, place, left] of [['KC - Showing', -1, 1], ['Kindergarten open house', -1, 0], ['Open house at 12 Test St', 0, 1]]) {
+      x = setup('title-' + title.replace(/\W+/g, '-'), [mk('a', title, 60, place ? {} : { location: '12 Test St' })]);
+      await go(x, says(x.b, 'unsure'), { ask: async p => ({ work: 'yes', kind: 'open_house', cancelled: false, place, agentInitials: '' }) });
+      check('second reader unsure: ' + title, titles(x).length, left);
+    }
+
     /* slow: hidden, still queued, only the second asked again, and it ends after three */
     x = setup('two-slow', [mk('a', 'Budget review', 60)]);
     const slow = new Error("Claude didn't answer in time");

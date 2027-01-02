@@ -10,7 +10,7 @@
 
    Showings come from the calendar and from what people write down here (typed_showings, 0047); assets/js/showings.js
    joins the two and says which wait for feedback. The coming ones come first, then the past ones. Feedback on an event
-   that has left the calendar sits under "Removed from the calendar".
+   that is no longer shown (left the calendar, or is no showing any more) sits under "Dates no longer shown".
    Who may add feedback (GVC_CAL.canAdd) may also write a showing down, so for them the card is there on an empty listing
    too. An archived listing takes no new showing. A development's unit takes them like any listing,
    without the update for the owner: its owner is the developer.
@@ -114,7 +114,7 @@
         (!list.length && !lost && !gone.length ? '<p class="soft" id="showingsNone">No showings recorded yet.</p>' : '') +
         (next.length ? '<h3 class="cal-sub">Coming up</h3>' + ul(next) : '') +
         (past.length ? '<h3 class="cal-sub">Past</h3>' + ul(past) : '') +
-        (gone.length ? '<h3 class="cal-sub">Removed from the calendar</h3><ul class="cal-fl" id="showingsGone">' + CAL.removedHtml(gone) + '</ul>' : '') + '</div>';
+        (gone.length ? '<h3 class="cal-sub">Dates no longer shown</h3><ul class="cal-fl" id="showingsGone">' + CAL.removedHtml(gone) + '</ul>' : '') + '</div>';
       if (kept && el('#shwForm')) { openForm(kept); msg(why); lock(half.busy); }
       [].slice.call(host.querySelectorAll('.cal-detail')).forEach(function (d) {
         var box = d.querySelector('[data-fbtext]'), was = half.boxes[d.getAttribute('data-ev')];

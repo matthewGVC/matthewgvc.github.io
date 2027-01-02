@@ -37,7 +37,7 @@
            when every top task is done. Milestones are skipped: a phase is work.
      GVC_DEVBUILD.sectionLabel('3. Construction') → 'Construction'
      GVC_DEVBUILD.csv(rows)  → the schedule rows as CSV text
-   Dates are 'YYYY-MM-DD'; today is the caller's local day.
+   Dates are 'YYYY-MM-DD'; today is the team's day, New York's (GVC_MARKETS.nyDay).
    ============================================================ */
 (function (root, factory) {
   var api = factory();

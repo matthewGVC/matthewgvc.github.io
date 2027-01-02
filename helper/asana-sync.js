@@ -54,9 +54,11 @@ const { applyRun } = require('./asana/apply.js');
 const { readPosts, applyPosts } = require('./asana/posts.js');
 const { replayFetch } = require('./asana/replay.js');
 
+const { nyDay } = require('../assets/js/markets.js');
+
 const REPO = path.join(__dirname, '..');
 
-function today() { return new Date().toISOString().slice(0, 10); }
+function today() { return nyDay(); }   // New York's, as the pages have it
 
 /* [{ label, kind, gid }] for every project the config names */
 function projectsOf(asanaCfg) {

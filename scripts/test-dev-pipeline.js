@@ -69,6 +69,8 @@ check('homes: one line or none says nothing', [D.homesWord([{ lot: '1' }]), D.ho
 /* sections */
 check('sectionKind', ['Imminent', 'DD/Approvals', 'Active', 'Pause', 'pause ', 'Closed', 'Graveyard', 'Something new', null].map(D.sectionKind),
   ['pipeline', 'pipeline', 'pipeline', 'paused', 'paused', 'archived', 'archived', 'pipeline', 'pipeline']);
+check('sectionKind: a section given a small rename in Asana is still that section; a word inside another isn\'t (s13)', ['✅ Closed', 'Closed 2027', 'Closed / Done', 'GRAVEYARD', 'Paused', 'On Pause', 'Active', 'Not closed yet', 'Enclosed'].map(D.sectionKind),
+  ['archived', 'archived', 'archived', 'archived', 'paused', 'paused', 'pipeline', 'pipeline', 'pipeline']);
 
 /* grouping */
 const dev = (id, market, status, extra) => Object.assign({ id, market, status, name: id }, extra || {});

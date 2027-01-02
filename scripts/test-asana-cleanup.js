@@ -350,7 +350,7 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
 
     const { unitsOf } = require('../helper/dev-overview.js');
     const lots = (slug, facts) => unitsOf({ slug, facts }, { houses: [{ id: 'a', side: 'list', stage: 'Prep' }], deRows: [] }), t = u => [u.total, u.left];
-    check('a two-home lot has two units, unless its facts say otherwise; one home counts as before', [t(lots('304-union-ln', {})), t(lots('304-union-ln', { units: 3 })), t(lots('619-bradley', {})), t(lots('casa-avenida', {}))], [[2, 2], [3, 3], [1, 1], [1, 1]]);
+    check('a two-home lot has two units, unless its facts say otherwise; one home counts as before; a building with no number typed has none', [t(lots('304-union-ln', {})), t(lots('304-union-ln', { units: 3 })), t(lots('619-bradley', {})), t(lots('casa-avenida', {}))], [[2, 2], [3, 3], [1, 1], [0, 0]]);
   }
   /* ================= 8. the steps Asana has open (D169) ================= */
   {

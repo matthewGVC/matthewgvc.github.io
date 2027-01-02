@@ -26,6 +26,8 @@ have a home on), one line each, newest first. The window is the same 7 days for 
 absent only when nothing changed. The rules are `assets/js/since.js` (`node scripts/test-since.js`): it reads only a change row's listing, time,
 field and source, never a price, a name or the row's note, and it makes no read of its own. A development's milestone and completion values are
 compared with what it holds now, never shown; a milestone filled in late, for a day over 30 days before, says nothing.
+"Late", "today" and how long ago go by the team's day, New York's, on every device and in the desktop app: `GVC_MARKETS.nyDay` is the one calculation, and `W.today` and
+`W.day` (`assets/js/workspace-data.js`) ask it. Never work a day out from the device's own clock (`scripts/test-ny-day.js`); only the time something synced or changed is on the reader's (`W.fmtWhen`).
 The first card, **Needs you**, has what is late, showings waiting for feedback, and "N listings to fix"; the count of errors is beside Errors in the menu.
 A home in a deal shows its closing on its row (`closingDate` in `assets/js/workspace-data.js`), never a listing date.
 

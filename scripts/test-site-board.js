@@ -58,6 +58,8 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
 
 (async () => {
   // ---------- pure ----------
+  const gone = S.house(Object.assign({}, LATE2, { gone: true }), TODAY);
+  check('its Asana project was deleted: nothing is late, what was ahead still is (P2-9)', [S.house(LATE2, TODAY).lateCount, gone.lateCount, gone.late.length, gone.next.map(x => x.name)], [1, 0, 0, ['Roof']]);
   const h = S.house(ONE, TODAY);
   check('late: 3, the least late first, the 30-day edge in, 31 days out', h.late.map(x => [x.name, x.daysLate]), [['Rough plumbing', 3], ['Footings poured', 16], ['Lath', 30]]);
   check('older: 2 beyond 30 days plus the 31st (3), unticked', [h.older.map(x => x.name), h.lateCount], [['Old punch item', 'Older two', 'Older three'], 6]);
@@ -120,7 +122,7 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
     page.on('pageerror', e => errs.push(String(e)));
     await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
     await page.route('**/rest/v1/**', r => {
-      const table = new URL(r.request().url()).pathname.split('/').pop();
+      const table = new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '');
       const body = x => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
       asked.push(table);
       if (opts.nobody && table !== 'site_board') return body(table === 'claim_member' ? null : []);

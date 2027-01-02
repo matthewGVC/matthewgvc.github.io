@@ -22,7 +22,7 @@ async function tab(browser, who) {
   page.on('pageerror', e => errors.push(e.message));
   const json = (r, body) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   await page.route('**/rest/v1/**', r => {
-    const u = new URL(r.request().url()), t = u.pathname.split('/').pop(), q = u.searchParams, me = jwt(as.who);
+    const u = new URL(r.request().url()), t = u.pathname.split('/').pop().replace(/_seen$/, ''), q = u.searchParams, me = jwt(as.who);
     if (r.request().headers().authorization !== 'Bearer ' + me) return r.fulfill({ status: 401, contentType: 'application/json', body: '{"message":"no"}' });
     if (t === 'members') return json(r, [PEOPLE[as.who]]);
     if (!T[t]) return json(r, []);

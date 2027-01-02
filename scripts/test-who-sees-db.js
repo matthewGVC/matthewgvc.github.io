@@ -666,7 +666,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
       await Promise.all([['katieu', ap.nyc], ['agentu', ap.live], ['sitem', ap.live], ['sitem2', ap.unit], ['team', ap.live], ['helper', ap.live], ['stranger', ap.live], ['anon', ap.live]].map(([w, o]) => claim(w, 'properties', o))), Array(8).fill('refused'));
     check('an ops manager with no state set claims nothing', await (async () => { await sup('update public.members set markets = null, market = null where user_id = $1', [id.opsnyc]); const r = await claim('opsnyc', 'properties', ap.nyc);
       await sup(`update public.members set markets = array['NYC'] where user_id = $1`, [id.opsnyc]); return r; })(), 'refused');
-    check('everyone on the team still reads the claims; a site lead and a stranger read none', [await n('katieu', 'match_claims') > 0, await n('jamesu', 'match_claims') > 0, await n('sitem', 'match_claims'), await n('stranger', 'match_claims')], [true, true, 0, 0]);
+    check('the office reads the claims; an agent (who has no Errors page), a site lead and a stranger read none', [await n('katieu', 'match_claims') > 0, await n('jamesu', 'match_claims') > 0, await n('sitem', 'match_claims'), await n('stranger', 'match_claims')], [false, true, 0, 0]);
     await drop();
     await sup(`delete from public.sync_state where kind = 'stage-write'`);
     await sup('delete from public.members where user_id = $1', [id.opsnyc]);

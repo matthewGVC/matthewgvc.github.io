@@ -17,7 +17,7 @@
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   function load(market, done) {
     var was = known[market];
-    if (was && (!was.data || was.busy || Date.now() - was.at < 60000)) return was.data;   // read again after a minute, so a form left open doesn't ask an old list
+    if (was && (!was.data || was.busy || Date.now() - was.at < 60000)) return was.data;   // read again after a minute, and ten seconds after one that failed, so a form left open doesn't ask an old list
     var mine = known[market] = { data: was ? was.data : null, busy: true, at: 0 }, whole = true, home = 'address:core->>address,unit:core->>unit,city:core->>city', m = '&market=eq.' + encodeURIComponent(market), end = '&limit=1000';
     // a thousand rows at a time, to the end
     var get = function (path, from) {
@@ -29,7 +29,7 @@
       get('dev_projects?select=id,slug,label,market,status,archived_at,facts' + m + '&order=id.asc' + end),
       get('dev_pipeline?select=asana_gid,name,state,dev_project_id,gone_at&state=eq.' + encodeURIComponent(market) + '&gone_at=is.null&dev_project_id=is.null&order=asana_gid.asc' + end),
       get('asana_tasks?select=gid,name,property_id,pitch_id,ignored,side:fields->>Deal%20Side,state:fields->>' + encodeURIComponent('📍 State') + ',rent:fields->>Sale%2FRent,section,completed_at&kind=eq.listing&ignored=is.false&property_id=is.null&order=gid.asc' + end)
-    ]).then(function (r) { mine.data = { props: r[0], pitches: r[1], devs: r[2], lines: r[3], tasks: r[4] }; mine.busy = false; mine.at = whole ? Date.now() : 0; done(); });
+    ]).then(function (r) { mine.data = { props: r[0], pitches: r[1], devs: r[2], lines: r[3], tasks: r[4] }; mine.busy = false; mine.at = Date.now() - (whole ? 0 : 50000); done(); });
     return mine.data;
   }
   function found(typed, market, o) {

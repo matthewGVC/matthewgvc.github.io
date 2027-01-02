@@ -210,7 +210,7 @@ const passes = async (name, o) => { const r = await go(o); check(name, [r.is, r.
   for (const market of ['NYC', 'NJ']) await refused('already a home: an old row that names no market (' + market + ')', S.taken, { market, p: { city: 'Oakton' }, props: [other({ market: null, city: 'Oakton' })] });
   for (const [typed, there] of [['PHA', 'Penthouse A'], ['PH', 'Penthouse'], ['TH', 'Townhouse'], ['Penthouse A', 'PHA']]) {
     await refused('a ' + there + ' here, ' + typed + ' typed', S.taken, { unit: typed, props: [other({ unit: there, name: '7 Made Up Rd - ' + there })] });
-    await refused('a ' + there + ' in Asana only, ' + typed + ' typed', S.taken, { unit: typed, tasks: [task('77', '7 Made Up Rd - ' + there, 'NYC')] });
+    await refused('a ' + there + ' in Asana only, ' + typed + ' typed', S.inAsana, { unit: typed, tasks: [task('77', '7 Made Up Rd - ' + there, 'NYC')] });
   }
   await passes('another penthouse is another home', { unit: 'PHB', props: [other({ unit: 'Penthouse A', name: '7 Made Up Rd - Penthouse A' })] });
   const won = o => ({ T: { pitches: [Object.assign({ id: 'q1', market: 'NYC', label: '7 Made Up - 2', address: '7 Made Up', unit: '2' }, o)] }, from: '7 Made Up - 2' });
@@ -236,9 +236,9 @@ const passes = async (name, o) => { const r = await go(o); check(name, [r.is, r.
   /* ---------- Asana itself ---------- */
   const many = (k, o) => Array.from({ length: k }, (_, i) => task('o' + i, (i + 20) + ' Other St', (o && o.market) || 'NYC'));
   for (const [name, o] of [['a live one', {}], ['a finished one in the Graveyard', { completed: true, section: 'Graveyard' }], ['a sold one', { section: 'Sold' }], ['a rental', { fields: { 'Sale/Rent': 'For Rent' } }]])
-    await refused('Asana has it: ' + name, S.taken, { tasks: [task('t600', '7 Made Up Rd - 2', 'NYC', o)] });
+    await refused('Asana has it: ' + name, S.inAsana, { tasks: [task('t600', '7 Made Up Rd - 2', 'NYC', o)] });
   {
-    const r = await refused('Asana has it past the first hundred', S.taken, { tasks: many(150).concat(task('t600', '7 Made Up Road - 2', 'NYC')) });
+    const r = await refused('Asana has it past the first hundred', S.inAsana, { tasks: many(150).concat(task('t600', '7 Made Up Road - 2', 'NYC')) });
     check('read page by page', r.a.calls.filter(c => c === 'GET /projects/P1/tasks').length, 2);
     await passes('a long project is read through, not refused', { tasks: many(250) });
   }
@@ -246,7 +246,7 @@ const passes = async (name, o) => { const r = await go(o); check(name, [r.is, r.
   await refused('a task with no Sale/Rent', S.unclear, { tasks: [task('t600', '7 Made Up Rd - 2', 'NYC', { fields: { 'Sale/Rent': null } })] });
   await refused('a buyer\'s task there', S.unclear, { tasks: [task('t600', '7 Made Up Rd - 2', 'NYC', { fields: { 'Deal Side': 'Buy Side' } })] });
   await refused('its unit unmarked', S.unclear, { tasks: [task('t600', '7 Made Up Rd 2', 'NYC')] });
-  await refused('a surer one on a later page wins over an unsure one', S.taken, { tasks: [task('t601', '7 Made Up Rd 2', 'NYC')].concat(many(120), task('t600', '7 Made Up Rd - 2', 'NYC')) });
+  await refused('a surer one on a later page wins over an unsure one', S.inAsana, { tasks: [task('t601', '7 Made Up Rd 2', 'NYC')].concat(many(120), task('t600', '7 Made Up Rd - 2', 'NYC')) });
   await passes('a [Duplicate] is passed by', { tasks: [task('t600', '7 Made Up Rd - 2, [Duplicate]', 'NYC')] });
   await passes('another unit in Asana', { tasks: [task('t600', '7 Made Up Rd - 3', 'NYC')] });
   await passes('another town in Asana (NJ)', { market: 'NJ', p: { city: 'Oakton' }, tasks: [task('t600', '7 Made Up Rd - 2', 'NJ', { fields: { [CITY]: 'Elmville' } })] });
@@ -331,7 +331,7 @@ const passes = async (name, o) => { const r = await go(o); check(name, [r.is, r.
     const first = { id: 'w1', property_id: 'me', task_gid: '500', field: 'name', value: { from: '9 Made Up Rd - 2', to: '7 Made Up Rd - 2', address: '7 Made Up Rd', unit: '2' }, status: 'waiting', asked_by: 'Sam', asked_at: ago(1) };
     const two = extra => ({ T: { asana_writes: [copy(first), Object.assign(copy(second), extra)] }, props: [home({ id: 'two', gid: '700', name: '11 Made Up Rd', address: '11 Made Up Rd' })], tasks: [task('700', '11 Made Up Rd', 'NYC')] });
     let r = await go(two({}));
-    check('two asking for the same address: the first goes, the second finds it taken', [r.T.asana_writes.map(w => [w.status, w.error || null]), r.a.puts.length], [[['done', null], ['failed', S.taken]], 1]);
+    check('two asking for the same address: the first goes, the second finds it taken', [r.T.asana_writes.map(w => [w.status, w.error || null]), r.a.puts.length], [[['done', null], ['failed', S.inAsana]], 1]);
     r = await go(two({ value: { from: '11 Made Up Rd', to: '13 Made Up Rd', address: '13 Made Up Rd', unit: '' } }));
     check('two different: both go, and both are counted', [r.T.asana_writes.map(w => w.status), r.a.puts.length, JSON.parse(fs.readFileSync(path.join(r.dir, 'name-write-count.json'), 'utf8')).n], [['done', 'done'], 2, 2]);
   }

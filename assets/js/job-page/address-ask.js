@@ -21,7 +21,7 @@
   var JP = global.GVC_JP = global.GVC_JP || {};
   var PHONE = '(max-width:640px)', FAST_MS = 2 * 60000, IDLE_MS = 900;
   var F = function () { return global.GVC_ADDRESS_FIX; };
-  var TELL = 'Asana may tell the people who follow this task.';
+  var TELL = 'Asana may tell the people who follow this task. If we already have a home at that address, nothing is changed and this page says so.';
   var PIECES = 'Its pieces keep the old address until they are made again.';
   var ELLIMAN = 'Elliman\'s page and our website keep the address Elliman has. If that is wrong too, change it on Elliman.';
   var UNREAD = 'We couldn\'t check for another deal on this home, so this can\'t be saved. Close this and try again.';

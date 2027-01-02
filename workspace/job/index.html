@@ -914,10 +914,11 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         state.budget = GVC_SEES.of(r[3]).budgets ? (r[6] || [])[0] || (r[12] || [])[0] || null : null;   // the database refuses anyone else; this keeps it off the owner's View as too
         state.doc = state.docs.filter(function (d) { return d && d.tool === 'showsheet'; })[0] || null;
         state.requests = r[7] || [];
-        state.houses = r[8] || [];
+        var seesDeal = GVC_SEES.of(r[3]).seesDeal;   // the database keeps our own purchases from an agent; this keeps them off the owner's View as too
+        state.houses = (r[8] || []).filter(seesDeal);
         state.unitsUnread = !r[8] || !r[9];   // either read failed: the Units card says so, never "none listed"
         state.lot = r[18] || null;
-        state.deals = r[13] || [];
+        state.deals = (r[13] || []).filter(seesDeal);
         // a unit made from Elliman is always a building's, so its own development needn't have been read
         state.deals.forEach(function (x) { x.goneSince = W.droppedOn(x, state.unitDev && x.dev_project_id === state.unitDev.id ? state.unitDev : x.stage_source === 'DE' && x.dev_project_id ? {} : null); });
         state.units = JP.units.of(r[9] || [], row);

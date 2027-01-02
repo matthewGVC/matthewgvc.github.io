@@ -132,6 +132,9 @@ async function nightsAfter() {
     const q = tmp(), Q = n => run(q, '2027-01-0' + n, fake({ piece_requests: n === 1 ? rows(10) : [] }), { tables: ['piece_requests'] });
     await Q(1);
     check('the request queue emptying is normal', (await Q(2)).flagged, []);
+    const w = tmp(), W = (n, k) => run(w, '2027-01-0' + n, fake({ piece_ask_presses: rows(k) }), { tables: ['piece_ask_presses'] });
+    await W(1, 40);
+    check('request presses over 30 days old going is normal, some or all of them', [(await W(2, 8)).flagged, (await W(3, 0)).flagged], [[], []]);
   }
   {
     const root = tmp(), ex = path.join(root, 'exports'), dest = path.join(root, 'My Drive', 'B'), home = keyHome();

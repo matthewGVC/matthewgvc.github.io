@@ -762,7 +762,7 @@
     if (M.driveFailed) return 'Matt\'s computer couldn\'t read the ' + NOUN + '\'s folder.';
     if (M.loading || M.reading) return 'The ' + NOUN + '\'s folder was still being read.';
     var miss = A.missing ? A.missing(M.failed || []) : (M.failed || [])[0];
-    if (miss) return 'Drive hasn\'t downloaded ' + miss.split('/').pop() + ' on Matt\'s desktop yet. Open the folder in File Explorer once, then ask again.';
+    if (miss) return 'Drive hasn\'t downloaded ' + miss.split('/').pop() + ' on Matt\'s desktop yet. Once its folder has been opened in File Explorer there, it can be made again.';
     return A.notReady ? A.notReady() : null;
   }
   M.buildPayload = function () {

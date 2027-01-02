@@ -21,12 +21,11 @@ begin
   if not found or public.may_read_deal_market(v_p.market) is not true or public.member_role() = 'helper' then return null; end if;
   select max(c.at) into v_since from public.changes c
    where c.property_id = p_property and c.field = 'stage' and (c.new_value in ('"Pitch"'::jsonb, '"Prep"'::jsonb, '"Live"'::jsonb, '"Off market"'::jsonb)
-     -- a step back to Accepted offer, unless the stage it left was entered within the two hours before: a wrong move put right
+     -- a step back to Accepted offer, unless the stage it left was entered within the two hours before, or entered again within the two after: a wrong move
+     -- put right. One that went back to Active or further always ends the deal here: no price is better than the last deal's
      or (c.new_value = '"Accepted offer"'::jsonb and c.old_value in ('"In contract"'::jsonb, '"Sold"'::jsonb) and not exists (select 1 from public.changes e
-       where e.property_id = p_property and e.field = 'stage' and e.new_value = c.old_value and e.at < c.at and e.at >= c.at - interval '2 hours')))
-     -- nor any of these when the listing went straight back, within two hours, to the deal stage it had left: a wrong move put right as well
-     and not exists (select 1 from public.changes b where b.property_id = p_property and b.field = 'stage' and b.new_value = c.old_value and b.at > c.at and b.at <= c.at + interval '2 hours'
-       and b.new_value in ('"Accepted offer"'::jsonb, '"In contract"'::jsonb, '"Sold"'::jsonb));
+       where e.property_id = p_property and e.field = 'stage' and e.new_value = c.old_value and e.at < c.at and e.at >= c.at - interval '2 hours')
+       and not exists (select 1 from public.changes b where b.property_id = p_property and b.field = 'stage' and b.new_value = c.old_value and b.at > c.at and b.at <= c.at + interval '2 hours')));
   -- the deal fell through and a new offer was taken between two reads of Asana: no stage in between was ever seen, but the offer's day is the new one's
   v_ao := v_p.asana -> 'fields' ->> '🗓️ AO Date';
   if v_ao ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' and v_ao <= to_char(now() at time zone 'America/New_York', 'YYYY-MM-DD') then

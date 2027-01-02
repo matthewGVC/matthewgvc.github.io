@@ -236,7 +236,7 @@
     function read() {
       var typedRead = P.call('/rest/v1/typed_showings?select=' + TYPED_COLS + '&property_id=eq.' + id + '&order=shown_on.desc&limit=500').catch(function () { return null; });
       return Promise.all([
-        P.call('/rest/v1/calendar_events?select=' + COLS + '&property_id=eq.' + id + '&order=starts_at.asc&limit=500'),
+        P.call('/rest/v1/calendar_events?select=' + COLS + '&property_id=eq.' + id + '&kind=in.(' + CAL.SHOWN + ')&order=starts_at.asc&limit=500'),
         // read here and not through GVC_CAL.loadFeedback, which turns a failed read into an empty list
         P.call('/rest/v1/showing_feedback?select=' + FB_COLS + '&property_id=eq.' + id + '&order=created_at.desc&limit=2000').catch(function () { return null; }),
         typedRead

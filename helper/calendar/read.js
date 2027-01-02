@@ -71,7 +71,7 @@ const REAL_TYPES = ['default', 'fromGmail'];
 const isRealEvent = e => !e.eventType || REAL_TYPES.indexOf(e.eventType) !== -1;
 /* The sync between calendars copies those status blocks as ordinary events ("Elliman NJ (Office)", every day), and
    people block time with a title that says nothing ("KC - Busy", "[Placeholder Item]"). Neither is an event anyone can use:
-   they are not queued, so they cost no question, never reach Matt's list and never reach the page. */
+   they are not queued, so they cost no question and never reach the page. */
 const STATUS_TITLE = /^(?:[A-Z]{2,3}\s*[-:\u2013]\s*)?(?:elliman \w+ \(office\)|home|busy|hold|test|\[?placeholder(?: item)?\]?)$/i;
 /* one person's own coaching ("A and B Coaching Call") is theirs, not the team's; a team session stays */
 const OWN_COACHING = /\bcoaching\s+(?:call|session|zoom|meeting)\b/i;

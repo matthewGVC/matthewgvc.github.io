@@ -508,14 +508,14 @@ body.ws.ws-site{padding-left:0;padding-bottom:0}
 .cal-dh.today .cal-dow{color:var(--gvc-text)}
 .cal-dh.today .cal-dom{background:var(--gvc-text);color:var(--gvc-card);border-radius:12px;padding:6px 10px;text-align:center;margin:2px 0}
 .cal-eh{font-size:18px;margin:24px 0 12px}
-/* the page's two parts: showings and open houses, then meetings one tap below */
+/* the list's heading, and a part that folds (how to write a showing) */
 .cal-ph{font:400 19px/1.3 var(--gvc-font-display);color:var(--gvc-text);margin:0 0 12px}
-.cal-meet{margin-top:20px;border-top:1px solid var(--rule)}
-.cal-meet > summary{display:flex;align-items:center;gap:8px;min-height:48px;padding:12px 0;cursor:pointer;list-style:none}
-.cal-meet > summary::-webkit-details-marker{display:none}
-.cal-meet > summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--gvc-text-2);border-bottom:2px solid var(--gvc-text-2);transform:rotate(45deg);transition:transform .15s}
-.cal-meet[open] > summary::after{transform:rotate(-135deg)}
-.cal-meet > summary .cal-ph{margin:0}
+.cal-fold{margin-top:20px;border-top:1px solid var(--rule)}
+.cal-fold > summary{display:flex;align-items:center;gap:8px;min-height:48px;padding:12px 0;cursor:pointer;list-style:none}
+.cal-fold > summary::-webkit-details-marker{display:none}
+.cal-fold > summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--gvc-text-2);border-bottom:2px solid var(--gvc-text-2);transform:rotate(45deg);transition:transform .15s}
+.cal-fold[open] > summary::after{transform:rotate(-135deg)}
+.cal-fold > summary .cal-ph{margin:0}
 .cal-how #showHow{padding:0 0 12px;font-size:14px;line-height:1.45}
 .cal-how-ex{display:flex;flex-wrap:wrap;gap:2px 12px;margin:0 0 8px;overflow-wrap:anywhere}
 .cal-how-r{margin:12px 0 0;padding-left:18px;display:grid;gap:6px}
@@ -560,7 +560,7 @@ span.cal-place{color:var(--gvc-text-2)}
 .cal-msg{font-size:13px;color:var(--danger);margin:0}
 .cal-msg:empty{display:none}
 .cal-empty{padding:32px 16px}
-@media (min-width:721px){ .cal-empty{justify-items:start;text-align:left;padding:8px 0} .cal-meet + .cal-earlier{margin-top:0;padding-top:12px} }
+@media (min-width:721px){ .cal-empty{justify-items:start;text-align:left;padding:8px 0} .cal-fold + .cal-earlier{margin-top:0;padding-top:12px} }
 .cal-sub{font:800 12px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted);margin:16px 0 4px}
 #showingsHost:empty{display:none}
 #showingsCard .cal-list .cal-main{grid-template-columns:minmax(0,1fr) auto}

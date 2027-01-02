@@ -91,8 +91,8 @@ function scopedRows() {
   rows.dev_projects = [{ id: 'dv3', slug: 'one-house', label: 'One House', market: 'NYC', milestones: {}, folder_state: 'unlinked', house_listing_id: 'q8' }, { id: 'dv4', slug: 'fl-one-house', label: 'FL One House', market: 'FL', milestones: {}, folder_state: 'unlinked', house_listing_id: 'q9' }, { id: 'dv1', slug: 'fl-tower', label: 'FL Tower', market: 'FL', milestones: {}, folder_state: 'unlinked' }, { id: 'dv2', slug: 'ny-tower', label: 'NY Tower', market: 'NYC', milestones: {}, folder_state: 'unlinked' }];
   rows.calendar_events = [
     ev('s1', 1, { property_id: 'q1' }), ev('s2', 2, { property_id: 'q2', market: 'NJ' }), ev('s3', 3, { property_id: 'q3' }), ev('s4', 4, { property_id: 'q4', market: 'FL' }),
-    ev('s5', 5, { property_id: 'q6' }), ev('s6', 6, { kind: 'other_work' }), ev('s7', 7, { kind: 'other_work', market: 'NJ' }), ev('s9', 8, { property_id: 'ghost' }),
-    ev('s10', 9, { kind: 'other_work', market: 'FL' }), ev('s11', 10, { property_id: 'q7' }), ev('s12', 11, { property_id: 'q8', kind: 'open_house' }), ev('s13', 12, { property_id: 'q9', kind: 'open_house', market: 'FL' })
+    ev('s5', 5, { property_id: 'q6' }), ev('s6', 6, { kind: 'buyer_showing' }), ev('s7', 7, { kind: 'buyer_showing', market: 'NJ' }), ev('s9', 8, { property_id: 'ghost' }),
+    ev('s10', 9, { kind: 'buyer_showing', market: 'FL' }), ev('s14', 9, { kind: 'other_work', property_id: 'q1' }), ev('s11', 10, { property_id: 'q7' }), ev('s12', 11, { property_id: 'q8', kind: 'open_house' }), ev('s13', 12, { property_id: 'q9', kind: 'open_house', market: 'FL' })
   ];
   rows.showing_feedback = [
     { id: 'sf1', event_key: 's1', property_id: 'q1', text: 'On a live deal', by_initials: 'KC', by_user: 'x', created_at: iso(NOW - 3600e3) },
@@ -173,9 +173,8 @@ async function open(browser, opts) {
     if (p === '/health') return r.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify({ ok: true, paired: opts.paired !== false }) });
     helperCalls.push({ path: p, body: JSON.parse(req.postData() || '{}') });
     if (p === '/calendar/review') {
-      if (opts.reviewDenied) return r.fulfill({ status: 403, contentType: 'application/json', headers: CORS, body: JSON.stringify({ error: 'Only the owner sees the calendar review list.' }) });
-      return r.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify({ ok: true,
-        items: [{ key: 'u-1', title: 'Lunch with <b>Sam</b> [DE]', start: et(2, 12, 0), location: 'Corner cafe', copies: [] }], calendars: ['NYC - Casey'] }) });
+      if (opts.reviewDenied) return r.fulfill({ status: 403, contentType: 'application/json', headers: CORS, body: JSON.stringify({ error: 'Only the owner sees the new calendars.' }) });
+      return r.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify({ ok: true, calendars: opts.calendars || ['NYC - Casey', 'NJ - <b>Lee</b>'] }) });
     }
     if (opts.answerFails) return r.fulfill({ status: 500, contentType: 'application/json', headers: CORS, body: JSON.stringify({ error: 'The answer could not be saved.' }) });
     r.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify({ ok: true }) });
@@ -186,26 +185,27 @@ async function open(browser, opts) {
   return { page, errors, adds, removes, helperCalls, ctx, T };
 }
 
+const T0 = t => t.T.__asked.filter(a => a[0] === 'calendar_events' && /starts_at=/.test(a[4])).map(a => a[4]);
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
-const titles = page => page.$$eval('.cal-row .cal-ttl', els => els.map(e => e.textContent));   // the page's order: showings and open houses, then Meetings, then Earlier
+const titles = page => page.$$eval('.cal-row .cal-ttl', els => els.map(e => e.textContent));   // the page's order: what is ahead, then Earlier
 const inDays = page => page.$$eval('#days .cal-ttl', els => els.map(e => e.textContent));
-const inMeet = page => page.$$eval('#meetDays .cal-ttl', els => els.map(e => e.textContent));
 /* the page draws today to the end of next week (7 to 13 days, by weekday); press "Show two more weeks" until nothing later is left */
 const pressLater = async (page, max) => { for (let i = 0; i < (max || 8) && await page.$eval('#later', e => !e.hidden); i++) await page.click('#later'); };
 const mk = (key, day, o) => Object.assign({ id: 'id-' + key, event_key: key, title: key, location: null, starts_at: et(day, 10, 0), ends_at: null, all_day: false, kind: 'listing_showing',
   cancelled: false, market: 'NYC', agent_ids: [], place_id: null, property_id: null, notes_feedback: [], changed_at: iso(NOW) }, o);
 const rowsWith = events => Object.assign(rowsFor(), { calendar_events: events, showing_feedback: [] });
-/* made-up dates for the two parts: showings and open houses, Meetings (with locations of every kind), cancelled dates, and dates later than next week */
+/* made-up dates: showings and open houses (with locations of every kind), other work that is never drawn, cancelled dates, and dates later than next week */
 function richRows() {
   return rowsWith([
     mk('r1', 1, { title: 'R1 showing', agent_ids: ['katie-cook'], location: '100 Example, 4A' }),
     mk('r2', 1, { title: 'R2 buyer showing', kind: 'buyer_showing', starts_at: et(1, 15, 0), agent_ids: ['john-gasdaska'], location: 'https://us02web.zoom.us/j/12345?pwd=x' }),
     mk('r3', 2, { title: 'R3 open house', kind: 'open_house', agent_ids: ['katie-cook', 'john-gasdaska'] }),
     mk('r4', 5, { title: 'R4 showing', agent_ids: ['karl-brisard'] }),
-    mk('m1', 1, { title: 'M1 team call', kind: 'other_work', starts_at: et(1, 9, 0), agent_ids: ['katie-cook'], location: 'https://meet.google.com/abc-defg-hij' }),
-    mk('m2', 2, { title: 'M2 photographer', kind: 'other_work', agent_ids: ['john-gasdaska'], location: '<img src=x onerror="window.__xss=2"> lobby' }),
-    mk('m3', 3, { title: 'M3 broker call', kind: 'other_work', location: 'javascript:alert(1)' }),
-    mk('m4', 4, { title: 'M4 vendor', kind: 'other_work', location: 'https://x.example/"><svg/onload=window.__xss=3>' }),
+    mk('m1', 1, { title: 'M1 team call', kind: 'other_work', starts_at: et(1, 8, 0), agent_ids: ['james-huber'] }),
+    mk('h1', 1, { title: 'H1 online showing', starts_at: et(1, 9, 0), agent_ids: ['katie-cook'], location: 'https://meet.google.com/abc-defg-hij' }),
+    mk('h2', 2, { title: 'H2 showing', starts_at: et(2, 11, 0), agent_ids: ['john-gasdaska'], location: '<img src=x onerror="window.__xss=2"> lobby' }),
+    mk('h3', 3, { title: 'H3 showing', location: 'javascript:alert(1)' }),
+    mk('h4', 4, { title: 'H4 buyer showing', kind: 'buyer_showing', location: 'https://x.example/"><svg/onload=window.__xss=3>' }),
     mk('c1', 3, { title: 'C1 cancelled showing', cancelled: true, agent_ids: ['james-huber'] }),
     mk('c2', 4, { title: 'C2 cancelled meeting', kind: 'other_work', cancelled: true, agent_ids: ['james-huber'] }),
     mk('c3', -3, { title: 'C3 cancelled earlier', cancelled: true, agent_ids: ['james-huber'] }),
@@ -273,13 +273,12 @@ function part(n) {
 
   // filters
   check('the Type buttons are gone', await p.$$eval('#kind', e => e.length), 0);
-  check('NYC: no meetings in view, so Meetings is hidden; nothing later, so there is no Show two more weeks',
-    await p.evaluate(() => [document.getElementById('meetBox').hidden, document.getElementById('later').hidden]), [true, true]);
+  check('NYC: nothing later, so there is no Show two more weeks', await p.$eval('#later', e => e.hidden), true);
   check('NYC: the lead counts showings and open houses only', await text(p, '#lead'), 'None today, 4 showings and open houses this week.');
   await p.click('#mkt button[data-v=""]');
-  check('All tab adds the NJ meeting, which sits in Meetings after the showings and open houses', await titles(p),
-    ['JG - Showing Client: Smith', 'KC - Showing - 100 Example St 4A [Elliman - John]', 'Open house - 100 Example St', 'Hostile <img src=x onerror="window.__xss=1"> title', 'Photographer at 5 Shore Rd']);
-  check('Meetings holds the NJ meeting, and counts it', [await inMeet(p), await text(p, '#meetN')], [['Photographer at 5 Shore Rd'], '(1)']);
+  check('All: the photographer at the NJ home is not drawn: showings and open houses, nothing else (Matt, 2027-01-02)', await titles(p),
+    ['JG - Showing Client: Smith', 'KC - Showing - 100 Example St 4A [Elliman - John]', 'Open house - 100 Example St', 'Hostile <img src=x onerror="window.__xss=1"> title']);
+  check('and it is never asked for: every read of the dates names the three kinds', T0(t).length > 0 && T0(t).every(s => /kind=in\.\(listing_showing,buyer_showing,open_house\)/.test(decodeURIComponent(s))), true);
   check('a cancelled date is not drawn at all: no row, no Cancelled chip', [await p.$$eval('.cal-row[data-key="k3"]', e => e.length), await p.$$eval('.chip.stale', e => e.length)], [0, 0]);
   check('the agent list holds only people with a date that stands, by name (a cancelled date\'s agent is left out)', await p.$$eval('#agent option', os => os.map(o => o.textContent)),
     ['All agents', 'John Gasdaska', 'Katie Cook']);
@@ -288,7 +287,6 @@ function part(n) {
   await p.selectOption('#agent', '');
   await p.click('#mkt button[data-v="FL"]');
   check('nothing in a view: the plain empty line', await text(p, '#days'), 'No showings or open houses through next week.');
-  check('nothing in a view: Meetings is hidden', await p.$eval('#meetBox', e => e.hidden), true);
   await p.click('#mkt button[data-v="NYC"]');
 
   // earlier
@@ -332,14 +330,14 @@ function part(n) {
     [true, ['Feedback on a removed date [DE - John]'], true]);
   check('lines past 90 days, and ones kept with their deal, are not in it', await text(p, '#removedCard'), 'Removed from the calendarFeedback on dates that are no longer on the calendar, from the last 90 days. Feedback on a removed date [DE - John]JG · ' + saidDay(NOW - 5 * DAY));
 
-  // Matt's list
-  check('owner on a paired computer: the review link counts the events and the new calendars', await text(p, '#reviewBtn'), '2 calendar events to check');
+  // a calendar the desktop app doesn't know yet
+  check('owner on a paired computer: the button counts the new calendars', await text(p, '#reviewBtn'), '2 new calendars to check');
   check('the helper was asked with the page\'s sign-in token, and only it', t.helperCalls, [{ path: '/calendar/review', body: { token: 't' } }]);
   check('accessToken() hands back the session\'s token', await p.evaluate(() => GVC_PROPS.accessToken()), 't');
   await p.click('#reviewBtn');
-  check('the list: the title as written (inert), its calendar, and the buttons',
-    [await text(p, '#reviewList li:nth-child(1) .cal-ttl'), await p.$$eval('#reviewList [data-rv]', e => e.map(b => b.textContent)), await p.$$eval('#reviewList b', e => e.length)],
-    ['Lunch with <b>Sam</b> [Elliman]', ['Work', 'Personal', 'Read', 'Skip'], 0]);
+  check('the list: each name as written (inert), with Read and Skip, and no event to sort as work or personal',
+    [await p.$$eval('#reviewList small', e => e.map(x => x.textContent)), await p.$$eval('#reviewList [data-rv]', e => e.map(b => b.textContent)), await p.$$eval('#reviewList b', e => e.length)],
+    [['NYC - Casey', 'NJ - <b>Lee</b>'], ['Read', 'Skip', 'Read', 'Skip'], 0]);
   if (process.env.SHOT) {
     await p.click('.cal-row[data-key="k1"] .cal-t');
     await p.evaluate(() => window.scrollTo(0, 0));
@@ -349,10 +347,10 @@ function part(n) {
     await p.screenshot({ path: f, fullPage: true });
     console.log('screenshot: ' + f);
   }
-  await p.click('#reviewList [data-rv="personal"]');
+  await p.click('#reviewList li:nth-child(2) [data-rv="skip"]');
   await p.waitForTimeout(300);
-  check('Personal sends the answer with the token', t.helperCalls[1], { path: '/calendar/review/answer', body: { token: 't', key: 'u-1', work: false } });
-  check('the count goes down', await text(p, '#reviewBtn'), '1 calendar event to check');
+  check('Skip sends the calendar\'s name with the token', t.helperCalls[1], { path: '/calendar/review/answer', body: { token: 't', calendar: 'NJ - <b>Lee</b>', read: false } });
+  check('the count goes down', await text(p, '#reviewBtn'), '1 new calendar to check');
   await p.click('#reviewList [data-rv="read"]');
   await p.waitForTimeout(300);
   check('Read sends the calendar\'s name', t.helperCalls[2], { path: '/calendar/review/answer', body: { token: 't', calendar: 'NYC - Casey', read: true } });
@@ -433,7 +431,7 @@ function part(n) {
   {
     const many = rowsFor(), base = many.calendar_events[0];
     for (let i = 0; i < 3000; i++) many.calendar_events.push(Object.assign({}, base, { id: 'm' + i, event_key: 'm' + i, title: 'Many ' + i, property_id: i % 3 ? 'p1' : null, agent_ids: i % 2 ? ['katie-cook', 'john-gasdaska'] : ['james-huber'],
-      kind: ['listing_showing', 'buyer_showing', 'open_house', 'other_work'][i % 4], notes_feedback: [], starts_at: iso(NOW + DAY + i * 1.5e6) }));
+      kind: ['listing_showing', 'buyer_showing', 'open_house'][i % 3], notes_feedback: [], starts_at: iso(NOW + DAY + i * 1.5e6) }));
     for (let i = 0; i < 600; i++) many.showing_feedback.push({ id: 'mf' + i, event_key: 'm' + (i * 5), property_id: 'p1', text: 'line ' + i, by_initials: 'KC', by_user: 'x', created_at: iso(NOW - i * 6e4) });
     t = await open(browser, { members: OWNER, rows: many });
     p = t.page;
@@ -472,9 +470,12 @@ function part(n) {
   t = await open(browser, { members: OWNER, reviewDenied: true });
   check('owner, helper refuses (403): no link', await t.page.$eval('#reviewBtn', e => e.hidden), true);
   await t.ctx.close();
+  t = await open(browser, { members: OWNER, calendars: [] });
+  check('owner, no new calendar: no button', [await t.page.$eval('#reviewBtn', e => e.hidden), t.helperCalls.length], [true, 1]);
+  await t.ctx.close();
   t = await open(browser, { members: OWNER, answerFails: true });
   await t.page.click('#reviewBtn');
-  await t.page.click('#reviewList [data-rv="work"]');
+  await t.page.click('#reviewList [data-rv="read"]');
   await t.page.waitForTimeout(300);
   check('a failed answer says so and keeps the item', [await text(t.page, '#reviewMsg'), await t.page.$$eval('#reviewList [data-rv]', e => e.length)], ['The answer could not be saved.', 4]);
   await t.ctx.close();
@@ -492,11 +493,11 @@ function part(n) {
     return r;
   };
   s = await scoped(OWNER, '');
-  check('owner, All: every state, closed deals too; an event tied to a deal that is not found is hidden', s.titles, ['s1', 's2', 's3', 's4', 's5', 's11', 's12', 's13', 's6', 's7', 's10']);   // showings and open houses, then Meetings (s6, s7, s10)
+  check('owner, All: every state, closed deals too; an event tied to a deal that is not found is hidden, and so is a live deal\'s meeting', s.titles, ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's10', 's11', 's12', 's13']);   // s14: other work
   check('owner: the market buttons are All, NYC, NJ, FL; the removed-date feedback shows', [s.tabs.map(x => x[0]), s.removed], [['All', 'NYC', 'NJ', 'FL'], false]);
   await s.ctx.close();
   s = await scoped(as('admin'), '');
-  check('admin: the same as the owner', s.titles, ['s1', 's2', 's3', 's4', 's5', 's11', 's12', 's13', 's6', 's7', 's10']);
+  check('admin: the same as the owner', s.titles, ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's10', 's11', 's12', 's13']);
   await s.ctx.close();
   /* admin and marketing open on All, not on the market of their member row; the owner opens on his own */
   for (const role of ['admin', 'marketing']) {
@@ -509,18 +510,18 @@ function part(n) {
   await s.ctx.close();
   s = await scoped(as('team'));
   check('agent (NYC): only NYC events on live deals, plus the New York development unit; not the sold deal, not the Florida development\'s unit, no other state',
-    s.titles, ['s1', 's5', 's12', 's6']);   // s12: the one-house development's house, in scope as the development; s11 (no stage) hidden
-  check('agent: no market buttons (one state), none drawn; no removed-date section; feedback only on events that show', [s.tabs, s.mktHidden + ':' + s.mktDisplay, s.removed, s.counts], [[], 'true:none', true, ['s1:1', 's5:0', 's12:0', 's6:0']]);   // the computed display too: .seg sets display
+    s.titles, ['s1', 's5', 's6', 's12']);   // s12: the one-house development's house, in scope as the development; s11 (no stage) hidden
+  check('agent: no market buttons (one state), none drawn; no removed-date section; feedback only on events that show', [s.tabs, s.mktHidden + ':' + s.mktDisplay, s.removed, s.counts], [[], 'true:none', true, ['s1:1', 's5:0', 's6:0', 's12:0']]);   // the computed display too: .seg sets display
   await s.ctx.close();
   s = await scoped(as('ops'));
-  check('ops (NYC): the state\'s events, the sold deal\'s too; no development unit of another state', s.titles, ['s1', 's3', 's5', 's12', 's6']);
-  check('ops (NYC): no market buttons, no removed-date section, the sold deal\'s feedback shows', [s.tabs, s.mktHidden + ':' + s.mktDisplay, s.removed, s.counts], [[], 'true:none', true, ['s1:1', 's3:1', 's5:0', 's12:0', 's6:0']]);
+  check('ops (NYC): the state\'s events, the sold deal\'s too; no development unit of another state', s.titles, ['s1', 's3', 's5', 's6', 's12']);
+  check('ops (NYC): no market buttons, no removed-date section, the sold deal\'s feedback shows', [s.tabs, s.mktHidden + ':' + s.mktDisplay, s.removed, s.counts], [[], 'true:none', true, ['s1:1', 's3:1', 's5:0', 's6:0', 's12:0']]);
   await s.ctx.close();
   s = await scoped(JAMES);
-  check('James (NJ and FL): both states, including the Florida development\'s unit; no NYC', s.titles, ['s2', 's4', 's13', 's7', 's10']);
+  check('James (NJ and FL): both states, including the Florida development\'s unit; no NYC', s.titles, ['s2', 's4', 's7', 's10', 's13']);
   check('James: the buttons are Both, NJ, FL and he opens on Both; no removed-date section', [s.tabs, s.removed], [[['Both', 'true'], ['NJ', 'false'], ['FL', 'false']], true]);
   await s.page.click('#mkt button[data-v="FL"]');
-  check('James: the FL button shows Florida alone', await titles(s.page), ['s4', 's13', 's10']);
+  check('James: the FL button shows Florida alone', await titles(s.page), ['s4', 's10', 's13']);
   await s.ctx.close();
   /* a one-house development's house is the development's unit: its open house shows only where the house's own state is the person's (s13: Florida) */
   s = await scoped([{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }]);
@@ -532,7 +533,7 @@ function part(n) {
     await s.ctx.close();
   }
   s = await scoped(as('shared'));
-  check('shared sign-in: every state, live deals only (not the sold one)', s.titles, ['s1', 's2', 's4', 's5', 's12', 's13', 's6', 's7', 's10']);
+  check('shared sign-in: every state, live deals only (not the sold one)', s.titles, ['s1', 's2', 's4', 's5', 's6', 's7', 's10', 's12', 's13']);
   check('shared: no market buttons; the removed-date feedback shows (every-state view)', [s.tabs, s.mktHidden + ':' + s.mktDisplay, s.removed], [[], 'true:none', false]);
   await s.page.click('.cal-row[data-key="s1"] .cal-t');
   check('shared: an opened row has its feedback but no add box', [await s.page.$$eval('.cal-row[data-key="s1"] .cal-fbt', e => e.map(x => x.textContent)), await s.page.$$eval('[data-fbadd]', e => e.length)], [['On a live deal'], 0]);
@@ -581,69 +582,55 @@ function part(n) {
   await t.ctx.close();
   }
 
-  /* ---------- the page's two parts: showings and open houses, then Meetings ---------- */
+  /* ---------- the list: showings and open houses, nothing else ---------- */
   if (part(8)) {
   {
     t = await open(browser, { members: OWNER, rows: richRows() });
     p = t.page;
-    check('the board runs in order: its heading, the showings and open houses, Show two more weeks, Meetings, Earlier, how to write a showing',
-      await p.$$eval('#calBoard > *', els => els.flatMap(e => e.matches('.cal-end') ? [...e.children].map(x => x.id) : [e.id])), ['shows-h', 'days', 'later', 'meetBox', 'earlierBox', 'howBox']);
-    check('the first part\'s heading', await text(p, '#shows-h'), 'Showings and open houses');
-    check('the first part holds only showings, buyer-side showings and open houses, day by day', await inDays(p), ['R1 showing', 'R2 buyer showing', 'R3 open house', 'R4 showing']);
-    check('rows in the first part keep their kind chip', await p.$$eval('#days .chip.made', els => els.map(e => e.textContent)), ['Showing', 'Buyer-side showing', 'Open house', 'Showing']);
-    check('Meetings holds the other work dates, soonest first', await inMeet(p), ['M1 team call', 'M2 photographer', 'M3 broker call', 'M4 vendor']);
-    check('Meetings is a details section, closed to begin with, whose summary says Meetings and how many',
-      await p.$eval('#meetBox', e => [e.tagName, e.open, e.querySelector(':scope > summary').textContent.replace(/\s+/g, ' ').trim()]), ['DETAILS', false, 'Meetings (4)']);
-    check('the count sits in #meetN as (4)', await text(p, '#meetN'), '(4)');
-    check('closed Meetings shows no rows', await p.isVisible('#meetDays'), false);
-    await p.click('#meetBox > summary');
-    check('a click on Meetings opens it and shows the rows', [await p.$eval('#meetBox', e => e.open), await p.isVisible('#meetDays'), await p.isVisible('.cal-row[data-key="m1"]')], [true, true, true]);
-    check('rows in Meetings carry no kind chip and no "Other work" label', [await p.$$eval('#meetDays .chip', e => e.length), /other work/i.test(await text(p, '#meetDays'))], [0, false]);
-    await p.click('.cal-row[data-key="m1"] .cal-t');
-    check('a meeting row opens to its feedback box like any other', [await p.$$eval('.cal-row[data-key="m1"] [data-fbadd]', e => e.length), await p.isVisible('.cal-row[data-key="m1"] .cal-more')], [1, true]);
-    await p.click('#meetBox > summary');
-    check('a second click closes Meetings again', await p.$eval('#meetBox', e => e.open), false);
-    await p.click('#meetBox > summary');
+    check('the board runs in order: its heading, the showings and open houses, Show two more weeks, Earlier, how to write a showing',
+      await p.$$eval('#calBoard > *', els => els.flatMap(e => e.matches('.cal-end') ? [...e.children].map(x => x.id) : [e.id])), ['shows-h', 'days', 'later', 'earlierBox', 'howBox']);
+    check('the heading', await text(p, '#shows-h'), 'Showings and open houses');
+    const ALL = ['H1 online showing', 'R1 showing', 'R2 buyer showing', 'R3 open house', 'H2 showing', 'H3 showing', 'H4 buyer showing', 'R4 showing'];
+    check('only showings, buyer-side showings and open houses, day by day; the team call is nowhere on the page', [await inDays(p), /M1|meeting/i.test(await text(p, '#board'))], [ALL, false]);
+    check('each row has its kind chip', await p.$$eval('#days .chip.made', els => els.map(e => e.textContent)), ['Showing', 'Showing', 'Buyer-side showing', 'Open house', 'Showing', 'Showing', 'Buyer-side showing', 'Showing']);
 
     // cancelled dates
-    check('a cancelled date is drawn nowhere: not in the showings, not in Meetings', await p.$$eval('.cal-row[data-key="c1"], .cal-row[data-key="c2"], .chip.stale', e => e.length), 0);
-    check('a cancelled date does not count in Meetings', await text(p, '#meetN'), '(4)');
+    check('a cancelled date is drawn nowhere: not with the showings, not anywhere else', await p.$$eval('.cal-row[data-key="c1"], .cal-row[data-key="c2"], .chip.stale', e => e.length), 0);
     check('a cancelled date\'s agent is not in the agent list', await p.$$eval('#agent option', os => os.map(o => o.textContent)), ['All agents', 'John Gasdaska', 'Karl Brisard', 'Katie Cook']);
     await p.click('#earlier');
     await p.waitForTimeout(300);
-    check('Earlier draws its dates that stand, newest first, and not the cancelled one', await p.$$eval('#pastDays .cal-ttl', e => e.map(x => x.textContent)), ['E1 past meeting', 'E2 past showing']);
+    check('Earlier draws its dates that stand, newest first, and not the cancelled one or the meeting', await p.$$eval('#pastDays .cal-ttl', e => e.map(x => x.textContent)), ['E2 past showing']);
     check('after the earlier read, the cancelled date\'s agent is still not in the list', await p.$$eval('#agent option', os => os.map(o => o.textContent)), ['All agents', 'John Gasdaska', 'Karl Brisard', 'Katie Cook']);
 
-    // the agent filter reaches both parts
+    // the agent filter
     await p.selectOption('#agent', 'katie-cook');
-    check('agent filter, Katie: her showings and open houses, and her meeting', [await inDays(p), await inMeet(p), await text(p, '#meetN')], [['R1 showing', 'R3 open house'], ['M1 team call'], '(1)']);
+    check('agent filter, Katie: her showings and open houses', await inDays(p), ['H1 online showing', 'R1 showing', 'R3 open house']);
     await p.selectOption('#agent', 'john-gasdaska');
-    check('agent filter, John: his showings and open houses, and his meeting', [await inDays(p), await inMeet(p), await text(p, '#meetN')], [['R2 buyer showing', 'R3 open house'], ['M2 photographer'], '(1)']);
+    check('agent filter, John: his showings and open houses', await inDays(p), ['R2 buyer showing', 'R3 open house', 'H2 showing']);
     await p.selectOption('#agent', 'karl-brisard');
-    check('agent filter, Karl (no meetings): Meetings is hidden', [await inDays(p), await p.$eval('#meetBox', e => e.hidden)], [['R4 showing'], true]);
+    check('agent filter, Karl', await inDays(p), ['R4 showing']);
     await p.selectOption('#agent', '');
-    check('the filter cleared: Meetings is back, with its count', [await p.$eval('#meetBox', e => e.hidden), await text(p, '#meetN')], [false, '(4)']);
+    check('the filter cleared: everything is back', await inDays(p), ALL);
 
     // locations
     check('a Google Meet link reads Join on Google Meet: a link that opens a new tab, with the address in its title',
-      await p.$eval('.cal-row[data-key="m1"] a.cal-loc.cal-join', a => [a.textContent, a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel'), a.getAttribute('title')]),
+      await p.$eval('.cal-row[data-key="h1"] a.cal-loc.cal-join', a => [a.textContent, a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel'), a.getAttribute('title')]),
       ['Join on Google Meet', 'https://meet.google.com/abc-defg-hij', '_blank', 'noopener', 'https://meet.google.com/abc-defg-hij']);
     check('a Zoom link on a showing reads Join on Zoom too', await text(p, '.cal-row[data-key="r2"] a.cal-loc.cal-join'), 'Join on Zoom');
     check('a plain address stays a plain span, as typed', await p.$eval('.cal-row[data-key="r1"] .cal-loc', e => [e.tagName, e.getAttribute('data-words'), e.textContent, e.classList.contains('cal-join')]), ['SPAN', 'raw', '100 Example, 4A', false]);
-    check('a hostile location with markup stays inert text', [await p.$eval('.cal-row[data-key="m2"] .cal-loc', e => [e.tagName, e.getAttribute('data-words'), e.textContent]),
-      await p.$$eval('.cal-row[data-key="m2"] .cal-meta img, .cal-row[data-key="m2"] .cal-what img', e => e.length), await p.evaluate(() => window.__xss || null)], [['SPAN', 'raw', '<img src=x onerror="window.__xss=2"> lobby'], 0, null]);
-    check('a javascript: location is plain text, never a link', [await p.$$eval('.cal-row[data-key="m3"] a', e => e.length), await text(p, '.cal-row[data-key="m3"] .cal-loc')], [0, 'javascript:alert(1)']);
+    check('a hostile location with markup stays inert text', [await p.$eval('.cal-row[data-key="h2"] .cal-loc', e => [e.tagName, e.getAttribute('data-words'), e.textContent]),
+      await p.$$eval('.cal-row[data-key="h2"] .cal-meta img, .cal-row[data-key="h2"] .cal-what img', e => e.length), await p.evaluate(() => window.__xss || null)], [['SPAN', 'raw', '<img src=x onerror="window.__xss=2"> lobby'], 0, null]);
+    check('a javascript: location is plain text, never a link', [await p.$$eval('.cal-row[data-key="h3"] a', e => e.length), await text(p, '.cal-row[data-key="h3"] .cal-loc')], [0, 'javascript:alert(1)']);
     check('a hostile https address is a safe link: its quote and brackets cannot break out of the attribute',
-      [await p.$$eval('.cal-row[data-key="m4"] svg, .cal-row[data-key="m4"] img', e => e.length), await p.evaluate(() => window.__xss || null), await p.$eval('.cal-row[data-key="m4"] a.cal-join', a => [a.textContent, /["<>]/.test(a.getAttribute('href')), a.getAttribute('title')])],
+      [await p.$$eval('.cal-row[data-key="h4"] svg, .cal-row[data-key="h4"] img', e => e.length), await p.evaluate(() => window.__xss || null), await p.$eval('.cal-row[data-key="h4"] a.cal-join', a => [a.textContent, /["<>]/.test(a.getAttribute('href')), a.getAttribute('title')])],
       [0, null, ['Open link', false, 'https://x.example/"><svg/onload=window.__xss=3>']]);
     check('a Join link is a link and nothing else in the row changes: no stray anchors in a plain-address row', await p.$$eval('.cal-row[data-key="r1"] a:not(.cal-place)', e => e.length), 0);
 
     // later than next week
-    check('dates later than next week are not drawn, and Show two more weeks is offered', [await titles(p).then(x => x.some(y => /L1|LM|L2/.test(y))), await p.$eval('#later', e => [e.hidden, e.textContent])], [false, [false, 'Show two more weeks, meetings too']]);
+    check('dates later than next week are not drawn, and Show two more weeks is offered', [await titles(p).then(x => x.some(y => /L1|L2/.test(y))), await p.$eval('#later', e => [e.hidden, e.textContent])], [false, [false, 'Show two more weeks']]);
     await p.click('#later');
-    check('one press adds 14 days: the showing and the meeting two weeks out appear, the one a month out does not, and the button stays',
-      [await inDays(p), await inMeet(p), await text(p, '#meetN'), await p.$eval('#later', e => e.hidden)],
-      [['R1 showing', 'R2 buyer showing', 'R3 open house', 'R4 showing', 'L1 showing in two weeks'], ['M1 team call', 'M2 photographer', 'M3 broker call', 'M4 vendor', 'LM meeting in two weeks'], '(5)', false]);
+    check('one press adds 14 days: the showing two weeks out appears, the meeting beside it and the showing a month out do not, and the button stays',
+      [await inDays(p), await p.$eval('#later', e => e.hidden)], [ALL.concat('L1 showing in two weeks'), false]);
     await p.click('#later');
     check('a second press reaches the date a month out, and the button goes', [(await inDays(p)).slice(-1)[0], await p.$eval('#later', e => e.hidden)], ['L2 showing in a month', true]);
     check('no page errors', t.errors, []);
@@ -667,13 +654,12 @@ function part(n) {
     check('the empty line when the showings are all past next week', none[1].indexOf('No showings or open houses through next week.') === 0, true);
     let x = await open(browser, { members: OWNER, rows: rowsWith([mk('a1', 14), mk('a2', 15, { kind: 'other_work' })]) });
     check('only later dates: the empty line says through next week, and Show two more weeks is offered', [await text(x.page, '#days'), await x.page.$eval('#later', e => e.hidden)], ['No showings or open houses through next week.', false]);
-    check('the button says it adds meetings too', await x.page.$eval('#later', e => e.textContent), 'Show two more weeks, meetings too');
     await x.page.click('#later');
-    check('after one press the showing two weeks out is drawn and the button goes', [await inDays(x.page), await inMeet(x.page), await x.page.$eval('#later', e => e.hidden)], [['a1'], ['a2'], true]);
+    check('after one press the showing two weeks out is drawn and the button goes', [await inDays(x.page), await x.page.$eval('#later', e => e.hidden)], [['a1'], true]);
     await x.ctx.close();
-    x = await open(browser, { members: OWNER, rows: rowsWith([mk('b1', 15, { kind: 'other_work' })]) });
+    x = await open(browser, { members: OWNER, rows: rowsWith([mk('b1', 15, { kind: 'other_work' }), mk('b2', 45)]) });
     await x.page.click('#later');
-    check('after one press with still no showings, the empty line names four weeks', [await text(x.page, '#days'), await text(x.page, '#meetN')], ['No showings or open houses in the next 4 weeks.', '(1)']);
+    check('after one press with still no showings, the empty line names four weeks', await text(x.page, '#days'), 'No showings or open houses in the next 4 weeks.');
     await x.ctx.close();
   }
   }
@@ -739,7 +725,7 @@ function part(n) {
   await t.ctx.close();
 
   const phoneRows = richRows();
-  phoneRows.calendar_events.push(mk('m5', 2, { title: 'M5 ' + 'x'.repeat(90), kind: 'other_work', location: 'y'.repeat(120) }), mk('m6', 2, { title: 'M6 link', kind: 'other_work', location: 'https://us02web.zoom.us/j/' + '1'.repeat(80) + '?pwd=' + 'z'.repeat(80) }));
+  phoneRows.calendar_events.push(mk('m5', 2, { title: 'M5 ' + 'x'.repeat(90), kind: 'buyer_showing', location: 'y'.repeat(120) }), mk('m6', 2, { title: 'M6 link', kind: 'buyer_showing', location: 'https://us02web.zoom.us/j/' + '1'.repeat(80) + '?pwd=' + 'z'.repeat(80) }));
   phoneRows.calendar_events.push(mk('c9', 1, { title: 'C9 called off', kind: 'listing_showing', cancelled: true }));
   /* 75 and 76 end 20 and 21 days out: past the first two weeks and inside the next two on every day of the week (the grid starts on Sunday) */
   const ends = (id, stage, o) => Object.assign({ id, slug: id, label: id + ' Example St', kind: 'rental', market: 'NYC', stage, de: { cover: 'https://example.com/x.jpg' }, core: { agentIds: ['katie-cook'] }, milestones: { exclusiveExpiresOn: { on: et(3, 12, 0).slice(0, 10), planned: true } } }, o);
@@ -764,9 +750,8 @@ function part(n) {
   { const SN = require('../assets/js/showing-name.js');
     check('how to write a showing: the examples with their Location, then every rule, the same words as "How we name and file"', [await p.$$eval('.cal-how-ex', e => e.map(x => [...x.children].map(c => c.textContent))), await p.$$eval('.cal-how-r li', e => e.map(x => x.textContent))], [SN.EXAMPLES.map(e => [e.name, 'Location: ' + e.where]), SN.RULES]); }
   if (process.env.SHOTS) { await p.locator('#howBox').screenshot({ path: process.env.SHOTS + '/calendar-how-375.png' }); const was = p.viewportSize(); await p.setViewportSize({ width: 1280, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/calendar-how-1280.png', fullPage: true }); await p.setViewportSize(was); }
-  await p.click('#meetBox > summary');
   await p.click('.cal-row[data-key="m5"] [data-tog]');
-  check('375 px, Meetings open: no sideways scroll, nothing wider than the screen', await p.evaluate(() => {
+  check('375 px, a long title and address open: no sideways scroll, nothing wider than the screen', await p.evaluate(() => {
     const W = document.documentElement.clientWidth, out = [];
     document.querySelectorAll('body *').forEach(e => { const r = e.getBoundingClientRect(); if (r.width && (r.right > W + 0.5 || r.left < -0.5) && !e.closest('.seg')) out.push(e.tagName + '.' + e.className); });
     return [document.documentElement.scrollWidth <= 376, out];
@@ -774,9 +759,8 @@ function part(n) {
   check('375 px: a row is its photo or sign, its name with the kind and time under it, then the faces, none over another', await p.$$eval('.cal-row .cp', rs => rs.filter(r => r.getClientRects().length).map(r => { const x = [...r.children].map(e => e.getBoundingClientRect()); return x.length >= 2 && x.every((b, i) => !i || b.left >= x[i - 1].right - 1); }).reduce((a, b) => [a[0] + 1, a[1] && b], [0, true])).then(r => [r[0] > 3, r[1]]), [true, true]);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/calendar-375.png' });
   check('375 px: four tabs and More along the bottom, Calendar current', await p.$$eval('.nav a', as => { const on = as.filter(a => a.getClientRects().length); return [on.map(a => a.title), on.filter(a => a.getAttribute('aria-current') === 'page').map(a => a.title)]; }), [['Overview', 'Resell', 'New Dev', 'Calendar', 'More'], ['Calendar']]);
-  check('375 px: Meetings is open, with its rows', [await p.$eval('#meetBox', e => e.open), await p.isVisible('.cal-row[data-key="m6"]')], [true, true]);
-  check('375 px: the touch targets are 40 px or more (filters, Meetings, both Show buttons, feedback count, titles and links)',
-    await p.$$eval('#agent, #mktPick, #cw button, #meetBox > summary, #later, #earlier, .cal-row .cp, a.cal-loc, a.cal-place', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 39.5).map(e => e.id || e.tagName + '.' + e.className)), []);
+  check('375 px: the touch targets are 40 px or more (filters, how to write a showing, both Show buttons, feedback count, titles and links)',
+    await p.$$eval('#agent, #mktPick, #cw button, #howBox > summary, #later, #earlier, .cal-row .cp, a.cal-loc, a.cal-place', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 39.5).map(e => e.id || e.tagName + '.' + e.className)), []);
   check('no em or en dash shown', (await p.evaluate(() => document.body.innerText)).match(/[–—]/g), null);
   await t.ctx.close();
 

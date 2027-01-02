@@ -488,6 +488,7 @@ function part(n) {
       ev('s-past', { title: 'GK: Showing - past [DE - John]', starts_at: iso(NOW - 3 * 864e5), agent_ids: ['gary-kasparov'], notes_feedback: [{ text: 'Liked it; thinks the price is high.', at: iso(NOW - 2 * 864e5) }] }),
       ev('s-next', { title: 'KC - Showing - next', starts_at: iso(NOW + 2 * 864e5), agent_ids: ['katie-cook'], location: '100 Example, 4A' }),
       ev('s-next2', { title: 'Open house', kind: 'open_house', starts_at: iso(NOW + 5 * 864e5), agent_ids: ['john-gasdaska'], cancelled: true }),
+      ev('s-closing', { title: 'Closing', kind: 'other_work', starts_at: iso(NOW + 6 * 864e5) }),   // this deal's, but no showing: never on the card (Matt, 2027-01-02)
       ev('s-other-deal', { title: 'Showing on another deal', starts_at: iso(NOW + 9 * 864e5), property_id: 'p9' })
     ];
     R.showing_feedback = [

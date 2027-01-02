@@ -23,9 +23,12 @@
    a chunk's events are fetched from Google FETCH_PARALLEL (6) at a time, and Claude is asked about
    ASK_PARALLEL (4) groups at a time (every ask, notes included, goes through one limiter of 4). Database
    writes stay serial (one at a time, in a chain), so a group's write still comes before it leaves the queue
-   or is cached. An unsure answer cached under an older prompt (classify.js PROMPT_VERSION) goes back on the queue at the
-   start of a run, from Matt's review list, and is asked again. The first run after start times were added drops the old references (read.js dropUnstarted),
+   or is cached. An unsure answer cached under an older prompt (classify.js PROMPT_VERSION) is asked again when its event is next read. The first run after start times were added drops the old references (read.js dropUnstarted),
    which forces one full read, and logs one line.
+
+   Nobody is asked about an event (Matt, 2027-01-02: "We just want showings, nothing else, work v. personal is the wrong
+   question here"): an unsure one is simply not stored. The pages show showings and open houses only (GVC_CAL.SHOWN);
+   other work is stored for the shoot dates on a listing's page.
 
    A group is the unit of work: its copies' references leave the queue once the group is stored or judged,
    and its verdict is remembered (calendar-seen.json) only after the database write succeeded, so a
@@ -48,14 +51,14 @@
    A repeating meeting is asked about once, not once per date (seriesOf, classify.js series): the answer
    for one date serves the others with the same title and place.
    An answer Claude gives that can't be used (declined, cut off, not JSON; classify.js `unusable`) files the
-   event as unsure for Matt's list, and unusable notes mean no feedback lines, so one event can't stop the queue.
+   event as unsure, and unusable notes mean no feedback lines, so one event can't stop the queue.
 
    Reads Google only through the client it is handed (read-only); this file names no Google address.
    ============================================================ */
 'use strict';
 
 const { readChanges, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, heldBack, dropUnstarted, dropOld, saysNothing, AHEAD, BACK } = require('./read.js');
-const { group: groupCopies, planTidy, cleanTitle, instanceKey } = require('./copies.js');
+const { group: groupCopies, planTidy, cleanTitle } = require('./copies.js');
 const Usage = require('../usage.js');
 const crypto = require('crypto');
 const C = require('./classify.js');
@@ -228,11 +231,11 @@ async function runCalendar(o) {
 
   async function judgedPersonal(g) {
     if (store.byKey(g.key)) { await store.remove(g.key); counts.removed++; }
-    seen.record(g, 'no'); Review.drop(home, g.key); counts.personal++;
+    seen.record(g, 'no'); counts.personal++;
   }
   async function judgedUnsure(g) {
     if (store.byKey(g.key)) { await store.remove(g.key); counts.removed++; }
-    seen.record(g, 'unsure'); Review.addUnsure(home, g); counts.unsure++;
+    seen.record(g, 'unsure'); counts.unsure++;
   }
   /* the asking half of work: place, deal and the feedback lines */
   const notesInRun = new Set();
@@ -261,7 +264,7 @@ async function runCalendar(o) {
     else kept = hasVisitors;   // asked about before, and the notes haven't changed: the lines it has stay
     return { place, agentIds, market, tz, deal, notes, kind, heard, kept };
   }
-  async function judgedWork(g, v, w, his) {   // his: Matt himself said work
+  async function judgedWork(g, v, w) {
     /* the stored rows are kept in memory for a day, and a person may have linked this showing to its listing since
        (link_showing, 0032): the one row is read again so their link is kept, not written over */
     let existing = store.byKey(g.key);
@@ -269,19 +272,18 @@ async function runCalendar(o) {
       try { const now1 = await client.select('calendar_events', { event_key: g.key }); if (now1 && now1[0]) existing = now1[0]; }
       catch (e) { /* the copy in memory serves */ }
     }
-    const row = Store.buildRow({ group: g, verdict: Object.assign({}, v, { kind: w.kind }), place: w.place, deal: w.deal, notes: w.kept && existing ? (existing.notes_feedback || []).filter(n => !C.barred(n.text)) : w.notes, existing, market: w.market, agentIds: w.agentIds, tz: w.tz, show: his });
-    const saved = await store.upsert(row);
+    const row = Store.buildRow({ group: g, verdict: Object.assign({}, v, { kind: w.kind }), place: w.place, deal: w.deal, notes: w.kept && existing ? (existing.notes_feedback || []).filter(n => !C.barred(n.text)) : w.notes, existing, market: w.market, agentIds: w.agentIds, tz: w.tz });
+    await store.upsert(row);
     if (w.heard) seen.recordNotes(w.heard[0], w.heard[1]);   // only once stored: a run stopped before this asks about them again
-    if (his) seen.answer(g.key, 'work', C.shownAs(g));
-    seen.record(g, 'yes'); if (saved.hidden_at) Review.addUnsure(home, g); else Review.drop(home, g.key);   // hidden (0071): it stays on his list
+    seen.record(g, 'yes');
     counts.work++;
   }
-  const judge = (g, work, v, w, his) => work === 'yes' ? judgedWork(g, v, w, his) : work === 'no' ? judgedPersonal(g) : judgedUnsure(g);
+  const judge = (g, work, v, w) => work === 'yes' ? judgedWork(g, v, w) : work === 'no' ? judgedPersonal(g) : judgedUnsure(g);
 
   /* A repeating meeting comes from Google as one event per date. Its dates share one answer: the first is asked
      about, and the others (same series, same title and place written on it) take that answer without a paid
-     call. An answer the first reader wasn't sure of is not shared, so each such date still reaches Claude and Matt's list;
-     one the two readers disagreed on is, so each date reaches Matt's list without being asked about again.
+     call. An answer the first reader wasn't sure of is not shared, so each such date still reaches Claude;
+     one the two readers disagreed on is, so no other date is asked about again.
      The key holds no title, only a hash of it. Dates asked about in the same run wait for the one call. */
   const seriesOf = g => {
     const e = g.copies.map(eventOf).find(x => x && x.recurringEventId);
@@ -295,17 +297,18 @@ async function runCalendar(o) {
     return { work: s.work, kind: s.kind, cancelled: s.cancelled, place, sameEvent: true, agentInitials: s.agentInitials || '' };
   };
   /* Only an event both readers call work is work. The second reader gets the same question and nothing of the first's
-     answer; when it says anything else the event is unsure, so it goes to Matt's list and never to the page. When it can't
+     answer; when it says anything else the event is unsure and never reaches the page, but for one that says "showing" or "open house"
+     in its title: there the first reader's yes is enough unless the second says no, since nobody is asked about it. When it can't
      answer (slow, down, or the day's questions are used) the error goes up, nothing is stored and the event stays queued;
      the first answer is kept by a hash of the question, so the next run asks only the second. Three slow answers in three
-     runs, or one that can't be used, end it: unsure. A group Matt has already called work needs no second reading. */
-  async function readTwice(g, cands, fixed) {
+     runs, or one that can't be used, end it: unsure. */
+  async function readTwice(g, cands) {
     const id = second ? crypto.createHash('sha1').update(C.promptFor(g, cands)).digest('hex').slice(0, 24) : null;
     const held = second && seen.half(id);
     let v;
     if (held) v = held.v;
     else { counts.asked++; v = await C.verdict({ ask, group: g, candidates: cands }); }
-    if (!second || v.work !== 'yes' || fixed === 'yes' || (g.sameStart && !v.sameEvent)) return v;
+    if (!second || v.work !== 'yes' || (g.sameStart && !v.sameEvent)) return v;
     if (!held) seen.recordHalf(id, v);
     let v2;
     try { counts.asked++; v2 = await C.verdict({ ask: second, group: g, candidates: cands }); }
@@ -316,13 +319,14 @@ async function runCalendar(o) {
     }
     seen.dropHalf(id);
     if (g.sameStart && !v2.sameEvent) return Object.assign({}, v, { sameEvent: false });   // not one event to both: each is read on its own
-    return v2.work === 'yes' ? Object.assign({}, v, { twice: true }) : Object.assign({}, v, { work: 'unsure', twice: true });
+    const says = v2.work === 'unsure' && v.kind !== 'other_work' && g.copies.some(c => VISIT.test((eventOf(c) || {}).summary || ''));
+    return v2.work === 'yes' || says ? Object.assign({}, v, { twice: true }) : Object.assign({}, v, { work: 'unsure', twice: true });
   }
   /* an answer the other dates of a repeating meeting may take: "work" only once both readers said so */
   const shareable = v => !!v && (v.twice || v.work === 'no' || (v.work === 'yes' && !second));
-  async function seriesVerdict(g, cands, fixed) {
+  async function seriesVerdict(g, cands) {
     const key = seriesOf(g);
-    const askNow = () => readTwice(g, cands, fixed);
+    const askNow = () => readTwice(g, cands);
     if (!key) return askNow();
     const stored = seen.series(key), known = shareable(stored) ? fromSeries(stored, cands) : null;
     if (known) { counts.series++; return known; }
@@ -341,25 +345,17 @@ async function runCalendar(o) {
 
   /* the verdict for one group: returns its write half, or null when it is cached */
   async function decide(g) {
-    const hit = seen.get(g.key);
-    const said = hit && seen.answerFor(g), fixed = said === 'work' ? 'yes' : said === 'personal' ? 'no' : null;
-    /* Matt said "work" to an event that isn't on the page (never stored, or hidden by a second look, 0071; read afresh, since the
-       rows in memory may be a day old): it goes on */
-    const offPage = async () => { const r = store.byKey(g.key) && (await client.select('calendar_events', { event_key: g.key }))[0]; return !r || !!r.hidden_at; };
-    if (hit && seen.fresh(g) && !(fixed === 'yes' && await offPage())) return null;   // not asked again
-    if (fixed === 'no') return () => judgedPersonal(g);
+    if (seen.get(g.key) && seen.fresh(g)) return null;   // not asked again
     const cands = M.candidates(g, await getPlaces(), { agentIds: agentsOf(g, null) });
     let v;
-    try { v = await seriesVerdict(g, cands, fixed); }
+    try { v = await seriesVerdict(g, cands); }
     catch (e) {
       if (!e || !e.unusable) throw e;
-      /* no usable answer, and asking again would give the same: Matt's list gets it (his own earlier answer still stands) */
-      if (fixed === 'yes') throw e;
+      /* no usable answer, and asking again would give the same: it is left out as unsure */
       return () => judgedUnsure(g);
     }
-    const work = fixed || v.work;
-    const w = work === 'yes' ? await readyWork(g, v, cands) : null;
-    return () => judge(g, work, v, w, fixed === 'yes');
+    const w = v.work === 'yes' ? await readyWork(g, v, cands) : null;
+    return () => judge(g, v.work, v, w);
   }
 
   /* groups starting together that might be one event: Claude is asked about the copies together.
@@ -388,24 +384,16 @@ async function runCalendar(o) {
       const merged = { key: keys[0], known: cluster.some(x => x.known), copies: [].concat.apply([], cluster.map(x => x.copies)),
         siblings: Object.keys(sibs).map(k => sibs[k]), title: cluster[0].title, work: null, sameStart: true, sameStartWith: [] };
       const cands = M.candidates(merged, await getPlaces(), { agentIds: agentsOf(merged, null) });
-      /* what Matt said about each. "Work" from him stands for the whole set only when he said it of every one: his answer
-         about one event never publishes another's title */
-      const answers = cluster.map(x => seen.answerFor(x)), said = uniq(answers), whole = answers.every(Boolean) && said.length === 1;
       let v = null;
-      try { v = await readTwice(merged, cands, whole && said[0] === 'work' ? 'yes' : null); }
+      try { v = await readTwice(merged, cands); }
       catch (e) { if (!e || !e.unusable) throw e; }   // no usable answer about the set: each group is asked on its own below
       if (v && v.sameEvent) {
-        /* Matt's own answer stands; if he gave two different ones, or the readers don't agree with a "work" he gave to part of it, they stay apart */
-        if (said.length > 1) return each(cluster);
-        const his = said.length ? (said[0] === 'work' ? 'yes' : 'no') : null;
-        if (his === 'yes' && !whole && v.work !== 'yes') return each(cluster);
-        const work = his || v.work;
+        const work = v.work;
         if (touched.size && work !== 'yes') return each(cluster);   // never takes away a row people worked on
-        if (whole || his === 'no') seen.answer(merged.key, said[0], C.shownAs(merged));
         merged.sameStart = false;
         const w = work === 'yes' ? await readyWork(merged, v, cands) : null;
         return [async () => {
-          for (const x of cluster) if (x.key !== merged.key) { if (store.byKey(x.key)) { await store.remove(x.key); } seen.forget(x.key); Review.drop(home, x.key); }
+          for (const x of cluster) if (x.key !== merged.key) { if (store.byKey(x.key)) { await store.remove(x.key); } seen.forget(x.key); }
           await judge(merged, work, v, w);
         }];
       }
@@ -446,7 +434,7 @@ async function runCalendar(o) {
       if (over()) { finished = false; break; }
       try { await store.merge(op); }
       catch (e) { finished = false; log('calendar: the one-time tidy of stored events stopped and will go on next run (' + String(e && e.message || e).slice(0, 80) + ')'); break; }
-      op.absorbed.forEach(k => { seen.rekey(k, op.key, op.refs); Review.drop(home, k); });
+      op.absorbed.forEach(k => { seen.rekey(k, op.key, op.refs); });
       if (!op.absorbed.length) seen.rekey(op.key, op.key, op.refs);
       t.merged += op.absorbed.length;
       if (op.patch.title !== undefined) t.retitled++;
@@ -485,7 +473,7 @@ async function runCalendar(o) {
       });
       savePending(home, q);
     }
-    old.forEach(r => { (r.copies || []).forEach(c => seen.dropCopy(c.calendar, c.eventId)); seen.forget(r.event_key); Review.drop(home, r.event_key); });
+    old.forEach(r => { (r.copies || []).forEach(c => seen.dropCopy(c.calendar, c.eventId)); seen.forget(r.event_key); });
     seen.save();
     try {
       if (far.length) await client.remove('calendar_events', {}, { where: later });
@@ -543,20 +531,7 @@ async function runCalendar(o) {
     const old = dropOld(home, nowMs());
     if (old) log('calendar: ' + old + ' waiting events started more than 3 months ago, so they were taken off the list unjudged');
 
-    /* unsure answers given under an older prompt go back on the queue (their copies come from Matt's review list,
-       which holds each one's start), so they are asked again under the new one */
-    {
-      const q = loadPending(home), have = new Set(q.map(p => p.calendar + '/' + p.eventId));
-      let added = 0;
-      Review.load(home).items.forEach(it => {
-        if (!seen.staleUnsure(it.key)) return;
-        (it.copies || []).forEach(c => {
-          const k = c.calendar + '/' + c.eventId;
-          if (!have.has(k)) { have.add(k); q.push({ calendar: c.calendar, eventId: c.eventId, updated: null, start: it.start || null }); added++; }
-        });
-      });
-      if (added) savePending(home, q);
-    }
+    Review.dropEvents(home);
 
     let pending = loadPending(home), didRead = false;
     const readGoogle = async () => {
@@ -614,7 +589,7 @@ async function runCalendar(o) {
         if (!x) continue;   // over budget before it was fetched: stays queued
         if (!x.id) { done.push(p); continue; }   // the calendar is no longer listed: nothing to fetch, nothing to delete
         if (!x.e || x.e.status === 'cancelled') { await removeCopy(p.calendar, p.eventId); done.push(p); continue; }
-        if (saysNothing(x.e)) { await removeCopy(p.calendar, p.eventId); Review.drop(home, instanceKey(p.calendar, x.e)); done.push(p); continue; }   // queued before this rule, or retitled since
+        if (saysNothing(x.e)) { await removeCopy(p.calendar, p.eventId); done.push(p); continue; }   // queued before this rule, or retitled since
         fetched.push({ calendar: p.calendar, event: x.e });
       }
 

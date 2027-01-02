@@ -16,9 +16,8 @@
      POST /job-file     {folder, file}            → {name, type, modified, data (base64)}: one
                                                     picture under Floorplan, Photos or Marketing
 
-     POST /calendar/review         {token}  → Matt's list of calendar events Claude wasn't sure about, and new
-                                                calendars (owner only: the page's Supabase token is checked, 403 otherwise)
-     POST /calendar/review/answer  {token, key, work} or {token, calendar, read}   → {ok}
+     POST /calendar/review         {token}  → the new calendars waiting for Matt's Read or Skip (owner only: the page's Supabase token is checked, 403 otherwise)
+     POST /calendar/review/answer  {token, calendar, read}   → {ok}
 
    ============================================================ */
 'use strict';
@@ -166,7 +165,7 @@ const jobRead = jobReadRoutes({ driveRoot: 'G:\\Shared drives' });
 route('POST', '/job-tree', jobRead.tree);
 route('POST', '/job-file', jobRead.file);
 
-/* stage 10, Task 6: Matt's calendar review list. Pairing is per browser and doesn't know who is signed in, so
+/* stage 10, Task 6: the new calendars Matt reads or skips. Pairing is per browser and doesn't know who is signed in, so
    the page's Supabase token comes in the body and the helper checks it is the active owner (calendar/review.js). */
 let reviewDb = null;
 const reviewApi = cfg => require('./calendar/review.js').createApi({ cfg, db: (reviewDb = reviewDb || require('./supabase.js').createClient(cfg)) });

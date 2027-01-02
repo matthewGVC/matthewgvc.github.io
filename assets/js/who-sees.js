@@ -71,7 +71,7 @@
      addNote      owner, admin, marketing, ops, team   add a note to a job's log: "members add changes" policy (0034, not the shared sign-in)
      addFeedback  owner, admin, ops              add feedback to any showing: add_feedback() (0032); a showing's own agents add to theirs (calendar-page.js)
      removeFeedback  owner                       remove anyone's feedback line (0032); everyone removes their own
-     calendarReview  owner                       the list of events Claude wasn't sure about (the desktop app checks the owner again)
+     calendarReview  owner                       a new calendar to read or skip (the desktop app checks the owner again)
      seeUsage     owner                          the Errors page's line when questions to Claude were stopped for the day (sync_runs is the owner's to read)
      leadWarnings owner, admin, marketing        the Overview's and the Errors page's warning when a place leads come from goes quiet (stage 11d; the
                                                  lead tables let every team role but shared read the counts, the pages narrow it)
@@ -123,7 +123,7 @@
     fixErrors: ['owner', 'admin', 'marketing'], linkErrors: EDITORS,
     addNote: ['owner', 'admin', 'marketing', 'ops', 'team'],
     /* the calendar (0032): add_feedback() lets these add to any showing (a showing's own agents add to theirs: calendar-page.js);
-       the owner removes anyone's line, and the list of events Claude wasn't sure about is the owner's alone */
+       the owner removes anyone's line, and reading or skipping a new calendar is the owner's alone */
     addFeedback: EDITORS, removeFeedback: ['owner'], calendarReview: ['owner'],
     /* the Errors page's line when the desktop app's questions to Claude were stopped for the day (helper/usage.js) */
     seeUsage: ['owner'],

@@ -346,50 +346,39 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
   r = await run();
   check('after a 410 and a full read the copy it didn\'t return is removed', [db.T.calendar_events.map(e => e.copies[0].eventId), r.removed], [['b1'], 1]);
 
-  /* ----- unsure: not stored, on Matt's list; his answer ----- */
+  /* ----- unsure: not stored, and nobody is asked about it (Matt, 2027-01-02) ----- */
+  fs.writeFileSync(path.join(home, 'calendar-review.json'), JSON.stringify({ items: [{ key: 'old', title: 'Maybe an old thing', copies: [] }], calendars: ['Pat - Waiting'] }));
   g.put('c-all', mk('u1', 'Maybe the Jones thing', 900));
   r = await run();
   check('unsure: nothing inserted', [r.unsure, db.T.calendar_events.length, db.sent.join('\n').indexOf('Jones')], [1, 1, -1]);
-  const rev = Review.load(home); 
-  check('the review file holds its title, time, location and copy reference only', [rev.items.length, rev.items[0].title, rev.items[0].copies, Object.keys(rev.items[0]).sort()], [1, 'Maybe the Jones thing', [{ calendar: 'NYC - All', eventId: 'u1' }], ['copies', 'end', 'key', 'location', 'start', 'title']]);
+  { const kept = fs.readFileSync(path.join(home, 'calendar-review.json'), 'utf8');
+    check('no event waits on a list: what an older version listed is taken out, titles and all, and a new calendar still waits', [JSON.parse(kept), /Jones|old thing/.test(kept)], [{ calendars: ['Pat - Waiting'] }, false]); }
   check('calendar-seen.json holds no title', fs.readFileSync(path.join(home, 'calendar-seen.json'), 'utf8').indexOf('Jones'), -1);
   asked.length = 0;
   r = await run();
   check('an unsure group is not asked again', [r.asked, asked.length], [0, 0]);
 
-  /* ----- an unsure answer from an older prompt is asked again; work and personal answers stay cached ----- */
+  /* ----- an unsure answer from an older prompt is asked again when its event is next read; work and personal answers stay cached ----- */
   {
     const h2 = freshHome('promptv'), cfg2 = cfgFor(h2);
     const g2 = fakeGoogle(NYC_LIST), db2 = stubDb({ places: [PLACE], properties: [DEAL] });
     g2.put('c-all', mk('v1', 'Maybe the Jones thing', 900));
     g2.put('c-all', mk('v2', 'Dentist - Dr Smithson', 120));
     const log2 = [];
-    const surely = async (p, s) => stubAsk(log2)(p.replace('Maybe', 'Surely'), s);
-    const go = ask => runCalendar({ cfg: cfg2, client: db2, cal: g2, ask: ask || stubAsk(log2), log: () => {} });
+    const go = () => runCalendar({ cfg: cfg2, client: db2, cal: g2, ask: stubAsk(log2), log: () => {} });
     const seenFile = path.join(h2, 'calendar-seen.json');
     const old = () => { const d = JSON.parse(fs.readFileSync(seenFile, 'utf8')); Object.keys(d.groups).forEach(k => { delete d.groups[k].v; }); fs.writeFileSync(seenFile, JSON.stringify(d)); };
     let r2 = await go();
-    check('prompt version: first run, one unsure and one personal', [r2.asked, r2.unsure, r2.personal, Review.load(h2).items.length], [2, 1, 1, 1]);
+    check('prompt version: first run, one unsure and one personal', [r2.asked, r2.unsure, r2.personal], [2, 1, 1]);
     check('prompt version: the cache records the version', Object.keys(JSON.parse(fs.readFileSync(seenFile, 'utf8')).groups).every(k => JSON.parse(fs.readFileSync(seenFile, 'utf8')).groups[k].v === require("../helper/calendar/classify.js").PROMPT_VERSION), true);
-    r2 = await go();
+    const again = async () => { g2.put('c-all', mk('v1', 'Maybe the Jones thing', 900)); g2.put('c-all', mk('v2', 'Dentist - Dr Smithson', 120)); return go(); };   // both read again, unchanged
+    r2 = await again();
     check('prompt version: same version, nothing asked again', r2.asked, 0);
     old();
-    r2 = await go();
+    r2 = await again();
     check('prompt version: an unsure from an older prompt is asked again, the personal one is not', [r2.asked, r2.unsure], [1, 1]);
-    check('prompt version: still unsure stays on the list once', Review.load(h2).items.length, 1);
-    r2 = await go();
+    r2 = await again();
     check('prompt version: the new answer carries the new version, so it is not asked again', r2.asked, 0);
-    old();
-    r2 = await go(surely);
-    check('prompt version: re-asked and now work: stored, and gone from the review list', [r2.asked, r2.work, db2.T.calendar_events.length, Review.load(h2).items.length], [1, 1, 1, 0]);
-    /* Matt's own answer on an old unsure is not re-asked */
-    g2.put('c-all', mk('v3', 'Maybe the Smith thing', 950));
-    await go();
-    const k = Review.load(h2).items[0].key;
-    const d = JSON.parse(fs.readFileSync(seenFile, 'utf8')); d.answers[k] = 'personal'; fs.writeFileSync(seenFile, JSON.stringify(d));
-    old();
-    r2 = await go();
-    check('prompt version: an old unsure Matt already answered is not re-asked', r2.asked, 0);
   }
 
   /* ---------- nearest-first, start times, more done in the same budget ---------- */
@@ -518,36 +507,14 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
   };
   const api = createApi({ cfg: Object.assign({ supabaseUrl: 'https://x.supabase.test', publishableKey: 'pk' }, cfg), db: rdb, fetch: rfetch });
   const denied = fn => fn().then(() => 'allowed', e => e.status);
-  check('a paired call with no token: 403', [await denied(() => api.list({})), await denied(() => api.answer({ key: 'x', work: true }))], [403, 403]);
+  check('a paired call with no token: 403', [await denied(() => api.list({})), await denied(() => api.answer({ calendar: 'Pat - Waiting', read: true }))], [403, 403]);
   check('a team member\'s token: 403, no list', await denied(() => api.list({ token: 'tok-team' })), 403);
   check('an inactive owner, a stranger and a bad token: 403', [await denied(() => api.list({ token: 'tok-old' })), await denied(() => api.list({ token: 'tok-stranger' })), await denied(() => api.list({ token: 'nope' }))], [403, 403, 403]);
-  check('a team member can\'t answer either', await denied(() => api.answer({ token: 'tok-team', key: rev.items[0].key, work: true })), 403);
+  check('a team member can\'t answer either', await denied(() => api.answer({ token: 'tok-team', calendar: 'Pat - Waiting', read: true })), 403);
   check('the token is checked with GET /auth/v1/user', urls.every(u => u === 'https://x.supabase.test/auth/v1/user'), true);
   const listed = await api.list({ token: 'tok-owner' });
-  check('the owner gets the list', [listed.ok, listed.items.map(i => i.title)], [true, ['Maybe the Jones thing']]);
-
-  /* Work: re-queued with the verdict fixed as work; the next run stores it */
-  const key = listed.items[0].key;
-  await api.answer({ token: 'tok-owner', key, work: true });
-  check('Work: the item leaves the review file', Review.load(home).items.length, 0);
-  check('Work: its copies are back in the queue (references only)', loadPending(home), [{ calendar: 'NYC - All', eventId: 'u1', updated: null, start: rev.items[0].start }]);
-  r = await run();
-  check('Work: stored on the next run (Claude still picks the kind), though it was "unsure" before', [r.work, db.T.calendar_events.some(e => e.title === 'Maybe the Jones thing')], [1, true]);
-  asked.length = 0;
-  r = await run();
-  check('Work: and then it is cached', r.asked, 0);
-
-  /* Personal: the title leaves the file; only the verdict stays */
-  g.put('c-all', mk('u2', 'Maybe a school thing', 1000));
-  await run();
-  const k2 = Review.load(home).items[0].key;
-  await api.answer({ token: 'tok-owner', key: k2, work: false });
-  check('Personal: the title is gone from the review file', [Review.load(home).items.length, fs.readFileSync(path.join(home, 'calendar-review.json'), 'utf8').indexOf('school')], [0, -1]);
-  check('Personal: the verdict is kept, title-free', [createSeen(cfg).get(k2).work, fs.readFileSync(path.join(home, 'calendar-seen.json'), 'utf8').indexOf('school')], ['no', -1]);
-  const stored = db.T.calendar_events.length;
-  g.put('c-all', mk('u2', 'Maybe a school thing', 1000, { updated: '2026-12-09T00:00:00.000Z' }));
-  r = await run();
-  check('Personal: a later change to that event is still personal (never stored)', [r.work, db.T.calendar_events.length], [0, stored]);
+  check('the owner gets the new calendars, and no events', listed, { ok: true, calendars: ['Pat - Waiting'] });
+  check('an event can\'t be answered any more', await denied(() => api.answer({ token: 'tok-owner', key: 'old', work: true })), 400);
 
   /* a new calendar: Read / Skip */
   const g2 = fakeGoogle(NYC_LIST.concat([{ id: 'c-new', summary: 'Pat - Personal' }, { id: 'c-new2', summary: 'Lee - Other' }]));
@@ -645,11 +612,11 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     const says = (log, work) => async (p, s) => { log.push(p); const w = typeof work === 'function' ? work(p) : work; if (w instanceof Error) throw w; const v = { work: w, kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; if (s.properties.sameEvent) v.sameEvent = true; return v; };
     const go = (x, second, o) => runCalendar(Object.assign({ cfg: cfgFor(x.h), client: x.d, cal: x.g, ask: stubAsk(x.a), second, log: m => x.lines.push(m) }, big, o || {}));
     const titles = x => x.d.T.calendar_events.map(r => r.title).sort();
-    const listed = x => Review.load(x.h).items.length;
+    const listed = x => { const d = JSON.parse(fs.readFileSync(path.join(x.h, 'calendar-seen.json'), 'utf8')).groups; return Object.keys(d).filter(k => d[k].work === 'unsure').length; };   // left out as unsure
 
     let x = setup('two-differ', [mk('a', 'Budget review', 60), mk('b', 'Spring party', 120), mk('c', 'Dentist', 180)]);
     let r = await go(x, says(x.b, p => (/party/.test(p) ? 'no' : 'yes')));
-    check('two readings: what both call work is stored, what they differ on goes to the list, and a personal one is not read again', [titles(x), listed(x), r.work, r.unsure, r.personal, x.b.length], [['Budget review'], 1, 1, 1, 1, 2]);
+    check('two readings: what both call work is stored, what they differ on is left out, and a personal one is not read again', [titles(x), listed(x), r.work, r.unsure, r.personal, x.b.length], [['Budget review'], 1, 1, 1, 1, 2]);
     check('two readings: the second is asked the very same question, with nothing of the first answer', x.b.every(p => x.a.indexOf(p) !== -1), true);
     check('two readings: both count as asked', r.asked, 5);
     check('two readings: the kept answers hold no title', /Budget|party|Dentist/.test(fs.readFileSync(path.join(x.h, 'calendar-seen.json'), 'utf8')), false);
@@ -657,6 +624,13 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     x = setup('two-unsure', [mk('a', 'Budget review', 60)]);
     await go(x, says(x.b, 'unsure'));
     check('two readings: an unsure second reading keeps it off the page', [titles(x), listed(x)], [[], 1]);
+
+    /* nobody is asked, so a title that says showing or open house needs only the first reader's yes, unless the second says no */
+    const sure = async (p, s) => Object.assign(await stubAsk(x.a)(p, s), { work: 'yes', kind: /rehearsal/.test(p) ? 'other_work' : 'listing_showing' });
+    for (const [name, title, second, want] of [['unsure', 'KC - Showing with Sam', 'unsure', 1], ['no', 'KC - Showing with Sam', 'no', 0], ['plain', 'KC - Sam', 'unsure', 0], ['not-one', 'Showing rehearsal', 'unsure', 0]]) {
+      x = setup('two-says-' + name, [mk('a', title, 60)]); await go(x, says(x.b, second), { ask: sure });
+      check('two readings: a title that says showing, second reader ' + second + ' (' + name + ')', titles(x).length, want);
+    }
 
     /* slow: hidden, still queued, only the second asked again, and it ends after three */
     x = setup('two-slow', [mk('a', 'Budget review', 60)]);
@@ -666,7 +640,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     await go(x, says(x.b, slow));
     check('two readings: the next run asks only the second again', [x.a.length, x.b.length, titles(x)], [1, 2, []]);
     await go(x, says(x.b, slow));
-    check('two readings: after three slow ones it goes to the list and is not asked again', [titles(x), listed(x), loadPending(x.h).length, x.b.length], [[], 1, 0, 3]);
+    check('two readings: after three slow ones it is left out and not asked again', [titles(x), listed(x), loadPending(x.h).length, x.b.length], [[], 1, 0, 3]);
     await go(x, says(x.b, 'yes'));
     check('two readings: and stays there', [titles(x), x.b.length], [[], 3]);
 
@@ -680,7 +654,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
 
     x = setup('two-unusable', [mk('a', 'Budget review', 60)]);
     await go(x, says(x.b, Object.assign(new Error('the model declined'), { unusable: true })));
-    check('two readings: a second answer that can\'t be used is the list', [titles(x), listed(x), loadPending(x.h).length], [[], 1, 0]);
+    check('two readings: a second answer that can\'t be used leaves it out', [titles(x), listed(x), loadPending(x.h).length], [[], 1, 0]);
 
     /* the day's limit runs out between the two readings */
     x = setup('two-cap', [mk('a', 'Budget review', 60)]);
@@ -714,24 +688,13 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     await go(x, says(x.b, 'no'));
     check('two readings: a stored event retitled goes when they differ', [titles(x), listed(x)], [[], 1]);
 
-    /* hidden by the second look (0071): only Matt's "work" shows it again. The page's title is tidied, so not Google's word for word */
-    { const Look = require('./calendar-second-look.js'), Rv = require('../helper/calendar/review.js'), Rd = require('../helper/calendar/read.js'), upd = n => new Date(NOW + n * 60000).toISOString();
-      const hideIt = async x => { const T = x.d.T.calendar_events; await Look.hide({ rows: T, said: { [Look.idOf(T[0])]: { work: 'no' } }, feedback: new Set(), his: {}, home: x.h, now: NOW, client: { update: async (t, m, p) => { Object.assign(T.find(r => r.event_key === m.event_key), p); } } }); };
-      const sayWork = async x => { const it = Rv.load(x.h).items[0], api = Rv.createApi({ cfg: cfgFor(x.h), db: { select: async () => [{ user_id: 'u', role: 'owner', active: true }] }, fetch: async () => ({ ok: true, json: async () => ({ id: 'u' }) }) }); await api.answer({ token: 't', key: it.key, work: true }); };
-      const hid = x => x.d.T.calendar_events.map(r => !!r.hidden_at);
-      for (const [name, title, extra] of [['plain', 'Budget review', {}], ['money', 'Offer review 2M', {}], ['invite', 'Synced invitation: Weekly Sync @ Mon Dec 14, 2026 (a@example.com)', {}], ['space', 'Team call', { location: 'Main office ' }]]) {
-        x = setup('two-hidden-' + name, [mk('a', title, 60, extra)]); const memo = {};
-        await go(x, says(x.b, 'yes'), { memo }); await hideIt(x); await go(x, says(x.b, 'yes'), { memo });
-        check('hidden: an ordinary run leaves it hidden, on his list (' + name + ')', [hid(x), listed(x)], [[true], 1]);
-        await sayWork(x); await go(x, says(x.b, 'no'), { memo });
-        check('hidden: Matt\'s "work" shows it again, and it leaves his list (' + name + ')', [hid(x), listed(x)], [[false], 0]);
-        x.g.put('c-all', mk('a', title, 90, Object.assign({ updated: upd(1) }, extra))); await go(x, says(x.b, 'no'), { memo });
-        check('hidden: moved after that, his answer still holds (' + name + ')', [hid(x), listed(x)], [[false], 0]);
-      }
-      x = setup('two-hidden-moved', [mk('a', 'Budget review', 60)]); const memo = {};
-      await go(x, says(x.b, 'yes'), { memo }); await hideIt(x);
+    /* a hidden row (0071) stays hidden, whatever the readers say */
+    { const hid = x => x.d.T.calendar_events.map(r => !!r.hidden_at), upd = n => new Date(NOW + n * 60000).toISOString(), memo = {};
+      x = setup('two-hidden', [mk('a', 'Budget review', 60)]);
+      await go(x, says(x.b, 'yes'), { memo }); x.d.T.calendar_events[0].hidden_at = upd(0); await go(x, says(x.b, 'yes'), { memo });
+      check('hidden: an ordinary run leaves it hidden', hid(x), [true]);
       x.g.put('c-all', mk('a', 'Budget review', 90, { updated: upd(1) })); await go(x, says(x.b, 'yes'), { memo });
-      check('hidden: moved in Google, both readers say work: still hidden, still on his list', [hid(x), listed(x)], [[true], 1]);
+      check('hidden: moved in Google, both readers say work: still hidden', hid(x), [true]);
       x.g.put('c-all', mk('a', 'Budget review', 90, { updated: upd(2) })); x.g.put('c-master', mk('b', 'Budget review with Sam', 90)); await go(x, says(x.b, 'yes'), { memo });
       check('hidden: it never comes back inside another at the same time', x.d.T.calendar_events.filter(r => !r.hidden_at).map(r => r.copies.map(c => c.eventId)), [['b']]);
     }
@@ -776,33 +739,6 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     x = setup('two-not-one', [mk('a', 'Zed lunch', 60), mk('b', 'Budget review', 60)]);
     await go(x, async (p, s) => { x.b.push(p); const v = { work: s.properties.sameEvent || /Budget/.test(p) ? 'yes' : 'no', kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; if (s.properties.sameEvent) v.sameEvent = false; return v; });
     check('two readings: when the second says they are two events, each is read on its own', [titles(x), listed(x)], [['Budget review'], 1]);
-
-    /* Matt's "work" is about the title he saw */
-    const API = require('../helper/calendar/review.js'), answerWork = async (x, title) => {
-      const it = API.load(x.h).items.find(i => i.title === title), s = createSeen(cfgFor(x.h)); s.answer(it.key, 'work', it); s.save(); API.drop(x.h, it.key);
-      const R = require('../helper/calendar/read.js'); R.savePending(x.h, R.loadPending(x.h).concat(it.copies.map(c => ({ calendar: c.calendar, eventId: c.eventId, updated: null, start: iso(60) })))); };
-    x = setup('said-retitled', [mk('a', 'Maybe the Smith thing', 60)]);
-    await go(x, says(x.b, 'no')); await answerWork(x, 'Maybe the Smith thing'); await go(x, says(x.b, 'no'));
-    check('Matt said work: it is stored on his word', titles(x), ['Maybe the Smith thing']);
-    x.g.put('c-all', mk('a', 'Maybe the Smith thing', 90, { updated: new Date(NOW + 60000).toISOString() }));
-    await go(x, says(x.b, 'no'));
-    check('Matt said work: a new time keeps his answer', titles(x), ['Maybe the Smith thing']);
-    x.g.put('c-all', mk('a', 'Dentist', 90, { updated: new Date(NOW + 120000).toISOString() }));
-    await go(x, says(x.b, 'no'));
-    check('Matt said work: retitled to something personal, it leaves the page', titles(x), []);
-
-    /* another event at the same time, whichever reader is the one that doesn't call it work */
-    for (const [name, other, second] of [['said-other-1', 'Dentist', 'yes'], ['said-other-2', 'Zed lunch', 'no']]) {
-      x = setup(name, [mk('a', 'Maybe the Smith thing', 60)]);
-      await go(x, says(x.b, 'no')); await answerWork(x, 'Maybe the Smith thing');
-      /* both come from Google in one read, so they are looked at together */
-      require('../helper/calendar/read.js').savePending(x.h, []);
-      x.g.put('c-all', mk('a', 'Maybe the Smith thing', 60, { updated: new Date(NOW + 60000).toISOString() })); x.g.put('c-all', mk('b', other, 60));
-      /* the first reader calls the pair one event; it calls the pair work only in the second case */
-      const first = async (p, s) => { x.a.push(p); const pairAsked = !!s.properties.sameEvent, v = { work: /Dentist/.test(p) ? 'no' : /Zed/.test(p) ? 'yes' : 'unsure', kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; if (pairAsked) v.sameEvent = true; return v; };
-      await go(x, says(x.b, second), { ask: first });
-      check('Matt said work: another event at the same time is not published on it (' + other + ')', [titles(x), x.d.T.calendar_events.map(r => r.copies.map(c => c.eventId))], [['Maybe the Smith thing'], [['a']]]);
-    }
 
     x = setup('two-none', [mk('a', 'Budget review', 60)]);
     check('two readings: no second reader to be had stops the run', [!!(await go(x, null)).aborted, titles(x)], [true, []]);
@@ -1123,9 +1059,8 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     check('limit: 300 a day across every job unless told otherwise', require('../helper/usage.js').CLAUDE_A_DAY, 300);
   }
 
-  /* ----- two stored rows that turn out to be one event: a person's work and Matt's answer win ----- */
+  /* ----- two stored rows that turn out to be one event: a person's work wins ----- */
   {
-    let pairSaid = null;
     const pair = async (name, seed) => {
       const h = freshHome(name), g = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] });
       const go = same => runCalendar({ cfg: cfgFor(h), client: d, cal: g, ask: stubAsk([], { sameEvent: same }), budgetMs: 1e9, log: () => {} });
@@ -1141,14 +1076,6 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     check('pair: the row with feedback is the one that stays', r.left, [r.keys[1]]);
     r = await pair('pair-person', x => { x.d.T.calendar_events.find(e => e.event_key === x.keys[1]).match_source = 'person'; x.d.T.showing_feedback.push({ event_key: x.keys[0] }); });
     check('pair: people worked on both, so both stay', r.left, r.keys);
-    r = await pair('pair-said', x => { const s = createSeen(cfgFor(x.h)); s.answer(x.keys[1], 'personal'); s.save(); });
-    check('pair: Matt said one of them is personal, so the event goes', r.left, []);
-    r = await pair('pair-said-fb', x => { x.d.T.showing_feedback.push({ event_key: x.keys[0] }); const s = createSeen(cfgFor(x.h)); s.answer(x.keys[1], 'personal'); s.save(); x.said = () => createSeen(cfgFor(x.h)).get(x.keys[0]).answered || null; pairSaid = x.said; });
-    check('pair: one has feedback, Matt said the other is personal: the feedback stays, and his answer isn\'t put on it', [r.left, pairSaid()], [[r.keys[0]], null]);
-    r = await pair('pair-said2', x => { const s = createSeen(cfgFor(x.h)); s.answer(x.keys[0], 'work', { title: 'Visit at 12 Test St', location: '' }); s.answer(x.keys[1], 'personal'); s.save(); });
-    check('pair: two different answers from Matt: they stay apart, each as he said', r.left, [r.keys[0]]);
-    r = await pair('pair-old-answer', x => { const s = createSeen(cfgFor(x.h)); s.answer(x.keys[0], 'work'); s.save(); });
-    check('pair: a "work" from before titles were kept with it, on a copy changed since, settles nothing by itself', r.left, [r.keys[0]]);
   }
 
   /* ----- an answer Claude can't give doesn't stop the queue ----- */
@@ -1160,7 +1087,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     const d = stubDb({ places: [PLACE], properties: [DEAL] });
     const bad = async (prompt, schema) => { if (/12 Test St/.test(prompt)) throw Object.assign(new Error('the model declined'), { unusable: true }); return stubAsk([])(prompt, schema); };
     const r = await runCalendar({ cfg: c, client: d, cal: g, ask: bad, log: () => {} });
-    check('unusable answer: that event goes to Matt\'s list as unsure, the other is judged, nothing waits', [r.unsure, r.personal, r.waiting, Review.load(h).items.length], [1, 1, 0, 1]);
+    check('unusable answer: that event is left out as unsure, the other is judged, nothing waits', [r.unsure, r.personal, r.waiting], [1, 1, 0]);
     /* unusable notes: the event is still stored, without feedback lines */
     const h2 = freshHome('unusable-notes'), g2 = fakeGoogle(NYC_LIST);
     g2.put('c-all', mk('u3', 'Showing 12 Test St', 60, { description: 'They loved the light.' }));

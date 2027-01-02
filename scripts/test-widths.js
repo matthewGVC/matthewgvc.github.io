@@ -49,7 +49,7 @@ const ROWS = {
       overview: { steps: { done: 50, total: 107 }, open: [{ label: 'Permit Issuance', on: day(-150) }, { label: 'Order the windows', on: day(-20) }] } })
   ],
   calendar_events: [
-    { id: 'e1', event_key: 'e1', copies: [], title: 'Marketing/Operations Team Meeting', location: '575 Example Avenue, 5th Floor', starts_at: at(0, '15'), ends_at: at(0, '16'), all_day: false, kind: 'meeting', cancelled: false, market: 'NYC',
+    { id: 'e1', event_key: 'e1', copies: [], title: 'Open House/Broker Preview with the Team', location: '575 Example Avenue, 5th Floor', starts_at: at(0, '15'), ends_at: at(0, '16'), all_day: false, kind: 'open_house', cancelled: false, market: 'NYC',
       agent_ids: AG.concat('marli-silver', 'nicole-melveney', 'karl-brisard'), place_id: null, property_id: null, notes_feedback: [], read_at: new Date().toISOString() },
     { id: 'e2', event_key: 'e2', copies: [], title: 'Showing at 1200 Meadowlark Boulevard South', location: null, starts_at: at(1, '18'), ends_at: at(1, '19'), all_day: false, kind: 'listing_showing', cancelled: false, market: 'NYC',
       agent_ids: AG, place_id: null, property_id: 'meadowlark', notes_feedback: [], read_at: new Date().toISOString() }

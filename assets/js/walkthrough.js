@@ -43,8 +43,8 @@
       { id: 'searchOwn', target: '#wsSearch', views: ['agent'], optional: true, title: 'Find a listing', text: 'Type an address or a unit.' },   // not on a phone, where the search box at the top does this
       { id: 'newDev', target: '.nav a[href$="new-dev/"]', page: 'newdev', optional: true, title: 'New Dev', text: 'Every development: how far the build is, and how many homes are left.' },
       { id: 'cheat', target: '.nav a[href$="cheat-sheet/"]', phone: '.nav a[data-nav="more"]', optional: true, title: 'Cheat Sheet', text: 'A New York listing\'s facts and its building\'s rules on one page, for when a buyer asks.' },
-      { id: 'calendar', target: '.nav a[href$="calendar/"]', views: ['owner', 'full', 'ops', 'agent'], title: 'Calendar', text: 'Showings and open houses first, with meetings one tap below. Open a row to read or add showing feedback.' },
-      { id: 'calendarRead', target: '.nav a[href$="calendar/"]', views: ['shared'], title: 'Calendar', text: 'Showings and open houses first, with meetings one tap below. Open a row to read it.' },
+      { id: 'calendar', target: '.nav a[href$="calendar/"]', views: ['owner', 'full', 'ops', 'agent'], title: 'Calendar', text: 'Showings and open houses, day by day. Open a row to read or add showing feedback.' },
+      { id: 'calendarRead', target: '.nav a[href$="calendar/"]', views: ['shared'], title: 'Calendar', text: 'Showings and open houses, day by day. Open a row to read it.' },
       { id: 'errors', target: '.nav a[href$="match/"]', phone: '.nav a[data-nav="more"]', views: ['owner', 'full', 'ops'], title: 'Errors', text: 'Where Asana, Drive and Elliman disagree. Each line says what to fix and where.' },
       { id: 'account', target: '#wsMe', title: 'Your account', text: 'Sign out here. "Show me around" brings this tour back.' }
     ],

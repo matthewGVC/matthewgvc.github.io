@@ -5868,7 +5868,7 @@ function part(n) {
   check('files: two unread folders of one name are a way to Drive, never one read for the other', [await at(7), await at(8), await n.evaluate(() => window.__driveLog.list.filter(l => /Twin/.test(l)).length)],
     [['Twin', '', 'Not shown here. Open in Drive'], ['Twin', '', 'Not shown here. Open in Drive'], 0]);
   await press(n, 'Signage');
-  check('files: a folder whose files are all held is never called empty', [await text(n, dir('Signage') + ' summary .k'), await text(n, dir('Signage') + ' .troff')], ['Nothing to show', 'Nothing to show here. Open in Drive']);
+  check('files: a folder whose files are all held is never called empty', [await text(n, dir('Signage') + ' summary .k'), await text(n, dir('Signage') + ' .troff')], ['1 file, only in Drive', '1 file here, not shown. Open in Drive']);
   // a read that ends while the person is searching, or after the page was drawn again
   await n.evaluate(() => { window.__deepWait = 220; });
   await press(n, 'Photos/Deep'); await press(n, 'Photos/Deep/Deeper');

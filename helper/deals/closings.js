@@ -56,6 +56,7 @@ const { keyOf } = require('../../assets/js/track-map.js');
 const MLS = require('./mls-sales.js');
 
 const NEAR = 60, AFTER_CONTRACT = 270, SHEET_YEAR = 366;   // days
+const OURS = 'our own purchase', ASK = 'our own purchase or a client\'s, not said yet';
 const MAX_ROWS = 3000, STALE_DAYS = 3, RUN_FILE = 'closings-run.json', AT = [4, 45];
 const SIDES = { 'list side': 'list', 'list (direct)': 'list', 'landlord': 'list', 'buy side': 'buy', 'buy (direct)': 'buy', 'tenant': 'buy', 'direct': 'both', 'both sides': 'both' };
 const MARKET_OF_STATE = { NY: 'NYC', NJ: 'NJ', FL: 'FL' };
@@ -213,10 +214,15 @@ function build(o) {
     if (norm(t.section) !== 'tj new dev' && !(t.history || []).some(h => norm(h.from) === 'tj new dev' || norm(h.to) === 'tj new dev')) return;
     const a = addrOf(t.name); lots.push({ market: marketOf[t.project_gid], street: a.street, town: a.town });
   });
-  const ours = t => {
+  // our side's own tasks, as the last full read saw them: a buyer's deal beside one of them is a client's (MAP.boughtFromUs)
+  const sellers = (o.tasks || []).filter(t => marketOf[t.project_gid] && !isDuplicate(t.name) && o.lastFull && Date.parse(t.last_seen) >= Date.parse(o.lastFull));
+  /* why a purchase stays out of the record: ours because the workspace or a person says so, or at an address of ours and nobody has said; '' for a client's */
+  const ours = (t, task) => {
     const p = props.get(t.gone_id), said = (o.answers || []).find(a => String(a.task_gid) === String(t.gid));
-    if (said) return said.ours === true;   // ops or an admin answered (0091); until then a street of ours holds it back
-    return (p && p.side === 'buy') || lots.some(l => l.market === t.spot.market && l.street && A.sameStreet(t.spot.address, l.street) && GP.sameTown(t.spot.town, l.town));
+    if (said) return said.ours === true ? OURS : '';   // ops or an admin answered (0091)
+    if (p && p.side === 'buy') return OURS;
+    if (!lots.some(l => l.market === t.spot.market && l.street && A.sameStreet(t.spot.address, l.street) && GP.sameTown(t.spot.town, l.town))) return '';
+    return task && MAP.boughtFromUs(task, sellers.filter(x => x.project_gid === task.project_gid)) ? '' : ASK;
   };
 
   /* step 0: which tasks count, and what each one says */
@@ -240,7 +246,8 @@ function build(o) {
     const street = fix.right({ market, address: a.street, town });
     const it = { gid: t.gid, side, hood: market !== 'NYC' && hood && /^[a-z][a-z .'-]{1,40}$/i.test(hood) ? hood : null, kind: rental ? 'rental' : 'sale', on: day(f['🗓️ Closing Date']), signed: day(f['🗓️ CS Date']) || day(f['🗓️ AO Date']),
       address: street, typed: a.street, unit: a.unit, town, zip: a.zip || zipOf(f['📍 Zip']), gone_id: t.property_id || null, agents: MAP.agentsOf(t, o.initials, o.roster).ids, spot: spot(market, street, a.unit, town) };
-    if (side === 'buy' && it.kind === 'sale' && ours(it)) return hold(t, 'our own purchase');   // a tenant's lease is never a purchase
+    const own = side === 'buy' && it.kind === 'sale' && ours(it, t);   // a tenant's lease is never a purchase
+    if (own) return hold(t, own);
     /* the sales before this one, on the same task */
     before.forEach((b, i) => {
       // the closing date as it stood when the home came back: a corrected one, never the slip it replaced, nor a day long after it was marked sold

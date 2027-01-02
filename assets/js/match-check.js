@@ -133,7 +133,9 @@
           house (dev_projects.house_listing_id, 0024), or the job is another deal on that
           house's place (a repeat listing: d.house_place_id, filled by helper/match-store.js).
           A House 1 / House 2 listing is a unit, never a line; archived jobs and developments
-          are left out. Key M29:<dev id>.
+          are left out. Also a house listed again after its development's own listing was lost,
+          when the sync didn't move the link itself (d.house_asks, helper/asana/house-again.js):
+          two could fit, or a person chose the link; or two listings of the house are open at once. Key M29:<dev id>.
      M30  A name the helper can't fix (stage 2, decision 38): Asana's task name, read by
           GVC_NAME.ruleName, isn't one the rule is sure of (the reason is in the line). Runs for
           our own purchase too; not for a Lead (Pitch: narrowed 2026-12-28), no stage, Archived, an imported past
@@ -407,6 +409,7 @@
     return devs.filter(function (d) {
       // the house itself, or another deal on the house's place (a repeat listing), is the same job
       if (!d || d.archived_at || (d.status && d.status !== 'active') || d.house_listing_id === job.id || (d.house_place_id && d.house_place_id === job.place_id)) return false;
+      if (job.stage === 'Off market' && job.dev_project_id === d.id && d.house_listing_id) return false;   // the house's earlier listing: the development has moved on to the next
       var f = d.facts || {}, only = D && D.townOf && D.townOf(d.slug);
       if (only && L.G && !L.G.sameTown(only, (job.core || {}).city)) return false;   // its street in the code's list is one other towns have too
       if (f.address && f.town && L.G && !L.G.sameTown(f.town, (job.core || {}).city)) return false;   // started from the form (R12): the same street in another town
@@ -772,7 +775,14 @@
     });
 
     /* M29: a development at this address: the same job shows twice */
-    devTwins(job, ctx.devs).forEach(function (d) {
+    var again = stage === 'Archived' ? [] : (ctx.devs || []).filter(function (d) { return d && (d.house_asks || []).indexOf(job.id) !== -1; });
+    again.forEach(function (d) {
+      var n = d.house_asks.length, name = d.label || d.slug;
+      add('M29', 'M29:' + d.id, d.house_why === 'both' ? 'This may be a second open listing of one house: the development ' + name + ' opens the other. Tell Matt which one it should open, and whether both are needed.'
+        : 'The development ' + name + ' still opens this house\'s earlier listing, which is off the market, archived or gone from Asana. ' + (n > 1 ? n + ' newer listings could take its place. Tell Matt which one it should open.' : 'If this is the same house, ask Matt to have it open this one.'),
+        { dev: d.id, label: d.label || null, again: d.house_listing_id, of: n, why: d.house_why || null }, 'Matt');
+    });
+    devTwins(job, ctx.devs).filter(function (d) { return again.indexOf(d) === -1; }).forEach(function (d) {
       add('M29', 'M29:' + d.id, 'The development ' + (d.label || d.slug) + ' is at this address too, so it shows twice. Ask Matt to make them one.',
         { dev: d.id, label: d.label || null }, 'Matt');
     });
@@ -1101,7 +1111,7 @@
     M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Cond-op, Townhouse, Single Family Home, Land, Commercial, Industrial or Mixed Use. Matt sets it; other values beside one of them (Residential) are fine. A lost listing (Graveyard) is never checked.',
     M32: 'The listing\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',
     M47: 'The Asana project linked to a development was deleted, or isn\'t shared with Matt any more. Put it back or share it again, or link the development to the right project.',
-    M29: 'A listing and a development are at the same address, so one home shows twice. A single-family new development shows once: Matt makes them one (the development keeps the house). Only a development of several houses (House 1, House 2) has its houses as units.'
+    M29: 'A listing and a development are at the same address, so one home shows twice. A single-family new development shows once: Matt makes them one (the development keeps the house). Only a development of several houses (House 1, House 2) has its houses as units. When a house is lost and listed again, its development moves to the new listing by itself; the line asks when more than one could be it, when a person had chosen the earlier one, or when two are open at once.'
   };
 
   return { check: check, cardOf: cardOf, checkDeListing: checkDeListing, statusSince: statusSince, sectionDisagrees: sectionDisagrees,

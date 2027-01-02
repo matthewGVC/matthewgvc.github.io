@@ -225,7 +225,7 @@ const D = 'gvcrealestateteam.com', NO = 'not allowed', P = '1211384244337827', M
   check('the sync leaves them out of a development\'s hints', [await read(null), await read({ gids: new Set(['1']), names: new Set(['Sign, 9 Made Up Way']) })], [['1', '2', '3'], ['2']]);
 
   /* ---------- the undo ---------- */
-  /* ---------- what a second walk through them found (0100) ---------- */
+  /* ---------- what a second walk through them found (0102) ---------- */
   a = await made(); { const t = await task(a); t.completed = true; t.completed_by = 202; t.completed_at = new Date().toISOString(); t.name = '[Duplicate] ' + t.name; } await w.copy(); let b = await of(a);
   check('marked a duplicate in Asana: closed, and never said to be done', [b.status, A.ended(b).replace(/ on .*\./, '.')], ['closed', 'Closed as a duplicate by Ann Outside.']);
   (await task(a)).completed = false; await w.copy(); b = await of(a); check('opened again there: going again', [b.status, b.answer], ['open', null]);

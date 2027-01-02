@@ -30,6 +30,7 @@
 'use strict';
 
 const M = require('../assets/js/match-check.js');
+const { fits } = require('./asana/house-again.js');
 const W = require('../assets/js/workspace-data.js');
 const { isDuplicate } = require('./asana/link.js');
 
@@ -96,7 +97,7 @@ async function storeMatches(o) {
   const deSeen = o.deSeen || (read ? new Map(read.map(d => [d.de_listing_id, d.last_seen])) : null);
   const placeOf = new Map(rows.map(r => [r.id, r.place_id || null]));
   const every = o.devs || await allDevs(client);
-  const devs = !every ? null : (o.devs || liveDevs(every)).map(d => Object.assign({}, d, { house_place_id: (d.house_listing_id && placeOf.get(d.house_listing_id)) || null }));
+  const devs = !every ? null : (o.devs || liveDevs(every)).map(d => { const f = fits(d, rows); return Object.assign({}, d, { house_place_id: (d.house_listing_id && placeOf.get(d.house_listing_id)) || null, house_asks: f.rows.map(x => x.row.id), house_why: f.asks }); });   // a house listed again that the sync didn't move by itself (asana/house-again.js)
   const library = rows.filter(r => !r.stage);
   // the listings whose zip says something about their home's (M43), by place: the ones the zip fill goes by too
   const atPlace = new Map();

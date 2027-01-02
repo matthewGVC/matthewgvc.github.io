@@ -1,4 +1,4 @@
--- Undo of 0101: the two functions as 0096 made them. The pages and the app go back first. The label column stays: it holds what people saw.
+-- Undo of 0103: the two functions as 0096 made them. The pages and the app go back first. The label column stays: it holds what people saw.
 drop function if exists public.mark_files(uuid, text, text, jsonb, jsonb, text);
 create or replace function public.mark_files(p_property uuid, p_tool text, p_folder text, p_keep jsonb, p_move jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$

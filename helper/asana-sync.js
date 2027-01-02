@@ -169,10 +169,11 @@ const MAX_RELINKED = 20;
 async function relinked(client, warnings) {
   const rows = await client.select('properties', null, 'asana_gid,was:asana->>gid', { order: 'updated_at.desc' });   // the newest first: one that can't be read never holds up the rest
   const has = new Set(rows.map(r => String(r.asana_gid || '')));
-  // and a Buy Side task somebody has just said is our own purchase (0091): it has no listing until it is read again
-  const ours = (await client.select('buy_side_answers', { ours: true }, 'task_gid', { order: 'answered_at.desc', limit: MAX_RELINKED }).catch(e => {
+  // and a Buy Side task somebody has just said is our own purchase (0091): it has no listing until it is read again.
+  // Two days, no longer: a finished purchase never gets one, and the night's full read takes any other
+  const ours = (await client.select('buy_side_answers', { ours: true }, 'task_gid,answered_at', { order: 'answered_at.desc', limit: MAX_RELINKED }).catch(e => {
     const say = 'Buy Side tasks just answered couldn\'t be looked up, so they wait for the next read'; console.log('asana: ' + say + ' (' + e.message + ')'); if (warnings) warnings.push(say + '.'); return [];
-  }) || []).map(a => String(a.task_gid)).filter(g => !has.has(g));
+  }) || []).filter(a => !a.answered_at || Date.now() - Date.parse(a.answered_at) < 2 * 864e5).map(a => String(a.task_gid)).filter(g => !has.has(g));
   return rows.filter(r => /^\d+$/.test(String(r.asana_gid || '')) && String(r.asana_gid) !== String((r.asana ? r.asana.gid : r.was) || '')).map(r => String(r.asana_gid)).concat(ours).slice(0, MAX_RELINKED);
 }
 

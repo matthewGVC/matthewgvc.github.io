@@ -93,6 +93,7 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
   const bad = async o => { const r = ok(await mark('matt', o)); await wipe(); return r; };
   check('pieces a listing can have', [await bad({ tool: 'showsheet' }), await bad({ tool: 'postcard-sold' }), await bad({ tool: 'signage' }), await bad({ p: ny, tool: 'signage' }), await bad({ p: rental, tool: 'brochure' }), await bad({ p: rental, tool: 'postcard-listed' }), await bad({ p: rental, tool: 'signage' }), await bad({ p: buy }), await bad({ tool: 'seller' }), await bad({ tool: null })],
     ['ok', 'ok', 'ok', 'not this', 'ok', 'not this', 'not this', 'not this', 'bad value', 'bad value']);
+  await db.query("update public.properties set stage = 'Archived' where id = $1", [nj]); check('an archived listing: refused', await bad({}), 'not this'); await db.query("update public.properties set stage = 'Live' where id = $1", [nj]);
   const many = (a, b) => Array.from({ length: b }, (_, i) => F(a + i));
   check('the lists', [await bad({ keep: [] }), await bad({ keep: many(1, 6), move: many(10, 200) }), await bad({ keep: many(1, 7) }), await bad({ move: many(10, 201) }), await bad({ move: [F(1)] }), await bad({ keep: [F(1), F(1)] }), await bad({ keep: [{ id: 'short', name: 'a' }] }),
     await bad({ keep: [{ id: fid(1) }] }), await bad({ keep: [{ id: fid(1), name: '' }] }), await bad({ keep: ['x'] }), await bad({ keep: {} }), await bad({ move: [] }), await bad({ folder: '../up' }), await bad({ folder: null }), await bad({ keep: [{ id: fid(1), name: 'a.pdf', path: 'C:/x' }] })],
@@ -164,7 +165,7 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
   check('an hour unstarted: the next ask closes it and goes ahead', [ok(await mark('admin')), (await row(old.id)).status], ['ok', 'failed']);
   check('a failure says why, and only a working one can fail', [await call('helper', 'fail_file_mark', [old.id, 'x']), await (async () => { const c = await call('helper', 'claim_file_mark'); return [await call('helper', 'fail_file_mark', [c.id, 'It was open on a computer.']), (await row(c.id)).error]; })()], [false, [true, 'It was open on a computer.']]);
 
-  /* ---------- 0101: the name they saw, and one the office computer left half done ---------- */
+  /* ---------- 0103: the name they saw, and one the office computer left half done ---------- */
   await wipe();
   const named = await mark('opsnj', { label: ' 1 Sample Ln ' });
   check('the name they saw is kept; a page that sends none is served; one far too long isn\'t', [(await row(named.id)).label, await (async () => { await wipe(); return (await row((await mark('opsnj')).id)).label; })(), await (async () => { await wipe(); return mark('opsnj', { label: 'x'.repeat(121) }); })()], ['1 Sample Ln', null, 'bad value']);

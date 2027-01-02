@@ -1,5 +1,5 @@
 -- ============================================================
--- 0100: REQUESTS, AFTER A SECOND WALK THROUGH THEM (2027-01-02). The same functions as 0098, with these changed:
+-- 0102: REQUESTS, AFTER A SECOND WALK THROUGH THEM (2027-01-02). The same functions as 0098, with these changed:
 --   ask_piece        the same request on the pitch a listing came from, or on a house and its development, is "already requested"; no sign for a
 --                    New York home; the rental of a home that is for sale too is called that
 --   work_piece_ask   told how the page showed the request, so a page left open never acts over a teammate

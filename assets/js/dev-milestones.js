@@ -155,6 +155,7 @@
 
   function unitsNow(row) {
     var u = (row && row.overview && row.overview.units) || null, f = (row && row.facts) || {}, n = Number(f.units), own = u && u.own;
+    if (!u && (f.homes === 1 || f.homes === 2)) return { total: f.homes, seen: 0, listed: 0, contract: 0, sold: 0, offElliman: f.homes, left: f.homes };   // started from the form since the morning's count
     if (!u) return null;
     if (own) {   // new houses Elliman doesn't show, by their own stage
       u = Object.assign({}, u, { listed: (+u.listed || 0) + (+own.listed || 0), contract: (+u.contract || 0) + (+own.contract || 0), sold: (+u.sold || 0) + (+own.sold || 0) });
@@ -175,7 +176,8 @@
       var req = p.keys.filter(function (k) { return opt.indexOf(k) === -1; });
       var done, prog = p.keys.some(function (k) { return started(ms[k]); });
       if (p.key === 'selling') {
-        done = total > 0 ? total - gone <= 0 : isDone(ms.contractsSales);
+        // with no total, Elliman's own word only says that selling has begun
+        done = total > 0 ? total - gone <= 0 : isDone(ms.contractsSales) && ms.contractsSales.source !== 'Elliman';
         prog = prog || gone > 0;
       } else {
         done = req.length ? req.every(function (k) { return isDone(ms[k]); }) : p.keys.some(function (k) { return isDone(ms[k]); });

@@ -44,9 +44,10 @@
   var day = function (s) { return s ? String(s).slice(0, 10) : null; };
   function fmt(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return isNaN(d) ? '' : global.GVC_WORDS.date(d, { year: d.getFullYear() !== new Date().getFullYear() }); }   // another year is said: a step due last March isn't this March's
 
-  /* the units in words: "4 of 8 left" for a building, the house's state for a one-house development */
+  /* the units in words: "4 of 8 left" for a building, the house's state for a one-house development, and "2 for sale, 1 sold" for a building whose number of units nobody has typed */
   function unitsWord(row, u) {
     var M = global.GVC_DEVMS;
+    if (u && u.open && !(+u.total > 0)) return [[u.open.sale, 'for sale'], [u.open.rent, 'for rent'], [u.contract, 'in contract'], [u.sold, 'sold']].filter(function (x) { return +x[0] > 0; }).map(function (x) { return x.join(' '); }).join(', ') || null;
     if (!u || !(+u.total > 0)) return null;
     if (M.kindOf(row) === 'sfh' && +u.total === 1) return +u.sold ? 'Sold' : +u.contract ? 'In contract' : +u.listed ? 'For sale' : NOT_YET;
     return u.left + ' of ' + u.total + ' left';
@@ -314,10 +315,11 @@
     /* "17 units left across 5 developments, 4 houses not listed yet": the same words as the rows, so a house that says "Not listed yet" is
        counted as that and never as a unit left. '' when no development has its units */
     function unitsLine(act) {
-      var withU = act.filter(function (j) { return j.unitsWord; }), soon = withU.filter(function (j) { return j.unitsWord === NOT_YET; }).length;
+      var withU = act.filter(function (j) { return j.unitsWord && +j.units.total > 0; }), soon = withU.filter(function (j) { return j.unitsWord === NOT_YET; }).length;
       var n = withU.length - soon, left = withU.reduce(function (t, j) { return t + (j.unitsWord === NOT_YET ? 0 : +j.units.left || 0); }, 0), parts = [];
       if (n) parts.push(left + ' unit' + (left === 1 ? '' : 's') + ' left across ' + n + ' development' + (n === 1 ? '' : 's'));
       if (soon) parts.push(soon + ' house' + (soon === 1 ? '' : 's') + ' not listed yet');
+      act.forEach(function (j) { if (j.unitsWord && !(+j.units.total > 0)) parts.push(esc(j.unitsWord + ' at ' + j.name)); });   // how many it has in all isn't known, so it is never in "units left"
       return parts.join(', ');
     }
     function headlineOf(list) {

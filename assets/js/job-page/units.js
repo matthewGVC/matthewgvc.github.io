@@ -28,7 +28,7 @@
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
   var RENT = { 'For sale': 'For rent', Sold: 'Rented' };
-  var WORD = { Active: 'For sale', Pending: 'In contract', 'Under Contract': 'In contract', Sold: 'Sold', Closed: 'Sold' };
+  var WORD = { Active: 'For sale', Pending: 'In contract', ActiveUnderContract: 'In contract', 'Under Contract': 'In contract', Sold: 'Sold', Closed: 'Sold' };
   var ORDER = { 'For sale': 0, 'For rent': 0, 'Accepted offer': 1, 'In contract': 1, Sold: 2, Rented: 2 };
   // whether a house listing is over is workspace-data.js's own closed test (GVC_WS.isArchived: Sold, Rented, Off market); these two lists are only the
   // Units card's words and order for Elliman's unit statuses and a house's stage, so they stay here (a unit is not a deal stage)

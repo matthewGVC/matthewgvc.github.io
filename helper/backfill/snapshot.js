@@ -72,7 +72,7 @@ const dealPaperwork = name => RULES.isPaperwork(name) || /^closed\b/i.test(trim(
 const withoutDeal = n => trim(n.replace(/\bdeals?\b/gi, ' ').replace(/\s+/g, ' '));
 /* a place: starts with a house number AND is not paperwork once the word deal/deals is removed
    (stricter than the plan on purpose: "02 Contract of Sale - Executed", "2024 Offers" stay paperwork) */
-const readsAsPlace = name => /^\d+[A-Z]?(-\d+)?\s+\S/.test(ADDR.splitName(name).street) && !dealPaperwork(withoutDeal(name));
+const readsAsPlace = name => /^\d+[A-Z]?(-\d+)?\s+\S/.test(ADDR.splitName(name).street) && (!dealPaperwork(withoutDeal(name)) || !dealPaperwork(RULES.withoutHome(name, name)));   // "12 Lease St": a street with its type
 /* a town or development named with the word Deal: no digit, nothing paperwork once "deal" is removed,
    and what is left is nothing or reads as a place word ("Deal", "Deal Lake"; not "Deal Files", "Deals 2024") */
 const PLACE_WORD = /\b(lake|beach|park|point|heights|estates|village|woods|hills?|ridge|road|rd|street|st|avenue|ave|drive|dr|lane|ln|court|ct|place|pl)\b/i;

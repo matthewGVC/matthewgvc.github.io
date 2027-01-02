@@ -44,7 +44,7 @@ const plain = { address: '100 Example St', unit: '4A', label: '100 Example St 4A
 let p = compare('a plain address', plain, ['Showsheet - 100 Example St 4A - 2026-05-01.pdf', 'old.ai', 'passport.jpg', 'Offer 2.pdf', 'W9.pdf', 'desktop.ini', 'mine.pdf'], 'Showsheet - 100 Example St 4A - 2026-05-01.pdf', ['mine.pdf']);
 check('a plain address: private ones are a count', [p.stays, p.maybe.length], [3, 0]);
 p = compare('an address with a paperwork word', deal, ['Showsheet - 510 Deal Lake Drive - 2026-05-01.pdf', 'Showsheet - 510 Deal Lake Drive - 2026-04-01.pdf', '510 Deal Lake Drive flyer.pdf', '510 Deal Lake Drive by hand.pdf', 'plain.pdf', 'Deal sheet.pdf'], 'Showsheet - 510 Deal Lake Drive - 2026-05-01.pdf', ['510 Deal Lake Drive flyer.pdf']);
-check('an address with a paperwork word: its own file is said apart', [p.maybe.map(f => f.name), p.stays], [['Showsheet - 510 Deal Lake Drive - 2026-05-01.pdf'], 3]);
+check('a street with a paperwork word: its own files move like any other home\'s, and real paperwork stays', [p.maybe.length, p.stays, p.moves.some(f => f.name === 'Deal sheet.pdf')], [0, 1, false]);
 compare('an added file since named something private', plain, ['passport.pdf', 'x.pdf'], null, ['passport.pdf']);
 
 /* ---------- an ask that is a task in Asana (0098): the card itself, on a stand-in page ---------- */

@@ -53,7 +53,8 @@ function freeName(names, name) {
 async function fileMarks(o) {
   const run = { moved: !!o.plan };
   try { return await work(o, run); } catch (e) {
-    if (e.before || e.later) throw e;
+    if (e.later) throw e;
+    if (e.before) throw run.moved ? new Error(e.message.replace(/ Nothing was moved\.$/, '')) : e;   // taken up again after some had moved: it can't say nothing was
     const say = e.code ? 'The office computer couldn\'t read that folder.' : e.message;
     throw run.moved ? new Error(say) : before(say + ' Nothing was moved.');
   }
@@ -127,7 +128,7 @@ async function work(o, run) {
     let list = top(dir), f = at(list, n.id);
     if (!f) { out.gone++; continue; }
     if (f.name !== n.name) {
-      if (held(f.name)) { out.unnamed.push(null); out.files.push({ id: f.id, name: f.name, main: n.main }); continue; }
+      if (held(f.name)) { out.unnamed.push(null); continue; }   // renamed to something private since the press: it stays as it is, it is no piece, and its name goes nowhere
       try {
         const inWay = list.filter(x => low(x.name) === low(n.name) && x.id !== n.id)[0];
         if (inWay) {   // two ticked files that want each other's names: the one in the way steps aside first
@@ -140,10 +141,10 @@ async function work(o, run) {
     }
     out.files.push({ id: f.id, name: f.name, main: n.main });
   }
-  if (!out.files.length) throw new Error('The files you ticked are no longer in the folder.' + (out.moved.length ? ' ' + out.moved.length + ' older ' + (out.moved.length === 1 ? 'file is' : 'files are') + ' in Archive.' : ''));
+  if (!out.files.length) throw new Error((out.unnamed.length ? 'The files you ticked were given another name, one the workspace leaves alone.' : 'The files you ticked are no longer in the folder.') + (out.moved.length ? ' ' + out.moved.length + ' older ' + (out.moved.length === 1 ? 'file is' : 'files are') + ' in Archive.' : ''));
   // a file that stepped aside and then couldn't take its own name is said with the name it has now
   const end = top(dir);
-  out.files.forEach(f => { const x = at(end, f.id); if (x) f.name = x.name; });
+  out.files.forEach(f => { const x = at(end, f.id); if (x && !held(x.name)) f.name = x.name; });
   const main = out.files.filter(f => f.main)[0] || out.files[0];
   out.main = { id: main.id, name: main.name, path: rel(path.join(dir, main.name)) };
   out.files = out.files.map(f => ({ id: f.id, name: f.name }));

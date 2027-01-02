@@ -1,0 +1,60 @@
+/* A listing's own address never counts as a private or a paperwork word, and a private file is never shown or taken as a piece:
+   GVC_DRIVE_RULES.of (drive-rules.js), the folder's health, the nightly scan, and the app's own folder reader.
+   Made-up names only. Run: node scripts/test-own-address.js */
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path');
+const R = require('../assets/js/drive-rules.js'), H = require('../assets/js/folder-health.js'), M = require('../assets/js/file-marks.js'), S = require('../helper/scan.js'), D = require('../assets/js/details-doc.js');
+let n = 0, bad = 0;
+const check = (name, got, want) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log('FAIL ' + name + '\n    expected ' + JSON.stringify(want) + '\n    got      ' + JSON.stringify(got)); } };
+const row = (address, city, unit) => ({ label: address + (unit ? ' - ' + unit : ''), core: { address, city, unit: unit || null }, drive_folder: 'GVC - New Jersey/1. Residential Sales/1. Resale/' + city + '/' + address });
+
+/* ---------- streets and towns that hold a listed word ---------- */
+[['12 Lease St', 'Rumson'], ['12 Closing Ct', 'Rumson'], ['12 Contract Dr', 'Rumson'], ['12 Alta Rd', 'Rumson'], ['12 Trust Ln', 'Rumson'], ['12 Survey Way', 'Rumson'], ['12 Board Minutes Ln', 'Rumson'], ['12 Board St', 'Rumson'], ['12 Bill St', 'Rumson'], ['510 Deal Lake Dr', 'Asbury Park'], ['12 Deal Rd', 'Deal'], ['9 Ocean Ave', 'Deal']].forEach(([a, town]) => {
+  const r = R.of(row(a, town)), f = ['Showsheet/' + a + ' Showsheet.pdf', 'Floorplan/' + a + '.pdf', 'Brochure/' + a + ' - front.jpg', 'Postcard/' + a + ', ' + town + ' NJ 07000.pdf'];
+  check(a + ', ' + town + ': its own files show', f.filter(x => !r.showable(x)), []);
+  check(a + ': and its papers don\'t', ['Lease.pdf', 'Signed lease ' + a + '.pdf', a + ' deal sheet.pdf', a + ' offer.pdf', a + ' net sheet.pdf', a + ' board package.pdf', a + ' Fully Executed.pdf', a + ' Bank Info.pdf', a + ' - Jane Doe.pdf', town + ' deal.pdf'].filter(x => r.showable('Showsheet/' + x)), []);
+});
+check('another home\'s street is no excuse', [R.of(row('12 Elm St', 'Rumson')).allowedInJob('Showsheet/12 Lease St.pdf'), R.allowedInJob('Showsheet/12 Lease St.pdf')], [false, false]);
+check('a street of one listed word needs its type: "12 Lease" may be the lease', ['12 Lease.pdf', '12 Lease St.pdf', '12 Lease Street v2.pdf'].map(x => R.of(row('12 Lease St', 'Rumson')).showable('Showsheet/' + x)), [false, true, true]);
+check('an address with no street type is not taken out', R.of(row('12 Exclusive', 'Rumson')).allowedInJob('Showsheet/12 Exclusive.pdf'), false);
+check('the folder\'s own name is enough, whatever the record says', [R.of('GVC - New Jersey/x/Rumson/12 Lease St').showable('Showsheet/12 Lease St.pdf'), R.of({ core: {}, drive_folder: 'GVC - New Jersey/x/Rumson/12 Lease St' }).showable('Showsheet/12 Lease St.pdf')], [true, true]);
+check('nothing known about the home: as strict as ever', [R.of(null).allowedInJob('Showsheet/12 Lease St.pdf'), R.of({}).allowedInJob('Showsheet/12 Lease St.pdf')], [false, false]);
+
+/* ---------- the address in front hides nothing ---------- */
+const elm = R.of(row('12 Example Ln', 'Rumson'));
+check('an address and something else is only counted', ['12 Example Ln Fully Executed.pdf', '12 Example Ln Bank Info.pdf', '12 Example Ln Bank Info.jpg', '12 Example Ln - Smith.pdf', '77 W 55 Bank Info.pdf', '99 Other St Fully Executed.pdf'].filter(x => elm.showable('Showsheet/' + x)), []);
+check('an address as people write them', ['12 Example Ln.pdf', '12 Example Lane v2.pdf', '77W55 4C.pdf', '555 West 59th Street - Penthouse C.pdf', '106 Central Park S - Residence 8A.pdf', '148 E 24th ST-15C - GVC BRANDING.pdf', '99 Other St 2B.pdf'].filter(x => !elm.showable('Showsheet/' + x)), []);
+check('a folder called Paperwork, anywhere', [R.allowedInJob('Showsheet/Paperwork/a.pdf'), R.isPaperworkFolder('Paperwork'), R.folderShown('Showsheet/Paper work')], [false, true, false]);
+
+/* ---------- where a listing stands is not its contract ---------- */
+check('stage words on a picture or beside a piece\'s word', ['Postcard/In Contract Postcard.pdf', 'Postcard/Under Contract.jpg', 'Signage/For Lease Sign.pdf', 'Postcard/Just Leased.pdf', 'Postcard/Coming Soon.pdf', 'Postcard/Just Reduced Postcard.pdf', 'Brochure/Listing Sheet.pdf', 'Postcard/Mailer.pdf'].filter(x => !R.showable(x)), []);
+check('and the paper itself never', ['Under Contract.pdf', 'In Contract signed.jpg', 'Contract.jpg', 'For Lease.pdf', 'Lease.jpg', 'Under Contract - offer postcard.pdf', 'Contract postcard.pdf'].filter(x => R.showable('Postcard/' + x)), []);
+check('ordinary rooms', ['Check in desk.jpg', 'Private balconies.jpg', 'Private terraces.jpg', 'Bill Mitchell Room.jpg'].filter(x => !R.showable('Photos/' + x)), []);
+check('and private things that look like them', ['Check.jpg', 'Checks in.jpg', 'Check in list.jpg', 'Bill.jpg', 'Electric bill June.jpg', 'Private.jpg', 'Private client.jpg'].filter(x => R.showable('Photos/' + x)), []);
+check('a Google file by either name', ['Owner statement', 'Owner statement.gsheet', 'Statement.gslides'].map(x => M.held(x, {}, 'showsheet')), ['private', 'private', 'private']);
+check('a download that hasn\'t finished', ['a.pdf.crdownload', 'a.part', 'a.pdf.download', 'a.tmp'].map(x => M.held(x, {}, 'showsheet')), ['junk', 'junk', 'junk', 'junk']);
+
+/* ---------- a private file is never the piece, and a private folder is never named ---------- */
+const f = (name, day) => ({ name, kind: 'file', modified: '2026-12-' + day + 'T12:00:00Z' }), d = (name, children) => ({ name, kind: 'directory', children }), home = row('12 Example Ln', 'Rumson');
+const tree = R.of(home).jobTree(d('12 Example Ln', [d('Showsheet', [f('Showsheet.pdf', '01'), f('Seller Net Sheet - Jane Doe.pdf', '20'), f('Offer - Jane Doe.pdf', '21'), d('Smith CMA', [f('Showsheet.pdf', '22')]), d('Offers', [f('a.pdf', '23')])]),
+  d('Brochure', [f('Brochure.pdf', '01'), f('CMA - Jane Doe.pdf', '20')]), d('Floorplan', [f('Plan.pdf', '01'), f('Buyer - Jane Doe.pdf', '20')])]));
+const h = H.health(tree, { market: 'NJ', driveRoot: 'GVC - New Jersey', home });
+check('the newest in each folder is a piece, never a private file', ['showsheet', 'brochure', 'floorplan'].map(k => h.pieces[k].map(x => x.name)), [['Showsheet.pdf'], ['Brochure.pdf'], ['Plan.pdf']]);
+check('no private name in the notes', /Jane|Smith|Offer/.test(JSON.stringify(h)), false);
+check('what was refused is counted on its folder', [tree.children[0].held, tree.children[0].heldDirs], [1, 1]);
+check('no paperwork name is left in the tree', /Offer/.test(JSON.stringify(tree)), false);
+check('cut down twice, the counts stay', R.of(home).jobTree(tree).children[0].held, 1);
+check('a folder\'s name', ['Showsheet/Smith CMA', 'Brochure/Buyer - Jane Doe', 'Photos/Smith CMA/5 Finals', 'Photos/5 Finals', 'Brochure/Design', 'Floorplan/Branded'].map(x => R.folderShown(x)), [false, false, false, true, true, true]);
+check('a folder named by the home\'s own street', R.of(row('12 Lease St', 'Rumson')).folderShown('Photos/12 Lease St'), true);
+
+/* ---------- the same on the office computer, on a real disk ---------- */
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-own-address-')), put = (p, day) => { const x = path.join(tmp, p); fs.mkdirSync(path.dirname(x), { recursive: true }); fs.writeFileSync(x, 'x'); const t = new Date('2026-12-' + day + 'T12:00:00Z'); fs.utimesSync(x, t, t); };
+try {
+  put('12 Lease St/Showsheet/12 Lease St showsheet.pdf', '10'); put('12 Lease St/Showsheet/Seller Net Sheet.pdf', '05'); put('12 Lease St/Showsheet/12 Lease St lease.pdf', '06'); put('12 Lease St/Brochure/Net sheet.pdf', '04');
+  const abs = path.join(tmp, '12 Lease St'), t = S.treeOf(abs, 4), r = S.scanFolder(abs, {});
+  check('the app reads its files and only counts the paper', [t.children.filter(c => c.name === 'Showsheet')[0].children.map(c => c.name), t.children.filter(c => c.name === 'Showsheet')[0].held], [['12 Lease St showsheet.pdf', 'Seller Net Sheet.pdf'], 1]);
+  check('the night\'s scan: a private file never says a piece was made', [r.found.showsheet, r.found.brochure], ['2026-12-10', undefined]);
+} finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+check('the details doc of a home on Lease St', [D.pick([{ name: '12 Lease St details.docx', modified: 1 }], row('12 Lease St', 'Rumson')), D.pick([{ name: 'Lease details.docx', modified: 1 }], row('12 Lease St', 'Rumson'))].map(x => x && x.name), ['12 Lease St details.docx', null]);
+console.log(bad ? n - bad + ' passed, ' + bad + ' FAILED' : n + ' passed');
+process.exit(bad ? 1 : 0);

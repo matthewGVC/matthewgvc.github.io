@@ -89,7 +89,12 @@ const refused = async (name, j, keep, move, msg, x) => { const was = [j.look(), 
   fs.renameSync(path.join(j.dir, 'o2.pdf'), path.join(j.dir, 'Offer from buyer.pdf')); r = await j.run(['a'], ['o', 'o2']);
   check('renamed to paperwork since: it stays, unnamed', [j.look(), r.left], [['Offer from buyer.pdf=o2', STEM + '.pdf=a'].sort(), [{ name: null, why: 'private' }]]);
   j = job({ 'a.pdf': 'a' }); j.saved = { date: '2026-12-31', keep: [{ id: 'a', was: 'a.pdf' }], names: [] }; fs.renameSync(path.join(j.dir, 'a.pdf'), path.join(j.dir, 'Contract.pdf')); r = await j.run(['a'], []);
-  check('the ticked one renamed to paperwork: not touched', [j.look(), r.unnamed], [['Contract.pdf=a'], [null]]);
+  check('the only ticked one renamed to paperwork: not touched, no piece of it is made, and its name is said nowhere', [j.look(), /given another name/.test(r.error), /Contract/.test(JSON.stringify(r))], [['Contract.pdf=a'], true, false]);
+  j = job({ 'a.pdf': 'a', 'b.ai': 'b' }); j.saved = { date: '2026-12-31', keep: [{ id: 'a', was: 'a.pdf' }, { id: 'b', was: 'b.ai' }], names: [] }; fs.renameSync(path.join(j.dir, 'a.pdf'), path.join(j.dir, 'Net sheet - Jane Doe.pdf')); r = await j.run(['a', 'b'], []);
+  check('one of two renamed to something private: the other is the piece', [r.files, r.main.id, r.unnamed, /Jane/.test(JSON.stringify(r))], [[{ id: 'b', name: STEM + '.ai' }], 'b', [null], false]);
+  j = job({ 'a.pdf': 'a', 'o.pdf': 'o', 'o2.pdf': 'o2' }); k = 0; await j.run(['a'], ['o', 'o2'], { beat: async () => { if (++k === 2) throw new Error('stopped'); } });
+  fs.renameSync(j.dir, j.dir + ' gone'); r = await j.run(['a'], ['o', 'o2']); fs.renameSync(j.dir + ' gone', j.dir);
+  check('stopped after some had moved, then its folder can\'t be found: it never says nothing was moved', [/Nothing was moved/.test(r.error), r.before], [false, false]);
   j = job({ 'o.pdf': 'o' }); j.saved = { date: '2026-12-31', keep: [{ id: 'a', was: 'a.pdf' }], names: [] }; r = await j.run(['a'], ['o']);
   check('the ticked one gone after the plan: said, with what moved', r, { error: 'The files you ticked are no longer in the folder. 1 older file is in Archive.', before: false });
 

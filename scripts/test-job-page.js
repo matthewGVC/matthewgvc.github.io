@@ -151,7 +151,7 @@ const FAKE_DRIVE = `(function () {
     top('Photos').children = [d('5 Finals', Array.from({ length: 30 }, function (x, i) { return pic('Room ' + (i + 1) + '.jpg', '08'); }).concat([pic('Newest <b>one</b>.jpg', '20'), pic('Invoice 4471.jpg', '21'), f('Price List.xlsx', '21')])),
       d('1 Raw', [f('IMG_1.CR3', '07')]), d('Deep', [d('Deeper', [])])];
     top('Photos').children[2].children[0].more = true;
-    tree.children.push(d('Brochure', [pic('Room 1 plan.pdf', '09'), f('Smith POF.pdf', '10')]), d('Pitch', [f('Jane Client deck.pdf', '10')]));
+    tree.children.push(d('Brochure', [pic('Room 1 plan.pdf', '09'), f('Smith POF.pdf', '10'), f('Seller Net Sheet.pdf', '13'), d('Smith CMA', [pic('Room 1.jpg', '14')])]), d('Pitch', [f('Jane Client deck.pdf', '10')]));
     if (cfg.odd) {   // names Drive allows: a slash, a quote, HTML, two folders of one name, and folders whose files are all held
       top('Photos').children.push(d('10/12 shoot', [pic('Slash.jpg', '11')]), d('Final', [pic('First.jpg', '11')]), d('Final', [pic('Second.jpg', '12')]), d('"<i>Ω</i>\\'s', [pic('Marks.jpg', '12')]), Object.assign(d('Twin', []), { more: true }), Object.assign(d('Twin', []), { more: true }));
       tree.children.push(d('Signage', [f('For Lease Sign.pdf', '10')]));
@@ -5751,7 +5751,7 @@ function part(n) {
   const dir = path => '#folderBody [data-ff-dir="' + path + '"]';
   const press = async (page, path) => { await page.click(dir(path) + ' > summary'); await page.waitForTimeout(60); };
   const names = (page, sel) => page.$$eval((sel || '#folderBody') + ' .ff-n', e => e.map(x => x.textContent));
-  const SECRET = /Invoice 4471|Price List|Smith POF|Jane Client|Seller Report|IMG_1/;
+  const SECRET = /Smith CMA|Net Sheet|Invoice 4471|Price List|Smith POF|Jane Client|Seller Report|IMG_1/;
   const x = await shown(), q = x.page;
   check('files: nothing is named or pictured until a folder is opened', [await names(q), x.pics.length], [[], 0]);
   await press(q, 'Photos'); await press(q, 'Photos/5 Finals');
@@ -5773,6 +5773,8 @@ function part(n) {
   await q.waitForFunction(() => /Terrace/.test(document.querySelector('#folderBody').textContent));
   check('files: a folder read only in part is read when it is opened', [await names(q, dir('Photos/Deep/Deeper')), await q.evaluate(() => window.__driveLog.list.filter(l => /Deeper/.test(l)))], [['Terrace.jpg'], ['Photos/Deep/Deeper']]);
   check('files: no private file is named, found or pictured with every folder open', [SECRET.test(await q.$eval('#folderCard', e => e.outerHTML)), x.pics.some(u => SECRET.test(u))], [false, false]);
+  check('files: a folder with a private name is only counted, beside the files', await text(q, dir('Brochure') + ' > .tri > .troff'), '2 more and 1 folder here, not shown. Open in Drive');
+  check('files: a newer private file is never the brochure', await q.$$eval('#kitCard .kt-row', e => e.map(x => x.textContent).filter(t => /^\s*Brochure/.test(t)).map(t => [/Oct 9/.test(t), /Oct 13/.test(t)])), [[true, false]]);
   check('files: a pitch folder and a raw set are only counts', [await text(q, dir('Pitch') + ' .troff'), await text(q, dir('Photos/1 Raw') + ' .troff')], ['1 file here, not shown. Open in Drive', '1 file here, not shown. Open in Drive']);
   check('files: no file name is written on a button; a screen reader hears which file', [await q.$$eval('#folderBody .ff-b > *', e => [...new Set(e.map(b => b.textContent))]), await q.$eval(dir('Brochure') + ' .ff-b', e => [...e.children].map(b => b.getAttribute('aria-label')))], [['Open', 'Copy link'], ['Open Room 1 plan.pdf', 'Copy link to Room 1 plan.pdf']]);
   await q.click(dir('Brochure') + ' [data-ff-copy]'); await settle(q);

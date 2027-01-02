@@ -835,6 +835,7 @@
     if (c.field === 'asana name') return c.new_value ? 'Renamed in Asana: ' + (c.old_value ? c.old_value + ' → ' : '') + c.new_value : 'A rename in Asana didn\'t go through';   // asana-name-fix.js; the note says why
     if (c.field === 'folder_state' && c.new_value === 'broken') return 'Folder moved or renamed';
     if (c.field === 'drive_folder') return 'Folder linked';
+    if (c.field === 'budget_sheet') return c.new_value ? 'Budget sheet linked' : 'Budget sheet link removed';   // its value is only the sheet's id
     if (c.field === 'match' || c.field === 'milestones' || c.field === 'milestone_hints') return c.note || 'Changed';
     if (c.field === 'agentIds') return (c.new_value && c.new_value.length) ? 'Agents: ' + names(c.new_value) : 'Agents cleared';
     if (c.field === 'suggestedAgentIds') return (c.new_value && c.new_value.length) ? 'Asana suggests ' + names(c.new_value) : 'Asana suggests no agents';
@@ -853,7 +854,7 @@
       return df[1] + (!is ? ' cleared' + (was ? ', it was ' + was : '') : was && was !== is ? ' ' + was + ' → ' + is : ' set to ' + is);
     }
     if (/^piece:/.test(c.field)) return c.note || 'A piece was made';   // "Showsheet made"; its value is the file's name
-    var F = factsApi(), f = factField(c.field), label = fieldLabel(c.field);
+    var F = factsApi(), f = factField(c.field), label = c.field === 'kind' && /^(sfh|multi)$/.test(c.new_value || c.old_value) ? 'What it is' : fieldLabel(c.field);   // a development's kind is a house or a building
     var kind = f ? f.kind : DATE_LABEL[c.field] || DATES.indexOf(c.field) !== -1 ? 'date' : LINKS.indexOf(c.field) !== -1 ? 'link' : 'text';
     var deBlank = function (v) { return c.source === 'DE' && F && F.deBlank && F.deBlank(c.field, v); };
     if (deBlank(c.new_value)) return label + ' is blank on DE';
@@ -861,6 +862,7 @@
       if (deBlank(v) || v === null || v === undefined || v === '') return '';
       if (kind === 'date') return fmtDay(v);
       if (typeof v === 'object' && !Array.isArray(v)) return '';
+      if (c.field === 'kind' && /^(sfh|multi)$/.test(v)) return v === 'sfh' ? 'House' : 'Building';
       if (c.field === 'kind' || c.field === 'outcome') return cap(v);
       return factWords(kind, v);
     };
@@ -1111,7 +1113,7 @@
      showing (M44, which clears by itself). That page shows the listing; nobody changes it there */
   function ellimanPage(j) {
     var u = String((j && j.listingUrl) || '');
-    return /^https:\/\/www\.elliman\.com\//.test(u) && !/\/sales\/detail\//.test(u) && !offElliman(j) ? u : null;
+    return /^https:\/\/www\.elliman\.com\//.test(u) && !/\/sales\/detail\//.test(u) && !offElliman(j) && !(j.stage === 'Prep' && !j.deId) ? u : null;   // in prep and not on Elliman yet: a link typed here is an earlier sale's
   }
   /* where Elliman has it, in a phone's few words, { text, soon }: "Elliman: active", "Elliman: gone since Dec 20", "Elliman: not linked" (soon: one that needs a look) */
   function ellimanWord(j) {

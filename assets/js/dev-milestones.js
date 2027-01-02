@@ -180,6 +180,7 @@
     var ms = (row && row.milestones) || {}, opt = OPTIONAL[kindOf(row)];
     var u = unitsNow(row) || {};
     var total = +u.total || 0, gone = (+u.contract || 0) + (+u.sold || 0);
+    if (row && row.status === 'finished') return PHASES.map(function (p) { return { key: p.key, name: p.name, state: 'done', keys: p.keys.slice() }; });   // finished is finished, whatever was never ticked on the way
     return PHASES.map(function (p) {
       var req = p.keys.filter(function (k) { return opt.indexOf(k) === -1; });
       var done, prog = p.keys.some(function (k) { return started(ms[k]); });

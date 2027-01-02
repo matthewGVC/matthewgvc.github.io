@@ -167,6 +167,7 @@ check('phases: no units known, Selling done on a contract', M.phases({ milestone
 check('phases: a permit applied is progress, not done', M.phases({ milestones: { permits: { done: false, inProgress: true, seen: '2026-12-10' } }, facts: { kind: 'sfh' } })[0].state, 'progress');
 check('phases: six of them', M.PHASES.map(p => p.name), ['Land & plans', 'Design', 'Launch', 'Selling', 'Build', 'Done']);
 
+check('phases: a finished development has finished them all, whatever was never ticked (s1)', [M.phases({ status: 'finished', milestones: {} }).map(p => p.state), M.phases({ status: 'active', milestones: {} }).map(p => p.state)], [Array(6).fill('done'), Array(6).fill('not')]);
 /* ---------- canBeLate: the one rule for late (P2-9) ---------- */
 { const m47 = v => ({ match: { list: [{ code: 'M47', key: 'M47', values: v }] } });
   check('late: an active development\'s steps, and one with no status yet', [{ status: 'active' }, {}, Object.assign({ status: 'active' }, m47({ lost: 'moved' }))].map(M.canBeLate), [true, true, true]);

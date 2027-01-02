@@ -157,7 +157,7 @@
     var m = String((e && e.message) || e || ''), hit = Object.keys(SAID).filter(function (k) { return m.indexOf(k) !== -1; }).sort(function (a, b) { return b.length - a.length; })[0];
     if (hit) return SAID[hit];
     if (e && (e.signIn || e.unsent && e.reach || /^Couldn't reach sign-in/.test(m))) return m;   // stopped before anything was sent: signed out, offline
-    if (e && e.status === 401) return 'It wasn\'t sent: your sign-in had run out. Sign out, sign in again, then try once more.';
+    if (e && e.status === 401) return (typeof module === 'object' && module.exports ? require('./words.js') : GVC_WORDS).ranOut('It wasn\'t sent');
     return e && (e.unsent || e.status && e.status < 500) ? 'It couldn\'t be sent. Try again.' : 'No answer came back, so it may have been sent. Load the page again to see.';
   }
   var NO_FIELD = /^Asana has no “[^”]{1,60}” field(?: with the choice “[^”]{1,60}”| that the workspace can find)\. Nothing was changed\. Ask Matt$/;   // SAY.noField

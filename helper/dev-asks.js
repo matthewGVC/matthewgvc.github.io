@@ -105,7 +105,11 @@ function createWriter(o) {
     return d;
   }
   /* a task somebody marked [Duplicate], or a step under one, is never changed or added to. Asked of Asana itself each time: our copy can keep the old name */
-  const ours = t => { if (LINK.isDuplicate(t.name) || LINK.isDuplicate((t.parent || {}).name)) throw stop(S.duplicate); };
+  const ours = async t => {
+    if (LINK.isDuplicate(t.name) || LINK.isDuplicate((t.parent || {}).name)) throw stop(S.duplicate);
+    let up = t.parent && t.parent.gid;
+    for (let n = 0; up && n < 5; n++) { const p = await call('GET', '/tasks/' + enc(up) + '?opt_fields=name,parent.name'); if (LINK.isDuplicate(p.name) || LINK.isDuplicate((p.parent || {}).name)) throw stop(S.duplicate); up = p.parent && p.parent.gid; }   // and any above those
+  };
   const inProject = (t, gid) => ((t && t.memberships) || []).some(m => m && m.project && String(m.project.gid) === String(gid));
 
   /* ---------- a step's dates ---------- */
@@ -118,7 +122,7 @@ function createWriter(o) {
     const kept = ((d.schedule && d.schedule.tasks) || []).find(t => t && String(t.gid) === String(a.task_gid)), t = await call('GET', at);
     const parent = String((t.parent && t.parent.gid) || '');
     if (!kept || (kept.parentGid ? parent !== String(kept.parentGid) : parent || !inProject(t, d.asana_project_gid))) throw stop(S.wrong);
-    ours(t);
+    await ours(t);
     if (t.completed) throw stop(S.done);
     if (t.num_subtasks > 0) throw stop(S.phase);
     if (t.due_at) throw stop(S.timed);
@@ -130,7 +134,7 @@ function createWriter(o) {
     const before = await waitingOn(a.task_gid);
     const look = async () => {
       const n = await call('GET', at);
-      ours(n);
+      await ours(n);
       if (n.completed) throw stop(S.done);
       if (n.num_subtasks > 0) throw stop(S.phase);
       if (n.due_at) throw stop(S.timed);
@@ -186,7 +190,7 @@ function createWriter(o) {
     if (v.parentGid) {
       const p = await call('GET', '/tasks/' + enc(v.parentGid) + '?opt_fields=name,completed,parent.gid,memberships.project.gid');
       if ((p.parent && p.parent.gid) || !inProject(p, d.asana_project_gid)) throw stop(S.wrong);
-      ours(p);
+      await ours(p);
       return { list: '/tasks/' + enc(v.parentGid) + '/subtasks', body: { parent: String(v.parentGid) } };
     }
     const all = await list('/projects/' + enc(d.asana_project_gid) + '/sections', { opt_fields: 'name' }, PAGES), hit = all.filter(s => MAP.norm(s.name) === MAP.norm(v.section));
@@ -405,7 +409,7 @@ function createWriter(o) {
   const sameLine = (k, x, y) => (k === 'section' ? MAP.norm(x) === MAP.norm(y) : (x === undefined ? null : x) === (y === undefined ? null : y));
   async function line(a) {
     const at = '/tasks/' + enc(a.task_gid) + '?opt_fields=' + LINE_READ, v = a.value, keys = Object.keys(v), t = await call('GET', at), has = lineOf(t);
-    ours(t); if (clientSide(t) && !await bought(t)) throw stop(S.client);
+    await ours(t); if (clientSide(t) && !await bought(t)) throw stop(S.client);
     const keep = (now, touched) => keepLine({ asana_gid: String(a.task_gid), section: now.section, est_listing: now.est, units: now.units, touched_at: touched || iso() });
     const left = keys.filter(k => !sameLine(k, has[k], v[k]));
     if (left.some(k => !sameLine(k, has[k], a.seen[k]))) { await keep(has, t.modified_at); throw stop(S.changed, has); }
@@ -414,7 +418,7 @@ function createWriter(o) {
     if (left.indexOf('est') !== -1) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField('Est. Listing Date')); fields[F.estListing] = v.est ? { date: v.est } : null; }
     if (left.indexOf('units') !== -1) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField('# of Units')); fields[F.units] = v.units === undefined ? null : v.units; }
     const section = left.indexOf('section') !== -1 ? sh.sectionOf(String(o.asana.pipeline), v.section) : null;
-    const look = ks => async () => { const n = await call('GET', at), now = lineOf(n); ours(n); if (clientSide(n) && !await bought(n)) throw stop(S.client); if (ks.some(k => !sameLine(k, now[k], has[k]))) { await keep(now, n.modified_at); throw stop(S.changed, now); } };
+    const look = ks => async () => { const n = await call('GET', at), now = lineOf(n); await ours(n); if (clientSide(n) && !await bought(n)) throw stop(S.client); if (ks.some(k => !sameLine(k, now[k], has[k]))) { await keep(now, n.modified_at); throw stop(S.changed, now); } };
     let bad = null, lost = false;
     if (Object.keys(fields).length) lost = null === await send(a, () => write(call, 'PUT', at, { data: { custom_fields: fields } }, look(left.filter(k => k !== 'section'))));   // a refusal stops here, with nothing changed
     if (section) { try { lost = null === await send(a, () => write(post, 'POST', '/sections/' + section + '/addTask', { data: { task: String(a.task_gid) } }, look(['section']))) || lost; } catch (e) { if (!Object.keys(fields).length) throw e; bad = e; } }

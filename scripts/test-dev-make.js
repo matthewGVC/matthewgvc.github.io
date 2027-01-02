@@ -285,7 +285,9 @@ const only = (a, b) => a.sent.length - a.refused;
   {
     const w = world({ D: { dev_requests: [ask()] } }), r = await w.run(), d = w.D.dev_projects[0];
     check('a house, no date: done, with nothing sent to Asana and nothing read there', [say(r), r.dev_project_id === r.id, w.a.sent.length, w.a.reads.length, w.n()], [['done', 'folder', null], true, 0, 0, 0]);
-    check('its row', [d.id === r.id, d.slug, d.label, d.market, d.status, d.facts, d.drive_folder, d.folder_state], [true, '12-sample-st', '12 Sample St', 'NJ', 'active', { kind: 'sfh', address: '12 Sample St', town: 'Red Bank', homes: 1 }, NJ + '/12 Sample St', 'linked']);
+    const less = f => { const o = Object.assign({}, f); delete o.sources; return o; }, BY = { from: 'Matt', by: 'James', on: '2026-12-22' };
+    check('each fact typed on the form says who typed it and when (s7)', d.facts.sources, { kind: BY, address: BY, town: BY });
+    check('its row', [d.id === r.id, d.slug, d.label, d.market, d.status, less(d.facts), d.drive_folder, d.folder_state], [true, '12-sample-st', '12 Sample St', 'NJ', 'active', { kind: 'sfh', address: '12 Sample St', town: 'Red Bank', homes: 1 }, NJ + '/12 Sample St', 'linked']);
     check('its folders', tree(w.root), ['12 Sample St'].concat(HOUSE.map(f => '12 Sample St/' + f)));
     check('one line in the change log', w.D.changes.map(c => [c.field, c.source, c.dev_project_id === r.id]), [['drive_folder', 'Helper', true]]);
     const before = JSON.stringify(w.D); await w.run();
@@ -299,7 +301,7 @@ const only = (a, b) => a.sent.length - a.refused;
   }
   {
     const w = world({ D: { dev_requests: [ask({ market: 'FL', kind: 'building', homes: null, units: 20, name: 'The Sample', address: '9 Sample Ave', town: 'Delray Beach' })] } }), r = await w.run(), d = w.D.dev_projects[0];
-    check('a building with a name: its street kept, eight folders', [r.status, d.slug, d.facts, d.drive_folder, tree(w.root, FL).length], ['done', 'the-sample', { kind: 'multi', address: '9 Sample Ave', town: 'Delray Beach', units: 20 }, FL + '/The Sample', 9]);
+    check('a building with a name: its street kept, eight folders', [r.status, d.slug, (({ sources, ...f }) => [Object.keys(sources), f])(d.facts), d.drive_folder, tree(w.root, FL).length], ['done', 'the-sample', [['kind', 'address', 'town', 'units'], { kind: 'multi', address: '9 Sample Ave', town: 'Delray Beach', units: 20 }], FL + '/The Sample', 9]);
   }
   {
     const slug = async (devs, more, db) => { const w = world({ D: { dev_projects: devs, dev_requests: [ask(more)] }, db }); const r = await w.run(); const d = w.D.dev_projects.find(x => x.id === r.id); return d ? d.slug : r.message; };
@@ -348,6 +350,9 @@ const only = (a, b) => a.sent.length - a.refused;
     const w = world({ D: { dev_requests: [r], dev_projects: [d], dev_pipeline: [line({ asana_gid: '31' })] }, drive: ['file:' + NJ + '/12 Sample St/Photos/a.jpg'] }), f = JSON.stringify(d.facts); await w.run();
     check('a retry: facts and slug kept, the line linked, the full folder left alone', [r.status, JSON.stringify(d.facts) === f, d.slug, w.D.dev_pipeline[0].dev_project_id === r.id, tree(w.root)], ['done', true, 'kept', true, ['12 Sample St', '12 Sample St/Photos', '12 Sample St/Photos/a.jpg']]);
     const g = ask({ status: 'waiting' }); g.dev_project_id = g.id;
+    { const d2 = dev({ label: '12 Sample St', market: 'FL', facts: { kind: 'sfh', homes: 1 } }), q = ask({ ask: 'project', kind: null, dev_project_id: d2.id, start_on: '2027-02-01' });
+      check('moved to another state since: said as that, never "deleted" (s19)', (await world({ D: { dev_requests: [q], dev_projects: [d2] } }).run()).message, F.SAY.movedState); }
+    check('a name that opens with a bracket keeps it; a mark before a name goes (s9)', ['[Duplicate] 12 Sample St', '🏗️ 12 Sample St', '- 12 Sample St'].map(F.bare), ['[Duplicate] 12 Sample St', '12 Sample St', '12 Sample St']);
     check('deleted since: a stop, and not made again', [say(await world({ D: { dev_requests: [g] } }).run())], [['failed', 'check', F.SAY.deleted]]);
   }
 

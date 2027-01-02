@@ -29,6 +29,11 @@
     return String(text == null ? '' : text)
       .replace(/^Mismatch (found|cleared)\b/, 'Error $1').replace(/^Mismatch (dismissed|brought back)\b/, function (m, w) { return w.charAt(0).toUpperCase() + w.slice(1); })   // the word the first entries were saved with
       .replace(/^(places )?backfill\b.*$/i, '').replace(/^stage list v.*$/i, '')               // how it was loaded, not what happened
+      // our own working notes: who checked it and when, a decision's number, a sheet's id
+      .replace(/\s*\b(?:Set|Corrected|Added|Checked) by Claude in the facts check of [^.]*(?:\.|$)/g, '').replace(/\s+by Claude on Matt's word(?: \([\d-]+\))?/g, '')
+      .replace(/\s*\bMatt \d\d-\d\d(?:, D\d{2,3}\b)?\.?\s*$/, '').replace(/(?:\s*\(|,\s*)D\d{2,3}\b\)?(?=[\s.,;)]|$)/g, '')
+      .replace(/(^|[\s(:])(?=[\w-]*[A-Z])(?=[\w-]*[a-z])(?=[\w-]*\d)[\w-]{25,}(?=[\s.,;)]|$)/g, '$1')
+      .replace(/\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b(?: (20\d\d)\b)?/g, function (m, d, mo, y) { return +d >= 1 && +d <= 31 ? mo + ' ' + +d + (y ? ', ' + y : '') : m; })   // month first, as everywhere
       .replace(/\s*\((?:M\d{1,2})(?::[\w-]+)?\)/g, '').replace(/\bErrors?\s+(M\d{1,2})(?::[\w-]+)?\b/g, code).replace(/\b(M\d{1,2})(?::[\w-]+)?\b/g, function (m, c) { return code(m, c) || m; })
       .replace(/\(?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b\)?/gi, '')
       .replace(/\b(\d+[a-z]?(?:-[a-z0-9]+)*-[a-z]{2,}[a-z0-9-]*)\b/g, function (m) { return (names && names[m]) || (m.split('-').length > 2 && !/-old$/.test(m) ? placeOf(m) : m); })   // "6-month" and "2-family" are words, not places

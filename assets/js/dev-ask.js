@@ -61,7 +61,7 @@
   ];
   function plain(e) {
     var m = String((e && e.message) || '');
-    if (e && e.status === 401) return new Error('It wasn’t sent: your sign-in had run out. Sign out, sign in again, then try once more.');   // never "only the owner…" to someone who may
+    if (e && e.status === 401) return new Error(global.GVC_WORDS.ranOut('It wasn’t sent'));   // never "only the owner…" to someone who may
     if (e && e.status === 403 || /not allowed|row-level security|permission/i.test(m)) return new Error(NOT_YOURS);
     for (var i = 0; i < REASONS.length; i++) if (REASONS[i][0].test(m)) return new Error(REASONS[i][1]());
     if (e && (e.signIn || e.unsent && e.reach || /^Couldn't reach sign-in/.test(m))) return new Error(m);   // stopped before anything was sent: signed out, offline

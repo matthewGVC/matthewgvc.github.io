@@ -35,8 +35,8 @@ const STUBS = `
   for (const k of ['matthew', 'helper', 'team']) id[k] = (await db.query('insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id', [k + D])).rows[0].id;
   const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort();
   for (const f of files) await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8'));
-  const SQL = fs.readFileSync(path.join(DIR, files.find(f => f.startsWith('0058_'))), 'utf8');
-  await db.exec(SQL);
+  const SQL = fs.readFileSync(path.join(DIR, files.find(f => f.startsWith('0058_'))), 'utf8'), SEEN = fs.readFileSync(path.join(DIR, files.find(f => /_development_steps_seen\.sql$/.test(f))), 'utf8');
+  await db.exec(SQL); await db.exec(SEEN);   // 0058 run again puts two of its rules back: the newer file goes on after it, as its header says
 
   const person = async (key, role, name, markets) => {
     id[key] = (await db.query('insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id', [key + D])).rows[0].id;

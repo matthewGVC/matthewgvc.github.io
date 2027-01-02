@@ -307,7 +307,9 @@ function createDevMaker(o) {
         try { await db.update('properties', { id: h.id }, { dev_project_id: req.id }, { version: h.version }); }
         catch (e) { if (e.name === 'ConflictError') throw stop(F.SAY.changed); throw e; }
       }
-      await patchDev(req.id, d => d.house_listing_id ? null : { house_listing_id: h.id });
+      const w = await patchDev(req.id, d => d.house_listing_id ? null : { house_listing_id: h.id });
+      // said as the Asana read says it: a link whose last word in the history is that moves by itself when the house is listed again
+      if (w.wrote) await noted([Object.assign(note(req.id, 'house_listing_id', null, h.id), { source: 'Asana' })]);
       if (req.listing_id !== h.id) await save(req, { listing_id: h.id });
     }
   }

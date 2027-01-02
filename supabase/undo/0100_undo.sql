@@ -1,4 +1,147 @@
--- The way back from 0100: site_board and ask_dev as 0099 had them. Safe to run more than once.
+-- The way back from 0100: agents and the shared sign-in read dev_projects itself again, and the three functions are as 0051, 0041 and 0082 had them.
+-- Put the page from before 0100 back first: the one that came with it reads the view. Safe to run more than once.
+drop policy if exists "agents read the cleaned copy" on public.dev_projects;
+drop policy if exists "land steps stay with the office" on public.changes;
+drop policy if exists "the shared sign-in reads no development steps" on public.asana_tasks;
+drop policy if exists "the shared sign-in reads listings lines" on public.asana_writes;
+do $$
+declare v_not_agent constant text := '(select public.member_role()) <> ''team''';
+begin
+  drop policy if exists "agents read their own" on public.properties;
+  execute 'create policy "agents read their own" on public.properties as restrictive for select to authenticated using (' || v_not_agent || '
+    or dev_project_id is not null or id in (select d.house_listing_id from public.dev_projects d)
+    or (market = any ((select public.my_markets())::text[]) and coalesce(stage, ''Archived'') not in (''Archived'', ''Off market'', ''Not won'', ''Sold'', ''Rented'')))';
+  drop policy if exists "agents read their own photo files" on storage.objects;
+  execute 'create policy "agents read their own photo files" on storage.objects as restrictive for select to authenticated using (bucket_id <> ''property-photos'' or ' || v_not_agent || '
+    or split_part(name, ''/'', 1) in (select p.id::text from public.properties p union all select q.id::text from public.pitches q union all select d.id::text from public.dev_projects d))';
+end $$;
+create or replace function public.save_job(p_table text, p_id uuid, p_version integer,
+                                           p_set jsonb, p_changes jsonb)
+returns jsonb language plpgsql security invoker set search_path = public as $$
+declare
+  v_role    text;
+  v_name    text;
+  v_allowed text[];
+  v_owner   text;
+  v_key     text;
+  v_val     jsonb;
+  v_chg     jsonb;
+  v_sets    text[] := '{}';
+  v_cur     public.properties%rowtype;
+  v_snap    jsonb;
+  v_to      text;
+  v_row     jsonb;
+  v_set     jsonb := coalesce(p_set, '{}'::jsonb);
+  v_changes jsonb := coalesce(p_changes, '[]'::jsonb);
+begin
+  if p_table = 'properties' then
+    v_allowed := array['core', 'extras', 'details_doc', 'photo_hero', 'photo_order', 'stage'];
+    v_owner := 'property_id';
+  elsif p_table = 'pitches' then
+    v_allowed := array['core'];
+    v_owner := 'pitch_id';
+  elsif p_table = 'dev_projects' then
+    v_allowed := array['milestones', 'archived', 'facts', 'status'];   -- 0036: facts and status, the owner's alone
+    v_owner := 'dev_project_id';
+  else
+    raise exception 'bad table';
+  end if;
+
+  select role, name into v_role, v_name from public.members where user_id = auth.uid() and active;
+  if v_role is null then raise exception 'not allowed'; end if;
+
+  if v_role in ('admin', 'ops') or (p_table <> 'properties' and v_role in ('marketing', 'team')) then
+    -- an admin or an ops manager (0020) writes a listing's facts (core) and notes; marketing and team
+    -- keep 0021's rights on a pitch (decision 43 names facts on deals only); the stage, photos, the
+    -- details doc and a development's milestones stay the owner's
+    if p_table = 'dev_projects' and v_set <> '{}'::jsonb then raise exception 'not allowed'; end if;
+    for v_key in select jsonb_object_keys(v_set) loop
+      if v_key <> 'core' then raise exception 'not allowed'; end if;
+    end loop;
+    -- 0051: an ops manager changes the facts of listings in their own markets only (a null on either side means no); a plain note is as it was
+    if v_role = 'ops' and p_table = 'properties'
+       and (v_set <> '{}'::jsonb or exists (select 1 from jsonb_array_elements(v_changes) c where jsonb_typeof(c) <> 'object' or c ?| array['field', 'old_value', 'new_value', 'no_rebuild']))
+       and not exists (select 1 from public.members m, public.properties p where m.user_id = auth.uid() and p.id = p_id and (p.market = any (m.markets)) is true) then
+      raise exception 'not allowed';
+    end if;
+  elsif v_role <> 'owner' then
+    -- anyone else (marketing and team on a listing, the shared sign-in): a note only (no fact, no field, no values)
+    if v_set <> '{}'::jsonb then raise exception 'not allowed'; end if;
+    for v_chg in select * from jsonb_array_elements(v_changes) loop
+      if jsonb_typeof(v_chg) <> 'object'
+         or coalesce(btrim(v_chg ->> 'note'), '') = ''
+         or v_chg ?| array['field', 'old_value', 'new_value', 'no_rebuild'] then
+        raise exception 'not allowed';
+      end if;
+    end loop;
+  end if;
+
+  for v_key in select jsonb_object_keys(v_set) loop
+    if not (v_key = any (v_allowed)) then raise exception 'bad key %', v_key; end if;
+  end loop;
+
+  if v_set <> '{}'::jsonb then
+    -- the row as the page loaded it, before any other rule: a stale save is a conflict
+    execute format('select to_jsonb(t) from public.%I t where id = $1 and version = $2', p_table)
+      into v_row using p_id, p_version;
+    if v_row is null then
+      raise exception 'conflict' using errcode = 'P0001';
+    end if;
+
+    for v_key, v_val in select * from jsonb_each(v_set) loop
+      if p_table = 'properties' and v_key = 'stage' then
+        select * into v_cur from public.properties where id = p_id;
+        v_to := v_val #>> '{}';
+        v_snap := coalesce(v_cur.asana, '{}'::jsonb);
+        if v_to = 'Archived' then
+          v_sets := v_sets || format('stage = %L, stage_source = %L', 'Archived', 'Matt');
+        elsif v_cur.stage = 'Archived'
+              and v_to = coalesce(nullif(v_snap ->> 'stageFromStatus', ''), nullif(v_snap ->> 'stageFromSection', ''), 'Prep') then
+          v_sets := v_sets || format('stage = %L, stage_source = %L', v_to, 'Asana');
+        else
+          raise exception 'bad stage %', v_to;
+        end if;
+      elsif p_table = 'dev_projects' and v_key = 'archived' then
+        -- 0018: true archives the development (now), false brings it back
+        if jsonb_typeof(v_val) <> 'boolean' then raise exception 'bad archived'; end if;
+        v_sets := v_sets || case when (v_val #>> '{}')::boolean then 'archived_at = now()' else 'archived_at = null' end;
+      else
+        v_sets := v_sets || format('%I = (jsonb_populate_record(null::public.%I, jsonb_build_object(%L, %L::jsonb))).%I',
+                                   v_key, p_table, v_key, v_val::text, v_key);
+      end if;
+    end loop;
+
+    execute format('update public.%I t set %s where id = $1 and version = $2 returning to_jsonb(t)',
+                   p_table, array_to_string(v_sets, ', '))
+      into v_row using p_id, p_version;
+    if v_row is null then
+      raise exception 'conflict' using errcode = 'P0001';
+    end if;
+  else
+    execute format('select to_jsonb(t) from public.%I t where id = $1', p_table) into v_row using p_id;
+    if v_row is null then raise exception 'conflict' using errcode = 'P0001'; end if;
+  end if;
+
+  for v_chg in select * from jsonb_array_elements(v_changes) loop
+    -- who: the page's name for them, else the signed-in member's (0021)
+    execute format('insert into public.changes (%I, field, old_value, new_value, note, asked_by, no_rebuild, source, user_id)
+                    values ($1, $2, $3, $4, $5, $6, $7, ''Matt'', $8)', v_owner)
+      using p_id, v_chg ->> 'field', v_chg -> 'old_value', v_chg -> 'new_value', v_chg ->> 'note',
+            coalesce(v_chg ->> 'asked_by', v_name), coalesce((v_chg ->> 'no_rebuild')::boolean, false), auth.uid();
+    -- "Typo, no rebuild" (0009, S16; 0010 for a pitch's pieces too): the printed pieces take the
+    -- new value, so none goes stale
+    if p_table in ('properties', 'pitches') and coalesce((v_chg ->> 'no_rebuild')::boolean, false)
+       and coalesce(v_chg ->> 'field', '') <> '' then
+      execute format('update public.documents
+                         set built_from = jsonb_set(built_from, array[''facts'', $2], coalesce($3, ''null''::jsonb))
+                       where %I = $1 and built_from -> ''facts'' ? $2', v_owner)
+        using p_id, v_chg ->> 'field', v_chg -> 'new_value';
+    end if;
+  end loop;
+
+  return v_row;
+end $$;
+
 create or replace function public.site_board() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare
@@ -25,12 +168,9 @@ begin
                                     where jsonb_typeof(o) = 'object' and t ->> 'gid' is not null and o ->> 'parentGid' = t ->> 'gid'),
                  'startOn', t -> 'startOn', 'dueOn', t -> 'dueOn', 'completed', t -> 'completed',
                  'completedAt', t -> 'completedAt', 'milestone', t -> 'milestone')), '[]'::jsonb)
-          from (select case when jsonb_typeof(d.schedule -> 'tasks') = 'array' then d.schedule -> 'tasks' else '[]'::jsonb end as tasks,
-                       public.company_steps(d.schedule -> 'tasks') as company) tl,
+          from (select case when jsonb_typeof(d.schedule -> 'tasks') = 'array' then d.schedule -> 'tasks' else '[]'::jsonb end as tasks) tl,
                jsonb_array_elements(tl.tasks) t
          where jsonb_typeof(t) = 'object'
-           -- setting up the company: a step that names it, and everything under one
-           and (t ->> 'gid' is null or not (t ->> 'gid' = any (tl.company))) and not public.company_words(t ->> 'name')
            -- money words as whole words ("Drawings", "feet", "Wire the panel" and "Commissioning" stay), a dollar sign, and figures written 12,500 or 250k.
            -- This is a guard, not a guarantee: a task worded another way gets through, and the list is widened when one is seen.
            and (coalesce(t ->> 'name', '') || ' ' || coalesce(t ->> 'section', '')) !~*
@@ -58,9 +198,6 @@ begin
   v_keys := case p_kind when 'dates' then array['start', 'due'] when 'step' then array['name', 'parentGid', 'section', 'start', 'due'] when 'house' then array['lot']
                         when 'line' then array['section', 'est', 'units'] when 'newline' then array['name', 'state', 'town', 'units', 'est', 'section'] end;
   if v_keys is null or jsonb_typeof(v_value) <> 'object' or exists (select 1 from jsonb_object_keys(v_value) k where k <> all (v_keys)) then raise exception 'bad value'; end if;
-  -- words are words, and nothing is longer than a page sends (the audit's S18)
-  if length(v_value::text) > 2000 or length(coalesce(v_seen::text, '')) > 2000
-     or exists (select 1 from jsonb_each(v_value) e where e.key in ('name', 'parentGid', 'section', 'state', 'town') and jsonb_typeof(e.value) not in ('string', 'null')) then raise exception 'bad value'; end if;
 
   -- whose it is: the market comes from the row, never from the page
   if p_kind in ('dates', 'step', 'house') then
@@ -147,3 +284,22 @@ begin
     values (p_kind, v_market, v_dev, v_gid, v_label, v_value, v_seen, v_name) returning to_jsonb(a) into v_row;
   return v_row;
 end $$;
+
+drop view if exists public.dev_projects_seen;
+drop function if exists public.dev_keys();
+drop function if exists public.dev_lines_seen();
+drop function if exists public.seen_scan(jsonb);
+drop function if exists public.seen_match(jsonb);
+drop function if exists public.seen_overview(jsonb,text[]);
+drop function if exists public.seen_next(jsonb,jsonb,text[],text[]);
+drop function if exists public.seen_milestones(jsonb,text[],text[]);
+drop function if exists public.names_land(jsonb,text[],text[]);
+drop function if exists public.seen_schedule(jsonb,text[]);
+drop function if exists public.texts(jsonb);
+drop function if exists public.company_steps(jsonb);
+drop function if exists public.land_steps(jsonb);
+drop function if exists public.hidden_steps(jsonb);
+drop function if exists public.step_lines(jsonb);
+drop function if exists public.usual_section(text);
+drop function if exists public.company_words(text);
+drop function if exists public.land_words(text);

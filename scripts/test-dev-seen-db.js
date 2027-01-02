@@ -1,5 +1,5 @@
 /* ============================================================
-   What an agent can read of a development in the database itself (migration *_development_steps_seen.sql, 0099), in a local Postgres (PGlite)
+   What an agent can read of a development in the database itself (migration *_development_steps_seen.sql, 0100), in a local Postgres (PGlite)
    set up from every migration, each applied twice. Made-up names only. The rule is held to assets/js/who-sees.js, the pages' own.
    Run: node scripts/test-dev-seen-db.js
    ============================================================ */
@@ -60,7 +60,7 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
 
   /* ---------- the rule is the pages' rule ---------- */
   const shownJs = ts => SEES.withoutLand(ts).map(t => t.gid).sort();
-  const shownSql = async ts => { const r = await q('select public.seen_schedule($1::jsonb) s', [JSON.stringify({ tasks: ts })]); return r[0].s.tasks.map(t => t.gid).sort(); };
+  const shownSql = async ts => { const r = await q('select public.seen_schedule($1::jsonb, public.land_steps($1::jsonb -> \'tasks\')) s', [JSON.stringify({ tasks: ts })]); return r[0].s.tasks.map(t => t.gid).sort(); };
   const cases = {
     'the usual sections': ['Construction', '1. Planning / Zoning / Design', ' 3) Post-Construction', 'Advisory', 'Asset Generation', 'ONGOING', '4 - Construction and Design', '2:Ongoing'].map((s, i) => T('a' + i, 'Work', s)),
     'sections that are not': ['Purchase', '1. Purchasing', 'Land', 'New Dev LLC', 'Construction loan', 'and', '12', '', null, ' ', 'Acquisition', 'Construcción'].map((s, i) => T('b' + i, 'Work', s)),
@@ -85,7 +85,7 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
     const a = await shownSql(ts), b = shownJs(ts); hidden += ts.length - b.length; if (JSON.stringify(a) !== JSON.stringify(b)) differ.push({ n, a, b, ts: ts.map(t => [t.gid, t.name, t.section, t.parentGid]) });
   }
   check('the same steps on 200 made-up schedules', differ.slice(0, 1), []); check('...and they do hide some', hidden > 200, true);
-  const odd = async p => (await q('select public.seen_schedule($1::jsonb) s', [p === undefined ? null : JSON.stringify(p)]))[0].s;
+  const odd = async p => (await q('select public.seen_schedule($1::jsonb, public.land_steps($1::jsonb -> \'tasks\')) s', [p === undefined ? null : JSON.stringify(p)]))[0].s;
   check('a schedule that is missing, or isn\'t a list, comes back as it is', [await odd(undefined), await odd({ tasks: null }), await odd({ tasks: 'x' }), await odd({ a: 1 })], [null, { tasks: null }, { tasks: 'x' }, { a: 1 }]);
   check('a null among the steps is no step', (await odd({ tasks: [null, T('a', 'Work')] })).tasks.map(t => t.gid), ['a']);
 
@@ -200,7 +200,7 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   check('a town that isn\'t words, and one too long', [await askNew({ town: 'Madeup' }), await askNew({ town: null }), await askNew({ town: 10.2 }), await askNew({ town: { a: 1 } }), await askNew({ town: 'x'.repeat(3000) })], ['ok', 'ok', 'bad value', 'bad value', 'bad value']);
   check('what was seen is kept short', await as('matt', "select public.ask_dev('line', null, 'none', '{\"units\":2}'::jsonb, $1::jsonb) r", [JSON.stringify({ units: null, x: 'x'.repeat(10000) })]), 'bad value');
 
-  /* ---------- 0100: a deleted project, one state without a list, and the same step under two phases ---------- */
+  /* ---------- 0101: a deleted project, one state without a list, and the same step under two phases ---------- */
   const PLACES = files.find(f => /_step_places\.sql$/.test(f)), AGAIN = async () => { for (const f of files.filter(f => f > FILE)) await db.exec(read(path.join(DIR, f))); };
   const lost = async () => (await as('tj', 'select public.site_board() r'))[0].r.developments.filter(d => d.slug === '12-sample-ln').map(d => d.gone)[0], wasMatch = (await q('select match from public.dev_projects where id = $1', [nj]))[0].match;
   const said = []; for (const m of [null, {}, { list: [] }, { list: [{ code: 'M47', values: { lost: 'shut' } }] }, { list: [{ code: 'M12' }, { code: 'M47', values: { lost: 'deleted' } }] }]) { await q('update public.dev_projects set match = $1 where id = $2', [m && JSON.stringify(m), nj]); said.push(await lost()); }
@@ -230,7 +230,7 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   await db.exec(SQL); await db.exec(SQL); await AGAIN(); await AGAIN(); check('and it goes on again, twice, with the ones after it', JSON.stringify(await state()) === JSON.stringify(now), true);
   await alone.exec(SQL); const before = await state(alone), file = read(path.join(DIR, PLACES)), undo = read(path.join(UNDO, PLACES.slice(0, 4) + '_undo.sql'));
   await alone.exec(file); const with100 = await state(alone); await alone.exec(undo); await alone.exec(undo);
-  check('0100 changes two functions, and its undo puts them back', [with100.f.filter((x, i) => JSON.stringify(x) !== JSON.stringify(before.f[i])).map(x => x.n.replace(/\(.*/, '')), JSON.stringify(await state(alone)) === JSON.stringify(before)], [['ask_dev', 'site_board'], true]);
+  check('0101 changes two functions, and its undo puts them back', [with100.f.filter((x, i) => JSON.stringify(x) !== JSON.stringify(before.f[i])).map(x => x.n.replace(/\(.*/, '')), JSON.stringify(await state(alone)) === JSON.stringify(before)], [['ask_dev', 'site_board'], true]);
 
   console.log(pass + ' passed, ' + failures.length + ' failed'); failures.forEach(x => console.log('FAIL ' + x)); process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.log('FAIL ' + e.stack); process.exit(1); });

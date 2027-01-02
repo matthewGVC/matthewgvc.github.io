@@ -1,4 +1,4 @@
--- 0099: a development's steps for buying the land and setting up its company are kept from agents by the database, not only by the pages
+-- 0100: a development's steps for buying the land and setting up its company are kept from agents by the database, not only by the pages
 -- (Matt, 2026-12-22: "Not for agents"). The same for the shared sign-in, whose pages already hide them. TJ's page no longer lists the company
 -- set-up steps: that one is our call, not Matt's.
 --   dev_projects        an agent ('team') and the shared sign-in ('shared') can't read the table any more. Everyone else reads it as before.
@@ -10,74 +10,75 @@
 -- The words and the sections are assets/js/who-sees.js's (withoutLand): change both together. scripts/test-dev-seen-db.js holds them to each other.
 -- A column added to dev_projects has to be added to the view too: the same test fails until it is.
 -- Run before the page that reads the view, and restart the desktop app with the page (it loads who-sees.js). Running it twice is fine; running an older
--- file with one of these again (0005, 0041, 0058, 0073, 0082, or any with save_job, 0007 to 0051) undoes part of it, so run this again after it. The way back: supabase/undo/0099_undo.sql, once the page from before is back.
+-- file with one of these again (0005, 0041, 0058, 0073, 0082, or any with save_job, 0007 to 0051) undoes part of it, so run this again after it. The way back: supabase/undo/0100_undo.sql, once the page from before is back.
 
 -- ---------- which steps ----------
+-- Speed (timed on live, 2027-01-02): what to hide is worked out once for a development (hidden_steps), and the two rules about words are single expressions
+-- with no "set", so Postgres puts them in place. A "set" on them made each call start afresh, and an agent's read took half a second.
 -- a step that names the company set-up. \b in the page's rule is the edge of a run of A-Z, 0-9 and _
 create or replace function public.land_words(p text) returns boolean
-language sql immutable parallel safe set search_path = public as $$
+language sql immutable parallel safe as $$
   select coalesce(p, '') ~* '(^|[^a-z0-9_])(llc|hud|bank accounts?|checks)($|[^a-z0-9_])'
 $$;
 
 -- a section whose every word is one of the usual ones; any other, and none at all, is not
 create or replace function public.usual_section(p text) returns boolean
-language sql immutable parallel safe set search_path = public as $$
-  select coalesce(array_length(w, 1), 0) > 0 and w <@ array['planning', 'zoning', 'design', 'construction', 'post', 'advisory', 'asset', 'generation', 'ongoing', 'and']
-         and array_to_string(w, '') <> 'and'
-    from (select array_remove(regexp_split_to_array(lower(regexp_replace(coalesce(p, ''), '^\s*\d+\s*[.):-]?\s*', '')), '[^a-z0-9]+'), '') as w) x
+language sql immutable parallel safe as $$
+  select coalesce(lower(p) ~ '^\s*(\d+\s*[.):-]?\s*)?[^a-z0-9]*(planning|zoning|design|construction|post|advisory|asset|generation|ongoing|and)([^a-z0-9]+(planning|zoning|design|construction|post|advisory|asset|generation|ongoing|and))*[^a-z0-9]*$'
+              and lower(p) !~ '^\s*(\d+\s*[.):-]?\s*)?[^a-z0-9]*and[^a-z0-9]*$', false)
 $$;
 
 -- each step with everything it sits under, nine levels at most: the step, which copy of it (one that is in the project and under a step is read twice),
--- the level, and what stands there
-create or replace function public.step_lines(p_tasks jsonb) returns table (gid text, copy bigint, lvl int, cur text, parent text, name text, section text)
+-- the level, and what stands there. land and usual: the step's own words and section, judged once however many sit under it
+drop function if exists public.step_lines(jsonb) cascade;
+create or replace function public.step_lines(p_tasks jsonb) returns table (gid text, copy bigint, lvl int, cur text, parent text, name text, section text, land boolean, usual boolean)
 language sql immutable parallel safe set search_path = public as $$
   with recursive c as materialized (
-    select x ->> 'gid' as gid, n, nullif(x ->> 'parentGid', '') as parent, x ->> 'name' as name, nullif(x ->> 'section', '') as section
+    select x ->> 'gid' as gid, n, nullif(x ->> 'parentGid', '') as parent, x ->> 'name' as name, nullif(x ->> 'section', '') as section,
+           public.land_words(x ->> 'name') as land, public.usual_section(x ->> 'section') as usual
       from jsonb_array_elements(case when jsonb_typeof(p_tasks) = 'array' then p_tasks else '[]'::jsonb end) with ordinality a(x, n)
      where jsonb_typeof(x) = 'object' and x ->> 'gid' is not null
   ), t as materialized (select distinct on (gid) * from c order by gid, n desc),
   up as (
-    select c.gid, c.n as copy, 1 as lvl, c.gid as cur, c.parent, c.name, c.section from c
+    select c.gid, c.n as copy, 1 as lvl, c.gid as cur, c.parent, c.name, c.section, c.land, c.usual from c
     union all
-    select up.gid, up.copy, up.lvl + 1, t.gid, t.parent, t.name, t.section from up join t on t.gid = up.parent where up.lvl < 9
+    select up.gid, up.copy, up.lvl + 1, t.gid, t.parent, t.name, t.section, t.land, t.usual from up join t on t.gid = up.parent where up.lvl < 9
   )
   select * from up
 $$;
 
--- the steps an agent doesn't see: buying the land, the company, everything under one, one whose place isn't known, and one whose every part is hidden
-create or replace function public.land_steps(p_tasks jsonb) returns text[]
+-- the steps an agent doesn't see, and the names only those have: buying the land, the company, everything under one, one whose place isn't known, and one whose every part is hidden
+create or replace function public.hidden_steps(p_tasks jsonb) returns jsonb
 language sql immutable parallel safe set search_path = public as $$
   with recursive l as materialized (select * from public.step_lines(p_tasks)),
   good as materialized (
     select gid, copy from l group by gid, copy
-    having not bool_or(public.land_words(name) or (section is not null and not public.usual_section(section)))
-       and bool_or(parent is null and public.usual_section(section))
+    having not bool_or(land or (section is not null and not usual)) and bool_or(parent is null and usual)
   ), own as materialized (select distinct gid from l where (gid, copy) not in (select gid, copy from good)),   -- any copy of it
   link as materialized (select distinct gid, parent from l where lvl = 1 and parent is not null),
   shown as (   -- from the bottom up: a step with no parts, then what it is under
     select distinct gid from l where gid not in (select gid from own) and gid not in (select parent from link)
     union
     select k.parent from shown s join link k on k.gid = s.gid where k.parent in (select gid from l) and k.parent not in (select gid from own)
-  )
-  select coalesce(array_agg(distinct gid), '{}') from l where gid not in (select gid from shown)
+  ), gone as materialized (select distinct gid from l where gid not in (select gid from shown))
+  select jsonb_build_object('gids', (select coalesce(jsonb_agg(gid order by gid), '[]'::jsonb) from gone), 'names',
+         (select coalesce(jsonb_agg(distinct name), '[]'::jsonb) from l where lvl = 1 and name is not null and gid in (select gid from gone)
+             and name not in (select o.name from l o where o.lvl = 1 and o.name is not null and o.gid not in (select gid from gone))))
 $$;
+create or replace function public.texts(p jsonb) returns text[]
+language sql immutable parallel safe set search_path = public as $$ select coalesce(array_agg(v), '{}') from jsonb_array_elements_text(p) v $$;
+create or replace function public.land_steps(p_tasks jsonb) returns text[]
+language sql immutable parallel safe set search_path = public as $$ select public.texts(public.hidden_steps(p_tasks) -> 'gids') $$;
 
 -- the ones about the company alone, for TJ's page: a step or section that names it, and everything under one. Not the HUD (the settlement statement): the
 -- step that has the power and the meter taken out names it, and that is site work
 create or replace function public.company_words(p text) returns boolean
-language sql immutable parallel safe set search_path = public as $$
+language sql immutable parallel safe as $$
   select coalesce(p, '') ~* '(^|[^a-z0-9_])(llc|bank accounts?|checks)($|[^a-z0-9_])'
 $$;
 create or replace function public.company_steps(p_tasks jsonb) returns text[]
 language sql immutable parallel safe set search_path = public as $$
   select coalesce(array_agg(distinct gid), '{}') from public.step_lines(p_tasks) where public.company_words(name) or public.company_words(section)
-$$;
-
--- the names only hidden steps have
-create or replace function public.land_names(p_tasks jsonb) returns text[]
-language sql immutable parallel safe set search_path = public as $$
-  with h as materialized (select public.land_steps(p_tasks) as g), l as (select gid, name from public.step_lines(p_tasks) where lvl = 1 and name is not null)
-  select coalesce(array_agg(distinct name), '{}') from l, h where l.gid = any (h.g) and not exists (select 1 from l o where o.name = l.name and not (o.gid = any (h.g)))
 $$;
 
 -- a milestone's entry (or a line of its history) that names a hidden step: by its id, its words, or its name
@@ -89,55 +90,49 @@ language sql immutable parallel safe set search_path = public as $$
 $$;
 
 -- ---------- a development's row, cleaned ----------
-create or replace function public.seen_schedule(p jsonb) returns jsonb
+create or replace function public.seen_schedule(p jsonb, p_gids text[]) returns jsonb
 language sql immutable parallel safe set search_path = public as $$
-  with h as materialized (select public.land_steps(p -> 'tasks') as g)
   select case when jsonb_typeof(p -> 'tasks') is distinct from 'array' then p
               when k.n = jsonb_array_length(p -> 'tasks') then p
               else p || jsonb_build_object('tasks', k.left_in, 'hid', true) end
     from (select count(*) as n, coalesce(jsonb_agg(x order by o), '[]'::jsonb) as left_in
-            from h,
-                 jsonb_array_elements(case when jsonb_typeof(p -> 'tasks') = 'array' then p -> 'tasks' else '[]'::jsonb end) with ordinality a(x, o)
-           where x ->> 'gid' is not null and not (x ->> 'gid' = any (h.g))) k
+            from jsonb_array_elements(case when jsonb_typeof(p -> 'tasks') = 'array' then p -> 'tasks' else '[]'::jsonb end) with ordinality a(x, o)
+           where x ->> 'gid' is not null and not (x ->> 'gid' = any (p_gids))) k
 $$;
 
 -- the milestones: the land purchase only as done, for its phase. One filled from a hidden step keeps its day, never the step's name or id
-create or replace function public.seen_milestones(p jsonb, p_tasks jsonb) returns jsonb
+create or replace function public.seen_milestones(p jsonb, p_names text[], p_gids text[]) returns jsonb
 language sql immutable parallel safe set search_path = public as $$
-  with n as materialized (select public.land_names(p_tasks) as names, public.land_steps(p_tasks) as gids)
   select case when jsonb_typeof(p) is distinct from 'object' then p else
-    (select coalesce(jsonb_object_agg(e.key, case when jsonb_typeof(e.value) = 'object' and public.names_land(e.value, n.names, n.gids) then e.value - array['note', 'asanaGid', 'evidence'] else e.value end), '{}'::jsonb)
-       from n, jsonb_each(p - 'landClosed') e)
+    (select coalesce(jsonb_object_agg(e.key, case when jsonb_typeof(e.value) = 'object' and public.names_land(e.value, p_names, p_gids) then e.value - array['note', 'asanaGid', 'evidence'] else e.value end), '{}'::jsonb)
+       from jsonb_each(p - 'landClosed') e)
     || case when p #>> '{landClosed,done}' = 'true' then '{"landClosed": {"done": true}}'::jsonb else '{}'::jsonb end end
 $$;
 
 -- what comes next, with its early ticks and its moved dates
-create or replace function public.seen_next(p jsonb, p_tasks jsonb) returns jsonb
+create or replace function public.seen_next(p jsonb, p_tasks jsonb, p_names text[], p_gids text[]) returns jsonb
 language sql immutable parallel safe set search_path = public as $$
-  with n as materialized (select public.land_names(p_tasks) as names, public.land_steps(p_tasks) as gids)
   select case when jsonb_typeof(p) is distinct from 'object' then p
-              when p ->> 'key' = 'landClosed' or public.land_words(p ->> 'name') or coalesce(p ->> 'name' = any (n.names), false) then null
+              when p ->> 'key' = 'landClosed' or public.land_words(p ->> 'name') or coalesce(p ->> 'name' = any (p_names), false) then null
               -- a hidden step and a shown one with the same name: by its day
               when exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p_tasks) = 'array' then p_tasks else '[]'::jsonb end) x
-                            where x ->> 'name' = p ->> 'name' and x ->> 'dueOn' = p ->> 'dueOn' having bool_and(x ->> 'gid' = any (n.gids))) then null
+                            where x ->> 'name' = p ->> 'name' and x ->> 'dueOn' = p ->> 'dueOn' having bool_and(x ->> 'gid' = any (p_gids))) then null
               else p
                 || case when jsonb_typeof(p -> 'early') = 'array' then jsonb_build_object('early', (select coalesce(jsonb_agg(e order by o), '[]'::jsonb) from jsonb_array_elements(p -> 'early') with ordinality a(e, o)
-                     where not (coalesce(e ->> 'key', '') = 'landClosed' or coalesce(e ->> 'gid' = any (n.gids), false) or public.land_words(e ->> 'name') or coalesce(e ->> 'name' = any (n.names), false)))) else '{}'::jsonb end
-                || case when jsonb_typeof(p -> 'slips') = 'object' then jsonb_build_object('slips', (p -> 'slips') - n.gids) else '{}'::jsonb end
+                     where not (coalesce(e ->> 'key', '') = 'landClosed' or coalesce(e ->> 'gid' = any (p_gids), false) or public.land_words(e ->> 'name') or coalesce(e ->> 'name' = any (p_names), false)))) else '{}'::jsonb end
+                || case when jsonb_typeof(p -> 'slips') = 'object' then jsonb_build_object('slips', (p -> 'slips') - p_gids) else '{}'::jsonb end
          end
-    from n
 $$;
 
 -- the short list kept for the lists; its count of steps has the hidden ones in it, so it goes
-create or replace function public.seen_overview(p jsonb, p_tasks jsonb) returns jsonb
+create or replace function public.seen_overview(p jsonb, p_names text[]) returns jsonb
 language sql immutable parallel safe set search_path = public as $$
-  with n as materialized (select public.land_names(p_tasks) as names)
   select case when jsonb_typeof(p) is distinct from 'object' then p else (p - 'steps')
     || case when jsonb_typeof(p -> 'asanaOpen') = 'object' then jsonb_build_object('asanaOpen', (p -> 'asanaOpen') - 'landClosed') else '{}'::jsonb end
     || case when jsonb_typeof(p -> 'open') = 'array' then jsonb_build_object('open', (select coalesce(jsonb_agg(e order by o), '[]'::jsonb)
-         from n, jsonb_array_elements(p -> 'open') with ordinality a(e, o)
+         from jsonb_array_elements(p -> 'open') with ordinality a(e, o)
         where jsonb_typeof(e) = 'object' and coalesce(e ->> 'land', 'false') <> 'true' and not public.land_words(e ->> 'label')
-          and (coalesce(e ->> 'section', '') = '' or public.usual_section(e ->> 'section')) and not coalesce(e ->> 'label' = any (n.names), false))) else '{}'::jsonb end end
+          and (coalesce(e ->> 'section', '') = '' or public.usual_section(e ->> 'section')) and not coalesce(e ->> 'label' = any (p_names), false))) else '{}'::jsonb end end
 $$;
 
 -- the checks' findings: only that its Asana project was deleted, so that old dates aren't called late
@@ -164,7 +159,7 @@ select
   d.market,
   d.size_band,
   d.unit_count,
-  case when w.narrow then public.seen_milestones(d.milestones, d.schedule -> 'tasks') else d.milestones end as milestones,
+  case when w.narrow then public.seen_milestones(d.milestones, public.texts(k.h -> 'names'), public.texts(k.h -> 'gids')) else d.milestones end as milestones,
   d.drive_folder,
   d.folder_state,
   d.pipeline_slug,
@@ -175,20 +170,22 @@ select
   d.asana_project_gid,
   case when w.narrow then '[]'::jsonb else d.milestone_hints end as milestone_hints,
   case when w.narrow then d.asana_map - 'landClosed' else d.asana_map end as asana_map,
-  case when w.narrow then public.seen_next(d.next_milestone, d.schedule -> 'tasks') else d.next_milestone end as next_milestone,
+  case when w.narrow then public.seen_next(d.next_milestone, d.schedule -> 'tasks', public.texts(k.h -> 'names'), public.texts(k.h -> 'gids')) else d.next_milestone end as next_milestone,
   case when w.narrow then public.seen_match(d.match) else d.match end as match,
-  case when w.narrow then public.seen_schedule(d.schedule) else d.schedule end as schedule,
+  case when w.narrow then public.seen_schedule(d.schedule, public.texts(k.h -> 'gids')) else d.schedule end as schedule,
   d.archived_at,
   case when w.narrow then public.seen_scan(d.scan) else d.scan end as scan,
   d.house_listing_id,
   d.status,
   d.facts,
   case when w.narrow then null::text else d.ssdg_folder end as ssdg_folder,
-  case when w.narrow then public.seen_overview(d.overview, d.schedule -> 'tasks') else d.overview end as overview
+  case when w.narrow then public.seen_overview(d.overview, public.texts(k.h -> 'names')) else d.overview end as overview
 from public.dev_projects d
 cross join (select coalesce(public.member_role(), '') in ('team', 'shared') as narrow, public.is_member() as member) w
+-- once a row, and only for the two who get the cleaned copy
+cross join lateral (select case when w.narrow then public.hidden_steps(d.schedule -> 'tasks') end as h offset 0) k
 where w.member;
-comment on view public.dev_projects_seen is 'dev_projects as the person asking may read it (0099). Read only.';
+comment on view public.dev_projects_seen is 'dev_projects as the person asking may read it (0100). Read only.';
 -- a new view comes with every right for everybody, and one like this could be written through, past the table's rules
 revoke all on public.dev_projects_seen from public, anon, authenticated;
 grant select on public.dev_projects_seen to authenticated;
@@ -222,12 +219,18 @@ end $$;
 -- with the whole schedule. Every milestone line starts with the milestone's name; one that doesn't say is kept back. Worked out once for a read
 create or replace function public.dev_lines_seen() returns table (id uuid)
 language sql stable security definer set search_path = public as $$
-  with d as materialized (select p.id, public.land_names(p.schedule -> 'tasks') as names, public.land_steps(p.schedule -> 'tasks') as gids from public.dev_projects p where public.is_member())
-  select c.id from public.changes c join d on d.id = c.dev_project_id
-   where coalesce(c.field, '') not in ('milestone_hints', 'match', 'scan', 'ssdg_folder')
-     and (c.field is distinct from 'milestones' or (c.note is not null and c.note !~* '^\s*land closed'))
+  with d as materialized (select h.id, public.texts(h.h -> 'names') as names, public.texts(h.h -> 'gids') as gids
+    from (select p.id, public.hidden_steps(p.schedule -> 'tasks') as h from public.dev_projects p where public.is_member() offset 0) h),
+  -- the few lines worth reading first (138 of 13,159 on 2027-01-02): without this, Postgres looks for the words in every line
+  few as materialized (select c.id, c.dev_project_id, c.field, c.note, c.old_value, c.new_value from public.changes c
+    where c.dev_project_id is not null and coalesce(c.field, '') not in ('milestone_hints', 'match', 'scan', 'ssdg_folder') and (c.field is distinct from 'milestones' or c.note is not null))
+  select c.id from few c join d on d.id = c.dev_project_id
+   where (c.field is distinct from 'milestones' or c.note !~* '^\s*land closed')
      and not public.land_words(c.note) and not public.land_words(c.old_value::text) and not public.land_words(c.new_value::text)
-     and not public.names_land(jsonb_build_object('note', c.note), d.names, d.gids) and not public.names_land(c.old_value, d.names, d.gids) and not public.names_land(c.new_value, d.names, d.gids)
+     -- names_land, written out: a call for each of a line's three parts was most of the time this took
+     and not exists (select 1 from (values (jsonb_build_object('note', c.note)), (c.old_value), (c.new_value)) v(p)
+                      where jsonb_typeof(v.p) = 'object' and (v.p ->> 'asanaGid' = any (d.gids) or v.p ->> 'evidence' = any (d.gids) or public.land_words(v.p ->> 'note')
+                            or exists (select 1 from unnest(d.names) x where btrim(x) <> '' and strpos(v.p ->> 'note', x) > 0)))
 $$;
 revoke execute on function public.dev_lines_seen() from public, anon;
 grant  execute on function public.dev_lines_seen() to authenticated;
@@ -529,8 +532,8 @@ do $$
 declare f text;
 begin
   -- called only from the view, the rules and site_board; a rule and the view's columns run as the person asking, so a signed-in person may
-  foreach f in array array['names_land(jsonb, text[], text[])', 'land_words(text)', 'company_words(text)', 'usual_section(text)', 'step_lines(jsonb)', 'land_steps(jsonb)', 'company_steps(jsonb)', 'land_names(jsonb)', 'seen_schedule(jsonb)',
-                           'seen_milestones(jsonb, jsonb)', 'seen_next(jsonb, jsonb)', 'seen_overview(jsonb, jsonb)', 'seen_match(jsonb)', 'seen_scan(jsonb)'] loop
+  foreach f in array array['names_land(jsonb, text[], text[])', 'land_words(text)', 'company_words(text)', 'usual_section(text)', 'step_lines(jsonb)', 'land_steps(jsonb)', 'company_steps(jsonb)', 'hidden_steps(jsonb)', 'texts(jsonb)', 'seen_schedule(jsonb, text[])',
+                           'seen_milestones(jsonb, text[], text[])', 'seen_next(jsonb, jsonb, text[], text[])', 'seen_overview(jsonb, text[])', 'seen_match(jsonb)', 'seen_scan(jsonb)'] loop
     execute 'revoke execute on function public.' || f || ' from public, anon';
     execute 'grant execute on function public.' || f || ' to authenticated';
   end loop;

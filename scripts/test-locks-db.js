@@ -91,6 +91,13 @@ const STUBS = `
   await db.query("update public.properties set side = 'buy' where id = $1", [L.unit]);
   check('our own purchase: an agent reads neither the listing nor its rows', [await slugs('agent'), await Promise.all(['changes', 'documents', 'photos', 'de_listings', 'asana_tasks'].map(t => n('agent', t)))], [['njLive'], before.map(x => x - 1)]);
   for (const w of ['mkt', 'ops', 'adm', 'matthew', 'helper']) check('our own purchase: ' + w + ' reads it as before', await slugs(w), EVERY);
+  {
+    // its own undo, twice, then the rule again, twice
+    const mine = files.find(f => /own_purchases_not_for_agents/.test(f)), rule = fs.readFileSync(path.join(DIR, mine), 'utf8'), back = fs.readFileSync(path.join(DIR, '..', 'undo', mine.slice(0, 4) + '_undo.sql'), 'utf8');
+    const body = async () => (await db.query("select prosrc from pg_proc where proname = 'may_ask_on'")).rows[0].prosrc.includes("side is distinct from 'buy'");
+    await db.exec(back); await db.exec(back); check('undone: an agent reads it again, as before the rule', [await slugs('agent'), await body()], [['njLive', 'unit'], false]);
+    await db.exec(rule); await db.exec(rule); check('and the rule goes back on', [await slugs('agent'), await body()], [['njLive'], true]);
+  }
   await db.query("update public.properties set side = 'list' where id = $1", [L.unit]);
 
   // ---------- writes to a listing ----------

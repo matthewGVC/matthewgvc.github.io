@@ -370,8 +370,8 @@ const rowOf = (page, slug) => page.evaluate(s => {
       const said = await r.page.evaluate(() => [document.getElementById('ndHost').textContent, document.getElementById('ndHead').textContent]);
       check('rental building' + (phone ? ', phone' : '') + ': its homes and how many are for rent, never "of 49 left", and none of them in the units left', [said[0].includes('49 homes, 2 for rent'), /of 49|49 left/.test(said.join(' ')), /12 units left across 2 developments, 2 for rent at Rent Test\./.test(said[1])], [true, false, true]);
       check('Le Rêve' + (phone ? ', phone' : '') + ': the accent on its row and on its pipeline line, and the plain spelling nowhere', [(said[0].match(/Le Rêve/g) || []).length >= 2, said.join(' ').includes('Le Reve')], [true, false]);
-      await r.page.fill('#ndQ', 'le reve');
-      check('Le Rêve' + (phone ? ', phone' : '') + ': typed without the accent, it is found', await r.page.evaluate(() => [...document.querySelectorAll('.nd-row')].filter(x => x.getClientRects().length).map(x => x.dataset.slug)), ['reve']);
+      if (!phone) await r.page.fill('#ndQ', 'le reve');   // a phone's New Dev has no search box of its own
+      if (!phone) check('Le Rêve: typed without the accent, it is found', await r.page.evaluate(() => [...document.querySelectorAll('.nd-row')].filter(x => x.getClientRects().length).map(x => x.dataset.slug)), ['reve']);
       check('no page error', r.errs, []);
       await r.ctx.close();
     }

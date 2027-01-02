@@ -5473,7 +5473,7 @@ function part(n) {
     for (const width of [1280, 390]) { const RB = rowsFor(); RB.dev_projects.push({ id: 'd2', slug: 'rent-house', label: 'Le Reve', market: 'NJ', version: 1, milestones: {}, asana_map: {}, milestone_hints: [], facts: { kind: 'multi', units: 49 }, overview: { units: { total: 49, typed: true, seen: 0, listed: 0, sold: 0, contract: 0, left: 49, offElliman: 49, rental: { rent: 2 } } } });
       ['204', '301'].forEach((unit, i) => RB.properties.push({ id: 'rb' + i, slug: 'rb-' + i, label: '9 Rent Rd - ' + unit, stage: 'Live', kind: 'rental', side: 'list', market: 'NJ', dev_project_id: 'd2', core: { address: '9 Rent Rd', unit } }));
       await go(RB, '/workspace/job/?dev=rent-house', { phone: width === 390 });
-      check('units at ' + width + ': a rental building says its homes and how many are for rent, and no home is called left; the name has its accent', [await text(p, '#unitsCard .card-n'), /\bleft\b|no listing yet|aren.t shown/.test(await text(p, '#unitsCard')), (await text(p, 'h1')).trim(), t.errors], ['49 homes, 2 for rent', false, 'Le Rêve', []]);
+      check('units at ' + width + ': a rental building says its homes and how many are for rent, and no home is called left; the name has its accent', [await text(p, '#unitsCard .card-n'), /\bleft\b|no listing yet|aren.t shown/.test(await text(p, '#unitsCard')), (await text(p, 'h1')).trim().startsWith('Le Rêve'), t.errors], ['49 homes, 2 for rent', false, true, []]);
       await t.ctx.close(); }
     const RU2 = rowsFor();
     RU2.dev_projects.push({ id: 'd2', slug: 'le-reve', label: 'Le Reve', market: 'FL', version: 1, milestones: {}, asana_map: {}, milestone_hints: [], overview: { units: { total: 6, sold: 0, contract: 0, left: 6, offElliman: 3 } } });

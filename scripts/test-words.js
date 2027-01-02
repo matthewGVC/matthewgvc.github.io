@@ -45,6 +45,10 @@ check('the stored stage Live reads Active where it stands as the stage', [W.plai
   ['Active', ' Active ', 'Sale · Active', 'Active · NYC', 'the listing is Active.', 'went back to Active on 8 May', 'still says Active', 'once Active: the price', 'Elliman shows it Active', 'Prep, Active, Accepted offer']);
 check('Live stays as written inside names, tasks and facts', ['Final Review before Go-Live', 'Go Live', 'Live-in superintendent', 'Live-in Super', '12 Live Oak Ln', 'Sale · Live Oak', 'moved to Live Oak', 'Delivery', 'Live Oak', 'Website live'].map(t => W.plain(t) === t), Array(10).fill(true));
 check('every Live pattern in the swaps has a BANNED twin, so tidy acts on it', ['Live', 'Sale · Live', 'Live · NYC', 'is Live', 'Prep, Live'].map(t => W.BANNED.some(b => b.test(t))), [true, true, true, true, true]);
+check('Le Rêve has its accent wherever it is read, and a folder\'s path keeps its own spelling', ['Le Reve', 'Go through finishes for Le Reve', 'Le Reve\'s units', 'Le Rêve', 'GVC - Florida/New Development/3 - Le Reve', 'In Drive: 3 - Le Reve', 'Le Reve/2 - Marketing', 'le-reve'].map(W.plain),
+  ['Le Rêve', 'Go through finishes for Le Rêve', 'Le Rêve\'s units', 'Le Rêve', 'GVC - Florida/New Development/3 - Le Reve', 'In Drive: 3 - Le Reve', 'Le Reve/2 - Marketing', 'le-reve']);
+check('the page\'s tidy acts on the plain spelling, and never on the right one or on a path', ['Le Reve', 'Le Rêve', '3 - Le Reve', '', null].map(t => W.BANNED.some(b => b.test(t))), [true, false, false, false, false]);
+check('a name that is missing is an empty text, never "undefined"', [W.named(null), W.named(undefined), W.named('')], ['', '', '']);
 check('plain Live twice is the same', W.plain(W.plain('Sale · Live')), 'Sale · Active');
 check('markets', [MK.CODES, MK.byState('ny').code, MK.signage('NYC'), MK.signage('NJ'), MK.houses('FL'), MK.deck('FL'), MK.name('NJ'), MK.get('XX')],
   [['NYC', 'NJ', 'FL'], 'NYC', false, true, true, 'nj', 'New Jersey', null]);

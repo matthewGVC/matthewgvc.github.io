@@ -103,6 +103,15 @@ check('a house for sale and for rent is one home; one sold and one for sale are 
   O.unitsOf({ facts: { kind: 'sfh' } }, { houses: [hs('a', 'House 1', 'Archived'), hs('b', '2', 'Live')], deRows: [row(1, 'a', '1', 'Sold')], now: NOW }).total], [1, 2]);
 check('a house just started, nothing listed: one home', O.unitsOf({ facts: { kind: 'sfh', homes: 1 } }, { houses: [], now: NOW }).total, 1);
 
+/* ---------- a rental building: how many homes, how many for rent, and never how many are left ---------- */
+const RW = require('../assets/js/dev-milestones.js'), BOARD_U = (facts, houses, deRows) => { const u = O.unitsOf({ facts }, { houses, deRows: deRows || [], now: NOW }); return [u.rental || null, RW.rentWord(RW.unitsNow({ facts, overview: { units: u } }))]; };
+const two = [hs('a', '204', 'Live', 'rental'), hs('b', '301', 'Live', 'rental')];
+check('49 homes, two for rent', BOARD_U({ kind: 'multi', units: 49 }, two), [{ rent: 2 }, '49 homes, 2 for rent']);
+check('both rented: the homes alone', BOARD_U({ kind: 'multi', units: 49 }, [hs('a', '204', 'Rented', 'rental'), hs('b', '301', 'Archived', 'rental')]), [{ rent: 0 }, '49 homes']);
+check('no number of homes known: no total', BOARD_U({ kind: 'multi' }, two), [{ rent: 2 }, '']);
+check('the number typed since the morning\'s count is used at once', RW.rentWord(RW.unitsNow({ facts: { kind: 'multi', units: 49 }, overview: { units: O.unitsOf({ facts: { kind: 'multi' } }, { houses: two, deRows: [], now: NOW }) } })), '49 homes, 2 for rent');
+check('a home for sale, one with no listing, and a house are not rental buildings', [BOARD_U({ kind: 'multi', units: 9 }, two.concat(hs('c', 'C', 'Live'))), BOARD_U({ kind: 'multi', units: 9 }, []), BOARD_U({ kind: 'sfh' }, two)], [[null, ''], [null, ''], [null, '']]);
+
 /* ---------- open work ---------- */
 const schedule = { tasks: [
   { gid: 'a', name: 'Framing', section: 'Construction' },

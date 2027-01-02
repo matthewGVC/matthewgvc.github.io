@@ -56,6 +56,7 @@ check('where a new step can go: each section, then its phases, finished ones las
   [{ label: 'Purchase / Acquisition', section: '1. Purchase / Acquisition' }, { label: 'Construction', section: '3. Construction' }, { label: 'Framing', parentGid: '3', section: '3. Construction' }, { label: 'Demolition', parentGid: '2', section: '3. Construction' }]);
 check('no schedule: nowhere', [D.phasesOf(null), D.phasesOf({ tasks: [] })], [[], []]);
 check('a house\'s name', [D.houseName('315 Forman Ave', 2), D.houseName(' 12  Sample St ', null)], ['315 Forman Ave (House 2)', '12 Sample St']);
+check('one town, however it is written, is one place; two towns are two', [['Mt Laurel', 'Mount Laurel'], ['Mt. Laurel, NJ', 'Mount Laurel Township'], ['Delray', 'Delray Beach'], ['Wall Twp', 'Wall Township'], ['', 'Mount Laurel'], ['Mt Laurel', 'Mt Holly'], ['Rumson', 'Red Bank']].map(t => !!D.near('12 Oak St', '12 Oak Street', t[0], t[1])), [true, true, true, true, true, false, false]);
 check('one name, whatever its capitals and spaces', [D.sameName('Order  Tile ', 'order tile'), D.sameName('Order tile', 'Order tiles')], [true, false]);
 
 /* ---------- 2. the desktop app's writer: dates and new steps ---------- */

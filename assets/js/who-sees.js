@@ -198,6 +198,7 @@
     });
     return out;
   }
+  /* the database keeps the same rule, for an agent reading it directly: land_steps() (0101). Change both together (scripts/test-dev-seen-db.js) */
   function withoutLand(tasks) {
     var by = {}, kids = {}, gone = {};
     (tasks || []).forEach(function (t) { by[t.gid] = t; if (t.parentGid) (kids[t.parentGid] = kids[t.parentGid] || []).push(t); });

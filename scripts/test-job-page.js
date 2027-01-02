@@ -159,7 +159,7 @@ const FAKE_DRIVE = `(function () {
     }
     window.__deep = [pic('Terrace.jpg', '11'), f('Seller Report.pdf', '11')];
   })();
-  if (cfg.html) tree.children.filter(function (c) { return c.name === 'Video'; })[0].children.push(f('Video page - 100 Example St 4A.html', '12'));
+  if (cfg.html) tree.children.filter(function (c) { return c.name === 'Video'; })[0].children.push(f('Video page - 100 Example St 4A.html', '13'), f('Video - 100 Example St 4A.wmv', '12'));   // a web page is no video, and a browser can't open the other
   if (cfg.noSheet) (function cut(n) { n.children = (n.children || []).filter(function (c) { return c.name !== 'Showsheet'; }); n.children.forEach(cut); })(tree);
   // Drive through Google: every file and folder carries its real Drive link
   if (cfg.web) (function link(n) { n.url = 'https://drive.google.com/' + (n.kind === 'directory' ? 'drive/folders/' : 'file/d/') + encodeURIComponent(n.name) + (n.kind === 'directory' ? '' : '/view'); (n.children || []).forEach(link); })(tree);
@@ -352,7 +352,8 @@ async function open(browser, opts) {
       if (opts.askHold) { const h = opts.askHold; await h(table); }
       if (opts.askDrop && !opts.askDropped) { opts.askDropped = true; return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"The line dropped."}' }); }
       if (table === 'ask_piece') {
-        const was = all.find(x => x.what === b.p_what && x.change === b.p_change && x.asked_name === me && /open|taken/.test(x.status));
+        const same = all.find(x => x.id === b.p_id); if (same) return out({ ask: same });   // 0103: the one sent before, and any number of "other"
+        const was = b.p_what !== 'other' && all.find(x => x.what === b.p_what && x.change === b.p_change && x.asked_name === me && /open|taken/.test(x.status));
         if (was) return out({ already: true, ask: was });
         all.unshift({ id: b.p_id, what: b.p_what, change: b.p_change, note: b.p_note, need_by: b.p_need_by, asked_name: me, asked_at: at, status: 'open' });
         return out({ ask: all[0] });
@@ -1758,7 +1759,7 @@ function part(n) {
   check('Drive through Google: no page errors', t.errors, []);
   await t.ctx.close();
 
-  /* Open: a PDF opens as a blob with noopener; an .html piece is never opened as a blob */
+  /* Open: a PDF opens as a blob with noopener; a kind a browser can't open never does, and a web page beside the videos is never taken for one */
   t = await open(browser, { path: LISTING, drive: { html: true } });
   p = t.page;
   await p.evaluate(() => {
@@ -1778,8 +1779,8 @@ function part(n) {
   await openKit(p, 'video');
   await p.click('#kitCard [data-kit="video"] [data-open]');
   await settle(p);
-  check('Open: an .html piece is never opened as a blob', [await p.evaluate(() => window.__blobs.filter(x => !/^image/.test(x))), await p.evaluate(() => window.__opened),
-    await p.evaluate(() => window.__driveLog.read.filter(x => /html$/.test(x)).length), await text(p, '#kitMsg')], [[], [], 0, 'Open it from the folder in File Explorer.']);
+  check('Open: a web page is never the video, and a kind that can\'t open here is never opened as a blob', [await p.evaluate(() => window.__blobs.filter(x => !/^image/.test(x))), await p.evaluate(() => window.__opened),
+    await p.evaluate(() => window.__driveLog.read.filter(x => /(html|wmv)$/.test(x)).length), await text(p, '#kitMsg')], [[], [], 0, 'Open it from the folder in File Explorer.']);
   await openKit(p, 'showsheet');
   await p.evaluate(() => { window.__blobs = []; window.__urls = []; window.__revoked = []; });   // the page's own small pictures are JPEGs, and may still be arriving
   await p.click('#kitCard [data-kit="showsheet"] [data-open]');
@@ -4920,7 +4921,7 @@ function part(n) {
     check('dates: Use it fills the box and Save comes on', [await p.$eval('#da-ccOn', i => i.value), await p.$eval('#datesSave', b => b.disabled)], ['2027-02-02', false]);
     await t.ctx.close();
     t = await see({ prop: { kind: 'rental' } }); await t.page.click('#datesBtn');
-    check('dates: a rental\'s words, and no Contract closing', [await t.page.$$eval('#datesForm label', l => l.map(x => x.textContent)), await text(t.page, '#dah-closedOn')], [['Exclusive starts', 'Exclusive ends', 'Listed', 'Application accepted', 'Lease signed', 'Pitch', 'Est. listing', 'Board package', 'Board interview', 'Board approved', 'Closed'], 'Only once the lease has started.']);
+    check('dates: a rental\'s words, and no Contract closing', [await t.page.$$eval('#datesForm label', l => l.map(x => x.textContent)), await text(t.page, '#dah-closedOn')], [['Exclusive starts', 'Exclusive ends', 'Listed', 'Application accepted', 'Lease signed', 'Pitch', 'Est. listing', 'Board package', 'Board interview', 'Board approved', 'Rented'], 'Only once the lease has started.']);
     await t.ctx.close();
 
     /* who, and when it is off */
@@ -5478,6 +5479,12 @@ function part(n) {
       await go(RR, '/workspace/job/?dev=le-reve');
       check('units: one only for rent has its line, so it isn\'t counted as missing; one for sale and for rent changes nothing', [await p.$$eval('#unitsCard tbody tr', r => r.length), await text(p, '#unitsCard .card-n'), t.errors], [4, '5 units: 5 left. 2 have no listing yet, so they aren\'t shown', []]);
       await t.ctx.close(); }
+    /* a rental building with its number of homes: how many are for rent, never how many are left */
+    for (const width of [1280, 390]) { const RB = rowsFor(); RB.dev_projects.push({ id: 'd2', slug: 'rent-house', label: 'Le Reve', market: 'NJ', version: 1, milestones: {}, asana_map: {}, milestone_hints: [], facts: { kind: 'multi', units: 49 }, overview: { units: { total: 49, typed: true, seen: 0, listed: 0, sold: 0, contract: 0, left: 49, offElliman: 49, rental: { rent: 2 } } } });
+      ['204', '301'].forEach((unit, i) => RB.properties.push({ id: 'rb' + i, slug: 'rb-' + i, label: '9 Rent Rd - ' + unit, stage: 'Live', kind: 'rental', side: 'list', market: 'NJ', dev_project_id: 'd2', core: { address: '9 Rent Rd', unit } }));
+      await go(RB, '/workspace/job/?dev=rent-house', { phone: width === 390 });
+      check('units at ' + width + ': a rental building says its homes and how many are for rent, and no home is called left; the name has its accent', [await text(p, '#unitsCard .card-n'), /\bleft\b|no listing yet|aren.t shown/.test(await text(p, '#unitsCard')), (await text(p, 'h1')).trim().startsWith('Le Rêve'), t.errors], ['49 homes, 2 for rent', false, true, []]);
+      await t.ctx.close(); }
     const RU2 = rowsFor();
     RU2.dev_projects.push({ id: 'd2', slug: 'le-reve', label: 'Le Reve', market: 'FL', version: 1, milestones: {}, asana_map: {}, milestone_hints: [], overview: { units: { total: 6, sold: 0, contract: 0, left: 6, offElliman: 3 } } });
     const el = (id, unit, seen) => ({ de_listing_id: id, last_seen: iso(NOW - seen * 864e5), raw: { street: '200 E Boca Raton Rd', unit, city: 'Boca Raton', price: 1000000, status: 'Active' } });
@@ -5706,7 +5713,8 @@ function part(n) {
   }
   // the office computer went off half way: said, and whoever asked can stop waiting; two files of one name and day are told apart
   for (const [by, can] of [['Somebody Else', true], ['Matt Bloomfield', true]]) {
-    x = await go({ rows: marked({ status: 'working', tries: 1, asked_at: iso(Date.now() - 900e3), beat_at: iso(Date.now() - 600e3), asked_name: by }) }); q = x.page; await x.set(ONE(BASEF));
+    x = await go({ rows: marked({ status: 'working', tries: 1, asked_at: iso(Date.now() - 900e3), beat_at: iso(Date.now() - 600e3), asked_name: by }), noSettle: true }); q = x.page; await q.waitForSelector('[data-af-state="halted"]');   // the page keeps asking how it's going, so it never goes quiet
+    await x.set(ONE(BASEF));
     const line = await text(q, '[data-af-state="halted"]');
     check('add: off half way, asked by ' + by, [line, !!(await q.$('[data-af-cancel]'))], ['The office computer stopped partway. Some of the Showsheet\'s files may have moved.' + (by === 'Somebody Else' ? ' Somebody Else asked.' : '') + ' It goes on by itself when it\'s back. Cancel to sort the files yourself.', can]);
     if (process.env.SHOTS && by === 'Somebody Else') await q.screenshot({ path: process.env.SHOTS + '/add-halted.png', fullPage: true });
@@ -5714,7 +5722,7 @@ function part(n) {
     check('add: ...and cancelled, it says what to look at', [await text(q, '[data-af-state="failed"]'), x.errors], ['The Showsheet\'s files weren\'t sorted. Stopped partway. Some files may have moved: look in the folder and its Archive.', []]);
     await x.ctx.close();
   }
-  x = await go({ rows: marked({ status: 'waiting', asked_at: iso(Date.now()) }) }); check('add: waiting, it says who asked', /is next\. Somebody Else asked\. You can leave/.test(await text(x.page, '[data-af-state="waiting"]')), true); await x.ctx.close();
+  x = await go({ rows: marked({ status: 'waiting', asked_at: iso(Date.now()) }), noSettle: true }); await x.page.waitForSelector('[data-af-state="waiting"]'); check('add: waiting, it says who asked', /is next\. Somebody Else asked\. You can leave/.test(await text(x.page, '[data-af-state="waiting"]')), true); await x.ctx.close();
   x = await go(); q = x.page; await x.set(ONE([F('TWA', 'Sheet.pdf', '30', { size: 2.4 * 1048576 }), F('TWB', 'Sheet.pdf', '30', { created: '2026-12-30T15:30:00Z', size: 900 * 1024 }), F('ONE', 'Other.pdf', '30', { size: 5000 })])); await x.pick('showsheet');
   const kinds = await q.$$eval('#addFiles .af .ff-k', e => e.map(n => n.textContent.replace(/\u202f/g, ' ')));
   check('add: two of one name and day have their time and size, the others don\'t', [kinds.filter(k => /^Added to Drive Dec 30( at|, \d{4} at) \d+:\d\d [AP]M, (2\.4 MB|900 KB)$/.test(k)).length, new Set(kinds).size, kinds.filter(k => !/ at /.test(k)).length], [2, 3, 1]); await x.ctx.close();
@@ -5866,9 +5874,9 @@ function part(n) {
   await press(n, 'Photos');
   const at = i => n.$$eval(dir('Photos') + ' > .tri > details', (e, i) => { const d = e[i]; d.querySelector('summary').click(); return new Promise(ok => setTimeout(() => ok([d.querySelector('.x').textContent, [...d.querySelectorAll('.ff-n')].map(x => x.textContent).join(), (d.querySelector('.troff') || {}).textContent || '']), 80)); }, i);
   check('files: a folder with a slash, two of one name and one with quotes and HTML each show their own files', [await at(3), await at(4), await at(5), await at(6)],
-    [['10/12 shoot', 'Slash.jpg', ''], ['Final', 'First.jpg', ''], ['Final', 'Second.jpg', ''], ['"<i>Ω</i>\'s', 'Marks.jpg', '']]);
+    [['10/12 shoot', 'Slash.jpg', ''], ['Final (1 of 2)', 'First.jpg', ''], ['Final (2 of 2)', 'Second.jpg', ''], ['"<i>Ω</i>\'s', 'Marks.jpg', '']]);
   check('files: two unread folders of one name are a way to Drive, never one read for the other', [await at(7), await at(8), await n.evaluate(() => window.__driveLog.list.filter(l => /Twin/.test(l)).length)],
-    [['Twin', '', 'Not shown here. Open in Drive'], ['Twin', '', 'Not shown here. Open in Drive'], 0]);
+    [['Twin (1 of 2)', '', 'Not shown here. Open in Drive'], ['Twin (2 of 2)', '', 'Not shown here. Open in Drive'], 0]);
   await press(n, 'Signage');
   check('files: a folder whose files are all held is never called empty', [await text(n, dir('Signage') + ' summary .k'), await text(n, dir('Signage') + ' .troff')], ['1 file, only in Drive', '1 file here, not shown. Open in Drive']);
   // a read that ends while the person is searching, or after the page was drawn again
@@ -6246,10 +6254,11 @@ function part(n) {
       const sentN = () => x.writes.filter(w => /ask_piece /.test(w)).length, quiet = async () => { await q.waitForFunction(() => !document.querySelector('[data-ask-sending]')); };
       await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'other'); await q.fill('#askNote', 'Lobby card'); await q.click('#askSend');
       await q.evaluate(() => { const b = document.createElement('button'); b.setAttribute('data-ask-for', 'showsheet'); document.body.append(b); b.click(); }); const under = await q.$eval('#askWhat', s => s.value);
-      await quiet(); held.forEach(ok => ok()); await settle(q); stall = false; down = true;
+      await quiet(); stall = false; down = true;   // it was saved, and its answer never comes: a late answer would close the form
+      const lost = JSON.parse(x.writes.filter(w => /ask_piece /.test(w))[0].replace('POST ask_piece ', '')); (x.T.piece_asks = x.T.piece_asks || []).unshift({ id: lost.p_id, what: 'other', change: false, note: 'Lobby card', need_by: null, asked_name: 'Katie Cook', asked_at: new Date().toISOString(), status: 'open' });
       await q.evaluate(() => { GVC_JP.asks.times.wait = 5000; }); await q.fill('#askNote', 'Lobby card, blue'); await q.click('#askSend'); await quiet(); const n1 = sentN();
       down = false; await q.click('#askSend'); await quiet(); const said1 = /did arrive/.test(await text(q, '#askForm'));
-      check('asks: the look for the first one fails: nothing is sent, and it is looked for again', [under, n1, sentN(), said1], ['other', 1, 1, true]); await x.ctx.close(); }
+      check('asks: the look for the first one fails: nothing is sent, and it is looked for again', [under, n1, sentN(), said1], ['other', 1, 1, true]); held.forEach(ok => ok()); await x.ctx.close(); }
     // "already requested" is about one piece
     x = await go(AGENT); q = x.page; for (const note of ['One', 'Two']) { await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'brochure'); await q.fill('#askNote', note); await q.click('#askSend'); await settle(q); }
     const told = async () => !!(await q.$('[data-ask-already]')), t0 = await told(); await q.selectOption('#askWhat', 'video'); const t1 = await told(); await q.selectOption('#askWhat', 'brochure'); await q.click('#askSend'); await settle(q); const t2 = await told(); await q.click('[data-ask-new="1"]'); const t3 = await told();
@@ -6260,7 +6269,7 @@ function part(n) {
     check('asks: a day typed half way is never dropped without a word', [half, /The day isn't finished/.test(await text(q, '#askForm')), await q.$eval('#askNeed', n => n.validity.badInput), x.writes.filter(w => /ask_piece .*photos/.test(w)).length], [true, true, true, 0]);
     check('asks: no page error, again', x.errors, []); await x.ctx.close();
     // while the requests are being read
-    { let go0; const wait = new Promise(ok => { go0 = ok; }); x = await go(AGENT, { asksWait: wait }); check('asks: a loading line while they are read, and it goes', [!!(await x.page.$('#asksCard .skel')), (go0(), await settle(x.page), !!(await x.page.$('#asksCard .skel')))], [true, false]); await x.ctx.close(); }
+    { let go0; const wait = new Promise(ok => { go0 = ok; }); x = await go(AGENT, { asksWait: wait, noSettle: true }); const shown = !!(await x.page.waitForSelector('#asksCard .skel-line', { state: 'attached' })); go0(); await settle(x.page); check('asks: a loading line while they are read, and it goes', [shown, !!(await x.page.$('#asksCard .skel-line'))], [true, false]); await x.ctx.close(); }
     const A = (o, days) => Object.assign({ id: 'a' + Math.random(), what: 'brochure', change: true, note: 'New price on the back.', need_by: null, asked_name: 'Katie Cook', asked_at: new Date(Date.now() - (days || 1) * 864e5).toISOString(), status: 'open' }, o);
     const asked = () => Object.assign(rowsFor(), { piece_asks: [A({ id: 'a1' }, 3), A({ id: 'a2', what: 'photos', change: false, note: 'Twilight shots', need_by: '2020-01-05' }, 2), A({ id: 'a3', what: 'video', status: 'done', ended_name: 'Sydney Manno', ended_at: new Date(Date.now() - 2 * 864e5).toISOString(), answer: 'In the Video folder.' }, 9), A({ id: 'a4', what: 'email', status: 'closed', ended_name: 'Sydney Manno', ended_at: new Date(Date.now() - 20 * 864e5).toISOString(), answer: 'No.' }, 30)] });
     x = await go(MKT, { rows: asked() }); q = x.page;

@@ -89,7 +89,7 @@
   }
   function placeOf(r) {
     var gap = r.usual_gap_days == null ? null : Number(r.usual_gap_days);
-    return { id: r.id, label: String(r.label == null ? '' : r.label), market: r.market || '', devId: r.dev_project_id || null, listUrl: r.fub_list_url || '',
+    return { id: r.id, label: words() && words().named ? words().named(r.label) : String(r.label == null ? '' : r.label), market: r.market || '', devId: r.dev_project_id || null, listUrl: r.fub_list_url || '',
       paused: !!r.paused, unnamed: !!r.unnamed, lastDay: r.last_lead_day ? String(r.last_lead_day).slice(0, 10) : null,
       daysEver: +r.lead_days_ever || 0, usualGap: gap != null && isFinite(gap) ? gap : null };
   }
@@ -98,6 +98,7 @@
     if (!Array.isArray(rows) || !rows.length) return null;
     return rows.map(function (r) {
       var p = placeOf(r);
+      p.label = String(r.label == null ? '' : r.label);   // as stored: the form edits it and saves it back
       p.sources = Array.isArray(r.fub_sources) ? r.fub_sources.slice() : [];
       p.tags = Array.isArray(r.fub_tags) ? r.fub_tags.slice() : [];
       p.sort = r.sort == null ? 0 : +r.sort;

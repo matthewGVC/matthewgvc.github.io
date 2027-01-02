@@ -33,6 +33,7 @@ check('sumWindow adds only the window', L.sumWindow([{ day: '2026-11-14', n: 5 }
 check('fmtDay: "Dec 14", the year only for another year', [L.fmtDay('2026-12-14', YEAR), L.fmtDay('2025-12-14', YEAR), L.fmtDay('2026-01-05', YEAR), L.fmtDay('', YEAR)], ['Dec 14', 'Dec 14, 2025', 'Jan 5', '']);
 
 /* ---------- reading the rows ---------- */
+check('a place named for Le Rêve: spelled right where it is read, as stored where the owner edits it', [L.placesOf([place({ label: 'Le Reve website' })])[0].label, L.doorRowsOf([place({ label: 'Le Reve website' })])[0].label], ['Le Rêve website', 'Le Reve website']);
 check('stateOf: a row, no row, an unknown status', [state({}).status, state({}).readDay, L.stateOf([]), L.stateOf(null), L.stateOf([{ status: 'maybe' }]), L.stateOf('x')], ['on', '2026-12-14', null, null, null, null]);
 check('stateOf: a read after 7 p.m. in New York counts on that New York day', state({ read_at: '2026-12-15T02:00:00Z' }).readDay, '2026-12-14');
 check('placesOf: no rows or not rows is null (a failed or missing read), never an empty answer', [L.placesOf([]), L.placesOf(null), L.placesOf({})], [null, null, null]);

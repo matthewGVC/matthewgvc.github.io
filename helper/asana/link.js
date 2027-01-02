@@ -81,9 +81,7 @@ function addrOf(name) {
   const s = A.splitName(name);
   return { street: s.street, unit: s.unit || (s.house ? 'House ' + s.house : ''), town: s.town };
 }
-function townKey(t) {
-  return String(t || '').toUpperCase().replace(/[.,]/g, ' ').replace(/\b(NJ|NY|FL)\b/g, ' ').replace(/\s+/g, ' ').trim();
-}
+const townKey = A.townKey;
 function hasNumber(name) { return /^\s*\d/.test(addrOf(name).street); }
 
 function sameAddress(name, core) {

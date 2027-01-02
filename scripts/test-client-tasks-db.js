@@ -64,9 +64,9 @@ const OURS = ['list', 'direct', 'both', 'one', 'landlord'], ALL = Object.keys(SI
   await as('helper', "update public.asana_tasks set property_id = '" + job + "' where gid = 'buy'");   // one linked before 0091
   check('linked to a listing, a buyer\'s task is still kept back', [await reads('mkt'), await reads('agent')], [ours, []]);
   check('the desktop app adds, changes and removes one', [await as('helper', "insert into public.asana_tasks (gid, project_gid, kind, name, fields) values ('new', '1', 'listing', 'n', '{\"Deal Side\":\"Buy Side\"}') on conflict (gid) do update set name = excluded.name"), await as('helper', "update public.asana_tasks set name = 'm' where gid = 'new'"), await as('helper', "delete from public.asana_tasks where gid = 'new'")], [1, 1, 1]);
-  const views = (await db.query("select count(*)::int n from pg_views where schemaname = 'public' and definition ilike '%asana_tasks%'")).rows[0].n;
+  const views = (await db.query("select viewname v from pg_views where schemaname = 'public' and definition ilike '%asana_tasks%'")).rows.map(r => r.v);
   const fns = (await db.query("select proname from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~* '(from|join)\\s+(public\\.)?asana_tasks'")).rows;
-  check('no view reads the table for somebody, and no function but the three of 0091, which give back no row', [views, fns.map(f => f.proname).sort()], [0, ['answer_buy_side', 'guard_buyer_links', 'no_writes_to_buyers']]);
+  check('no view or function reads the table for somebody but these, which give back none of its rows: the three of 0091, and the developments\' view and history of 0101, which only ask whether an id is a step', [views, fns.map(f => f.proname).sort()], [['dev_projects_seen'], ['answer_buy_side', 'dev_lines_seen', 'guard_buyer_links', 'no_writes_to_buyers']]);
 
   // ---------- the way back ----------
   const undo = fs.readFileSync(UNDO, 'utf8');

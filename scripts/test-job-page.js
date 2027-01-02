@@ -332,6 +332,7 @@ async function open(browser, opts) {
       const b = JSON.parse(r.request().postData() || '{}'), me = T.properties.find(x => x.id === b.p_property) || {}, o = T.properties.find(x => x.id !== me.id && x.drive_folder === me.drive_folder && x.side !== 'buy' && ['Archived', 'Sold', 'Rented'].indexOf(x.stage) === -1 && !(x.stage === 'Off market' && x.kind === me.kind));
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(me.drive_folder && o ? o.label : null) });
     }
+    if (table === 'asks_of' && opts.asksWait) await opts.asksWait;
     if (table === 'asks_of') return r.fulfill({ status: opts.asksFail ? 500 : 200, contentType: 'application/json', body: JSON.stringify(opts.asksFail ? { message: 'down' } : T.piece_asks || []) });   // 0097: a POST that is no write
     if (table === 'asks_word') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.askWord || 'off') });   // 0098: a POST that is no write
     if (table === 'press_ask' || table === 'want_ask') {
@@ -345,6 +346,7 @@ async function open(browser, opts) {
       const b = JSON.parse(r.request().postData() || '{}'), all = T.piece_asks = T.piece_asks || [], at = new Date().toISOString(), me = ((opts.members || [])[0] || {}).name || 'Matt Bloomfield';
       const out = x => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
       writes.push('POST ' + table + ' ' + JSON.stringify(b));
+      if (opts.askHold) { const h = opts.askHold; await h(table); }
       if (opts.askDrop && !opts.askDropped) { opts.askDropped = true; return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"The line dropped."}' }); }
       if (table === 'ask_piece') {
         const was = all.find(x => x.what === b.p_what && x.change === b.p_change && x.asked_name === me && /open|taken/.test(x.status));
@@ -6183,6 +6185,34 @@ function part(n) {
     const ids = x.writes.filter(w => /ask_piece /.test(w)).map(w => JSON.parse(w.replace('POST ask_piece ', '')).p_id);
     check('asks: pressed again after a dropped line, it is the same ask', [ids.length, ids[0] === ids[1], x.T.piece_asks.length], [2, true, 1]); await x.ctx.close();
 
+    // a slow line: it says so, nothing can be changed under it, and no answer is said as just that
+    { let let0 = null, hold = true; const opt = { askHold: () => (hold ? new Promise(ok => { let0 = ok; }) : null) }; x = await go(AGENT, opt); q = x.page; await q.evaluate(() => { GVC_JP.asks.times.slow = 300; GVC_JP.asks.times.wait = 1200; });
+      await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'other'); await q.fill('#askNote', 'Lobby card'); await q.click('#askSend'); await q.waitForSelector('[data-ask-sending]');
+      const s1 = await text(q, '[data-ask-sending]'), shut = await q.$$eval('#askForm select, #askForm textarea, #askForm input, #askForm button', e => e.every(b => b.disabled)); await q.waitForFunction(() => /Still sending/.test((document.querySelector('[data-ask-sending]') || {}).textContent || '')); await shot(x, 'ask-slow');
+      check('asks: a slow line: said at once, then that it is slow; the boxes and Cancel wait', [s1, shut], ['Sending.', true]);
+      await q.waitForFunction(() => /No answer yet/.test(document.querySelector('#askForm').textContent));
+      check('asks: no answer: said, the words kept, the keyboard on Send', [/Press Send again\. It won't be sent twice\./.test(await text(q, '#askForm')), await q.$eval('#askNote', n => n.value), await q.evaluate(() => document.activeElement.id)], [true, 'Lobby card', 'askSend']);
+      await q.click('[data-ask-new="0"]'); hold = false; await q.click('#askSend'); await settle(q);
+      let ids2 = x.writes.filter(w => /ask_piece /.test(w)).map(w => JSON.parse(w.replace('POST ask_piece ', '')).p_id); check('asks: A new one pressed again changes nothing: the same request', [ids2.length, ids2[0] === ids2[1]], [2, true]);
+      await x.ctx.close();
+      // the first arrived after all, and the words were changed meanwhile
+      hold = true; x = await go(AGENT, { askHold: opt.askHold }); q = x.page; await q.evaluate(() => { GVC_JP.asks.times.slow = 100; GVC_JP.asks.times.wait = 300; });
+      await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'other'); await q.fill('#askNote', 'Lobby card'); await q.click('#askSend'); await q.waitForFunction(() => /No answer yet/.test(document.querySelector('#askForm').textContent));
+      const gone = JSON.parse(x.writes.filter(w => /ask_piece /.test(w))[0].replace('POST ask_piece ', '')); (x.T.piece_asks = x.T.piece_asks || []).unshift({ id: gone.p_id, what: 'other', change: false, note: 'Lobby card', need_by: null, asked_name: 'Katie Cook', asked_at: new Date().toISOString(), status: 'open' });
+      hold = false; await q.fill('#askNote', 'Lobby card, in blue'); await q.click('#askSend'); await settle(q);
+      check('asks: changed after no answer: told that the first did arrive, before a second goes', [/did arrive/.test(await text(q, '#askForm')), x.writes.filter(w => /ask_piece /.test(w)).length, (await q.$$('.ask')).length, await q.$eval('#askNote', n => n.value)], [true, 1, 1, 'Lobby card, in blue']);
+      await q.click('#askSend'); await settle(q); check('asks: and Send again sends the second', [x.writes.filter(w => /ask_piece /.test(w)).length, !!(await q.$('#askForm'))], [2, false]); check('asks: slow: no page error', x.errors, []); await x.ctx.close(); }
+    // "already requested" is about one piece
+    x = await go(AGENT); q = x.page; for (const note of ['One', 'Two']) { await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'brochure'); await q.fill('#askNote', note); await q.click('#askSend'); await settle(q); }
+    const told = async () => !!(await q.$('[data-ask-already]')), t0 = await told(); await q.selectOption('#askWhat', 'video'); const t1 = await told(); await q.selectOption('#askWhat', 'brochure'); await q.click('#askSend'); await settle(q); const t2 = await told(); await q.click('[data-ask-new="1"]'); const t3 = await told();
+    await q.click('[data-ask-new="0"]'); await q.click('#askSend'); await settle(q); const t4 = await told(); await q.evaluate(() => GVC_JP.redraw()); await settle(q); await q.evaluate(() => { const b = document.createElement('button'); b.setAttribute('data-ask-for', 'photos'); document.body.append(b); b.click(); }); await settle(q);
+    check('asks: "already requested" goes with the piece it was about', [t0, t1, t2, t3, t4, await told(), await q.$eval('#askWhat', s => s.value)], [true, false, true, false, true, false, 'photos']);
+    // a day typed half way
+    await q.focus('#askNeed'); await q.keyboard.type('12'); const half = await q.$eval('#askNeed', n => n.validity.badInput); await q.fill('#askNote', 'z'); await q.click('#askSend'); await settle(q);
+    check('asks: a day typed half way is never dropped without a word', [half, /The day isn't finished/.test(await text(q, '#askForm')), await q.$eval('#askNeed', n => n.validity.badInput), x.writes.filter(w => /ask_piece .*photos/.test(w)).length], [true, true, true, 0]);
+    check('asks: no page error, again', x.errors, []); await x.ctx.close();
+    // while the requests are being read
+    { let go0; const wait = new Promise(ok => { go0 = ok; }); x = await go(AGENT, { asksWait: wait }); check('asks: a loading line while they are read, and it goes', [!!(await x.page.$('#asksCard .skel')), (go0(), await settle(x.page), !!(await x.page.$('#asksCard .skel')))], [true, false]); await x.ctx.close(); }
     const A = (o, days) => Object.assign({ id: 'a' + Math.random(), what: 'brochure', change: true, note: 'New price on the back.', need_by: null, asked_name: 'Katie Cook', asked_at: new Date(Date.now() - (days || 1) * 864e5).toISOString(), status: 'open' }, o);
     const asked = () => Object.assign(rowsFor(), { piece_asks: [A({ id: 'a1' }, 3), A({ id: 'a2', what: 'photos', change: false, note: 'Twilight shots', need_by: '2020-01-05' }, 2), A({ id: 'a3', what: 'video', status: 'done', ended_name: 'Sydney Manno', ended_at: new Date(Date.now() - 2 * 864e5).toISOString(), answer: 'In the Video folder.' }, 9), A({ id: 'a4', what: 'email', status: 'closed', ended_name: 'Sydney Manno', ended_at: new Date(Date.now() - 20 * 864e5).toISOString(), answer: 'No.' }, 30)] });
     x = await go(MKT, { rows: asked() }); q = x.page;
@@ -6196,6 +6226,7 @@ function part(n) {
     await q.fill('#askAnswer', 'No photos yet'); await q.click('[data-ask-end]'); await settle(q);
     check('asks: and then says it', /Can't be done, says Sydney Manno on \w+ \d+\. No photos yet$/.test(await text(q, '[data-ask-row="a1"] .ask-w')), true); check('asks: marketing: no page error', x.errors, []); await x.ctx.close();
     x = await go(MKT, { rows: asked(), askTaken: true }); await x.page.click('[data-ask-row="a1"] [data-ask-do="take"]'); await settle(x.page);
+    check('asks: a button says how the page showed the request', x.writes.filter(w => /work_piece_ask/.test(w)).map(w => { const b = JSON.parse(w.replace('POST work_piece_ask ', '')); return [b.p_status, b.p_taken]; }), [['open', null]]);
     check('asks: somebody got there first', [/Somebody got there first/.test(await text(x.page, '[data-ask-row="a1"]')), /Taken by Somebody Else/.test(await text(x.page, '[data-ask-row="a1"]'))], [true, true]); await x.ctx.close();
     { const r = asked(); r.documents = (r.documents || []).filter(d => d.tool !== 'brochure').concat({ property_id: 'p1', tool: 'brochure', version: 1, built_at: new Date().toISOString(), built_from: {}, output: { via: 'helper', name: 'b.pdf' } });
       x = await go(MKT, { rows: r }); check('asks: a new one made since is said, and the ask stays open', [/A new one was made on \w+ \d+\./.test(await text(x.page, '[data-ask-row="a1"]')), !!(await x.page.$('[data-ask-row="a1"] [data-ask-do="done"]'))], [true, true]); await x.ctx.close(); }
@@ -6204,7 +6235,7 @@ function part(n) {
       x = await go(MKT, { rows: r, askWord: 'on' }); q = x.page; await shot(x, 'asks-asana');
       check('asks in Asana: the link, and Take and Done', [await q.$eval('[data-ask-row="a1"] a', a => a.href), await q.$$eval('[data-ask-row="a1"] [data-ask-do]', e => e.map(b => b.dataset.askDo))], ['https://app.asana.com/0/0/55', ['press-take', 'press-done']]);
       await q.focus('[data-ask-row="a1"] [data-ask-do="press-done"]'); await q.keyboard.press('Enter'); await settle(q);
-      check('asks in Asana: pressed: said to be on its way, still open, and the keyboard keeps its place', [/Sydney Manno pressed Done\. Sent to Asana\./.test(await text(q, '[data-ask-row="a1"]')), /Done by/.test(await text(q, '[data-ask-row="a1"]')), await q.evaluate(() => document.activeElement.getAttribute('data-ask-row'))], [true, false, 'a1']);
+      check('asks in Asana: pressed: said to be on its way, still open, and the keyboard keeps its place', [/Sydney Manno pressed Done\. Sending it to Asana\./.test(await text(q, '[data-ask-row="a1"]')), /Done by/.test(await text(q, '[data-ask-row="a1"]')), await q.evaluate(() => document.activeElement.getAttribute('data-ask-row'))], [true, false, 'a1']);
       await shot(x, 'asks-asana-sent'); await q.click('#askOpenForm'); await q.fill('#askNote', 'Half typed');
       const live = x.T.piece_asks.find(a => a.id === 'a1'); Object.assign(live, { status: 'done', ended_name: 'Sydney Manno', ended_at: new Date().toISOString() }); live.task.press.state = 'done';
       await q.waitForFunction(() => /Done by Sydney Manno/.test(document.querySelector('[data-ask-row="a1"]').textContent), null, { timeout: 12000 });

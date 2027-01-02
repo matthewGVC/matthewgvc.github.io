@@ -27,7 +27,7 @@
   'use strict';
   var WHAT = [['showsheet', 'Showsheet'], ['brochure', 'Brochure'], ['postcard-listed', 'Just Listed postcard'], ['postcard-sold', 'Just Sold postcard'], ['seller', 'Seller package'], ['signage', 'Sign'],
     ['floorplan', 'Floorplan'], ['photos', 'Photos'], ['video', 'Video'], ['email', 'Email'], ['social', 'Social post'], ['other', 'Something else']];
-  var SAID = { 'not allowed': 'You can\'t do that on this job.', 'bad value': 'Something in it can\'t be used. Look over the note and the day, then send it again.', 'off': 'Sending to Asana is off for now. Change it in Asana.', 'too many': 'That\'s 20 requests today, the most one person can send. Try again tomorrow.' };
+  var SAID = { 'not allowed': 'You can\'t do that on this job.', 'bad value': 'Something in it can\'t be used. Look over the note and the day, then send it again.', 'off': 'Sending to Asana is off for now. Change it in Asana.', 'late': 'The office computer isn\'t answering, so nothing was sent. Try again later, or change it in Asana.', 'too many': 'That\'s 20 requests today, the most one person can send. Try again tomorrow.' };
 
   function label(key) { var w = WHAT.filter(function (x) { return x[0] === key; })[0]; return w ? w[1] : 'Something else'; }
   function title(a) { return label(a.what) + (a.change ? ', a change' : ''); }
@@ -50,7 +50,9 @@
   function line(a) {
     return 'Requested by ' + a.asked_name + ' on ' + day(a.asked_at) + (a.need_by ? ', ' + (late(a) ? 'was needed ' : 'needed ') + day(a.need_by) : '') + '.' + (a.status === 'taken' && a.taken_name ? ' Taken by ' + a.taken_name + '.' : '');
   }
+  var TWIN = 'It was marked a duplicate in Asana.';   // copy_ask()'s own words
   function ended(a) {
+    if (a.status === 'closed' && a.answer === TWIN) return 'Closed as a duplicate' + (a.ended_name ? ' by ' + a.ended_name : '') + (a.ended_at ? ' on ' + day(a.ended_at) : '') + '.';
     var word = { done: 'Done', closed: 'Can\'t be done', cancelled: 'Cancelled' }[a.status];
     return word ? word + (a.ended_name ? (a.status === 'closed' ? ', says ' : ' by ') + a.ended_name : '') + (a.ended_at ? ' on ' + day(a.ended_at) : '') + '.' + (a.answer ? ' ' + a.answer : '') : '';
   }
@@ -66,11 +68,11 @@
   function where(a) {
     var t = a.task, w = at(a);
     if (!t) return '';
-    return w === 'asana' ? 'In Asana' + (t.read_at ? ', last read ' + clock(t.read_at) : '') + '.' : w === 'between' ? 'Being added to Asana.' : w === 'waiting' ? 'Waiting to go to Asana.' : (t.say ? t.say + ' ' : '') + 'It\'s saved here.';
+    return w === 'asana' ? 'In Asana' + (t.read_at ? ', last read ' + clock(t.read_at) : '') + '.' + (t.say ? ' ' + t.say : '') : w === 'between' ? 'Being added to Asana.' : w === 'waiting' ? 'Waiting to go to Asana.' : (t.say ? t.say + ' ' : '') + 'It\'s saved here.';
   }
   function pressed(a) {
     var p = a.task && a.task.press, did = p && { take: 'Take it', back: 'Give it back', done: 'Done', undo: 'Not done after all' }[p.action];
-    return !p ? '' : sending(a) ? p.by + ' pressed ' + did + '. Sent to Asana.' : p.state === 'failed' && p.say && Date.now() - Date.parse(p.at) < 36e5 ? p.say : '';
+    return !p ? '' : sending(a) ? p.by + ' pressed ' + did + '. Sending it to Asana.' : p.state === 'failed' && p.say && Date.now() - Date.parse(p.at) < 36e5 ? p.say : '';
   }
   function unwanted(a) { return going(a) && a.unwanted_at ? 'No longer needed, says ' + a.unwanted_name + ' on ' + day(a.unwanted_at) + '.' : ''; }
   function said(e) { var m = (e && e.message) || ''; return SAID[m] || (e && (e.status === 401 || e.status === 403) ? SAID['not allowed'] : m || 'It didn\'t go through. Try again.'); }

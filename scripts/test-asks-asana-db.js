@@ -55,7 +55,7 @@ const D = 'gvcrealestateteam.com', NO = 'not allowed', P = '1211384244337827', M
       return (await as('helper', 'update public.' + t + ' set ' + k.map((x, i) => x + ' = $' + (i + 1)).join(', ') + ' where ' + w.map((x, i) => x + ' = $' + (k.length + i + 1)).join(' and ') + ' returning *', k.map(x => (patch[x] && typeof patch[x] === 'object' ? JSON.stringify(patch[x]) : patch[x])).concat(w.map(x => m[x])))).rows; }),
     upsert: (t, rows) => inLine(() => as('helper', "insert into public.sync_state (kind, checked_at, ok, detail) values ($1, now(), $2, $3) on conflict (kind) do update set checked_at = now(), ok = $2, detail = $3", [rows[0].kind, rows[0].ok, rows[0].detail])),
     select: (t, m, cols, o) => inLine(async () => { if (dead[t]) throw new Error('away'); const rows = (await as('helper', 'select * from public.' + t)).rows;
-      if (!o || !o.where) return rows; const m = /^(\w+)=in\.\((.*)\)$/.exec(o.where[0]), list = m[2].split(','); return rows.filter(r => list.indexOf(r[m[1]]) !== -1); })
+      if (!o || !o.where) return rows; const g = /^(\w+)=gte\.(.*)$/.exec(o.where[0]); if (g) return rows.filter(r => r[g[1]] && new Date(r[g[1]]) >= new Date(g[2])); const m = /^(\w+)=in\.\((.*)\)$/.exec(o.where[0]), list = m[2].split(','); return rows.filter(r => list.indexOf(r[m[1]]) !== -1); })
   };
 
   /* ---------- a stand-in Asana ---------- */
@@ -179,7 +179,7 @@ const D = 'gvcrealestateteam.com', NO = 'not allowed', P = '1211384244337827', M
   a = await made(); await press('mktg2', a, 'take'); await w.run(); check('no account in Asana', [brief(await of(a))[3], n('PUT')], [['take', 'failed', T.SAY.account], 0]);
   a = await made(); await press('mktg', a, 'take'); fs.writeFileSync(path.join(home, T.OFF_FILE), ''); await w.run(); check('switched off after the press', [brief(await of(a))[3], n('PUT')], [['take', 'failed', T.SAY.off], 0]);
   await w.say(); check('and the next one is refused', await press('mktg', a, 'take'), 'off');
-  a = await made(); await go("update public.sync_state set checked_at = now() - interval '11 minutes' where kind = 'ask-tasks'"); check('the app not heard from for ten minutes: refused', await press('mktg', a, 'take'), 'off');
+  a = await made(); await go("update public.sync_state set checked_at = now() - interval '11 minutes' where kind = 'ask-tasks'"); check('the app not heard from for ten minutes: refused, and it says so', await press('mktg', a, 'take'), 'late');
   a = await made(); fs.writeFileSync(path.join(home, 'ask-tasks-presses.json'), JSON.stringify({ day: new Date(clock).toISOString().slice(0, 10), n: 60 })); await press('mktg', a, 'done'); await w.run(); check('sixty a day', [brief(await of(a))[3], n('PUT')], [['done', 'failed', T.SAY.cap], 0]);
   a = await made(); await press('mktg', a, 'done'); tasks = {}; await w.run(); x = await of(a); check('deleted in Asana: said, and it goes on here', [x.task.state, x.task.say, x.task.press.state, (await call('mktg', 'work_piece_ask', [a.id, 'take', null])).ok], ['lost', T.SAY.gone, 'failed', true]);
 
@@ -224,7 +224,19 @@ const D = 'gvcrealestateteam.com', NO = 'not allowed', P = '1211384244337827', M
   check('the sync leaves them out of a development\'s hints', [await read(null), await read({ gids: new Set(['1']), names: new Set(['Sign, 9 Made Up Way']) })], [['1', '2', '3'], ['2']]);
 
   /* ---------- the undo ---------- */
-  a = await made(); let bad = null; const undo = fs.readFileSync(path.join(UNDO, file.slice(0, 4) + '_undo.sql'), 'utf8'); await inLine(async () => { try { await pg.exec(undo); await pg.exec(undo); } catch (e) { bad = e.message; } });
+  /* ---------- what a second walk through them found (0100) ---------- */
+  a = await made(); { const t = await task(a); t.completed = true; t.completed_by = 202; t.completed_at = new Date().toISOString(); t.name = '[Duplicate] ' + t.name; } await w.copy(); let b = await of(a);
+  check('marked a duplicate in Asana: closed, and never said to be done', [b.status, A.ended(b).replace(/ on .*\./, '.')], ['closed', 'Closed as a duplicate by Ann Outside.']);
+  (await task(a)).completed = false; await w.copy(); b = await of(a); check('opened again there: going again', [b.status, b.answer], ['open', null]);
+  a = await made(); (await task(a)).memberships = [{ project: { gid: '77' } }]; await w.copy(); check('moved to another project: said, with its link', [A.where(await of(a)).replace(/, last read .*?[AP]M/, ''), !!(await of(a)).task.gid], ['In Asana. It isn\'t in Creative Requests any more.', true]);
+  (await task(a)).memberships = [{ project: { gid: '77' } }, { project: { gid: P } }]; await w.copy(); check('moved back: no longer said', (await of(a)).task.say, null);
+  a = await made(); await press('mktg', a, 'take'); mode.put = 403; await w.run(); check('a press Asana refuses: said, and not that it never got there', brief(await of(a))[3], ['take', 'failed', T.SAY.refusedPress]);
+  await fresh(); fs.writeFileSync(path.join(home, 'ask-tasks-made.json'), ''); a = await ask(); await w.run(); check('an empty count of what was made: it still goes', [(await state(a)).state, JSON.parse(fs.readFileSync(path.join(home, 'ask-tasks-made.json'), 'utf8')).at.length], ['sent', 1]);
+  await fresh(); for (let i = 0; i < 10; i++) await call('mktg', 'ask_piece', [require('crypto').randomUUID(), nj, null, null, 'other', false, 'n' + i, null]); await w.run(); fs.writeFileSync(path.join(home, 'ask-tasks-made.json'), '{}'); a = await ask(); await w.run(); check('and ten an hour still holds, counted from the database', [n('POST'), (await state(a)).state], [10, 'waiting']);
+  a = await made(); fs.writeFileSync(path.join(home, 'ask-tasks-presses.json'), ''); await press('mktg', a, 'take'); await w.run(); check('an empty count of presses: the press still goes', [brief(await of(a))[3], JSON.parse(fs.readFileSync(path.join(home, 'ask-tasks-presses.json'), 'utf8')).n], [['take', 'done', null], 2]);
+  a = await made(); await inLine(() => pg.query("insert into public.piece_ask_presses (ask_id, action, asked_by, asked_name, seen, state) select $1, 'take', $2, 'x', '{}', 'done' from generate_series(1, 60)", [a.id, id.mktg])); fs.writeFileSync(path.join(home, 'ask-tasks-presses.json'), ''); await press('mktg', a, 'done'); await w.run(); check('and sixty a day still holds', [brief(await of(a))[3], n('PUT')], [['done', 'failed', T.SAY.cap], 0]);
+
+  a = await made(); let bad = null; const undo = files.filter(f => f >= file && /piece_ask_tasks/.test(sqlOf(f))).reverse().map(f => fs.readFileSync(path.join(UNDO, f.slice(0, 4) + '_undo.sql'), 'utf8')), last = undo.pop(); await inLine(async () => { try { for (const u of undo) await pg.exec(u); await pg.exec(last); await pg.exec(last); } catch (e) { bad = e.message; } });
   const left = await q("select (select count(*)::int from pg_proc where proname in ('press_ask', 'want_ask', 'claim_ask_task', 'claim_ask_press', 'sent_ask', 'copy_ask', 'lose_ask', 'asks_to_read', 'asks_half_done', 'ask_view', 'asks_word')) f, to_regclass('public.piece_ask_tasks') t, to_regclass('public.piece_ask_presses') p, (select count(*)::int from information_schema.columns where table_name = 'piece_asks' and column_name like 'unwanted%') c");
   check('the undo runs, twice, and leaves nothing behind; the asks stay', [bad, left[0], (await call('mktg', 'asks_of', [nj, null, null])).length, (await call('mktg', 'work_piece_ask', [a.id, 'take', null])).ok, 'asks' in await call('helper', 'helper_look')], [null, { f: 0, t: null, p: null, c: 0 }, 1, true, false]);
   await inLine(async () => { try { await pg.exec(sqlOf(file)); } catch (e) { bad = e.message; } }); check('and the migration can run again after it', [bad, (await ask({ what: 'signage' })).task.state], [null, 'waiting']);

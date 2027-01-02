@@ -409,6 +409,7 @@
     return devs.filter(function (d) {
       // the house itself, or another deal on the house's place (a repeat listing), is the same job
       if (!d || d.archived_at || (d.status && d.status !== 'active') || d.house_listing_id === job.id || (d.house_place_id && d.house_place_id === job.place_id)) return false;
+      if (job.stage === 'Off market' && job.dev_project_id === d.id && d.house_listing_id) return false;   // the house's earlier listing: the development has moved on to the next
       var f = d.facts || {}, only = D && D.townOf && D.townOf(d.slug);
       if (only && L.G && !L.G.sameTown(only, (job.core || {}).city)) return false;   // its street in the code's list is one other towns have too
       if (f.address && f.town && L.G && !L.G.sameTown(f.town, (job.core || {}).city)) return false;   // started from the form (R12): the same street in another town
@@ -777,7 +778,7 @@
     var again = stage === 'Archived' ? [] : (ctx.devs || []).filter(function (d) { return d && (d.house_asks || []).indexOf(job.id) !== -1; });
     again.forEach(function (d) {
       var n = d.house_asks.length, name = d.label || d.slug;
-      add('M29', 'M29:' + d.id, d.house_why === 'both' ? 'This house has two open listings, and the development ' + name + ' opens the other one. Tell Matt which one it should open, and whether both are needed.'
+      add('M29', 'M29:' + d.id, d.house_why === 'both' ? 'This may be a second open listing of one house: the development ' + name + ' opens the other. Tell Matt which one it should open, and whether both are needed.'
         : 'The development ' + name + ' still opens this house\'s earlier listing, which is off the market, archived or gone from Asana. ' + (n > 1 ? n + ' newer listings could take its place. Tell Matt which one it should open.' : 'If this is the same house, ask Matt to have it open this one.'),
         { dev: d.id, label: d.label || null, again: d.house_listing_id, of: n, why: d.house_why || null }, 'Matt');
     });
@@ -1110,7 +1111,7 @@
     M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Cond-op, Townhouse, Single Family Home, Land, Commercial, Industrial or Mixed Use. Matt sets it; other values beside one of them (Residential) are fine. A lost listing (Graveyard) is never checked.',
     M32: 'The listing\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',
     M47: 'The Asana project linked to a development was deleted, or isn\'t shared with Matt any more. Put it back or share it again, or link the development to the right project.',
-    M29: 'A listing and a development are at the same address, so one home shows twice. A single-family new development shows once: Matt makes them one (the development keeps the house). Only a development of several houses (House 1, House 2) has its houses as units. When a house is lost and listed again, its development moves to the new listing by itself; the line asks when more than one could be it, or when a person had chosen the earlier one.'
+    M29: 'A listing and a development are at the same address, so one home shows twice. A single-family new development shows once: Matt makes them one (the development keeps the house). Only a development of several houses (House 1, House 2) has its houses as units. When a house is lost and listed again, its development moves to the new listing by itself; the line asks when more than one could be it, when a person had chosen the earlier one, or when two are open at once.'
   };
 
   return { check: check, cardOf: cardOf, checkDeListing: checkDeListing, statusSince: statusSince, sectionDisagrees: sectionDisagrees,

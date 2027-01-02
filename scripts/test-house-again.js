@@ -77,7 +77,7 @@ const TWO = 'The development 9 Sample Ct still opens this house\'s earlier listi
   r = await sync({ dev_projects: [dev()], properties: [house('h1'), house('h2', { stage: 'Live', dev_project_id: null })], changes: [link()] }, []);
   check('only one could be it, and the development hasn\'t joined it: it stays, and asks', [r.house(), r.logged(), r.asks('g-h2')], ['h1', [], [ONE]]);
 
-  const BOTH = 'This house has two open listings, and the development 9 Sample Ct opens the other one. Tell Matt which one it should open, and whether both are needed.';
+  const BOTH = 'This may be a second open listing of one house: the development 9 Sample Ct opens the other. Tell Matt which one it should open, and whether both are needed.';
   for (const stage of ['Prep', 'Live', 'In contract', 'Sold', 'Rented']) {
     r = await sync({ dev_projects: [dev()], properties: [house('h1', { stage }), house('h2', { stage: 'Live' })], changes: [link()] }, []);
     check('the earlier listing is ' + stage + ': it stays, and two open at once is asked about', [r.house(), r.logged(), r.asks('g-h2').filter(x => !/shows twice/.test(x)), r.asks('g-h1')], ['h1', [], /Sold|Rented/.test(stage) ? [] : [BOTH], []]);
@@ -101,6 +101,10 @@ const TWO = 'The development 9 Sample Ct still opens this house\'s earlier listi
   // another save on the development gets in first
   r = await sync({ dev_projects: [dev()], properties: [house('h1'), house('h2', { stage: 'Live' })], changes: [link()] }, [], { clash: true });
   check('another save gets in first: it stays, and asks until the next read', [r.house(), r.logged(), r.asks('g-h2'), r.out.errors.map(e => e.what)], ['h1', [], [ONE], ['conflict']]);
+
+  // two homes on the lot, and the house listing carries no number
+  r = await sync({ dev_projects: [dev({ facts: { kind: 'sfh', homes: 2, address: '9 Sample Ct', town: 'Rumson' } })], properties: [house('h1')], changes: [link()] }, [task('g-one', '9 Sample Ct - House 1, Rumson')]);
+  check('"House 1" takes the place of one with no number, and the earlier listing isn\'t called a second one', [r.house() === r.by('g-one').id, r.asks('g-h1'), r.asks('g-one')], [true, [], []]);
 
   /* ---------- what could be the same house ---------- */
   const f = (d, o, was) => fits(d, [house('h1', was), house('h2', Object.assign({ stage: 'Live' }, o))]).rows.map(x => [x.row.id, x.sure]);

@@ -98,6 +98,11 @@ const refused = async (name, j, keep, move, msg, x) => { const was = [j.look(), 
   j = job({ 'o.pdf': 'o' }); j.saved = { date: '2026-12-31', keep: [{ id: 'a', was: 'a.pdf' }], names: [] }; r = await j.run(['a'], ['o']);
   check('the ticked one gone after the plan: said, with what moved', r, { error: 'The files you ticked are no longer in the folder. 1 older file is in Archive.', before: false });
 
+  j = job({ 'a.pdf': 'a', 'b.ai': 'b' }); r = await j.run(['a', 'b'], [], { idOf: (x, ...o) => (path.basename(x).indexOf(STEM) === 0 ? null : idOf(x, ...o)) });
+  check('Drive gives no number yet for a file just renamed: still the piece, by its new name', [r.files, r.gone, r.error], [[{ id: 'a', name: STEM + '.pdf' }, { id: 'b', name: STEM + '.ai' }], 0, undefined]);
+  j = job({ 'a.pdf': 'a', 'b.ai': 'b' }); r = await j.run(['a', 'b'], [], { mv: async (x, y) => { if (/b\.ai$/.test(x)) { fs.renameSync(x, path.join(j.dir, 'Net sheet - Jane Doe.ai')); throw new Error('open'); } await quick(x, y); } });
+  check('one that couldn\'t be named, then renamed to something private: counted once, unsaid', [r.files.length, r.unnamed], [1, [null]]);
+
   /* ---------- a file that won't move ---------- */
   j = job({ 'a.pdf': 'a', [STEM + '.pdf']: 'o' }); r = await j.run(['a'], ['o'], { mv: async (x, y) => { if (/Archive/.test(y)) throw new Error('open'); await quick(x, y); } });
   check('the old one is open and holds the name: (2)', [j.look(), r.left], [[STEM + ' (2).pdf=a', STEM + '.pdf=o'], [{ name: STEM + '.pdf', why: 'stuck' }]]);

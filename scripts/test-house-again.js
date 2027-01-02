@@ -67,6 +67,12 @@ const TWO = 'The development 9 Sample Ct still opens this house\'s earlier listi
   r = await sync({ dev_projects: [dev()], properties: [house('h1')], changes: [link({ user_id: null })] }, NEW);
   check('a line from before accounts were kept: the sync\'s own too', r.house() === r.by('g-new').id, true);
 
+  for (const back of [false, true]) {
+    const two = [link({ new_value: 'h0' }), link({ id: 'c2', old_value: 'h0' })]; if (back) two.reverse();
+    r = await sync({ dev_projects: [dev()], properties: [house('h1')], changes: two }, NEW);
+    check('two lines of one read share its time: the one that names the link that stands counts, ' + (back ? 'last' : 'first') + ' written first', r.house() === r.by('g-new').id, true);
+  }
+
   for (const [name, log] of [['chosen by Matt', [link({ source: 'Matt', asked_by: 'Matt' })]], ['saved by a person on the site', [link({ source: 'Workspace', user_id: 'u1' })]], ['a person asked for through the sync', [link({ asked_by: 'Matt' })]], ['saved under a person\'s sign-in', [link({ user_id: 'u1' })]], ['saved under an ops manager\'s', [link({ user_id: 'u2' })]], ['saved under an account that isn\'t there any more', [link({ user_id: 'gone' })]], ['whose maker isn\'t on record', []],
     ['the sync\'s once, then a person\'s', [link({ new_value: 'h0' }), link({ id: 'c2', source: 'Matt', at: '2026-11-05T00:00:00Z' })]], ['not the one the log last says', [link({ new_value: 'h0' })]]]) {
     r = await sync({ dev_projects: [dev()], properties: [house('h1')], changes: log }, NEW);

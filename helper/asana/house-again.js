@@ -53,7 +53,8 @@ function fits(dev, props) {
    app signs in as its own member (role helper): a line under any other account is a person's */
 async function ours(client, dev) {
   const rows = (await client.select('changes', { dev_project_id: dev.id, field: 'house_listing_id' }, 'at,new_value,source,asked_by,user_id')) || [];
-  const last = rows.reduce((m, c) => (!m || String(c.at || '') >= String(m.at || '') ? c : m), null);
+  const at = c => Date.parse(c.at) || 0, newest = Math.max(...rows.map(at)), ties = rows.filter(c => at(c) === newest);
+  const last = ties.find(c => c.new_value === dev.house_listing_id) || ties[0];   // one read's lines share its time and come back in any order
   if (!last || last.new_value !== dev.house_listing_id || last.source !== 'Asana' || last.asked_by) return false;
   return !last.user_id || ((await client.select('members', { user_id: last.user_id }, 'role')) || []).some(m => m.role === 'helper');
 }
@@ -68,7 +69,7 @@ async function houseAgain({ client, devs, props, save, log }) {
       if (!await ours(client, d)) continue;
       if (await save('dev_projects', d, { house_listing_id: now.id }, [log({ dev_project_id: d.id }, 'house_listing_id', was.id, now.id,
         'The house is listed again: its earlier listing is ' + (was.stage === 'Archived' ? 'archived' : was.stage === 'Off market' ? 'off the market' : 'gone from Asana'))])) moved.push({ dev: d.id, from: was.id, to: now.id });
-    } catch (e) { errors.push({ what: 'warning', detail: 'A house listed again: its development\'s link couldn\'t be looked at or moved (' + e.message + ').', row: d.slug || d.id }); }
+    } catch (e) { errors.push({ what: 'warning', detail: 'A house listed again: its development\'s link couldn\'t be looked at, moved, or written in the log (' + e.message + ').', row: d.slug || d.id }); }
   }
   return { moved, errors };
 }

@@ -242,17 +242,29 @@ function build(o) {
     return { a, hood, town: market === 'NYC' ? null : a.town || (hood && about[market].towns.some(x => oneTown(x, hood)) ? hood : null) };
   };
   const isRental = t => /^(tenant|landlord)$/i.test(String((t.fields || {})['Deal Side']).trim()) || MAP.stageOf(t).stage === 'Rented' || saleRentOf(t) === 'rental';
-  /* every purchase the workspace or a person says is ours, whatever its stage, and when its task was since removed or marked [Duplicate]: what they said stays true */
-  const mine = [], sold = [];   // sold: the sales with a seller's task of ours, whose row is never our purchase
+  /* the days a task was done, by Asana's own history (each move to Complete or Closed) */
+  const soldWord = h => (h.type === 'status' && MAP.stageOf({ section: null, fields: { 'Listing Status': h.to } }).stage) || (h.type === 'section' && MAP.stageOf({ section: h.to, fields: {} }).stage) || null;
+  const entered = (t, stages) => (t.history || []).filter(h => h.at && stages.includes(soldWord(h))).map(h => C.nyDay(new Date(h.at))).sort();
+  /* every purchase the workspace or a person says is ours, when its task was since removed, marked [Duplicate] or moved to TJ New Dev too: what they said stays true.
+     `on` is the day it was finished: its Closing Date, else the day Asana says it moved to Complete, else the day it was ticked. One still under way, or that fell
+     through, has none, and neither has one whose Closing Date is long after it was finished (a year typed wrong) */
+  const mine = [], sold = [];   // sold: every other sale of ours there, which is never our purchase: { spots, the days it was done, the day it first went under contract }
   let unsure = 0;   // answered "It's ours", and no sale can be told to be it
   (o.tasks || []).forEach(t => {
-    const market = marketOf[t.project_gid], f = t.fields || {}, side = SIDES[String(f['Deal Side'] || '').trim().toLowerCase()];
-    if (!market || (t.kind && t.kind !== 'listing') || (side !== 'buy' && side !== 'list') || isRental(t)) return;
-    const { a, town } = placeOf(Object.assign({}, t, { name: withoutDuplicate(t.name) }), market);
-    if (a.why) { if (side === 'buy' && ours({ gid: t.gid, spot: spot(market, addrOf(t.name).street || '', null, null), gone_id: t.property_id || null }, t) === OURS) unsure++; return; }
-    const street = fix.right({ market, address: a.street, town }), here = spot(market, street, a.unit, town), on = day(f['🗓️ Closing Date']);
-    if (side === 'list') { if (on) sold.push({ spot: here, on }); return; }
-    if (ours({ gid: t.gid, spot: here, gone_id: t.property_id || null }, t) === OURS) mine.push({ spots: [here].concat(before0(logOf(t), here, market, a.street, a.unit, town)), on, by: day(t.completed_at || t.modified_at) });
+    const market = marketOf[t.project_gid], f = t.fields || {}, side = SIDES[String(f['Deal Side'] || '').trim().toLowerCase()] || 'list';   // no side said: it could be a sale of ours
+    if (!market || (t.kind && t.kind !== 'listing') || isRental(t)) return;
+    const { a, town } = placeOf(Object.assign({}, t, { name: withoutDuplicate(t.name) }), market), stage = MAP.stageOf(t).stage, closing = day(f['🗓️ Closing Date']), moved = entered(t, ['Sold']);
+    const lost = a.why ? spot(market, addrOf(withoutDuplicate(t.name)).street || '', null, null) : null;   // a name that can't be read: its street still counts
+    const street = lost ? null : fix.right({ market, address: a.street, town }), here = lost || spot(market, street, a.unit, town), spots = [here].concat(lost ? [] : before0(logOf(t), here, market, a.street, a.unit, town));
+    if (side !== 'buy') {
+      const days = (closing ? [closing] : []).concat(moved), from = entered(t, ['Accepted offer', 'In contract', 'Sold'])[0] || null;
+      if (days.length || from || ['Accepted offer', 'In contract', 'Sold'].includes(stage)) sold.push({ spots, days, from });
+      return;
+    }
+    if (ours({ gid: t.gid, spot: here, gone_id: t.property_id || null }, t) !== OURS) return;
+    const done = stage === 'Sold' || norm(t.section) === 'tj new dev', end = moved[0] || (t.completed_at ? C.nyDay(new Date(t.completed_at)) : null), past = closing && closing <= o.today ? closing : null;
+    const on = !done || lost || (market !== 'NYC' && !town) ? null : past && end && daysFrom(end, past) > NEAR ? null : past || end;
+    mine.push({ spots, on });
   });
 
   /* step 0: which tasks count, and what each one says */
@@ -457,17 +469,25 @@ function build(o) {
   const more = MLS.add({ rows: out, history: o.history, elliman: o.elliman, idsOf, ours: r => ours({ spot: at(r), gone_id: null }), same: (a, b) => samePlace(at(a), at(b)), alike: (a, b) => lookAlike(likeOf(a), likeOf(b)),
     placeOf: r => { const p = findPlace(cache, { core: { address: r.address, unit: r.unit || '', city: r.town }, market: r.market }); return p ? p.id : null; } });
   out.push(...more.rows);
-  /* our own purchases the record has as well: the row stays and is counted, marked so that an agent isn't given it (team_track_record). Only when a single sale can be it:
-     with a closing date on the task, the one within NEAR days of it (of several, the one within 7); with none, the only sale there up to the day the task was finished
-     (last changed, when nobody ticked it), no more than two years before. Never one a seller's task of ours is as near to: that is the house, sold on. What can't be
-     told is left unmarked and counted in the log, for somebody to look at */
-  mine.forEach(m => {
-    const beside = out.filter(r => r.state === 'closed' && r.kind === 'sale' && r.closed_on && m.spots.some(s => s.market === r.market && A.sameStreet(r.address, s.address)));   // another unit or town, or a seller's side, too: only ever counted
-    const gap = (r, d) => Math.abs(daysFrom(r.closed_on, d)), sellers = r => sold.filter(s => s.spot.market === r.market && A.sameStreet(s.spot.address, r.address) && (!s.spot.unit || !r.unit || samePlace(s.spot, at(r)))).map(s => gap(r, s.on));
-    const there = beside.filter(r => (!r.side || r.side === 'buy') && m.spots.some(s => samePlace(at(r), s)) && !sellers(r).some(n => (m.on ? n <= gap(r, m.on) : n <= NEAR)));
-    const fit = there.filter(r => (m.on ? gap(r, m.on) <= NEAR : m.by && daysFrom(r.closed_on, m.by) >= -NEAR)), close = m.on ? fit.filter(r => gap(r, m.on) <= 7) : [];
-    const is = fit.length === 1 ? fit : close.length === 1 ? close : [];
-    if (is.length && (m.on || daysFrom(is[0].closed_on, m.by) <= 730)) is[0].our_purchase = true;
+  /* our own purchases the record has as well: the row stays and is counted, marked so that an agent isn't given it (team_track_record). A client's sale must never be:
+     a row is marked only when it stands alone within NEAR days of the day the purchase was finished (of several, alone within 7), no task of ours is on it, and it can't be
+     a sale of ours there, which is the house, sold on. The same purchase on two tasks marks one row. What can't be told is left unmarked and counted in the log */
+  const homes = [];
+  mine.forEach(m => {   // the tasks for one home together, in whatever order they come
+    const with0 = homes.filter(h => h.some(x => x.spots.some(a => m.spots.some(b => samePlace(a, b)))));
+    with0.forEach(h => homes.splice(homes.indexOf(h), 1)); homes.push([m].concat(...with0));
+  });
+  homes.forEach(h => {
+    const all = [].concat(...h.map(m => m.spots)), gap = (r, d) => Math.abs(daysFrom(r.closed_on, d));
+    const beside = out.filter(r => r.state === 'closed' && r.kind === 'sale' && r.closed_on && all.some(s => s.market === r.market && A.sameStreet(r.address, s.address)));   // another unit or town, or a seller's side, too: only ever counted
+    const sale = (r, on) => sold.some(x => x.spots.some(s => s.market === r.market && A.sameStreet(s.address, r.address) && (!s.unit || !r.unit || samePlace(s, at(r))))
+      && (!x.from || r.closed_on >= x.from || x.days.some(d => gap(r, d) <= gap(r, on))));   // with no such day in Asana's history it can't be ruled out, whatever date was typed
+    const picks = new Set();
+    h.filter(m => m.on).forEach(m => {
+      const fit = beside.filter(r => (!r.side || r.side === 'buy') && !r.asana_gids.length && m.spots.some(s => samePlace(at(r), s)) && gap(r, m.on) <= NEAR && !sale(r, m.on)), close = fit.filter(r => gap(r, m.on) <= 7);
+      (fit.length === 1 ? fit : close.length === 1 ? close : fit).forEach(r => picks.add(r));
+    });
+    if (picks.size === 1) picks.forEach(r => { r.our_purchase = true; });
     else if (beside.length) unsure++;
   });
   counts.oursUnsure = unsure;

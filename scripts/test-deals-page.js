@@ -770,8 +770,13 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   await p.selectOption('#trKind', 'sale'); await p.fill('#trSearch', 'example house');
   check('search by a building: one flat list, and the sentence follows it aloud', [await texts(p, '#trFlat b'), await texts(p, '#trSay'), await p.$eval('#trStatus', e => e.textContent), await p.$$eval('[data-group]', e => e.length)], [['100 Example St, 4A', '100 Example St, 5B'], ['2 sales since 2006, $3.2 million in all.'], '2 sales since 2006, $3.2 million in all.', 0]);
   check('...with nothing to group or fold, and no map in the way, while it is typed', [await p.isVisible('#trBy'), await p.isVisible('#trFolds'), await p.isVisible('#trMap').catch(() => false)], [false, false, false]);
+  await p.evaluate(() => { window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { window.__copied.push(t); return Promise.resolve(); } } }); });
+  await p.click('#trCopy'); await p.waitForFunction(() => /^Copied/.test(document.querySelector('#trCopy').textContent));
+  check('the addresses in view can be copied for a pitch, one a line, with no price or person', [await p.evaluate(() => window.__copied), await texts(p, '#trCopy'), await p.$eval('#trStatus', e => e.textContent)], [['100 Example St, 4A\n100 Example St, 5B'], ['Copied 2 addresses'], 'Copied 2 addresses']);
+  await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })); await p.click('#trCopy');
+  check('...and a browser that can\'t copy says so', await p.waitForFunction(() => /didn't copy/.test(document.querySelector('#trCopy').textContent), null, { timeout: 3000 }).then(() => true, () => false), true);
   await p.fill('#trSearch', 'Pat Sample');
-  check('search by a person finds nothing', [await texts(p, '#trNoMatch'), await p.$$eval('#trSay', e => e.length)], [['No closed deal matches that.'], 0]);
+  check('search by a person finds nothing, and there is nothing to copy', [await texts(p, '#trNoMatch'), await p.$$eval('#trSay, #trCopy', e => e.length)], [['No closed deal matches that.'], 0]);
   await p.fill('#trSearch', '');
   check('none of it asked for anything more, and nothing is kept', [dealReads(t.reads).length, /Example St|Ledger|deal/i.test(await p.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]))), /SECRET/.test(await p.content()), t.errors], [1, false, false, []]);
   await p.emulateMedia({ media: 'print' });

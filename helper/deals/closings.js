@@ -55,7 +55,7 @@ const { findPlace } = require('../place-store.js');
 const { keyOf } = require('../../assets/js/track-map.js');
 const MLS = require('./mls-sales.js');
 
-const NEAR = 60, AFTER_CONTRACT = 270, SHEET_YEAR = 366;   // days
+const BESIDE = 14, NEAR = 60, AFTER_CONTRACT = 270, SHEET_YEAR = 366;   // days
 const OURS = 'our own purchase', ASK = 'our own purchase or a client\'s, not said yet';
 const MAX_ROWS = 3000, STALE_DAYS = 3, RUN_FILE = 'closings-run.json', AT = [4, 45];
 const SIDES = { 'list side': 'list', 'list (direct)': 'list', 'landlord': 'list', 'buy side': 'buy', 'buy (direct)': 'buy', 'tenant': 'buy', 'direct': 'both', 'both sides': 'both' };
@@ -246,8 +246,8 @@ function build(o) {
   const soldWord = h => (h.type === 'status' && MAP.stageOf({ section: null, fields: { 'Listing Status': h.to } }).stage) || (h.type === 'section' && MAP.stageOf({ section: h.to, fields: {} }).stage) || null;
   const entered = (t, stages) => (t.history || []).filter(h => h.at && stages.includes(soldWord(h))).map(h => C.nyDay(new Date(h.at))).sort();
   /* every purchase the workspace or a person says is ours, when its task was since removed, marked [Duplicate] or moved to TJ New Dev too: what they said stays true.
-     `on` is the day it was finished: its Closing Date, else the day Asana says it moved to Complete, else the day it was ticked. One still under way, or that fell
-     through, has none, and neither has one whose Closing Date is long after it was finished (a year typed wrong) */
+     `on` is the day it was finished: its Closing Date, else the day Asana says it moved to Complete. One still under way, or that fell through, has
+     none, and neither has one whose two days disagree (a year typed wrong) or that moved to Complete at two different times */
   const mine = [], sold = [];   // sold: every other sale of ours there, which is never our purchase: { spots, the days it was done, the day it first went under contract }
   let unsure = 0;   // answered "It's ours", and no sale can be told to be it
   (o.tasks || []).forEach(t => {
@@ -262,7 +262,8 @@ function build(o) {
       return;
     }
     if (ours({ gid: t.gid, spot: here, gone_id: t.property_id || null }, t) !== OURS) return;
-    const done = stage === 'Sold' || norm(t.section) === 'tj new dev', end = moved[0] || (t.completed_at ? C.nyDay(new Date(t.completed_at)) : null), past = closing && closing <= o.today ? closing : null;
+    const says = norm(f['Listing Status']), done = norm(t.section) === 'tj new dev' ? !says || says === 'tj new dev' || soldWord({ type: 'status', to: f['Listing Status'] }) === 'Sold' : stage === 'Sold';
+    const end = moved.length && near(moved[0], moved[moved.length - 1]) ? moved[moved.length - 1] : null, past = closing && closing <= o.today ? closing : null;
     const on = !done || lost || (market !== 'NYC' && !town) ? null : past && end && daysFrom(end, past) > NEAR ? null : past || end;
     mine.push({ spots, on });
   });
@@ -470,7 +471,7 @@ function build(o) {
     placeOf: r => { const p = findPlace(cache, { core: { address: r.address, unit: r.unit || '', city: r.town }, market: r.market }); return p ? p.id : null; } });
   out.push(...more.rows);
   /* our own purchases the record has as well: the row stays and is counted, marked so that an agent isn't given it (team_track_record). A client's sale must never be:
-     a row is marked only when it stands alone within NEAR days of the day the purchase was finished (of several, alone within 7), no task of ours is on it, and it can't be
+     a row is marked only when it is the one sale within BESIDE days of the day the purchase was finished, at the address the task has now, no task of ours is on it, and it can't be
      a sale of ours there, which is the house, sold on. The same purchase on two tasks marks one row. What can't be told is left unmarked and counted in the log */
   const homes = [];
   mine.forEach(m => {   // the tasks for one home together, in whatever order they come
@@ -484,8 +485,7 @@ function build(o) {
       && (!x.from || r.closed_on >= x.from || x.days.some(d => gap(r, d) <= gap(r, on))));   // with no such day in Asana's history it can't be ruled out, whatever date was typed
     const picks = new Set();
     h.filter(m => m.on).forEach(m => {
-      const fit = beside.filter(r => (!r.side || r.side === 'buy') && !r.asana_gids.length && m.spots.some(s => samePlace(at(r), s)) && gap(r, m.on) <= NEAR && !sale(r, m.on)), close = fit.filter(r => gap(r, m.on) <= 7);
-      (fit.length === 1 ? fit : close.length === 1 ? close : fit).forEach(r => picks.add(r));
+      beside.filter(r => (!r.side || r.side === 'buy') && !r.asana_gids.length && (r.market === 'NYC' || r.town) && samePlace(at(r), m.spots[0]) && gap(r, m.on) <= BESIDE && !sale(r, m.on)).forEach(r => picks.add(r));
     });
     if (picks.size === 1) picks.forEach(r => { r.our_purchase = true; });
     else if (beside.length) unsure++;

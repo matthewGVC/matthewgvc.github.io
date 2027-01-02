@@ -252,7 +252,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`delete from public.dev_pipeline`);
 
   /* ---------- the shared sign-in is read-only ---------- */
-  check('shared still reads the workspace', [await n('team', 'public.properties') > 0, await n('team', 'public.pitches') > 0, await n('team', 'public.changes') > 0, await n('team', 'public.dev_projects') > 0, await n('team', 'public.calendar_events') > 0], [true, true, true, true, true]);
+  check('shared still reads the workspace', [await n('team', 'public.properties') > 0, await n('team', 'public.pitches') > 0, await n('team', 'public.changes') > 0, await n('team', 'public.dev_projects_seen') > 0 && await n('team', 'public.dev_projects') === 0, await n('team', 'public.calendar_events') > 0], [true, true, true, true, true]);
   check('shared fact write: refused (an update changes nothing); the owner changes it', [await refused('team', `update public.properties set core = jsonb_set(core, '{zip}', '"07030"') where id = $1`, [ap.live]),
     await refused('matt', `update public.properties set core = jsonb_set(core, '{zip}', '"07030"') where id = $1`, [ap.live])], [true, false]);
   check('shared pitch write and dev project write: refused', [await refused('team', `update public.pitches set label = 'x' where id = $1`, [pitchNj]), await refused('team', `update public.dev_projects set label = 'x' where id = $1`, [devNj])], [true, true]);
@@ -384,7 +384,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   const KEYS = o => Object.keys(o).sort();
   const siteBoard = async w => (await as(w, 'select public.site_board() b')).rows[0].b;
   const sb = await siteBoard('sitem');
-  check('0041: site_board gives a site lead the read time and developments, and a development only slug, label, market, town, tasks', [KEYS(sb), sb.developments.length > 0, sb.developments.every(d => JSON.stringify(KEYS(d)) === JSON.stringify(['label', 'market', 'slug', 'tasks', 'town']))], [['developments', 'read_at'], true, true]);
+  check('0041: site_board gives a site lead the read time and developments, and a development only slug, label, market, town, tasks, and whether its Asana project is gone', [KEYS(sb), sb.developments.length > 0, sb.developments.every(d => JSON.stringify(KEYS(d)) === JSON.stringify(['gone', 'label', 'market', 'slug', 'tasks', 'town']))], [['developments', 'read_at'], true, true]);
   check('0041: site_board answers a site lead NJ developments only, and nothing of the schedule\'s phases, hints, folder or notes', [sb.developments.map(d => d.market).filter((m, i, l) => l.indexOf(m) === i), JSON.stringify(sb).indexOf(SECRET)], [['NJ'], -1]);
   check('0041: site_board is refused to an agent, a marketing member, the helper, the shared sign-in, the TV login, a stranger and anon', await Promise.all(['agentu', 'mktg', 'helper', 'team', 'tv', 'stranger', 'anon'].map(w => fails(w, 'select public.site_board()'))), Array(7).fill(true));
   check('0041: site_board is allowed to the owner, an admin and an ops member', await Promise.all(['matt', 'adminu', 'jamesu'].map(w => fails(w, 'select public.site_board()'))), [false, false, false]);

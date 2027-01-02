@@ -528,6 +528,15 @@
   var READ_MS = 15000;   // a read that hasn't started to answer by then won't: say so, never loading shapes for ever
   var READS_BY_POST = /^\/rest\/v1\/rpc\/(tv_board|site_board|my_roster_id|lead_door_names|contract_price)$/;   // questions asked as a POST: they change nothing
 
+  /* a development read by an agent or the shared sign-in comes from dev_projects_seen (0099): the same row without the steps for buying the land and
+     setting up the company, which the table itself doesn't give them. Everyone else reads the table. Somebody whose place on the team can't be read just
+     now gets the cleaned copy too: it is the whole row for the people who may see it. A save always goes to the table. */
+  var DEVS = /^\/rest\/v1\/dev_projects(?=\?)/;
+  function devsFor(path) {
+    var clean = path.replace(DEVS, '/rest/v1/dev_projects_seen');
+    return whoReally().then(function (w) { return w.role && !w.checkFailed && w.role !== 'team' && w.role !== 'shared' ? path : clean; }, function () { return clean; });
+  }
+
   function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
 
   function call(path, opts, attempt) {
@@ -543,7 +552,9 @@
       if (!s.unplaced || PLACING.test(path)) return s;
       return whoReally().then(function () { return s; }, function () { return s; });
     }).then(function (s) {
-      var headers = {
+      return reading && DEVS.test(path) ? devsFor(path).then(function (p) { return [s, p]; }) : [s, path];
+    }).then(function (sp) {
+      var s = sp[0], at = sp[1], headers = {
         apikey: CFG.publishableKey,
         authorization: 'Bearer ' + s.access_token
       };
@@ -552,7 +563,7 @@
       if (opts.contentType) headers['content-type'] = opts.contentType;
       opts.sent = navigator.onLine !== false;   // from here a lost answer may still have been saved; before it, or offline, nothing has gone out
 
-      return ask(path, {
+      return ask(at, {
         method: opts.method || 'GET',
         headers: headers,
         body: opts.body

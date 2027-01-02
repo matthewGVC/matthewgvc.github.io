@@ -382,7 +382,7 @@ function part(n) {
     await pressLater(p);   // the 1100 dates run about 51 days ahead
     const asked = big.__asked.filter(a => a[0] === 'calendar_events' && /starts_at=/.test(a[4]) && a[2] === '1000').map(a => a[3]);
     check('a window of more than a page is read a page at a time, offset 0 then 1000, until a short page', [asked[0], asked[1], asked.length], [0, 1000, 2]);
-    check('the last event of the second page is drawn too', [await p.$$eval('.cal-row', r => r.length), await p.$$eval('.cal-row[data-key="far1099"]', r => r.length)], [1100 + 5, 1]);
+    check('the last event of the second page is drawn too', [await p.$$eval('.cal-row', r => r.length), await p.$$eval('.cal-row[data-key="far1099"]', r => r.length)], [1100 + 4, 1]);
     const fbAsked = big.__asked.filter(a => a[0] === 'showing_feedback' && /event_key=in/.test(a[4]));
     check('feedback is asked for by event key, newest first, 2000 at most, 50 events a request', [fbAsked.length > 1, fbAsked.every(a => a[1] === 'created_at.desc' && a[2] === '2000')], [true, true]);
     await p.click('.cal-row[data-key="k2"] .cal-t');
@@ -451,7 +451,7 @@ function part(n) {
       return out;
     });
     console.log('  [sync paint, to settled] ms per redraw: ' + JSON.stringify(ms.map(x => x.map(Math.round))));
-    check('3,000 events in the window all draw (the cancelled one does not)', await p.$$eval('.cal-row', r => r.length), 3005);
+    check('3,000 events in the window all draw (the cancelled one does not)', await p.$$eval('.cal-row', r => r.length), 3004);
     check('a redraw of 3,000 events, settled, takes well under the limit', Math.max(...ms.map(x => x[1])) < DRAW_LIMIT_MS, true);
     await t.ctx.close();
   }

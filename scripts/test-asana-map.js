@@ -89,9 +89,13 @@ check('maybeOurs: beside a TJ New Dev listing, by that listing\'s street', M.may
   check('...our house there is for sale since, so it stays a question', ask(buy('Complete', '2026-02-02'), { places: [LOT], tasks: [sell('Active')], deals: [{ place_id: 'pl-lot', side: 'list', stage: 'Live' }] }), L1);
   check('...we sold it within 60 days: a client\'s. Longer apart, or with a date missing: a question', ['2026-03-30', '2026-04-20', null].map(d => ask(buy('Complete', '2026-02-02'), { places: [LOT], tasks: [sell('Complete', d)] })), [null, L1, L1]);
   check('an open purchase beside our open listing: a client\'s, also once it has left TJ New Dev', [ask(buy('In Contract'), { places: [LOT], tasks: [sell('In Contract')] }), ask(buy('In Contract'), { tasks: [sell('Active', null, TJ)] })], [null, null]);
+  check('...beside one that is another house on the lot, another apartment, or doesn\'t say which: a question', [['30 Lot Rd, Rumson (House 2)', '30 Lot Rd, Rumson (House 1)'], ['30 Lot Rd - 2B, Rumson', '30 Lot Rd - 5A, Rumson'], ['30 Lot Rd, Rumson', '30 Lot Rd, Rumson (House 1)']]
+    .map(([b, s]) => ask(buy('In Contract', null, { name: b }), { places: [LOT], tasks: [sell('Active', null, { name: s })] })), [L1, L1, L1]);
+  check('one of the two is marked closed first: still a client\'s while the two days are near each other', [ask(buy('Complete', '2026-02-02'), { places: [LOT], tasks: [sell('In Contract', '2026-02-02')] }), ask(buy('In Contract', '2026-02-02'), { places: [LOT], tasks: [sell('Complete', '2026-02-03')] }),
+    ask(buy('Complete', '2025-02-02'), { places: [LOT], tasks: [sell('In Contract', '2026-02-02')] })], [null, null, L1]);
   check('...beside one that is another house number, or another town: a question', [sell('Active', null, { name: '32 Lot Rd, Rumson' }), sell('Active', null, { name: '30 Lot Rd, Brielle' })].map(s => ask(buy('In Contract'), { places: [LOT], tasks: [s] })), [L1, L1]);
   check('a task that was itself in TJ New Dev: a question that never says its street', [ask(buy('Complete', '2026-02-02', TJ), {}), M.maybeOurs(buy('In Contract', null, TJ), {})], [{ at: null }, { at: null }]);
-  check('...so is one beside another buyer\'s task that was', ask(buy('Complete', '2026-02-02'), { tasks: [buy('Complete', '2025-01-01', Object.assign({ gid: 'b2' }, TJ))] }), { at: null });
+  check('...so is one beside another buyer\'s task that was', ask(buy('Complete', '2026-02-02'), { tasks: [buy('Complete', '2025-01-01', Object.assign({ gid: 'b2' }, TJ))] }), { at: null, beside: true });
   check('a lot of two houses', ask(buy('In Contract'), { places: [Object.assign({}, LOT, { key: 'NJ|30 lot|HOUSE2' })] }), L1);
   check('a finished lease, or any other side, is never asked about', [ask(buy('Rented'), { places: [LOT] }), ask(sell('Complete', '2026-02-02', TJ), { places: [LOT] })], [null, null]);
 }

@@ -15,16 +15,16 @@
      isGvcListing(task)     → bool   Deal Side is List Side, List (Direct), Direct, Both Sides or Landlord (D51; Both Sides, decision 46)
      isClientSide(task)     → bool   Deal Side is filled in and is none of those: a buyer's or a tenant's task, whose name can be a client's
      isBuySide(task)        → bool   Deal Side is Buy Side
-     boughtFromUs(task, tasks) → bool   a buyer of a home of ours: our side of the deal is in `tasks` at the same address, open beside an open one
-         (not in TJ New Dev), or sold within 60 days of a finished one
-     maybeOurs(task, { places, tasks, deals, done }) → { at: our own street there, or null } | null   could be our own purchase, so ops or an admin is asked (decision 5):
-         Deal Side is Buy Side, it isn't boughtFromUs, the stage is Prep to In contract (with `done`, Sold too), and the street (and town, when
+     boughtFromUs(task, tasks) → bool   a buyer of a home of ours: our side of the deal is in `tasks` for the same home, both open
+         (ours not in TJ New Dev), or closing within 60 days of each other
+     maybeOurs(task, { places, tasks, deals, done, sellers }) → { at: our own street there, or null } | null   could be our own purchase, so ops or an admin is asked (decision 5):
+         Deal Side is Buy Side, it isn't boughtFromUs (asked of `sellers` when given, else of `tasks`), the stage is Prep to In contract (with `done`, Sold too), and the street (and town, when
          both name one: GVC_PLACES.sameTown) is that of
            - a place with a dev_project_id that is a lot or house (no unit: its key ends in '|' or
              '|HOUSE2'), for an open one with no list-side deal in `deals` at Prep to In contract, or
            - a task in `tasks` that is or was in the TJ New Dev section ("401 Brown st, Brielle"
              beside "401 Brown St, Brielle"), or the task itself was. `at` is null when only buyers'
-             tasks say the street.
+             tasks say the street (`beside`: it was another buyer's that was in TJ New Dev).
          A client's buy side (of a development's unit, or of our listed house) is null. Uses GVC_ADDR (address-aliases.js) and GVC_PLACES (places.js),
          read only when called.
      factsOf(task, opts?)   → D52's facts, absent keys left out. opts.areas: the
@@ -189,20 +189,25 @@
   function atHome(t, o) { return isAt(t, o.name, nameOf(o).town); }
   function closesOn(t) { return String(field(t, '🗓️ Closing Date') || '').slice(0, 10); }
 
-  /* a buyer of a home of ours: our side of the deal is in Asana at the same address. One still open needs our listing open too (a house still in TJ New Dev
-     isn't for sale yet); a finished one needs ours sold within 60 days of it, because land is often bought long before the house on it is listed */
+  /* a buyer of a home of ours: our side of the deal is in Asana for the same home (street, town, house and apartment; one that names fewer of them proves
+     nothing). Either both are open (a house still in TJ New Dev isn't for sale yet), or their closing dates are within 60 days of each other, whichever
+     of the two is marked closed first. Without that a finished one is asked about: land is often bought long before the house on it is listed */
+  function sameHome(a, b) {
+    var A = addr(), x = nameOf(a), y = nameOf(b);
+    return atHome(a, b) && x.house === y.house && (A.unitKey(x.unit) || '') === (A.unitKey(y.unit) || '');
+  }
   function boughtFromUs(t, tasks) {
-    var done = stageOf(t).stage === 'Sold', on = closesOn(t);
+    var done = stageOf(t).stage === 'Sold', on = Date.parse(closesOn(t));
     return (tasks || []).some(function (o) {
-      if (!o || o.gid === t.gid || !isGvcListing(o) || !atHome(t, o)) return false;
-      var s = stageOf(o).stage, sold = closesOn(o);
-      if (!done) return !inTj(o) && OWN_STAGES.indexOf(s) !== -1;
-      return s === 'Sold' && !!on && !!sold && Math.abs(Date.parse(on) - Date.parse(sold)) <= 60 * 864e5;
+      if (!o || o.gid === t.gid || !isGvcListing(o) || !sameHome(t, o)) return false;
+      var s = stageOf(o).stage;
+      if (!done && !inTj(o) && OWN_STAGES.indexOf(s) !== -1) return true;
+      return ['Accepted offer', 'In contract', 'Sold'].indexOf(s) !== -1 && Math.abs(on - Date.parse(closesOn(o))) <= 60 * 864e5;   // a missing date is never within it
     });
   }
   function maybeOurs(t, ctx) {
     var c = ctx || {}, s = stageOf(t).stage;
-    if (!isBuySide(t) || (OWN_STAGES.indexOf(s) === -1 && !(c.done && s === 'Sold')) || boughtFromUs(t, c.tasks)) return null;
+    if (!isBuySide(t) || (OWN_STAGES.indexOf(s) === -1 && !(c.done && s === 'Sold')) || boughtFromUs(t, c.sellers || c.tasks)) return null;
     var listed = function (p) {
       return s !== 'Sold' && (c.deals || []).some(function (d) { return d && d.place_id === p.id && d.side !== 'buy' && OWN_STAGES.indexOf(d.stage) !== -1; });
     };
@@ -213,7 +218,7 @@
     var near = (c.tasks || []).filter(function (o) { return o && o.gid !== t.gid && onceTj(o) && atHome(t, o); });
     var task = near.filter(isGvcListing)[0];
     if (task) return { at: nameOf(task).street };
-    return near.length || onceTj(t) ? { at: null } : null;   // only a buyer's task says the street, and its name can hold a client's
+    return onceTj(t) ? { at: null } : near.length ? { at: null, beside: true } : null;   // only a buyer's task says the street, and its name can hold a client's
   }
 
   /* ---------- facts (D52) ---------- */

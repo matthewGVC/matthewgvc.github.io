@@ -393,8 +393,8 @@
     }
     // a Buy Side task at a development of ours: somebody who may say so says whose it is (answer_buy_side, 0091)
     if (it.own) {
-      if (main) menu.unshift(main.replace('b sm quiet ', 'link '));
-      if (it.own.said === null) main = '<button class="b sm primary" type="button" data-own="1"' + (it.own.done ? ' data-sure="1"' : '') + '>It\'s ours</button><button class="b sm" type="button" data-own="0">A client\'s</button>';
+      var open = main; if (main && !it.own.look) menu.unshift(main.replace('b sm quiet ', 'link '));
+      if (it.own.said === null) main = (it.own.look ? open : '') + '<button class="b sm primary" type="button" data-own="1"' + (it.own.done ? ' data-sure="1"' : '') + '>It\'s ours</button><button class="b sm" type="button" data-own="0">A client\'s</button>';
       else { main = ''; st.push('<span class="claim">' + (!it.own.said ? 'A client\'s. This line goes at the next sync' : it.own.done ? 'Ours. This line goes at the next sync' : 'Ours. It becomes a listing at the next sync') + '</span><button class="lnk" type="button" data-own="">Undo</button>'); }
     }
     // a link to paste somewhere else is copied from the line itself, before the button that goes there

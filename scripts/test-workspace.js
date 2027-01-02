@@ -3442,7 +3442,8 @@ function part(n) {
   // a finished purchase makes no listing, so one press says it
   { const fin = o => { const r = held(buyRows(o)); Object.assign(r.sync_runs[0].totals.unlinked[0], { done: true, at: null }); return r; };
     t = await open(browser, { path: '/workspace/match/', rows: fin(), members: [{ name: 'Someone', initials: 'S', role: 'ops', market: 'NYC' }] });
-    check('a finished purchase is asked about without a street', /A finished purchase[\s\S]*was in TJ New Dev/.test(await text(t.page, '.mline[data-key="own:2100"]')), true);
+    check('a finished purchase is asked about without a street', /A finished purchase[\s\S]*was once in TJ New Dev/.test(await text(t.page, '.mline[data-key="own:2100"]')), true);
+    check('...with its task in Asana beside the two answers', await t.page.$eval('.mline[data-key="own:2100"] .act > a', a => a.getAttribute('href')), 'https://app.asana.com/0/0/2100');
     await t.page.click('.mline[data-key="own:2100"] button[data-own="1"]'); await t.page.waitForTimeout(400);
     check('...and one press says it is ours', t.writes.filter(w => /answer_buy_side/.test(w)), ['POST answer_buy_side {"p_gid":"2100","p_ours":true}']); await t.ctx.close();
     t = await open(browser, { path: '/workspace/match/', rows: fin({ buy_side_answers: [{ task_gid: '2100', ours: true }] }), members: [{ name: 'Someone', initials: 'S', role: 'ops', market: 'NYC' }] });

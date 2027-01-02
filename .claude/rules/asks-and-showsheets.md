@@ -57,6 +57,7 @@ Asana (`press_ask`, then `helper/ask-tasks.js`). A button never changes the ask 
 - A task marked [Duplicate] in Asana closes its request as a duplicate: it never reads Done. One moved out of Creative Requests is said, and still followed.
 - The two counts kept on the PC (`ask-tasks-made.json`, `ask-tasks-presses.json`) are taken from the database when they can't be read, so the limits hold and nothing waits for somebody to mend a file.
 - **Never twice.** An ask is claimed in the database before its one POST. No answer: the app looks for the ask's number in the project's tasks, for a day, and never sends it again. Then it is `lost`, and goes on here alone.
+- **No answer** to a request on a bad line: its id is kept (`S.maybe` in `job-page/asks.js`) and looked for before anything else is sent, until it's known to be in or not. So no request is ever made twice.
 - **Taken, finished or cancelled before it was sent:** it stays here and is never sent (`none`). While it is being made, no button works it.
 - **A press** is sent only if Asana still stands as the page showed it; otherwise it is refused and the newer state shown. One over ten minutes old is never sent. One left part way is settled by reading.
 - The app signs in to Asana as Matt, so a tick by that account shows the name of whoever pressed Done here. Take gives the task to the presser's own Asana account, found by their team email.

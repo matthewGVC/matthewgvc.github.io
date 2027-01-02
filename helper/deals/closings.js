@@ -225,37 +225,55 @@ function build(o) {
     return task && MAP.boughtFromUs(task, sellers.filter(x => x.project_gid === task.project_gid)) ? '' : ASK;
   };
 
+  /* the addresses a home had before they were corrected, by its log (oldest change first): the sold list may still have the old one */
+  const before0 = (log, now, market, street, unit, town) => {
+    const old = [];
+    for (let i = log.length - 1, ad = street, un = unit; i >= 0; i--) {
+      const c = log[i]; if (c.field !== 'address' && c.field !== 'unit') continue;
+      if (c.field === 'address') ad = str(c.old_value) || ad; else un = str(c.old_value);
+      const s = spot(market, fix.right({ market, address: ad, town }), un, town);
+      if (!samePlace(s, now) && !old.some(x => samePlace(x, s))) old.push(s);
+    }
+    return old;
+  };
+  const logOf = t => !t.property_id ? [] : (o.changes || []).filter(c => c.property_id === t.property_id).sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
+  const placeOf = (t, market) => {   // the name's address, with the town it gives, else City/Hood when the sold list knows it; never one for New York
+    const f = t.fields || {}, a = readName(t.name, Object.assign({ cityHood: f['📍 City/Hood'] }, about[market])), hood = str(f['📍 City/Hood']);
+    return { a, hood, town: market === 'NYC' ? null : a.town || (hood && about[market].towns.some(x => oneTown(x, hood)) ? hood : null) };
+  };
+  const isRental = t => /^(tenant|landlord)$/i.test(String((t.fields || {})['Deal Side']).trim()) || MAP.stageOf(t).stage === 'Rented' || saleRentOf(t) === 'rental';
+  /* every purchase the workspace or a person says is ours, whatever its stage, and when its task was since removed or marked [Duplicate]: what they said stays true */
+  const mine = [], sold = [];   // sold: the sales with a seller's task of ours, whose row is never our purchase
+  (o.tasks || []).forEach(t => {
+    const market = marketOf[t.project_gid], f = t.fields || {}, side = SIDES[String(f['Deal Side'] || '').trim().toLowerCase()];
+    if (!market || (t.kind && t.kind !== 'listing') || (side !== 'buy' && side !== 'list') || isRental(t)) return;
+    const { a, town } = placeOf(t, market); if (a.why) return;
+    const street = fix.right({ market, address: a.street, town }), here = spot(market, street, a.unit, town), on = day(f['🗓️ Closing Date']);
+    if (side === 'list') { if (on) sold.push({ spot: here, on }); return; }
+    if (ours({ gid: t.gid, spot: here, gone_id: t.property_id || null }, t) === OURS) mine.push({ spots: [here].concat(before0(logOf(t), here, market, a.street, a.unit, town)), on, by: day(t.completed_at || t.modified_at) });
+  });
+
   /* step 0: which tasks count, and what each one says */
-  const closed = [], contract = [], mine = [];
+  const closed = [], contract = [];
   (o.tasks || []).slice().sort((a, b) => byGid(a.gid, b.gid)).forEach(t => {
     const market = marketOf[t.project_gid], stage = MAP.stageOf(t).stage, f = t.fields || {}, side = SIDES[String(f['Deal Side'] || '').trim().toLowerCase()];
     if (!market || (t.kind && t.kind !== 'listing')) return;
     const done = stage === 'Sold' || stage === 'Rented', open = stage === 'Accepted offer' || stage === 'In contract';
-    const log = !t.property_id ? [] : (o.changes || []).filter(c => c.property_id === t.property_id).sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0)), closings = log.filter(c => c.field === 'closedOn');
+    const log = logOf(t), closings = log.filter(c => c.field === 'closedOn');
     const held0 = day((t.fields || {})['🗓️ Closing Date']), known = closings.reduce((l, c) => l.concat(dayIn(c.old_value), dayIn(c.new_value)), [held0]).filter(Boolean);
     const before = MAP.soldBefore(t.history).filter(b => !b.slip || known.some(d => d > b.to));
     if (!done && !(open && side === 'buy') && !before.length) return;
     if (!o.lastFull || Date.parse(t.last_seen) < Date.parse(o.lastFull)) { counts.notSeen++; return; }
     if (isDuplicate(t.name)) { counts.duplicates++; return; }   // someone marked it [Duplicate] on purpose: listed nowhere (D167)
     if (!side) return hold(t, 'no Deal Side the record knows');
-    const a = readName(t.name, Object.assign({ cityHood: f['📍 City/Hood'] }, about[market]));
+    const { a, hood, town } = placeOf(t, market);
     if (a.why) return hold(t, a.why);
-    const rental = /^(tenant|landlord)$/i.test(String(f['Deal Side']).trim()) || stage === 'Rented' || saleRentOf(t) === 'rental';
-    // the town the name gives, else City/Hood when the sold list knows it; never one for New York
-    const hood = str(f['📍 City/Hood']), town = market === 'NYC' ? null : a.town || (hood && about[market].towns.some(x => oneTown(x, hood)) ? hood : null);
+    const rental = isRental(t);
     const street = fix.right({ market, address: a.street, town });
     const it = { gid: t.gid, side, hood: market !== 'NYC' && hood && /^[a-z][a-z .'-]{1,40}$/i.test(hood) ? hood : null, kind: rental ? 'rental' : 'sale', on: day(f['🗓️ Closing Date']), signed: day(f['🗓️ CS Date']) || day(f['🗓️ AO Date']),
       address: street, typed: a.street, unit: a.unit, town, zip: a.zip || zipOf(f['📍 Zip']), gone_id: t.property_id || null, agents: MAP.agentsOf(t, o.initials, o.roster).ids, spot: spot(market, street, a.unit, town) };
-    /* the addresses the home had here before they were corrected: the sold list may still have the old one */
-    it.old = [];
-    for (let i = log.length - 1, ad = a.street, un = a.unit; i >= 0; i--) {
-      const c = log[i]; if (c.field !== 'address' && c.field !== 'unit') continue;
-      if (c.field === 'address') ad = str(c.old_value) || ad; else un = str(c.old_value);
-      const s = spot(market, fix.right({ market, address: ad, town }), un, town);
-      if (!samePlace(s, it.spot) && !it.old.some(x => samePlace(x, s))) it.old.push(s);
-    }
+    it.old = before0(log, it.spot, market, a.street, a.unit, town);
     const own = side === 'buy' && it.kind === 'sale' && ours(it, t);   // a tenant's lease is never a purchase
-    if (own === OURS) mine.push({ spot: it.spot, on: it.on, by: day(t.completed_at || t.modified_at) });
     if (own) return hold(t, own);
     /* the sales before this one, on the same task */
     before.forEach((b, i) => {
@@ -437,13 +455,21 @@ function build(o) {
   const more = MLS.add({ rows: out, history: o.history, elliman: o.elliman, idsOf, ours: r => ours({ spot: at(r), gone_id: null }), same: (a, b) => samePlace(at(a), at(b)), alike: (a, b) => lookAlike(likeOf(a), likeOf(b)),
     placeOf: r => { const p = findPlace(cache, { core: { address: r.address, unit: r.unit || '', city: r.town }, market: r.market }); return p ? p.id : null; } });
   out.push(...more.rows);
-  /* our own purchases the sold list has as well: the row stays and is counted, marked so that an agent isn't given it (team_track_record). With no closing date on
-     the task it is the first sale there, up to the day the task was finished (last changed, when nobody ticked it). A sale with a seller's task of ours is the house, sold on */
+  /* our own purchases the record has as well: the row stays and is counted, marked so that an agent isn't given it (team_track_record). Only when a single sale can be it:
+     with a closing date on the task, the one within NEAR days of it (of several, the one within 7); with none, the only sale there in the two years before the task was
+     finished (last changed, when nobody ticked it). Never one a seller's task of ours is nearer to: that is the house, sold on. What can't be told is left
+     unmarked and counted in the log, for somebody to look at */
+  let unsure = 0;
   mine.forEach(m => {
-    const there = out.filter(r => r.state === 'closed' && r.kind === 'sale' && (!r.side || r.side === 'buy') && r.closed_on && samePlace(at(r), m.spot));
-    const is = m.on ? there.filter(r => near(r.closed_on, m.on)) : there.filter(r => m.by && daysFrom(r.closed_on, m.by) >= -NEAR).sort((a, b) => a.closed_on.localeCompare(b.closed_on)).slice(0, 1);
+    const beside = out.filter(r => r.state === 'closed' && r.kind === 'sale' && (!r.side || r.side === 'buy') && r.closed_on && m.spots.some(s => s.market === r.market && A.sameStreet(r.address, s.address)));   // another unit or town too: only ever counted
+    const there = beside.filter(r => m.spots.some(s => samePlace(at(r), s)));
+    const gap = (r, d) => Math.abs(daysFrom(r.closed_on, d)), sellers = r => sold.filter(s => samePlace(s.spot, at(r))).map(s => gap(r, s.on)), notSold = r => !sellers(r).some(n => n <= 7 || (m.on && n < gap(r, m.on)));
+    const fit = there.filter(r => (m.on ? gap(r, m.on) <= NEAR && (gap(r, m.on) <= 7 || notSold(r)) : notSold(r) && m.by && daysFrom(r.closed_on, m.by) >= -NEAR && daysFrom(r.closed_on, m.by) <= 730));
+    const close = m.on ? fit.filter(r => gap(r, m.on) <= 7) : [], is = fit.length === 1 ? fit : close.length === 1 ? close : [];
     is.forEach(r => { r.our_purchase = true; });
+    if (!is.length && beside.length) unsure++;
   });
+  counts.oursUnsure = unsure;
   counts.mls = more.rows.length; counts.mlsLeft = more.left.length;
   const mark = r => [r.market, r.state, r.closed_on || '9999', r.address, r.unit || '', r.kind, String(r.price), r.asana_gids.join()].join('|');
   out.sort((a, b) => (mark(a) < mark(b) ? -1 : mark(a) > mark(b) ? 1 : 0));
@@ -476,7 +502,7 @@ async function logged(client, tasks) {
   const back = tasks.filter(t => t.property_id && MAP.soldBefore(t.history).length).map(t => t.property_id), out = [], cols = 'property_id,field,old_value,new_value,at';
   for (let i = 0; i < back.length; i += 50) out.push(...await read(client, 'changes', null, cols, { where: ['property_id=in.(' + back.slice(i, i + 50).join(',') + ')'] }));
   // the rest: only a corrected address or unit
-  const rest = tasks.filter(t => t.property_id && back.indexOf(t.property_id) === -1 && ['Sold', 'Rented'].indexOf(MAP.stageOf(t).stage) !== -1).map(t => t.property_id);
+  const rest = tasks.filter(t => t.property_id && back.indexOf(t.property_id) === -1 && (['Sold', 'Rented'].indexOf(MAP.stageOf(t).stage) !== -1 || SIDES[String((t.fields || {})['Deal Side'] || '').trim().toLowerCase()] === 'buy')).map(t => t.property_id);
   for (let i = 0; i < rest.length; i += 50) out.push(...await read(client, 'changes', null, cols, { where: ['property_id=in.(' + rest.slice(i, i + 50).join(',') + ')', 'field=in.(address,unit)'] }));
   return out;
 }
@@ -510,7 +536,7 @@ async function gather(o) {
 }
 
 const WHY_LINE = why => Object.keys(why).map(k => why[k] + ' ' + k).join('; ');
-const oneLine = c => c.rows + ' deals (' + c.sales + ' sales, ' + c.rentals + ' rentals, ' + c.contract + ' under contract), ' + c.held + ' held' + (c.held ? ': ' + WHY_LINE(c.why) : '') + (c.notSeen ? '; ' + c.notSeen + ' no longer in Asana' : '') + (c.duplicates ? '; ' + c.duplicates + ' marked [Duplicate]' : '') + (c.twice ? '; ' + c.twice + ' typed twice in the sold list, counted once' : '') + '; ' + c.mls + ' from the MLS';
+const oneLine = c => c.rows + ' deals (' + c.sales + ' sales, ' + c.rentals + ' rentals, ' + c.contract + ' under contract), ' + c.held + ' held' + (c.held ? ': ' + WHY_LINE(c.why) : '') + (c.notSeen ? '; ' + c.notSeen + ' no longer in Asana' : '') + (c.duplicates ? '; ' + c.duplicates + ' marked [Duplicate]' : '') + (c.twice ? '; ' + c.twice + ' typed twice in the sold list, counted once' : '') + (c.oursUnsure ? '; ' + c.oursUnsure + ' of our own purchases at an address with a sale it could not be matched to' : '') + '; ' + c.mls + ' from the MLS';
 /* an error in words that can be logged: the database's own message may quote a row, so only its two counts are ever taken from it */
 function whyOf(e) {
   if (e && e.plain) return e.message;

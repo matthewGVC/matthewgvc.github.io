@@ -1385,8 +1385,8 @@ function part(n) {
   await t.ctx.close();
   // a unit Elliman has dropped: no page says it is Active or for sale; the day is the recorded one (M44), never worked out from an old read
   {
-    const SEEN = '2026-12-04', GONE = { list: [{ code: 'M44', key: 'M44', text: 'Not on Elliman since Dec 4.', values: { lastSeen: SEEN }, since: SEEN, who: [] }], dismissed: {} };
-    const SAY = d => 'Not on Elliman since ' + d, on = 'Dec 4' + (new Date().getFullYear() === 2026 ? '' : ', 2026');
+    const SEEN = '2026-12-04', GONE = { list: [{ code: 'M44', key: 'M44', text: 'Last seen on Elliman Dec 4.', values: { lastSeen: SEEN }, since: SEEN, who: [] }], dismissed: {} };
+    const SAY = d => 'Last seen on Elliman ' + d, on = 'Dec 4' + (new Date().getFullYear() === 2026 ? '' : ', 2026');
     const unitPage = async (over, o) => {
       const R = JSON.parse(JSON.stringify(RU)); Object.assign(R.properties.find(p => p.id === 'u3'), { match: GONE, milestones: { listedOn: { on: '2026-06-01' } } }, over); if (o && o.rows) o.rows(R);
       const x = await open(browser, Object.assign({ rows: R, path: '/workspace/job/?listing=200-e-boca-raton-rd-residence-b' }, (o || {}).open));
@@ -1413,21 +1413,21 @@ function part(n) {
       const x = await open(browser, { rows: R, path: '/workspace/job/?dev=le-reve' }), got = [await text(x.page, '#unitsCard .card-n'), await x.page.$$eval('#unitsCard tbody tr', rs => rs.filter(r => r.cells[0].textContent === 'B').map(r => r.cells[4].textContent)[0])];
       if (more) got.push(await x.page.$$eval('#unitsCard tbody tr', rs => rs.filter(r => r.cells[0].textContent === 'B').map(r => !!r.querySelector('a[href*="residence-b"]')))); await x.ctx.close(); return got;
     };
-    check('the development\'s list: a dropped unit isn\'t for sale', await list(GONE, iso(NOW - 40 * 864e5)), ['1 for sale, 1 in contract, 1 not on Elliman', 'Not on EllimanSince ' + on]);
+    check('the development\'s list: a dropped unit isn\'t for sale', await list(GONE, iso(NOW - 40 * 864e5)), ['1 for sale, 1 in contract, 1 not on Elliman', 'Not on EllimanLast seen ' + on]);
     const stageOf = s => R => { R.properties.find(p => p.id === 'u3').stage = s; };
     check('the development\'s list: in contract here and dropped keeps In contract, with the day', (await list(GONE, iso(NOW - 27 * 864e5), stageOf('In contract'))).slice(0, 2), ['1 for sale, 2 in contract', 'In contract' + SAY(on)]);
-    check('the development\'s list: one back at Prep, still gone from Elliman, says so', /^For saleNot on Elliman since /.test((await list(null, iso(NOW - 10 * 864e5), stageOf('Prep')))[1]), true);
+    check('the development\'s list: one back at Prep, still gone from Elliman, says so', /^For saleLast seen on Elliman /.test((await list(null, iso(NOW - 10 * 864e5), stageOf('Prep')))[1]), true);
     const again = (drop) => R => { const o = R.de_listings.find(d => d.de_listing_id === '3'); o.property_id = 'u3'; R.de_listings.push(Object.assign({}, o, { de_listing_id: '30', last_seen: drop ? iso(NOW - 27 * 864e5) : iso(NOW) })); };
-    check('the development\'s list: put back on under a new number, then dropped: one line, not for sale', await list(GONE, iso(NOW - 60 * 864e5), again(true)), ['1 for sale, 1 in contract, 1 not on Elliman', 'Not on EllimanSince ' + on, [true]]);
+    check('the development\'s list: put back on under a new number, then dropped: one line, not for sale', await list(GONE, iso(NOW - 60 * 864e5), again(true)), ['1 for sale, 1 in contract, 1 not on Elliman', 'Not on EllimanLast seen ' + on, [true]]);
     check('the development\'s list: put back on under a new number: one line, for sale, and it opens its page', await list({ list: [], dismissed: {} }, iso(NOW - 60 * 864e5), again(false)), ['2 for sale, 1 in contract', 'For sale', [true]]);
     check('the development\'s list: put back on, then off the market here: not for sale', await list({ list: [], dismissed: {} }, iso(NOW - 60 * 864e5), R => { again(true)(R); R.properties.find(p => p.id === 'u3').stage = 'Off market'; }).then(r => /^Off market/.test(r[1])), true);
     check('the development\'s list: the sale dropped, its rental still on: the rental stays for rent', await list(GONE, iso(NOW), R => { const o = R.de_listings.find(d => d.de_listing_id === '3'); R.de_listings.push(Object.assign({}, o, { de_listing_id: '31', property_id: 'u3', kind: 'rental' })); }).then(r => r[0]), '1 for rent, 1 for sale, 1 in contract, 1 not on Elliman');
-    check('the development\'s list: last in contract on Elliman, then dropped, and Live here: the same words as its page', await list(GONE, iso(NOW - 40 * 864e5), R => { R.de_listings.find(d => d.de_listing_id === '3').raw.status = 'Pending'; }).then(r => r[1]), 'Not on EllimanSince ' + on);
+    check('the development\'s list: last in contract on Elliman, then dropped, and Live here: the same words as its page', await list(GONE, iso(NOW - 40 * 864e5), R => { R.de_listings.find(d => d.de_listing_id === '3').raw.status = 'Pending'; }).then(r => r[1]), 'Not on EllimanLast seen ' + on);
     check('the development\'s list: for sale on Elliman, and a rental of it being prepared here: both are in the list', await list({ list: [], dismissed: {} }, iso(NOW), R => { R.properties.push(Object.assign({}, R.properties.find(p => p.id === 'u3'), { id: 'u5', slug: 'b-rental', kind: 'rental', stage: 'Prep', de_listing_id: null })); }).then(r => r[0]), '2 for sale, 1 in contract, 1 not listed yet');
     { const only = k => R => { Object.assign(R.properties.find(p => p.id === 'u3'), { stage: 'Prep', de_listing_id: null }); R.de_listings.forEach(d => { if (d.de_listing_id === '3') Object.assign(d, { property_id: null, kind: k }); }); R.dev_projects.find(d => d.slug === 'le-reve').overview = { units: { total: 6, sold: 0, contract: 1, left: 5, offElliman: 3 } }; };
       const n = async k => ((await list({ list: [], dismissed: {} }, iso(NOW), only(k)))[0].match(/(\d+) ha(?:s|ve) no listing yet/) || [])[1];
       check('the development\'s list: Elliman shows only a rental of it, and our sale is being prepared: the sale has a line, so it isn\'t counted as missing one', [await n('sale'), await n('rental')], ['3', '2']); }
-    check('the development\'s list: none of Elliman\'s read: a dropped one still isn\'t for sale', await list(GONE, null, R => { R.de_listings = []; }).then(r => r[1]), 'Not on EllimanSince ' + on);
+    check('the development\'s list: none of Elliman\'s read: a dropped one still isn\'t for sale', await list(GONE, null, R => { R.de_listings = []; }).then(r => r[1]), 'Not on EllimanLast seen ' + on);
     check('the development\'s list: days of failed reads don\'t make a unit say it has gone', await list(null, iso(NOW - 10 * 864e5)), ['2 for sale, 1 in contract', 'For sale']);
   }
   // a rental reads For rent with its month, and a home whose listing here is off the market isn't for sale
@@ -2580,8 +2580,8 @@ function part(n) {
   await t.ctx.close();
   // Elliman stopped showing it (M44): said on its own page too
   t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { properties: SH().properties.map(x => Object.assign({}, x, { match: { list: [{ code: 'M44', key: 'M44', text: 'x', values: { lastSeen: '2026-12-10' } }] } })) }) });
-  check('a listing Elliman stopped showing says so under its name', (await text(t.page, '#nowLine')).includes('Not on Elliman since Dec 10.'), true);
-  check('and its Facts card doesn\'t say it is on Elliman', /^Not on Elliman since Dec 10(, \d{4})?(, listing \d+)?$/.test(await t.page.$eval('#onElliman', e => e.textContent)), true);
+  check('a listing Elliman stopped showing says so under its name', (await text(t.page, '#nowLine')).includes('Last seen on Elliman Dec 10.'), true);
+  check('and its Facts card doesn\'t say it is on Elliman', /^Last seen on Elliman Dec 10(, \d{4})?(, listing \d+)?$/.test(await t.page.$eval('#onElliman', e => e.textContent)), true);
   await t.ctx.close();
   // Copy gives the folder's link, so only the line about the Drive link has it
   for (const [key, n] of [['M7:drive', 1], ['M7:elliman', 0], ['M7:elliman-other', 0]]) {
@@ -3331,7 +3331,7 @@ function part(n) {
     {
       // the Elliman button: none where it would only open Elliman's "Page not found"
       { const ell = async (url, list) => { const e = rowsFor(); e.properties[0].core = Object.assign({}, e.properties[0].core, { listingUrl: url }); e.properties[0].match = { list, dismissed: {} };
-          t = await seen(OWNER, e); const n = await t.page.$$eval('#elliman', x => x.length), now = await text(t.page, '#nowLine'); await t.ctx.close(); return [n, /Not on Elliman since/.test(now)]; };
+          t = await seen(OWNER, e); const n = await t.page.$$eval('#elliman', x => x.length), now = await text(t.page, '#nowLine'); await t.ctx.close(); return [n, /Last seen on Elliman/.test(now)]; };
         const NEW = 'https://www.elliman.com/listing/sample/9301', GONE = [{ code: 'M44', key: 'M44', text: 'Gone.', values: { lastSeen: DAYS[3] } }];
         check('the Elliman button: there for a listing on its site; not once Elliman stopped showing it (the page says so), nor for an address in the old form', [await ell(NEW, []), await ell(NEW, GONE), await ell('https://www.elliman.com/sales/detail/1-1-1', [])], [[1, false], [0, true], [0, false]]); }
       // a Google account that is not on the team reads no listing: it is told that, not that the listing isn't there
@@ -5484,7 +5484,7 @@ function part(n) {
     await go(RU2, '/workspace/job/?dev=le-reve');
     check('units: the Elliman read asks which homes are for rent (kind, for units.js)', t.urls.map(decodeURIComponent).filter(u => /^de_listings\?gvc_listed/.test(u)).map(u => /select=de_listing_id,property_id,kind,last_seen,raw/.test(u)), [true]);
     check('units: a home that isn\'t on Elliman is in the list and says so; the count is only of those with no line', [await p.$$eval('#unitsCard tbody tr', r => r.map(x => x.cells[0].textContent + ': ' + x.cells[4].textContent)), await text(p, '#unitsCard .card-n'), t.errors],
-      [['C: For saleNot on Elliman since ' + await p.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW - 10 * 864e5)), 'E: For sale', 'A: Not listed yetNot on Elliman'], '6 units: 6 left. 2 have no listing yet, so they aren\'t shown', []]);
+      [['C: For saleLast seen on Elliman ' + await p.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW - 10 * 864e5)), 'E: For sale', 'A: Not listed yetNot on Elliman'], '6 units: 6 left. 2 have no listing yet, so they aren\'t shown', []]);
     await t.ctx.close();
 
     /* the schedule: late, next, the land, and a phone */
@@ -6374,7 +6374,7 @@ function part(n) {
     check('to fix: pressing it opens the card at the lines', [hid, await p.isVisible('#asanaCard .as-mm'), await p.evaluate(() => document.activeElement.className), t.errors], [false, true, 'as-mm', []]);
     await t.ctx.close();
 
-    const GONE = [{ code: 'M44', key: 'M44', text: 'Not on Elliman since Dec 10.', fixAt: 'DE', values: { lastSeen: '2026-12-10' } }];
+    const GONE = [{ code: 'M44', key: 'M44', text: 'Last seen on Elliman Dec 10.', fixAt: 'DE', values: { lastSeen: '2026-12-10' } }];
     t = await go(ROWS(null, GONE)); p = t.page;
     check('gone from Elliman: no link to a page that isn\'t there; the line opens Asana', [await ways(p), await p.$$eval('a[href*="elliman.com"]', e => e.filter(a => a.closest('.jp, .acts')).length)], [['Open in Asana ' + AS], 0]);
     await t.ctx.close();
@@ -6572,6 +6572,11 @@ function part(n) {
       check('old price: last night\'s scan, a newer file beside the old brochure: ' + n, [(await lines(x.page)).find(l => /^Brochure/.test(l)) || null, x.errors], [want, []]); await x.ctx.close();
     }
 
+    // the same home's rental, open and in the same folder: that newer file may be the rental's, so the sale's old one isn't called replaced. In a folder of its own, or rented, it changes nothing
+    const pair = o => { const r = beside({}, 1), row = r.properties[0]; row.place_id = row.place_id || 'pl1'; r.properties.push(Object.assign({}, JSON.parse(JSON.stringify(row)), { id: 'p1r', slug: 'the-rental', kind: 'rental', side: 'list', stage: 'Live', de_listing_id: null, asana_gid: null, match: null }, o)); return r; };
+    for (const [n, o, want] of [['in the same folder', {}, 'Brochure. We can\'t tell if it has the new price.Request a new one'], ['in a folder of its own', { drive_folder: 'GVC - New York/Elsewhere' }, null], ['already rented', { stage: 'Rented' }, null]]) {
+      x = await go(OPS, pair(o)); await x.page.click('#oldPrice .op-h'); check('old price: the home\'s rental, ' + n, [(await lines(x.page)).find(l => /^Brochure/.test(l)) || null, x.errors], [want, []]); await x.ctx.close();
+    }
     x = await go(OPS, cut(), { phone: true }); q = x.page; await q.click('#oldPrice .op-h');
     check('old price: phone', [await q.evaluate(() => document.documentElement.scrollWidth), await q.$$eval('#oldPrice button', e => e.filter(b => b.getBoundingClientRect().height < 44).length)], [375, 0]);
     if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/oldprice-phone.png', fullPage: true });

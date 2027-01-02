@@ -157,6 +157,9 @@
     boardPackageOn: ['Board package', 'Board package'], boardInterviewOn: ['Board interview', 'Board interview'], boardApprovedOn: ['Board approved', 'Board approval'],
     ccOn: ['Contract closing', 'Contract closing'], closedOn: ['Closed', 'Closed (date ahead)'], exclusiveExpiresOn: ['Exclusive expired', 'Exclusive expires'], offMarketOn: ['Off market', 'Off market']
   };
+  // a rental's own words for three of them, as its stages say (RENT_WORD)
+  var RENT_DATE = { acceptedOfferOn: ['Application accepted', 'Application accepted'], contractOn: ['Lease signed', 'Lease signing'], closedOn: ['Rented', 'Rented (date ahead)'] };
+  function dateLabel(k, ahead, kind) { return ((kind === 'rental' && RENT_DATE[k]) || DATE_LABEL[k])[ahead ? 1 : 0]; }
   var PIECE_LABEL = { floorplan: 'Floorplan', showsheet: 'Showsheet', photos: 'Photos', brochure: 'Brochure' };
   var FIX = ['Asana', 'DE', 'Drive', 'Matt'];
   var MK = typeof module === 'object' && module.exports && typeof require === 'function' ? require('./markets.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_MARKETS;   // what differs by market (markets.js)
@@ -356,13 +359,13 @@
     return out;
   }
   function oldWord(n) { return n === 2 ? ' (maybe the earlier deal\'s, check Asana)' : n ? ' (earlier deal)' : ''; }
-  function datesOf(ms, today, stage, since) {
+  function datesOf(ms, today, stage, since, kind) {
     ms = ms || {};
     var old = leftOver(stage, ms, since);
     return Object.keys(DATE_LABEL).filter(function (k) { return ms[k] && ms[k].on; }).map(function (k) {
       var on = day(ms[k].on), planned = on > today;
       // a left-over one is still listed, and said to be, but it is never a plan
-      return old[k] ? { key: k, label: DATE_LABEL[k][0] + oldWord(old[k]), on: on, planned: false, old: true } : { key: k, label: DATE_LABEL[k][planned ? 1 : 0], on: on, planned: planned };
+      return old[k] ? { key: k, label: dateLabel(k, false, kind) + oldWord(old[k]), on: on, planned: false, old: true } : { key: k, label: dateLabel(k, planned, kind), on: on, planned: planned };
     }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
   }
 
@@ -682,7 +685,7 @@
         deStatus: p.de_status || de.status || null, deId: p.de_listing_id || null, listingUrl: core.listingUrl || de.listingUrl || null,
         folder: p.drive_folder || null, folderState: p.folder_state, pitchedOn: pitchedOn,
         steps: steps, stageIdx: steps.indexOf(p.stage === 'Rented' && steps.indexOf('Rented') === -1 ? 'Sold' : p.stage), done: done, bars: bars, ticks: ticks,
-        dates: datesOf(p.milestones, today, p.stage, (p.asana || {}).statusSince || p.status_since), match: match, offSince: offSinceOf(p.match), mismatches: match.length, asanaUrl: asanaUrlOf(p), asanaGone: !!(p.asana && p.asana.gone), saleRent: saleRentOf(p), agents: namesOf(core), agentIds: (core.agentIds || []).slice(), suggestedAgentIds: (core.suggestedAgentIds || []).slice(), stale: staleOf(p, sheets).stale, stalePieces: staleOf(p, sheets).stalePieces,
+        dates: datesOf(p.milestones, today, p.stage, (p.asana || {}).statusSince || p.status_since, p.kind), match: match, offSince: offSinceOf(p.match), mismatches: match.length, asanaUrl: asanaUrlOf(p), asanaGone: !!(p.asana && p.asana.gone), saleRent: saleRentOf(p), agents: namesOf(core), agentIds: (core.agentIds || []).slice(), suggestedAgentIds: (core.suggestedAgentIds || []).slice(), stale: staleOf(p, sheets).stale, stalePieces: staleOf(p, sheets).stalePieces,
         activity: (p.scan && p.scan.weeks) || {}, flags: flags, last: dates.length ? dates[dates.length - 1] : null,
         href: 'job/?listing=' + encodeURIComponent(p.slug), version: p.version,
         closed: CLOSED.indexOf(p.stage) !== -1, archivedWhy: isArchived(p) ? archivedWhy(p, closedOn, movedOn) : null,
@@ -1111,14 +1114,14 @@
   function aheadDates(j, today) {
     return (j.dates || []).filter(function (d) {
       return !d.old && d.on >= today && !(inDeal(j) && (d.key === 'listedOn' || d.key === 'estListingOn')) && (!KEY_SKIP[d.key] || (d.key === 'pitchedOn' && j.type === 'pitch' && j.stage === 'Pitch')) && DATE_LABEL[d.key] && !(d.key === 'exclusiveExpiresOn' && d.on > addDays(today, EXCL_DAYS));
-    }).map(function (d) { return { key: d.key, label: DATE_LABEL[d.key][1], on: d.on }; }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
+    }).map(function (d) { return { key: d.key, label: dateLabel(d.key, true, j.kind), on: d.on }; }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
   }
   function lineOf(j, code) { return ((j && j.match) || []).filter(function (m) { return m.code === code; })[0] || null; }
-  /* "Not on Elliman since Dec 20" for an open listing Elliman stopped showing, else '': the Errors line M44 (match-check.js), or M9 which takes it in
+  /* "Last seen on Elliman Dec 20" for an open listing Elliman stopped showing, else '': the Errors line M44 (match-check.js), or M9 which takes it in
      when the exclusive has ended too (offSince, kept when that line is dismissed: it was the exclusive that was answered), in the same words, for its page */
   function offElliman(j) {
     var on = (j && j.offSince) || [lineOf(j, 'M44'), lineOf(j, 'M9')].map(function (m) { return m && m.values && day(m.values.lastSeen); }).filter(Boolean)[0];
-    return on ? 'Not on Elliman since ' + fmtDay(on) : '';
+    return on ? 'Last seen on Elliman ' + fmtDay(on) : '';
   }
   /* the listing's page on elliman.com, or null where it only opens "Page not found": an address in its old form, or a listing its site has stopped
      showing (M44, which clears by itself). That page shows the listing; nobody changes it there */
@@ -1126,10 +1129,10 @@
     var u = String((j && j.listingUrl) || '');
     return /^https:\/\/www\.elliman\.com\//.test(u) && !/\/sales\/detail\//.test(u) && !offElliman(j) && !(j.stage === 'Prep' && !j.deId) ? u : null;   // in prep and not on Elliman yet: a link typed here is an earlier sale's
   }
-  /* where Elliman has it, in a phone's few words, { text, soon }: "Elliman: active", "Elliman: gone since Dec 20", "Elliman: not linked" (soon: one that needs a look) */
+  /* where Elliman has it, in a phone's few words, { text, soon }: "Elliman: active", "Elliman: last seen Dec 20", "Elliman: not linked" (soon: one that needs a look) */
   function ellimanWord(j) {
     var off = offElliman(j), w = deLabel(j.deStatus), due = DE_EXPECTED.indexOf(j.stage) !== -1;
-    if (off) return { text: off.replace(/^Not on Elliman/, 'Elliman: gone'), soon: true };
+    if (off) return { text: off.replace(/^Last seen on Elliman/, 'Elliman: last seen'), soon: true };
     if (w) return { text: 'Elliman: ' + w.charAt(0).toLowerCase() + w.slice(1), soon: false };
     return { text: 'Elliman: ' + (j.deId ? 'no status' : due ? 'not linked' : 'not on it yet'), soon: due };
   }
@@ -1181,7 +1184,7 @@
     return out;
   }
   /* a date in words, the same on the Overview's cards (with its weekday), on a listing's row and on Resell */
-  var DATE_KEY = {}; Object.keys(DATE_LABEL).forEach(function (k) { DATE_KEY[DATE_LABEL[k][1]] = k; });
+  var DATE_KEY = {}; Object.keys(DATE_LABEL).forEach(function (k) { DATE_KEY[DATE_LABEL[k][1]] = k; if (RENT_DATE[k]) DATE_KEY[RENT_DATE[k][1]] = k; });
   function dayWord(on, today, weekday) { return on === today ? 'today' : weekday ? WD().date(on, { weekday: true, year: on.slice(0, 4) !== today.slice(0, 4) }) : fmtDay(on); }
   function aheadWords(label, on, today, weekday) {
     var k = DATE_KEY[label];
@@ -1213,5 +1216,5 @@
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, homeNo: homeNo, buildJobs: buildJobs, devJob: devJob, coversOf: coversOf, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, runReason: runReason, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, isBuilding: isBuilding, droppedOn: droppedOn, goneNow: goneNow, stageShown: stageShown, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, apptOf: apptOf, money: money,
-    changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, mayAlsoRent: mayAlsoRent, alsoRentPath: alsoRentPath, alsoRent: alsoRent, alsoRentWord: alsoRentWord, DATE_LABEL: DATE_LABEL };
+    dateLabel: dateLabel, changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, mayAlsoRent: mayAlsoRent, alsoRentPath: alsoRentPath, alsoRent: alsoRent, alsoRentWord: alsoRentWord, DATE_LABEL: DATE_LABEL };
 });

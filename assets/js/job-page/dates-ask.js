@@ -64,7 +64,7 @@
     var W = ctx.W, over = laid(ctx), today = W.today(new Date());
     var list = (ctx.job.dates || []).filter(function (d) { return !(d.key in over); });
     Object.keys(over).forEach(function (k) {
-      if (over[k] && W.DATE_LABEL[k]) list.push({ key: k, label: W.DATE_LABEL[k][over[k] > today ? 1 : 0], on: over[k] });
+      if (over[k] && W.DATE_LABEL[k]) list.push({ key: k, label: W.dateLabel(k, over[k] > today, kind(ctx)), on: over[k] });
     });
     // the exclusive's two dates go by the form's words here, done or ahead: one name each on this card (the rest of the site keeps DATE_LABEL)
     if (FX()) list = list.map(function (d) { return /^exclusive(On|ExpiresOn)$/.test(d.key) ? Object.assign({}, d, { label: FX().label(d.key, kind(ctx)) }) : d; });

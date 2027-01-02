@@ -34,7 +34,7 @@ check('every one is a field the read keeps', FX.KEYS.filter(k => !KEPT_FIELDS.in
 check('the twelve dates are the fields the milestones are read from', FX.DATES.map(k => (MAP.DATE_FIELDS.find(d => d[0] === k) || [])[1]), FX.DATES.map(k => FX.asanaField(k)));
 check('no other key is known', ['listingOn', 'price', 'toString', ''].map(k => FX.has(k)), [false, false, false, false]);
 check('a sale\'s names', FX.formKeys('sale').map(k => FX.label(k, 'sale')), ['Pitch', 'Exclusive starts', 'Exclusive ends', 'Est. listing', 'Listed', 'Offer accepted', 'Contract signed', 'Board package', 'Board interview', 'Board approved', 'Contract closing', 'Closed']);
-check('a rental\'s names, with no contract closing', FX.formKeys('rental').map(k => FX.label(k, 'rental')), ['Pitch', 'Exclusive starts', 'Exclusive ends', 'Est. listing', 'Listed', 'Application accepted', 'Lease signed', 'Board package', 'Board interview', 'Board approved', 'Closed']);
+check('a rental\'s names, with no contract closing', FX.formKeys('rental').map(k => FX.label(k, 'rental')), ['Pitch', 'Exclusive starts', 'Exclusive ends', 'Est. listing', 'Listed', 'Application accepted', 'Lease signed', 'Board package', 'Board interview', 'Board approved', 'Rented']);
 check('only the pitch, est. listing and board dates are the quiet ones', FX.DATES.filter(k => FX.TABLE[k].quiet), QUIET);
 
 /* ---------- which boxes show, by stage ---------- */

@@ -94,6 +94,11 @@ check('pressed: on its way, why not, and nothing an hour later or once it went',
 
   check('the Overview: a development\'s address is read by itself; one that can\'t be read has no link', [urls.some(u => /piece_asks.*dev_projects\(/.test(u)), urls.filter(u => /v1\/dev_projects/.test(u)), /job\/\?dev=the-dev/.test(host.innerHTML), (host.innerHTML.match(/class="ask-j" href/g) || []).length], [false, ['/rest/v1/dev_projects?select=id,slug&id=in.(d1,d2)'], true, 2]);
 
+  { const h = {}, rows = [ask({ id: 'p', job_name: 'Old Name', properties: { slug: 's', label: 'New Name', stage: 'Sold' } }), ask({ id: 'q', job_name: 'Hidden', properties: null }), ask({ id: 'r', job_name: 'R', properties: { slug: 'r', label: 'R', stage: 'Live' } })];
+    o.GVC_PROPS = { call: async p => /piece_asks/.test(p) ? rows : /asks_tasks/.test(p) ? {} : [] };
+    await o.GVC_ASKS_CARD.mount(h, { me: { name: 'B' }, see: { can: () => true } });
+    check('the Overview: a listing goes by the name it has now, and says it sold; one that can\'t be read keeps its name', [/New Name/.test(h.innerHTML), /Old Name/.test(h.innerHTML), /Hidden/.test(h.innerHTML), (h.innerHTML.match(/Sold/g) || []).length, />Live</.test(h.innerHTML)], [true, false, true, 1, false]); }
+
 console.log(pass + ' passed' + (bad.length ? ', ' + bad.length + ' failed\n\n  ' + bad.join('\n\n  ') : ''));
 process.exit(bad.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

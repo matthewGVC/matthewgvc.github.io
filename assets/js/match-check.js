@@ -508,7 +508,7 @@
     }
     // M44 before the rest: a development's unit with no Asana task can go from Elliman too
     var off = offElliman(job, a, ctx);
-    if (off) out.push({ code: 'M44', key: 'M44', text: 'Not on Elliman since ' + fmtDay(off, now) + (a ? '. Put it back on Elliman, or change its stage in Asana.' : '. If it is still on the market, put it back on Elliman.'), values: { lastSeen: off }, fixAt: 'DE', who: a ? peopleOf(a, ctx).names.slice() : [], since: off });
+    if (off) out.push({ code: 'M44', key: 'M44', text: 'Last seen on Elliman ' + fmtDay(off, now) + (a ? '. Put it back on Elliman, or change its stage in Asana.' : '. If it is still on the market, put it back on Elliman.'), values: { lastSeen: off }, fixAt: 'DE', who: a ? peopleOf(a, ctx).names.slice() : [], since: off });
     // a Pitch deal (a Lead) and our own purchase (side 'buy') are checked for nothing yet; nor is a
     // development's unit made from Elliman with no Asana task, past M44: there is nothing to compare Elliman with (decision 72)
     if (!stage || stage === 'Archived' || stage === 'Pitch' || job.side === 'buy' || past || libs().G.ellimanOnly(job)) return out;
@@ -546,7 +546,7 @@
 
     if (a) {
       /* M2: the task is gone from Asana (Task 4 sets asana.gone on a full read) */
-      if (a.gone) add('M2', 'M2', 'Its Asana task is gone. Link the task that took its place, or if there is none, ask Matt to archive the listing.', { asanaGid: a.gid || null }, 'Asana', MAP.localDay(a.gone));
+      if (a.gone) add('M2', 'M2', (a.goneWhy === 'duplicate' ? 'Its Asana task is marked [Duplicate]. Link the one it is a copy of, or take the mark off its name in Asana' : 'Its Asana task is gone. Link the task that took its place, or if there is none, ask Matt to archive the listing') + '.', { asanaGid: a.gid || null }, 'Asana', MAP.localDay(a.gone));
 
       /* M1: stages disagree; Asana ahead gets 14 days from its status change */
       var since = a.statusSince || msOn(STAGE_DATE[stage]) || null;
@@ -759,7 +759,7 @@
     if (stage === 'Live' && exp && exp < now) {
       // gone from Elliman as well: one thing to settle, so one line, and M44 comes back by itself if the exclusive is extended and Elliman still doesn't show it
       if (off) for (var o9 = out.length - 1; o9 >= 0; o9--) if (out[o9].code === 'M44') out.splice(o9, 1);
-      add('M9', 'M9', 'Asana\'s exclusive expired on ' + fmtDay(exp, now) + ' while the listing is Live' + (off ? ', and it has not been on Elliman since ' + fmtDay(off, now) : '') + '. Extend it in Asana or confirm it ended.',
+      add('M9', 'M9', 'Asana\'s exclusive expired on ' + fmtDay(exp, now) + ' while the listing is Live' + (off ? ', and it was last seen on Elliman ' + fmtDay(off, now) : '') + '. Extend it in Asana or confirm it ended.',
         off ? { exclusiveExpiresOn: exp, lastSeen: off } : { exclusiveExpiresOn: exp }, 'Asana');
     }
     /* M27: the exclusive ends within 14 days while Live (a heads-up before M9) */

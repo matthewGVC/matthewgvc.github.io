@@ -18,6 +18,10 @@ check('two cuts: the last', day([ch(BEFORE, 1100, 1000), ch(AT, 1000, 900)]), AT
 check('a cut undone: the day it was put back', day([ch(BEFORE, 900, 800), ch(AT, 800, 900)]), AT);
 check('the newest row ends somewhere else: no day', day([ch(AT, 1000, 950)]), null);
 check('a first price is no change', day([ch(AT, null, 900)]), null);
+check('emptied and typed again at a new price: the day it was typed', day([ch(BEFORE, 1000, null), ch(AT, null, 900)]), AT);
+check('emptied twice on the way', day([ch('2026-08-01T12:00:00Z', 1000, null), ch(BEFORE, null, 950), ch(SAME, 950, null), ch(AFTER, null, 900)]), AFTER);
+check('emptied and typed again at the same price is no change', day([ch(BEFORE, 900, null), ch(AT, null, 900)]), null);
+check('a cut, then emptied and typed again the same: the cut\'s own day', day([ch(BEFORE, 1000, 900), ch(SAME, 900, null), ch(AFTER, null, 900)]), BEFORE);
 check('no rows, no price', [day([]), day(CUT, row({}, { price: null }))], [null, null]);
 check('another listing\'s row, another fact\'s', day([ch(AT, 1000, 900, { property_id: 'p2' }), ch(AT, 1000, 900, { field: 'originalPrice' }), ch(AT, 1000, 900, { property_id: undefined, dev_project_id: 'd1' })]), null);
 check('a typo after a cut keeps the cut\'s day', day([ch(AT, 1000, 90), ch(AFTER, 90, 900, { no_rebuild: true })]), AT);

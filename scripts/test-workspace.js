@@ -90,7 +90,7 @@ async function open(browser, opts) {
   for (const code of opts.init || []) await page.addInitScript(code);   // a script run before the page's own, to break one of its parts on purpose
   const T = opts.rows || rowsFor();
   await page.route('**/rest/v1/**', async r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), m = r.request().method();
     if (opts.slow && table === opts.slow && m === 'GET') await new Promise(res => setTimeout(res, 1500));   // a slow read, so a test can look at the page while it waits
     reads.push(m + ' ' + table);
     urls.push(m + ' ' + decodeURIComponent(u.pathname + u.search));
@@ -455,7 +455,7 @@ function part(n) {
   await pp.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await pp.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them
   const T0 = rowsFor({ members: [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] });
-  await pp.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T0[new URL(r.request().url()).pathname.split('/').pop()] || []) }));
+  await pp.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T0[new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '')] || []) }));
   await pp.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u1","email":"m@x"}' }));
   await pp.goto(BASE + '/workspace/', { waitUntil: 'networkidle' });
   check('phone: no sideways scroll', await pp.evaluate(() => document.documentElement.scrollWidth <= 376), true);
@@ -885,7 +885,7 @@ function part(n) {
   await spp.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await spp.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them
   const T1 = rowsFor({ members: [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] });
-  await spp.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T1[new URL(r.request().url()).pathname.split('/').pop()] || []) }));
+  await spp.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T1[new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '')] || []) }));
   await spp.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u1","email":"m@x"}' }));
   await spp.goto(BASE + '/workspace/jobs/', { waitUntil: 'networkidle' });
   {
@@ -1442,7 +1442,7 @@ function part(n) {
     await ctx.route(/mammoth\.browser\.min\.js/, r => r.abort());
     await pg.addInitScript(() => { localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })); delete window.showDirectoryPicker; });
     const T = rowsFor();
-    await pg.route('**/rest/v1/**', r => { const tb = new URL(r.request().url()).pathname.split('/').pop();
+    await pg.route('**/rest/v1/**', r => { const tb = new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '');
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tb === 'members' ? [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] : T[tb] || []) }); });
     await pg.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
     await pg.route('http://localhost:47610/**', r => r.abort());
@@ -2217,13 +2217,21 @@ function part(n) {
       const NYD = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(+NOW + n * 864e5));
       const RD = Object.assign({}, RA, { calendar_events: [{ id: 'ev1', kind: 'open_house', starts_at: NYT(dayAt(2), 17), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] },
         { id: 'ev2', kind: 'listing_showing', starts_at: NYT(dayAt(3), 12), all_day: true, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] },
-        { id: 'ev3', kind: 'open_house', starts_at: NYT(NYD(-1), 9), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }, { id: 'ev4', kind: 'buyer_showing', starts_at: NYT(NYD(0), 0), all_day: true, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }] });
+        { id: 'ev3', kind: 'open_house', starts_at: NYT(NYD(-1), 9), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }, { id: 'ev4', kind: 'buyer_showing', starts_at: NYT(NYD(0), 0), all_day: true, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] },
+        { id: 'ev5', kind: 'buyer_showing', starts_at: NYT(NYD(14), 20), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }, { id: 'ev6', kind: 'buyer_showing', starts_at: NYT(NYD(15), 8), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }] });
       tk = await open(browser, { rows: RD, members: [KATIE], timezone: 'America/Denver' });
       const at = (await upLines(tk.page)).map(x => x[1]).filter(x => /Open house|Showing/.test(x));
       check('Next two weeks, on a Denver device: a showing at its New York time, and an all-day one with no time', [at.length, /, 5:30 PM ET$/.test(at[0] || ''), /\d:\d\d|ET/.test(at[1] || 'none: 1:00'), tk.errors], [2, true, false, []]);
       const cu = decodeURIComponent(tk.urls.filter(u => /calendar_events/.test(u) && /agent_ids=cs/.test(u))[0] || ''), all = (await tk.page.$$eval('#up .ln-b', els => els.map(x => x.textContent)));
       check('and an all-day one today is there, saying today; yesterday\'s is not; the read starts early enough to have it', [all.filter(x => /^Buyer showing today$/.test(x.trim())).length, all.filter(x => /9:30/.test(x)).length, Date.parse((/starts_at=gte\.([^&]+)/.exec(cu) || [])[1]) <= Date.parse(NYT(NYD(0), 0)) - 18e5], [1, 0, true]);
+      check('the two weeks end with the fourteenth day, its evening in them, the morning after not', [all.filter(x => /, 8:30 PM ET$/.test(x)).length, all.filter(x => /, 8:30 AM ET$/.test(x)).length, Date.parse((/starts_at=lt\.([^&]+)/.exec(cu) || [])[1]) > Date.parse(NYT(NYD(14), 23))], [1, 0, true]);
       await tk.ctx.close();
+      // 12:30 AM in New York is still the evening before in Denver: the day at the top is New York's, and so is what the page calls late
+      for (const [iso, says] of [['2026-12-16T04:30:00Z', 'Tuesday, December 15'], ['2026-12-16T05:30:00Z', 'Wednesday, December 16']]) {
+        tk = await open(browser, { rows: RA, members: [KATIE], timezone: 'America/Denver', init: ['(() => { const R = Date, at = Date.parse("' + iso + '"); window.Date = class extends R { constructor(...a) { super(...(a.length ? a : [at])); } static now() { return at; } }; })()'] });
+        check('the day at the top of the Overview is New York\'s, on a Denver device at ' + iso, [await text(tk.page, '#today'), tk.errors], [says, []]);
+        await tk.ctx.close();
+      }
     }
     tk = await open(browser, { rows: RA, members: [KATIE], missing: ['calendar_events'] });
     check('Coming up, agent: the showings could not be read: a link to the Calendar, never a silent gap', [await tk.page.$$eval('#up > a.ln[href="calendar/"]', e => e.length), (await text(tk.page, '#up > a.ln[href="calendar/"]')).includes('Open the Calendar'), tk.errors], [1, true, []]);
@@ -2638,7 +2646,7 @@ function part(n) {
       const ctx = await browser.newContext(); await ctx.addInitScript(() => { try { localStorage.removeItem('gvc.words.raw'); } catch (e) { /* about:blank */ } });
       const pg = await ctx.newPage();
       await pg.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
-      await pg.route('**/rest/v1/**', r => { const table = new URL(r.request().url()).pathname.split('/').pop(); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'members' ? [{ name: 'Owen Ownerson', initials: 'OO', role: 'owner' }] : R[table] || []) }); });
+      await pg.route('**/rest/v1/**', r => { const table = new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'members' ? [{ name: 'Owen Ownerson', initials: 'OO', role: 'owner' }] : R[table] || []) }); });
       await pg.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
       await pg.route('http://localhost:47610/**', r => r.abort());
       await pg.goto(BASE + '/workspace/', { waitUntil: 'networkidle' }); await pg.waitForTimeout(400);

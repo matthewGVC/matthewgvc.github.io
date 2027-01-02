@@ -53,7 +53,7 @@ async function open(browser, o) {
   if (o.viewas) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), o.viewas);
   const json = (r, status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   await page.route('**/rest/v1/**', r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), post = r.request().method() === 'POST', q = decodeURIComponent(u.search);
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), post = r.request().method() === 'POST', q = decodeURIComponent(u.search);
     if (!post) t.reads.push(table + q);
     if (table === 'members') return json(r, 200, [o.who || JAMES]);
     if (table === 'sync_state' && /start-dev-notices/.test(q)) return o.slow ? setTimeout(() => json(r, 200, [NOTICES()]), o.slow) : json(r, 200, o.notices === undefined ? [NOTICES()] : o.notices);
@@ -437,6 +437,11 @@ const FINE = { wide: false, small: [], narrow: [] };
     check('one not finished being started: sent to where it is finished', [await btn(t), await text(t.page, '#devProjHost'), await t.page.$eval('#devProjHost a', a => a.getAttribute('href'))], [false, 'This development isn’t finished being started. See how it is going', '../start-development/?ask=d9']); await t.ctx.close();
     t = await open(browser, mine({ asks: [made], refuse: [400, 'may have been made'] })); await t.page.click('#dpOpen'); await t.page.fill('#dpDate', '2027-03-01'); await t.page.click('#dpGo'); await yes(t.page); await t.page.waitForTimeout(200);
     check('refused by the database: said in words, and nothing lost', [/may already have been made/.test(await text(t.page, '#dpErr')), await t.page.$eval('#dpDate', e => e.value)], [true, '2027-03-01']); await t.ctx.close();
+    // somebody else pressed it first, for another day (P2-3): theirs is shown, and the page says whose it is and that this day isn't used
+    { t = await open(browser, mine({ asks: [made], refuse: [409, 'duplicate key'] })); await t.page.click('#dpOpen'); await t.page.fill('#dpDate', '2027-03-01'); await t.page.click('#dpGo'); await warned(t.page);
+      t.asks.unshift(proj({ status: 'waiting', step: null, start_on: '2027-04-05', asked_name: 'Sam Ops', asked_at: ago(60000) })); await yes(t.page); await t.page.waitForSelector('#devProjHost [data-joined]');
+      check('asked for already by someone else: whose, and which day is used', [await text(t.page, '#devProjHost [data-joined]'), await btn(t)], ['Sam Ops already asked for this, with construction starting Apr 5, 2027. That is the day it will use, not Mar 1, 2027. Here is how it is going.', false]);
+      await t.page.waitForTimeout(400); check('...and it stays as the card is read again', await vis(t.page, '#devProjHost [data-joined]'), true); await shot(t, '43-development-page-asked-already'); await t.ctx.close(); }
     t = await open(browser, mine({ asks: [proj({ status: 'failed', step: 'ready', message: 'x' }), made] })); await t.page.click('[data-press="retry"]'); await warned(t.page); const first = t.calls.length; await yes(t.page); await t.page.waitForTimeout(200);
     check('Try again here: the warning, then one call with the mark', [first, t.calls], [0, [['retry_dev_request', 'p1', true]]]); await t.ctx.close();
     t = await open(browser, mine({ dev: { slug: 'sample-place', facts: {} }, asks: [made] })); await t.page.click('#dpOpen'); await t.page.fill('#dpDate', '2027-03-01'); await t.page.click('#dpGo'); await warned(t.page);

@@ -21,7 +21,7 @@
    with the rest; Next two weeks =
    not ticked off, due today to 14 days out; Done lately = ticked off in the last 7 days, at most 3; an unticked task with
    no due date is only counted. Days are New York days. The page never says where the schedule is kept or who reads it.
-   Needs (browser): dev-build.js, markets.js, property-library.js, who-sees.js, skeleton.js.
+   Needs (browser): dev-build.js, dev-milestones.js, markets.js, property-library.js, who-sees.js, skeleton.js.
    ============================================================ */
 (function (global, factory) {
   'use strict';
@@ -32,6 +32,7 @@
 
   var BUILD = typeof module === 'object' && module.exports ? require('./dev-build.js') : null;
   var rules = function () { return BUILD || global.GVC_DEVBUILD; };
+  function MS() { return typeof module === 'object' && module.exports ? require('./dev-milestones.js') : global.GVC_DEVMS; }   // canBeLate
   var LATE_DAYS = 30, AHEAD_DAYS = 14, DONE_DAYS = 7, DONE_MAX = 3, STALE_HOURS = 24;
   function WD() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : window.GVC_WORDS; }   // writes every date
   var STATE_NAME = { NJ: 'New Jersey', NY: 'New York', NYC: 'New York', FL: 'Florida' };
@@ -108,6 +109,7 @@
       open.push(item);
     });
     var when = rules().lateAndNext(open, today);
+    if (!MS().canBeLate(dev)) when = { late: [], ahead: when.ahead };   // its Asana project was deleted: the dates are old
     when.late.forEach(function (x) { x.daysLate = between(x.due, today); (x.daysLate > LATE_DAYS ? h.older : h.late).push(x); });
     var upcoming = when.ahead.slice();
     h.next = upcoming.filter(function (x) { return between(today, x.due) <= AHEAD_DAYS; });

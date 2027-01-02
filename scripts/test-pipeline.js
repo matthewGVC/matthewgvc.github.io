@@ -176,6 +176,14 @@ const go = (db, net, extra) => P.run(Object.assign({ client: db, asana: net.asan
     check('changed since the read began: left as it is; changed before: read again', [now('g1').name, now('g1').units, now('g1').gone_at, now('g2').name !== 'Kept', db.T.dev_pipeline.length], ['Kept', 9, null, true, 38]);
   }
 
+  /* ...and one saved after the read had already looked at our own rows (s15) */
+  {
+    const row = { asana_gid: 'g1', name: 'Kept', section: 'Active', units: 9, touched_at: new Date(NOW - 5000).toISOString(), gone_at: null }, db = fakeDb({ rows: [row] }), was = db.select; let looked = false;
+    db.select = async (t, ...a) => { if (t === 'buy_side_answers' && !looked) { looked = true; db.T.dev_pipeline.find(x => x.asana_gid === 'g1').touched_at = new Date(NOW + 9000).toISOString(); } return was.call(db, t, ...a); };
+    await go(db, network([thirtyEight()])); const now = db.T.dev_pipeline.find(x => x.asana_gid === 'g1');
+    check('changed in the seconds the read itself takes: it stands too', [looked, now.name, now.units], [true, 'Kept', 9]);
+  }
+
   /* a missing task gets gone_at; a returning one loses it; nothing is deleted */
   {
     const db = fakeDb(), h = home();

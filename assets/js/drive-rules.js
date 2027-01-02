@@ -126,6 +126,7 @@
   /* words parted by single spaces, the ending gone */
   function wordsOf(name) { var s = str(name); return s.slice(0, s.length - ending(s).length).replace(/['’‘`]/g, '').replace(/[-–—_.+,()#\s]+/g, ' ').trim(); }
   var UNIT = /^#? ?((unit|apt|apartment|penthouse|ph|th|townhouse) ?)?#? ?([a-z]{0,2} ?-?\d{1,4} ?[a-z]{0,2}|[a-z]{1,2})$|^(penthouse|ph)$/i;   // what a folder's name is taken to be a unit for: "4C", "PH 2", never "Offers"
+  var OWN_PIECE = /\b(floor ?plans?|show ?sheets?|brochures?|post ?cards?|signage|for (?:sale|lease) signs?|maps?|flyers?)\b/i;   // not "sign", "front" or "back": a form is signed, and has a front
   function listedWord(s) { return PRIVATE.test(s) || PAPER_ANYWHERE.test(s); }
   // words that make a name read as papers even when it ends like a street: "2 Offers In Place", "1 Offer Pending Ct", "3 Signed Contracts Way"
   var NO_STREET = /\b(in|from|under|pending|to|of|for|with|signed|executed|accepted|final|draft|offers|contracts|exclusives|commissions|closings|deals|leases|agreements|disclosures)\b/i;
@@ -152,10 +153,10 @@
       if (w.length < 2 || !/^\d/.test(w[0])) return;
       var last = w[w.length - 1], type = TYPES_OF[last], unit = wordsOf(str(x.unit) + ' ').toLowerCase(), street = w.slice(1, type ? -1 : undefined).join(' ');
       var words = street.split(' '), end = words[words.length - 1], listed = listedWord(street);
-      if (listed && (!type || NO_STREET.test(street))) return;
+      if (listed && (!type || (!x.own && NO_STREET.test(street)))) return;   // the record's own street is a street ("9 Forest of Deal Rd"); a folder's name may not be
       var needs = listed && (listedWord(end) || !listedWord(words.slice(0, -1).join(' ')));   // the street ends on the word: "12 Old Lease" may be one; "510 Deal Lake" isn't
       // "W9" or "BP" may be the unit or the form: the record's own unit is, in a name that also says what piece it is
-      if (unit && listedWord(unit) && !(x.own && UNIT.test(unit) && PIECE_WORD.test(s))) unit = '';
+      if (unit && listedWord(unit) && !(x.own && UNIT.test(unit) && OWN_PIECE.test(s))) unit = '';
       var body = (type ? w.slice(0, -1) : w).map(esc).join(' ');
       if (type && w.length > 2) body += '(?: (?:' + Object.keys(TYPES_OF).filter(function (k) { return k === last || TYPES_OF[k] === last || k === type || TYPES_OF[k] === type; }).join('|') + '))' + (needs ? '' : '?');
       else if (type) body += ' ' + esc(last);

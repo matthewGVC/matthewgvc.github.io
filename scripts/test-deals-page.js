@@ -177,7 +177,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     const T = { properties: opts.properties || [], deal_records: opts.records || RECORDS, deal_parties: opts.parties || PARTIES, deal_closings: opts.closings || [], client_deals: opts.under || [], team_track_record: opts.team || [], team_deal_points: opts.points || [], buildings: opts.closings ? [{ id: 'b1', label: 'Example House' }, { id: 'b2', label: 'Sample Court' }] : [] };
     const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     await page.route('**/rest/v1/**', async r => {
-      const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+      const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, '');
       if (table === 'members') {
         if (opts.hang) return;                                   // never answered: nobody is decided
         if (opts.checkFails) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' });
@@ -668,7 +668,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     await t.page.waitForSelector('#dlFailed', { timeout: 30000 }).catch(() => {});
     check(name + ', a failed read: plain words and Try again, no loading shapes left, no code message', [await texts(t.page, '#dlFailed b'), await texts(t.page, '#dlRetry'), await t.page.$$eval('.skel', e => e.length), /TypeError|fetch|undefined/i.test(await t.page.$eval('#board', b => b.innerText))], [[words], ['Try again'], 0, false]);
     await t.ctx.unroute('**/rest/v1/**');
-    await t.page.route('**/rest/v1/**', r => { const u = new URL(r.request().url()), tb = u.pathname.split('/').pop(); if (tb === 'members') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(WHO.owner) });
+    await t.page.route('**/rest/v1/**', r => { const u = new URL(r.request().url()), tb = u.pathname.split('/').pop().replace(/_seen$/, ''); if (tb === 'members') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(WHO.owner) });
       let rows = tb === 'deal_records' ? RECORDS : tb === 'deal_parties' ? PARTIES : []; for (const [k, v] of u.searchParams) if (/^eq\./.test(v)) rows = rows.filter(x => String(x[k]) === v.slice(3)); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }); });
     await t.page.click('#dlRetry');
     await t.page.waitForSelector(ok, { timeout: 30000 }).catch(() => {});

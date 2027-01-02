@@ -131,7 +131,9 @@ async function run(o) {
       };
     });
     // a line changed from New Dev since this read began is newer than what was read: it stands until tomorrow's read
-    const newer = new Set(existing.filter(r => Date.parse(r.touched_at) > +at).map(r => String(r.asana_gid)));
+    // (read again here: one saved in the seconds this read has taken counts too)
+    const last = rows.length ? await client.select('dev_pipeline', {}, 'asana_gid,touched_at') : [];
+    const newer = new Set(last.filter(r => Date.parse(r.touched_at) > +at).map(r => String(r.asana_gid)));
     const save = rows.filter(r => !newer.has(String(r.asana_gid)));
     if (save.length) await client.upsert('dev_pipeline', save, 'asana_gid');
     const back = new Set(all.map(t => t.gid));

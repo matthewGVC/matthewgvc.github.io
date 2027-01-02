@@ -68,11 +68,11 @@ check('a lot in the list still counts as two', O.unitsOf({ slug: '304-union-ln',
 
 /* ---------- one-house NJ: no facts.units, total from the house listing ---------- */
 const njHouses = [{ id: 'h1', side: 'list', stage: 'Sold' }, { id: 'h0', side: 'list', stage: 'Archived' }];
-const nj = O.unitsOf({ facts: {} }, { deRows: [row(5, 'h1', null, 'Sold')], houses: njHouses,
+const nj = O.unitsOf({ facts: { kind: 'sfh' } }, { deRows: [row(5, 'h1', null, 'Sold')], houses: njHouses,
   changes: [{ property_id: 'h1', old_value: 'Live', new_value: 'Archived', source: 'DE', at: '2026-11-02T00:00:00Z' }], now: NOW });
 check('one house: total 1 from the house listing (sold counts, archived not)', [nj.total, nj.sold, nj.left], [1, 1, 0]);
 check('one house: Archived change by Elliman is the contract day', nj.contractOn, '2026-11-02');
-const njNull = s => { const u = O.unitsOf({ facts: {} }, { deRows: [row(5, 'h1', null, s, { gvc_listed: null })], houses: [{ id: 'h1', side: 'list', stage: 'Sold' }], changes: [], now: NOW }); return [u.seen, u.listed, u.sold, u.left]; };
+const njNull = s => { const u = O.unitsOf({ facts: { kind: 'sfh' } }, { deRows: [row(5, 'h1', null, s, { gvc_listed: null })], houses: [{ id: 'h1', side: 'list', stage: 'Sold' }], changes: [], now: NOW }); return [u.seen, u.listed, u.sold, u.left]; };
 check('one house linked by hand, its page never checked: sold is sold, for sale is for sale', [njNull('Sold'), njNull('Active')], [[1, 0, 1, 0], [1, 1, 0, 1]]);
 const njNone = O.unitsOf({}, { deRows: [], houses: [{ id: 'h2', side: 'list', stage: 'Off market' }], changes: [], now: NOW });
 check('nothing listed: total 0, left 0, no days', [njNone.total, njNone.left, njNone.listedOn], [0, 0, null]);
@@ -89,7 +89,19 @@ const firstRead = O.unitsOf({ facts: { units: 2 } }, { deRows: [row(1, 'p1', 'A'
 check('first read in contract: one contract, no day for it or its listing', [firstRead.contract, firstRead.contractOn, firstRead.listedOn], [1, null, null]);
 
 /* a bad facts.units falls back to the house count */
-check('facts.units not a whole number: house count', O.unitsOf({ facts: { units: 'eight' } }, { houses: casaHouses, now: NOW }).total, 1);
+check('facts.units not a whole number: a house development counts its houses, a building says it isn\'t known', [O.unitsOf({ facts: { kind: 'sfh', units: 'eight' } }, { houses: casaHouses, now: NOW }).total, O.unitsOf({ facts: { kind: 'multi', units: 'eight' } }, { houses: casaHouses, now: NOW }).total], [1, 0]);
+
+/* ---------- a building whose number of units nobody has typed: what is for sale, never "of" a figure ---------- */
+const B2 = (houses, deRows) => { const u = O.unitsOf({ facts: { kind: 'multi' } }, { houses, deRows: deRows || [], now: NOW }); return [u.total, u.left, u.offElliman, u.open, u.contract, u.sold]; };
+const hs = (id, unit, stage, kind) => ({ id, unit, stage, side: 'list', kind: kind || 'sale' });
+check('2 sold (their listings archived) and 2 for sale', B2([hs('a', 'A', 'Archived'), hs('b', 'B', 'Sold'), hs('c', 'C', 'Live'), hs('d', 'D', 'Live')],
+  [row(1, 'a', 'A', 'Sold'), row(2, 'b', 'B', 'Sold'), row(3, 'c', 'C', 'Active'), row(4, 'd', 'D', 'Active')]), [0, 0, 0, { sale: 2, rent: 0 }, 0, 2]);
+check('one home for sale and for rent, and another rented', B2([hs('a', 'A', 'Live'), hs('a2', 'A', 'Live', 'rental'), hs('b', 'B', 'Rented', 'rental')], [row(1, 'a', 'A', 'Active')]), [0, 0, 0, { sale: 1, rent: 1 }, 0, 0]);
+check('for sale here and not on Elliman: for sale; in contract on Elliman, still Active here: not for sale', [B2([hs('a', 'A', 'Live')])[3], B2([hs('a', 'A', 'Live')], [row(1, 'a', 'A', 'ActiveUnderContract')]).slice(3)], [{ sale: 1, rent: 0 }, [{ sale: 0, rent: 0 }, 1, 0]]);
+check('a typed number keeps its "of"', O.unitsOf({ facts: { kind: 'multi', units: 9 } }, { houses: [hs('a', 'A', 'Live')], now: NOW }).open, undefined);
+check('a house for sale and for rent is one home; one sold and one for sale are two', [O.unitsOf({ facts: { kind: 'sfh' } }, { houses: [hs('a', '', 'Live'), hs('b', '', 'Live', 'rental')], now: NOW }).total,
+  O.unitsOf({ facts: { kind: 'sfh' } }, { houses: [hs('a', 'House 1', 'Archived'), hs('b', '2', 'Live')], deRows: [row(1, 'a', '1', 'Sold')], now: NOW }).total], [1, 2]);
+check('a house just started, nothing listed: one home', O.unitsOf({ facts: { kind: 'sfh', homes: 1 } }, { houses: [], now: NOW }).total, 1);
 
 /* ---------- open work ---------- */
 const schedule = { tasks: [
@@ -119,6 +131,13 @@ check('on Elliman: Elliman\'s word, counted once', sfh([H('h', 'Sold')], [row(1,
 check('Elliman dropped it: never for sale', sfh([H('h', 'Live')], [row(1, 'h', '', 'Active', { last_seen: old })]), [0, 0, 0, 1, 0, []]);
 check('a rental is no sale', sfh([H('h', 'Live', { kind: 'rental' })]), [0, 0, 0, 1, 0, []]);
 check('a building\'s units stay Elliman\'s', O.unitsOf({ facts: { kind: 'multi', units: 4 } }, { houses: [H('h', 'Sold', { unit: 'A' })], deRows: [], now: NOW }).own, undefined);
+
+check('a house started since the morning\'s count has its homes already; a building has none to say', [DM.unitsNow({ facts: { kind: 'sfh', homes: 2 } }).left, DM.unitsNow({ facts: { kind: 'multi', units: 8 } })], [2, null]);
+globalThis.GVC_JP = {}; globalThis.GVC_ADDR = require('../assets/js/address-aliases.js'); globalThis.GVC_DEV_ADDRESSES = { unitsAt: () => [{ street: '9 Sample Blvd' }] }; require('../assets/js/job-page/units.js');
+const WORDS = Object.keys(require('../helper/de/status.js').MAP), said = WORDS.map((s, i) => globalThis.GVC_JP.units.of([{ de_listing_id: i, kind: s === 'Rented' ? 'rental' : 'sale', raw: { street: '9 Sample Blvd', unit: 'A', status: s } }], 'x')[0].word);
+check('the Units card has a plain word for every status Elliman uses', WORDS.map((s, i) => s + ': ' + said[i]), ['Active: For sale', 'ActiveUnderContract: In contract', 'Pending: In contract', 'Sold: Sold', 'Rented: Rented']);
+const selling = (ms, units) => DM.phases({ facts: { kind: 'multi' }, milestones: ms, overview: { units } }).find(p => p.key === 'selling').state, one = { total: 0, left: 0, contract: 1, sold: 0, open: { sale: 3, rent: 0 } };
+check('one contract in a building of unknown size: selling, not sold out; done by hand is done', [selling({ contractsSales: { done: true, source: 'Elliman' } }, one), selling({ contractsSales: { done: true, source: 'By hand' } }, one)], ['progress', 'done']);
 
 if (failures.length) { console.error('FAIL ' + failures.length + '\n  ' + failures.join('\n  ')); process.exit(1); }
 console.log('ok ' + pass + ' checks');

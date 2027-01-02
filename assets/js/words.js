@@ -24,6 +24,7 @@
                                 through GVC_WORDS.title(t) first: as typed, but for DE, which reads Elliman.
                                 data-words="raw" (stage 10's first spelling) means the same and is still honoured
      GVC_WORDS.BANNED         → what must never show (scripts/test-workspace.js)
+     GVC_WORDS.ranOut('Not saved') → "Not saved: your sign-in had run out…", for an answer of 401, never "JWT expired"
      GVC_WORDS.REFUSED        → the one plain sentence for a change the database refused for the person's
                                 role (stage 5, decision 43): "Only the owner, admins and ops managers can change this."
      GVC_WORDS.leadReason(code) → why the last read of the lead counts failed, in words: 'busy' → 'Follow Up Boss was too busy.'
@@ -138,6 +139,8 @@
   function ask(code) { return ASK[code] || check(code); }
 
   var REFUSED = 'Only the owner, admins and ops managers can change this.';
+  /* the sign-in ran out and the server turned the change down: what didn't happen, then the way on. One sentence for every save and ask */
+  function ranOut(what) { return what + ': your sign-in had run out. Sign out, sign in again, then try once more.'; }
   function refused(msg) {
     if (msg && typeof msg === 'object' && (msg.status === 403 || msg.code === '42501')) return true;
     var m = msg && msg.message !== undefined ? String(msg.message) : String(msg == null ? '' : msg);
@@ -188,5 +191,5 @@
     }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'] });
   }
 
-  return { date: date, MONTHS: MONTHS, plain: plain, title: title, check: check, ask: ask, ASK: ASK, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
+  return { date: date, MONTHS: MONTHS, plain: plain, title: title, check: check, ask: ask, ASK: ASK, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused, ranOut: ranOut };
 });

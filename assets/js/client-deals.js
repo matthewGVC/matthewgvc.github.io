@@ -21,7 +21,7 @@
     var t = new Date(at); if (isNaN(t)) return '';
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
   }
-  function say(on, today) { return on.slice(0, 4) === today.slice(0, 4) ? WS.fmtDayYear(on).replace(/, \d{4}$/, '') : WS.fmtDayYear(on); }   // the year only when it isn't New York's own (fmtDay goes by this device's clock)
+  function say(on, today) { return on.slice(0, 4) === today.slice(0, 4) ? WS.fmtDayYear(on).replace(/, \d{4}$/, '') : WS.fmtDayYear(on); }   // the year only when it isn't the one in `today`
   function title(d) { return [txt(d.address), txt(d.unit)].filter(Boolean).join(', '); }
   function line(d, o) {
     var signed = d.stage === 'In contract', on = signed ? d.signed_on : d.offer_on, stage = WS.stageWord(d.stage, d.kind), today = o.today;

@@ -873,9 +873,9 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         // the pieces asked of the helper (0017); unreadable (0017 not run yet) means none
         kind === 'listing' || kind === 'pitch' ? requestsOf(row) : Promise.resolve([]),
         // a development's own house listings: where it is and who sells it (overhaul 7a)
-        kind === 'dev' ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=id,slug,label,stage,side,kind,core,match,de_listing_id,dev_project_id,cover:de->>cover&order=slug').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'dev' ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=id,slug,label,stage,side,kind,core,match,de_listing_id,dev_project_id,cover:de->>cover&order=slug').catch(function () { return null; }) : Promise.resolve([]),
         // a development's units as Elliman lists them, at its street (overhaul 7b)
-        kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,property_id,kind,last_seen,raw').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,property_id,kind,last_seen,raw').catch(function () { return null; }) : Promise.resolve([]),
         // a development that is one house (D141): the development's own log, posts and budget too
         dv ? rest('/changes?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&or=(field.is.null,field.neq.milestone_hints)&select=*&order=at.desc&limit=500').catch(function () { return []; }) : Promise.resolve([]),
         dv ? rest('/asana_tasks?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&kind=eq.post&select=gid,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),
@@ -915,11 +915,12 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         state.doc = state.docs.filter(function (d) { return d && d.tool === 'showsheet'; })[0] || null;
         state.requests = r[7] || [];
         state.houses = r[8] || [];
+        state.unitsUnread = !r[8] || !r[9];   // either read failed: the Units card says so, never "none listed"
         state.lot = r[18] || null;
         state.deals = r[13] || [];
         // a unit made from Elliman is always a building's, so its own development needn't have been read
         state.deals.forEach(function (x) { x.goneSince = W.droppedOn(x, state.unitDev && x.dev_project_id === state.unitDev.id ? state.unitDev : x.stage_source === 'DE' && x.dev_project_id ? {} : null); });
-        state.units = JP.units.of(r[9], row);
+        state.units = JP.units.of(r[9] || [], row);
         // an Elliman unit that is a deal here (helper/dev-units.js, decision 71) opens that deal
         state.units.forEach(function (u) {
           var deal = state.houses.filter(function (h) { return h.de_listing_id && h.de_listing_id === u.id; })[0] || state.houses.filter(function (h) { return u.prop && h.id === u.prop && (h.kind === 'rental') === !!u.rent; })[0];   // put back on under a new number, it is still that deal
@@ -978,7 +979,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 
   function ctx() {
     return { kind: kind, table: TABLE, row: state.row, job: state.job, changes: state.changes, me: state.me, canEdit: JP.canEdit, canAsk: JP.canAsk, mayMake: JP.mayMake, canFolder: JP.canFolder, slim: !!JP.slim, shared: !!JP.shared, see: state.see, folderReq: state.folderReq, dev: state.dev, lot: state.lot, parent: state.parent, drive: state.drive, W: W, I: I, esc: esc,
-      doc: state.doc, docs: state.docs, docsUnread: state.docsUnread, posts: state.posts, budget: state.budget, requests: state.requests, marks: state.marks || [], units: state.units, unitsFrom: state.unitsFrom, houses: state.houses, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, factWrites: state.factWrites, onSheet: paintRebuild,
+      doc: state.doc, docs: state.docs, docsUnread: state.docsUnread, posts: state.posts, budget: state.budget, requests: state.requests, marks: state.marks || [], units: state.units, unitsUnread: state.unitsUnread, unitsFrom: state.unitsFrom, houses: state.houses, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, factWrites: state.factWrites, onSheet: paintRebuild,
       priceShown: priceShown, figures: function () { return figures(); }, currentRow: function () { return state.row; } };
   }
   // the Leads card's inputs (stage 11d): the development, who is looking, and the listings on it with their agents

@@ -103,7 +103,8 @@ open asks for one place are refused.
   opens paperwork, and never makes a missing market root.
 - **What it refuses** (the row is marked failed with a plain sentence): an address with a slash, colon or `..`; a
   development or one of its houses; a deal that already has a folder linked; a market whose rule isn't known; Drive not
-  mounted or the market root missing; an NJ resale with no town, or whose town folder isn't there yet; a folder on the
+  mounted or the market root missing; an NJ resale with no town, or in a town with no folder whose name isn't on the US Census list (a typing slip); otherwise the
+  town's folder is made too, or the one under a longer name is used ("Wall Township" for Wall); a folder on the
   way that is a link, not a real folder; an exact folder already there that holds anything but starter folders; a folder
   that looks like this one (apostrophes and a trailing town ignored), or several that do.
 - **The quiet Asana step** is off until Matt turns it on, in its own small file

@@ -11,10 +11,11 @@ check('a shoot, as the team writes them', kinds(['AB/CD - Apartment Shoot', 'Re-
   ['plain', 'plain', 'plain', 'photo', 'both', 'video', 'video', 'photo', 'photo', 'video', 'video', 'plain', 'plain', 'plain', 'photo', 'photo', 'video',
   'video', 'both', 'plain', 'photo', 'plain', 'photo']);
 check('work about the pictures, and everything else', kinds(['AB/CD to discuss 1A video', 'Review photos', 'Photo edits due', 'Reviewing video', 'Send photos', 'Photos sent', 'Photo delivery', 'Drop off photos', 'Pick up pics', 'Choose photos', 'Photo selection', 'Video call', 'Call about photos', 'Meeting re video',
-  'Photo shoot postponed', 'Shoot rescheduled', 'Cancelled: shoot', 'Video approval', 'Showing 1A', 'Inspection', '', null, 'Overshoot', 'Topics',
+  'Photo shoot declined', 'Shoot TBC', 'Declined: photo shoot', 'Photo shoot postponed', 'Shoot rescheduled', 'Cancelled: shoot', 'Video approval', 'Showing 1A', 'Inspection', '', null, 'Overshoot', 'Topics',
   'NO SHOOT today', 'Hold: shoot', 'Order photos', 'Upload photos', 'Photos ready', 'Photographer invoice', 'Pay the photographer', 'Post video on Instagram', 'Publish video', 'OK video with Avery', 'Sign off on video', 'Watch video', 'Floor plans to print', 'Open house - bring floor plans', 'Meeting about photographer',
-  'Photos back', 'Video draft', 'Photo shoot CXLD', 'Photo shoot CXL\'D', 'Possible shoot', 'Maybe shoot 1A', 'Video first cut']), Array(46).fill(null));
+  'Photos back', 'Video draft', 'Photo shoot CXLD', 'Photo shoot CXL\'D', 'Possible shoot', 'Maybe shoot 1A', 'Video first cut']), Array(49).fill(null));
 
+check('a stager beside a shoot, or something else declined, hides nothing', kinds(['Photo shoot after the stager', 'Photo shoot (stager on site)', 'Photo shoot - broker declined parking', 'Stager visit']), ['photo', 'photo', 'photo', null]);
 check('"back" in an address or a place is no reason to hide a shoot; pictures that are back are', kinds(['Photo shoot 12 Back Bay Rd', 'Photo shoot 12 Back Creek Rd', 'Drone shoot back yard', 'Photo shoot - back unit 4A', 'Photo shoot - Back River Rd', 'Video - enter through back gate', 'Drone shoot back pool', 'Photos of back lawn', 'Photoshoot - access via back alley',
   'Photos are back', 'Videos back today', 'Photos back from Avery', 'Photos back unit 4', 'Pics for Apt 2 back', 'Photos for #5 back', 'Photos: 619 back', 'Floor plans back', 'Photos for 1A are back Friday']),
   ['photo', 'photo', 'plain', 'photo', 'photo', 'video', 'plain', 'photo', 'photo'].concat(Array(9).fill(null)));

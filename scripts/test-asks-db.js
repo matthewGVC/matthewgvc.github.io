@@ -121,7 +121,8 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
   const jobs = { live: { p: nj }, newyork: { p: ny }, sold: { p: await mk({ stage: 'Sold' }) }, pitch: { q: pnj }, pitchny: { q: await pitch({ market: 'NYC' }) }, pitchwon: { q: await pitch({ outcome: 'won' }) },
     dev: { d: await dev({}) }, devny: { d: await dev({ market: 'NYC' }) }, devdone: { d: await dev({ status: 'finished' }) }, devarch: { d: await dev({ archived: true }) } };
   const unit = await mk({ market: 'NYC', stage: 'Sold' }); await db.query('update public.properties set dev_project_id = $1 where id = $2', [jobs.dev.d, unit]); jobs.unit = { p: unit };
-  const who = { live: ['opsnj', 'agent'], newyork: ['opsny'], sold: ['opsnj'], pitch: ['opsnj', 'agent'], pitchny: ['opsny'], pitchwon: ['opsnj'], dev: ['opsnj', 'agent'], devny: ['opsny', 'agent'], devdone: ['opsnj'], devarch: ['opsnj'], unit: ['opsny', 'agent'] };
+  const bought = await mk({ side: 'buy' }); await db.query('update public.properties set dev_project_id = $1 where id = $2', [jobs.dev.d, bought]); jobs.bought = { p: bought };   // our own purchase (0100)
+  const who = { live: ['opsnj', 'agent'], newyork: ['opsny'], sold: ['opsnj'], pitch: ['opsnj', 'agent'], pitchny: ['opsny'], pitchwon: ['opsnj'], dev: ['opsnj', 'agent'], devny: ['opsny', 'agent'], devdone: ['opsnj'], devarch: ['opsnj'], unit: ['opsny', 'agent'], bought: ['opsnj'] };
   for (const k of Object.keys(jobs)) {
     check('who may ask: ' + k, await tally(w => ask1(w, jobs[k])), only(ANY.concat(who[k]), 'ok', NO));
     await wipe(); const a = await ask('matt', jobs[k]);

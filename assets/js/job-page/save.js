@@ -29,6 +29,7 @@
       return Array.isArray(r) ? r[0] : r;
     }, function (e) {
       var msg = String((e && e.message) || '');
+      if (e && e.status === 401 && global.GVC_WORDS) throw new Error(global.GVC_WORDS.ranOut('Not saved'));
       if (/conflict/.test(msg)) {
         var err = new Error(CONFLICT);
         err.conflict = true;
@@ -49,6 +50,7 @@
       return Array.isArray(r) ? r[0] : r;
     }, function (e) {
       var msg = String((e && e.message) || '');
+      if (e && e.status === 401 && global.GVC_WORDS) throw new Error(global.GVC_WORDS.ranOut('Not saved'));
       if (/conflict/.test(msg)) {
         var err = new Error(CONFLICT);
         err.conflict = true;

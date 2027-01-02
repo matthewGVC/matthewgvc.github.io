@@ -31,7 +31,7 @@ async function person(browser, o) {
   s.n = 0;
   await ctx.route('http://localhost:47610/**', r => r.abort());
   await ctx.route('**/rest/v1/**', r => {
-    const t = new URL(r.request().url()).pathname.split('/').pop(), m = PEOPLE[who(r)];
+    const t = new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, ''), m = PEOPLE[who(r)];
     if (t === 'claim_member') { s.invited = false; return json(r, m ? { role: m.role } : null); }
     if (t === 'members') return json(r, m && !s.invited && m.role !== 'site' ? [m] : []);
     if (t === 'my_member') return json(r, m && !s.invited ? [m] : []);

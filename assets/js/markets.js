@@ -15,6 +15,8 @@
      GVC_MARKETS.deck(code)       → the Seller Package wording: 'nyc' or 'nj'
      GVC_MARKETS.timeZone(code)   → the market's time zone: the Calendar shows each event in its own market's ('America/New_York' for all three today)
      GVC_MARKETS.zoneLabel(code)  → how the page writes that zone: 'ET'
+     GVC_MARKETS.nyDay(at)        → the team's day, 'YYYY-MM-DD': New York's, whatever clock the device or the desktop app's PC is on. at is a Date, a
+                                    time in ms or a time as the database writes it; nothing means now, and what isn't a time gives ''
      GVC_MARKETS.folders(code)    → the market's Drive roots { resale, rental, newdev } (newdev null in NYC), or null
      GVC_MARKETS.get(code).needsTownFolder → a resale is filed under its town's folder (NJ; placeFolder applies it to resale only)
      GVC_MARKETS.get(code).buildingFolders → a building folder holds each unit's folder (NYC)
@@ -190,6 +192,14 @@
   }
   function flag(k) { return function (code) { var m = get(code); return !!(m && m[k]); }; }
 
+  var NY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });   // made once: making one costs far more than using it
+  function nyDay(at) {
+    var d = at === undefined || at === null ? new Date() : new Date(at), p = {};
+    if (isNaN(d)) return '';
+    NY.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+    return p.year + '-' + p.month + '-' + p.day;
+  }
+
   return {
     LIST: LIST, CODES: LIST.map(function (m) { return m.code; }),
     get: get, byState: byState, usualDev: function (code) { var m = get(code); return (m && m.usualDev) || null; },
@@ -209,6 +219,7 @@
       return 'You don\'t have access to the shared drive this folder is in (' + (m ? m.name : String(drive).replace(/^GVC - /, '')) + '). ' + (who ? who + ' can add you.' : 'Ask Matt who can add you.');
     },
     timeZone: function (code) { var m = get(code); return m ? m.timeZone : 'America/New_York'; },
-    zoneLabel: function (code) { var m = get(code); return m ? m.zoneLabel : 'ET'; }
+    zoneLabel: function (code) { var m = get(code); return m ? m.zoneLabel : 'ET'; },
+    nyDay: nyDay
   };
 });

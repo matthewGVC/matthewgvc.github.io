@@ -285,7 +285,9 @@ const only = (a, b) => a.sent.length - a.refused;
   {
     const w = world({ D: { dev_requests: [ask()] } }), r = await w.run(), d = w.D.dev_projects[0];
     check('a house, no date: done, with nothing sent to Asana and nothing read there', [say(r), r.dev_project_id === r.id, w.a.sent.length, w.a.reads.length, w.n()], [['done', 'folder', null], true, 0, 0, 0]);
-    check('its row', [d.id === r.id, d.slug, d.label, d.market, d.status, d.facts, d.drive_folder, d.folder_state], [true, '12-sample-st', '12 Sample St', 'NJ', 'active', { kind: 'sfh', address: '12 Sample St', town: 'Red Bank', homes: 1 }, NJ + '/12 Sample St', 'linked']);
+    const less = f => { const o = Object.assign({}, f); delete o.sources; return o; }, BY = { from: 'Matt', by: 'James', on: '2026-12-22' };
+    check('each fact typed on the form says who typed it and when (s7)', d.facts.sources, { kind: BY, address: BY, town: BY });
+    check('its row', [d.id === r.id, d.slug, d.label, d.market, d.status, less(d.facts), d.drive_folder, d.folder_state], [true, '12-sample-st', '12 Sample St', 'NJ', 'active', { kind: 'sfh', address: '12 Sample St', town: 'Red Bank', homes: 1 }, NJ + '/12 Sample St', 'linked']);
     check('its folders', tree(w.root), ['12 Sample St'].concat(HOUSE.map(f => '12 Sample St/' + f)));
     check('one line in the change log', w.D.changes.map(c => [c.field, c.source, c.dev_project_id === r.id]), [['drive_folder', 'Helper', true]]);
     const before = JSON.stringify(w.D); await w.run();
@@ -299,7 +301,7 @@ const only = (a, b) => a.sent.length - a.refused;
   }
   {
     const w = world({ D: { dev_requests: [ask({ market: 'FL', kind: 'building', homes: null, units: 20, name: 'The Sample', address: '9 Sample Ave', town: 'Delray Beach' })] } }), r = await w.run(), d = w.D.dev_projects[0];
-    check('a building with a name: its street kept, eight folders', [r.status, d.slug, d.facts, d.drive_folder, tree(w.root, FL).length], ['done', 'the-sample', { kind: 'multi', address: '9 Sample Ave', town: 'Delray Beach', units: 20 }, FL + '/The Sample', 9]);
+    check('a building with a name: its street kept, eight folders', [r.status, d.slug, (({ sources, ...f }) => [Object.keys(sources), f])(d.facts), d.drive_folder, tree(w.root, FL).length], ['done', 'the-sample', [['kind', 'address', 'town', 'units'], { kind: 'multi', address: '9 Sample Ave', town: 'Delray Beach', units: 20 }], FL + '/The Sample', 9]);
   }
   {
     const slug = async (devs, more, db) => { const w = world({ D: { dev_projects: devs, dev_requests: [ask(more)] }, db }); const r = await w.run(); const d = w.D.dev_projects.find(x => x.id === r.id); return d ? d.slug : r.message; };
@@ -348,6 +350,9 @@ const only = (a, b) => a.sent.length - a.refused;
     const w = world({ D: { dev_requests: [r], dev_projects: [d], dev_pipeline: [line({ asana_gid: '31' })] }, drive: ['file:' + NJ + '/12 Sample St/Photos/a.jpg'] }), f = JSON.stringify(d.facts); await w.run();
     check('a retry: facts and slug kept, the line linked, the full folder left alone', [r.status, JSON.stringify(d.facts) === f, d.slug, w.D.dev_pipeline[0].dev_project_id === r.id, tree(w.root)], ['done', true, 'kept', true, ['12 Sample St', '12 Sample St/Photos', '12 Sample St/Photos/a.jpg']]);
     const g = ask({ status: 'waiting' }); g.dev_project_id = g.id;
+    { const d2 = dev({ label: '12 Sample St', market: 'FL', facts: { kind: 'sfh', homes: 1 } }), q = ask({ ask: 'project', kind: null, dev_project_id: d2.id, start_on: '2027-02-01' });
+      check('moved to another state since: said as that, never "deleted" (s19)', (await world({ D: { dev_requests: [q], dev_projects: [d2] } }).run()).message, F.SAY.movedState); }
+    check('a name that opens with a bracket keeps it; a mark before a name goes (s9)', ['[Duplicate] 12 Sample St', '🏗️ 12 Sample St', '- 12 Sample St'].map(F.bare), ['[Duplicate] 12 Sample St', '12 Sample St', '12 Sample St']);
     check('deleted since: a stop, and not made again', [say(await world({ D: { dev_requests: [g] } }).run())], [['failed', 'check', F.SAY.deleted]]);
   }
 
@@ -572,6 +577,9 @@ const only = (a, b) => a.sent.length - a.refused;
     const at = (more, o) => F.stateOf(ask(Object.assign({ status: 'failed', step: 'check', message: 'x' }, more)), o), nowA = Date.parse('2026-12-22T15:00:30Z');
     check('after a stop, what comes later was not made', [at({ start_on: '2027-02-01' }).steps.map(s => s.word), at({ step: 'folder', start_on: '2027-02-01' }).steps.map(s => s.word), at({ step: 'folder' }).steps.map(s => s.word)],
       [['Not made', 'Not made', 'Not made'], ['Made', 'Not made', 'Not made'], ['Made', 'Not made', 'Waits for the construction schedule']]);
+    const tried = m => at(Object.assign({ start_on: '2027-02-01', dev_project_id: 'd' }, m)).steps.map(s => s.word);
+    check('tried again, the step is back at the checks: what was made already still says so', [tried({ status: 'waiting', step: null }), tried({ status: 'waiting', step: null, made: 2 }), tried({ made: 2 }), tried({ status: 'working', step: 'check', made: 2 }), tried({ made: 0 }), tried({ status: 'waiting', step: null, dev_project_id: null })],
+      [['Made', 'Next', 'Next'], ['Made', 'Made', 'Next'], ['Made', 'Made', 'Not made'], ['Made', 'Made', 'Being made'], ['Not made', 'Not made', 'Not made'], ['Next', 'Next', 'Next']]);
     const wait = (o, more) => F.stateOf(ask(Object.assign({ status: 'waiting', asked_at: '2026-12-22T15:00:00Z' }, more)), Object.assign({ now: nowA }, o)).lead[0];
     check('waiting: soon; behind another; Matt\'s computer off', [wait(), wait({ behind: true }), wait({ now: nowA + 5 * 60000 }), wait({ now: nowA + 5 * 60000, since: nowA + 5 * 60000 - 1000 }), wait({ away: true })], ['This starts in about a minute.', 'Waiting for another development to finish.', 'Waiting for another development to finish.', 'This starts in about a minute.', F.SAY.away]);
     check('Matt\'s computer off half way, or while a check waits', [at({ status: 'working', message: null }, { away: true }).lead, at({ step: 'sending', check_asked_at: '2026-12-22T15:00:00Z' }, { away: true }).lead], [[F.SAY.away, 'You can leave this page.'], [F.SAY.maybe, F.SAY.away]]);

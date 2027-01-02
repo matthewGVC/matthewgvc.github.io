@@ -55,7 +55,7 @@ async function start(browser, st, viewport) {
   await ctx.route('**/auth/v1/user', r => r.fulfill({ json: { id: 'u-' + st.who, email: st.who + '@example.com' } }));
   await ctx.route('**localhost:47610/**', r => r.abort());
   await ctx.route('**/rest/v1/**', async r => {
-    const t = new URL(r.request().url()).pathname.split('/').pop();
+    const t = new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '');
     if (t === 'members' && st.hold) await st.hold;
     r.fulfill({ json: t === 'members' ? [Object.assign({}, PEOPLE[st.who], st.role ? { role: st.role } : {})] : t === 'sync_runs' ? [{ kind: 'de', started_at: new Date().toISOString(), ok: true, errors: null }] : [] }).catch(() => {});
   });

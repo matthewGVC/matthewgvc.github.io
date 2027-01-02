@@ -257,7 +257,7 @@ async function open(browser, opts) {
   }
   const T = opts.rows || rowsFor();
   await page.route('**/rest/v1/**', async r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), m = r.request().method();
     reads.push(m + ' ' + table);
     urls.push(table + u.search);   // the whole request, for the checks that must prove what was asked for (the answers below look at eq. only)
     if ((opts.abortTables || []).indexOf(table) !== -1) return r.abort();
@@ -375,6 +375,7 @@ async function open(browser, opts) {
       const body = JSON.parse(r.request().postData() || '{}');
       saves.push(body);
       if (opts.notAllowed) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'not allowed' }) });
+      if (opts.ranOut) return r.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST301', message: 'JWT expired' }) });
       if (typeof opts.conflict === 'function' ? opts.conflict(T, saves.length) : opts.conflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });   // a function: what the other person saved goes on the rows first
       const row = (T[body.p_table] || []).find(x => x.id === body.p_id) || {};
       if (opts.keepSaves) Object.assign(row, body.p_set, { version: row.version + 1 });   // the page's next read has what was saved
@@ -620,6 +621,12 @@ function part(n) {
   check('conflict keeps the typed value', [await text(p, '#fMsg'), await p.$eval('#fIn', i => i.value).catch(() => null)],
     ['This page changed a moment ago. Reloaded; try again.', '10009']);
   check('conflict: the job was read again', t.saves.length, 1);
+  await t.ctx.close();
+
+  /* a sign-in that ran out is said in words, and what was typed stays */
+  t = await open(browser, { path: LISTING, ranOut: true }); p = t.page;
+  await p.click('tr[data-fact="zip"] [data-edit]'); await p.fill('#fIn', '10009'); await p.click('#fSave'); await settle(p);
+  check('a save with the sign-in run out', [await text(p, '#fMsg'), await p.$eval('#fIn', i => i.value).catch(() => null)], ['Not saved: your sign-in had run out. Sign out, sign in again, then try once more.', '10009']);
   await t.ctx.close();
   }
 
@@ -1358,6 +1365,11 @@ function part(n) {
     (await text(t.page, '.hd .sub')).includes('Building in Boca Raton, Florida'), t.errors],
     ['2 for sale, 1 in contract', ['B $4,799,000 For sale', 'E $5,550,000 For sale', 'C $4,499,000 In contract'], true, []]);
   await t.ctx.close();
+  // P2-11: a read that fails is said, never taken for "none listed"
+  for (const phone of [false, true]) {
+    const x = await open(browser, { rows: RU, path: '/workspace/job/?dev=le-reve', refuseTables: ['de_listings'], phone });
+    check('units: Elliman\'s listings can\'t be read: said, never "none listed"' + (phone ? ', on a phone' : ''), [await text(x.page, '#unitsCard [data-unread]'), /None listed|no listing yet/.test(await text(x.page, '#unitsCard'))], ['The listings couldn\'t be read. Reload the page to try again.', false]); await x.ctx.close();
+  }
   // decision 71: a development opens onto its units; a unit with a deal (helper/dev-units.js) opens that deal
   RU.properties.push({ id: 'u3', slug: '200-e-boca-raton-rd-residence-b', label: '200 E Boca Raton Rd, Residence B, Boca Raton, FL', stage: 'Live', stage_source: 'DE',
     kind: 'sale', market: 'FL', dev_project_id: 'd2', de_listing_id: '3', asana_gid: null, core: { address: '200 E Boca Raton Rd', unit: 'B' } });
@@ -5418,6 +5430,8 @@ function part(n) {
     /* the log's words */
     check('log: places by name, a check by its name, no ids, no "helper"', await p.evaluate(() => ['Moved up from 100-example-st-4a, 20-sample-ave-7b', 'Mismatch dismissed (M3): the seller agreed', 'Asana task 1201234567890123 ignored on the Match page', 'Backfill (review Sheet row 12)', 'Renamed in Asana by the helper (naming rule)', 'Price check M3']
       .map(x => GVC_JP.log.plain(x, { '100-example-st-4a': '100 Example St 4A' }))), ['Moved up from 100 Example St 4A, 20 Sample Ave 7B', 'Dismissed: the seller agreed', 'Asana task ignored on the Match page', '', 'Renamed in Asana by the workspace (naming rule)', 'Price check Price']);
+    check('log: our own working notes never show (s3): who checked it, a decision\'s number, a sheet\'s id, a day before its month', await p.evaluate(() => ['From the key facts in its Drive folder. Corrected by Claude in the facts check of 27 Dec.', 'Linked to its Asana project, 9 Sample St, made there on 21 Dec. Set by Claude in the facts check of 27 Dec.', 'Made one job: it shows only here. Matt 11-03, D141.', 'Development added by Claude on Matt\'s word (10-26); linked to its Asana project', 'Sheet 1aB2cD3eF4gH5iJ6kL7mN8oP9qR0sT1uV2wX3yZ4aB5cD6 linked', 'Renamed in Asana: 4 May St → 6 May St', 'unit 2 May close later', '12-Oak-Street-Sample-Showsheet-v2-Final.pdf was added', 'Unit set to 4, D12', 'Order Folders was ticked in Asana on 25 Mar, ahead of its due date of 24 Apr.', 'Unit D21 is 30 Dec 2026'].map(x => GVC_JP.log.plain(x, {}))),
+      ['From the key facts in its Drive folder.', 'Linked to its Asana project, 9 Sample St, made there on Dec 21.', 'Made one job: it shows only here.', 'Development added; linked to its Asana project', 'Sheet linked', 'Renamed in Asana: 4 May St → 6 May St', 'unit 2 May close later', '12-Oak-Street-Sample-Showsheet-v2-Final.pdf was added', 'Unit set to 4, D12', 'Order Folders was ticked in Asana on Mar 25, ahead of its due date of Apr 24.', 'Unit D21 is Dec 30, 2026']);
     check('log: ordinary words and sums are left alone, a date is written as everywhere else', await p.evaluate(() => ['Price drops Friday 2026-12-11 to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house'].map(x => GVC_JP.log.plain(x, {}))), ['Price drops Friday Dec 11 to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house']);
     check('log: a field is called by its name, never its code', await p.evaluate(() => GVC_JP.log.plain('You typed Condop for propertyType; Asana says Cond-op.', {})), 'You typed Condop for property type; Asana says Cond-op.');
     check('log: who did it', await p.evaluate(() => [{ source: 'DE' }, { source: 'Asana' }, { source: 'Helper' }, { source: 'Helper', asked_by: 'Helper' }, { source: 'seed' }, { source: 'Matt', asked_by: 'Katie Cook' }, { source: 'Matt' }].map(GVC_JP.log.by)),

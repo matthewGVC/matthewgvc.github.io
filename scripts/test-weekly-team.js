@@ -161,6 +161,14 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   check('a date says which, and what it is now', await wk([ch('exclusiveExpiresOn', '2026-12-20', '2027-03-20')], { exclusiveExpiresOn: { on: '2027-03-20' } }), ['Exclusive now ends Mar 20, 2027']);
   check('a date changed and put back says nothing', await wk([ch('ccOn', '2027-02-01', '2027-03-01', 2), ch('ccOn', '2027-03-01', '2027-02-01', 4)], { ccOn: { on: '2027-02-01' } }), []);
   check('a piece by name, once however often it was made', await wk([ch('piece:showsheet', null, 'a.pdf', 2, { source: 'Helper' }), ch('piece:showsheet', null, 'b.pdf', 4, { source: 'Helper' })]), ['New showsheet']);
+  {
+    const subj = (changes, o) => make(ANN, { events: [], properties: [prop(Object.assign({ id: 'w1', slug: 'w1', label: '5 Wren St', core: { agentIds: ['ann-ny'] } }, o))], changes }).then(m => m.subject);
+    const piece = ch('piece:showsheet', null, 'a.pdf', 2, { source: 'Helper' });
+    check('the subject reads as a sentence, whatever a home\'s one piece of news is', [await subj([], { created_at: '2026-12-24T15:00:00Z' }), await subj([ch('agentIds', ['someone-else'], ['ann-ny'])]), await subj([piece]), await subj([ch('price', 1, 2)]), await subj([ch('stage', 'Prep', 'Live')])],
+      ['5 Wren St is new on the board', '5 Wren St has new agents', '5 Wren St has a new showsheet', '5 Wren St price changed', '5 Wren St moved to Active'].map(t => 'Your week: ' + t));
+    const dev = (field, o, n, x) => make(JIM, { events: [], properties: [], devProjects: [Object.assign({ id: 'd1', slug: 'palm-house', label: 'Palm House', market: 'FL', status: 'active', milestones: {}, facts: {} }, x)], changes: [{ dev_project_id: 'd1', field, old_value: o, new_value: n, at: '2026-12-24T15:00:00Z', source: 'Matt' }] }).then(m => m.subject);
+    check('and a development\'s', [await dev('created', null, 'active'), await dev('facts', 'Q3 2027', 'Q4 2027', { facts: { completion: 'Q4 2027' } })], ['Your week: Palm House is new on the board', 'Your week: Palm House has a new completion date']);
+  }
   check('a detail tidied up is not news', await wk([ch('beds', 2, 3)]), []);
   check('marketing hears a stage, not a price, a date or its own piece', await wk([ch('price', 1, 2), ch('ccOn', '2027-02-01', '2027-03-01'), ch('piece:showsheet', null, 'a.pdf', 4, { source: 'Helper' })], { ccOn: { on: '2027-03-01' } }, MIA), []);
   check('and a stage', (await wk([ch('stage', 'Prep', 'Live')], {}, MIA)).length, 1);

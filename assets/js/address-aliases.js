@@ -57,7 +57,10 @@
   var WORDS = {
     N: 'NORTH', S: 'SOUTH', E: 'EAST', W: 'WEST',
     AVE: 'AVENUE', AV: 'AVENUE', BLVD: 'BOULEVARD', DR: 'DRIVE', LN: 'LANE',
-    RD: 'ROAD', PL: 'PLACE', SQ: 'SQUARE', CIR: 'CIRCLE', TRL: 'TRAIL', LEX: 'LEXINGTON', PLZ: 'PLAZA', CT: 'COURT', TER: 'TERRACE', PKWY: 'PARKWAY',
+    RD: 'ROAD', PL: 'PLACE', SQ: 'SQUARE', CIR: 'CIRCLE', TRL: 'TRAIL', LEX: 'LEXINGTON', PLZ: 'PLAZA', CT: 'COURT', TER: 'TERRACE', PKWY: 'PARKWAY', TERR: 'TERRACE', PKY: 'PARKWAY',
+    SOUTHEAST: 'SE', SOUTHWEST: 'SW', NORTHEAST: 'NE', NORTHWEST: 'NW',   // the short form, as the stored keys have it
+    MT: 'MOUNT', FT: 'FORT', BWAY: 'BROADWAY', HWY: 'HIGHWAY', TPKE: 'TURNPIKE', TPK: 'TURNPIKE', HTS: 'HEIGHTS', XING: 'CROSSING', PT: 'POINT', CRES: 'CRESCENT',
+    CSWY: 'CAUSEWAY', GDNS: 'GARDENS', MDWS: 'MEADOWS', HBR: 'HARBOR', HARBOUR: 'HARBOR', EXT: 'EXTENSION', MTN: 'MOUNTAIN', LK: 'LAKE',
     FIRST: '1', SECOND: '2', THIRD: '3', FOURTH: '4', FIFTH: '5',
     SIXTH: '6', SEVENTH: '7', EIGHTH: '8', NINTH: '9', TENTH: '10',
     ELEVENTH: '11', TWELFTH: '12', THIRTEENTH: '13', FOURTEENTH: '14', FIFTEENTH: '15', SIXTEENTH: '16', SEVENTEENTH: '17', EIGHTEENTH: '18', NINETEENTH: '19',
@@ -76,9 +79,27 @@
      "1050 Park"), but two different types never match (St ≠ Ave) */
   var TYPES = { STREET: 1, AVENUE: 1, BOULEVARD: 1, DRIVE: 1, LANE: 1, ROAD: 1, PLACE: 1, COURT: 1, TERRACE: 1, PARKWAY: 1, SQUARE: 1, CIRCLE: 1, TRAIL: 1 };
 
+  /* a road known by its number is one road, whoever keeps it: "Highway 35", "Rt. 35", "State Route 35", "NJ-35" and "SR 35" → "ROUTE 35"; "35N" is "35 N".
+     A county's road of that number is another road, and so is "Old Route 35". A bare "US 1", "NJ 35" or "SR 35" counts only right after the house number: a title can hold
+     a state and then an address ("Rumson NJ 12 Oak St"), or a storage room ("6B/SR14") */
+  var ROAD = /\b(?:(COUNTY|CO\.?)\s+(?:ROAD|RD|HIGHWAY|HWY|ROUTE|RTE|RT)|(CR)|(?:(COUNTY)\s+|(?:U\.?\s?S\.?|N\.?\s?J\.?|N\.?\s?Y\.?|STATE|FLORIDA)[\s-]+)?(?:HIGHWAY|HWY|ROUTE|RTE|RT)|STATE\s+(?:ROAD|RD))(?=\d|\b)\.?[\s#-]*(\d{1,3}|A1A)([NSEW])?(?![\w])/g;
+  var BARE = /((?:^|\s)\d\S*\s+(?:(?:[NSEW]|NORTH|SOUTH|EAST|WEST)\.?\s+)?)(?:U\.?\s?S\.?|N\.?\s?J\.?|N\.?\s?Y\.?)[\s#-]*(\d{1,3}|A1A)([NSEW])?(?![\w])/;
+  var BARE_SR = /((?:^|\s)\d[\d-]*\s+(?:(?:[NSEW]|NORTH|SOUTH|EAST|WEST)\.?\s+)?)S\.?R\.?[\s#-]*(\d{1,3}|A1A)([NSEW])?(?![\w])/;   // after a plain house number only: "6B SR14" is a unit and its storage room
+  var PART = /((?:\b(?:ST|STREET|AVE?|AVENUE|RD|ROAD|LN|LANE|DR|DRIVE|CT|COURT|PL|PLACE|BLVD|BOULEVARD|WAY|TERR?|TERRACE|CIR|CIRCLE|PKWY|BROADWAY|BWAY)\.?|\b[EW]?\d+(?:ST|ND|RD|TH)?)\s+)PT\b\.?(?=\s+\d)/g;   // "347 W Broadway Pt 2" is a part two; "12 Sandy Pt 2B" is on Sandy Point
+  function road(s) {
+    return s.replace(PART, '$1PART').replace(BARE, '$1ROUTE $2 $3').replace(BARE_SR, '$1ROUTE $2 $3').replace(ROAD, function (m, a, b, c, no, way) { return (a || b || c ? 'COUNTY ' : '') + 'ROUTE ' + no + (way ? ' ' + way : ''); })
+      .replace(/^(\s*\d\S*\s+(?:[NSEW]\.?\s+|NORTH\s+|SOUTH\s+)?)A1A\b/, '$1ROUTE A1A');
+  }
+  /* "S.E.", "S E" and "South East" before a numbered street are SE, and so is "SE5th"; "South East Avenue" is an avenue called East */
+  function quarters(s) {
+    return s.replace(/\b([NS])\.\s?([EW])\.(?=\s)/g, '$1$2').replace(/\b([NS])([EW])(?=\d)/g, '$1$2 ')
+      .replace(/\b(N|S|NORTH|SOUTH)\.?[\s-]+(E|W|EAST|WEST)\.?\s+(?=\d|(?:FIRST|SECOND|THIRD|FOURTH|FIFTH|SIXTH|SEVENTH|EIGHTH|NINTH|TENTH|ELEVENTH|TWELFTH|THIRTEENTH|FOURTEENTH|FIFTEENTH|SIXTEENTH|SEVENTEENTH|EIGHTEENTH|NINETEENTH|TWENT|THIRT|FORT[YI]|FIFT|SIXT|SEVENT|EIGHT|NINET))/g,
+        function (m, a, b) { return a.charAt(0) + b.charAt(0) + ' '; });
+  }
+
   function tokens(s) {
     var out = [];
-    spelled(String(s || '').toUpperCase().replace(/\s+/g, ' ')).replace(/['\u2018\u2019\u02BC`]/g, '').replace(/[.,#]/g, ' ').split(/\s+/).forEach(function (t) {
+    spelled(quarters(road(String(s || '').toUpperCase().replace(/\s+/g, ' ')))).replace(/['\u2018\u2019\u02BC`]/g, '').replace(/[.,#]/g, ' ').split(/\s+/).forEach(function (t) {
       if (!t) return;
       // glued direction + number: "E71", "W59", "E71ST"
       var g = /^([NSEW])(\d+)(ST|ND|RD|TH)?$/.exec(t);
@@ -146,8 +167,6 @@
     return hi >= lo && hi - lo <= 30 ? [lo, hi] : null;
   }
   function sameNumber(a, b) { var x = covers(a), y = covers(b); return a === b || !!x && !!y && x[0] <= y[1] && y[0] <= x[1]; }
-  /* a word as it is compared here: a road's number is the same road as Route, Rte, Hwy or Highway */
-  function roads(list) { return list.map(function (w, i) { return /^(HIGHWAY|HWY|ROUTE|RTE|RT)$/.test(w) && /^\d/.test(list[i + 1] || '') ? 'ROUTE' : w; }); }
   function alikeWord(a, b) { return a === b || a === 'SAINT' && b === 'STREET' || a === 'STREET' && b === 'SAINT'; }   // "St James Pl": parts() reads its St as Street
   function names(title, street, town) {
     var have = parts(joined(title).replace(/[()\[\]:;|\/]|[^\x20-\x7e\u00c0-\u024f\u2019]/g, ' ')), want = parts(splitName(joined(street)).street);
@@ -156,8 +175,7 @@
     var own = want.core.concat(want.type ? [want.type] : []), cut = own.length - (/^(NJ|NY|FL)$/.test(own[own.length - 1]) ? 1 : 0) - place.length;
     if (place.length && cut >= 2 && place.every(function (c, k) { return alikeWord(c, own[cut + k]); })) { own = own.slice(0, cut); want = { type: own.length > 2 && TYPES[own[cut - 1]] ? own.pop() : null, core: own }; }
     if (want.core.length < 2 || !/^\d/.test(want.core[0])) return false;
-    want.core = roads(want.core);
-    var all = roads(have.core.concat(have.type ? [have.type] : [])), isType = function (w) { return !!TYPES[w]; };
+    var all = have.core.concat(have.type ? [have.type] : []), isType = function (w) { return !!TYPES[w]; };
     return all.some(function (w, i) {
       if (want.core.some(function (c, k) { var x = all[i + k]; return !(k ? x && alikeWord(c, x) : sameNumber(c, x)); })) return false;
       var rest = all.slice(i + want.core.length), next = rest[0];
@@ -217,14 +235,22 @@
 
   function streetsMatch(sa, sb) {
     if (sa.house !== sb.house) return false;
-    var x = parts(sa.street), y = parts(sb.street), one = function (c) { return c.join(' ').replace(/\bSAINT\b/g, 'STREET'); };   // "St Marks" is "Saint Marks". Only here: a printed street and a stored key keep the word
+    var x = parts(sa.street), y = parts(sb.street), one = function (c) { return c.join(' ').replace(/\bSAINT\b/g, 'STREET').replace(/\bDOCTOR\b/g, 'DRIVE'); };   // "St Marks" is "Saint Marks", "Dr King" is "Doctor King". Only here: a printed street and a stored key keep the word
     if (!x.core.length || one(x.core) !== one(y.core)) return false;
     return !x.type || !y.type || x.type === y.type;
   }
 
-  /* "Rumson NJ" is "Rumson" */
+  /* a town as it is compared, however it is typed: "Rumson NJ" is "Rumson", "Wall" is "Wall Township", "Mt. Laurel" is "Mount Laurel", "Spring Lake Hts" is
+     "Spring Lake Heights", "W Palm Bch" is "West Palm Beach", "Seagirt" is "Sea Girt", and "Delray" and "Boca" are what the team says for the two towns.
+     Every comparison of two towns goes through here (places.js sameTown, link.js). '' for none */
+  var TOWN_WORDS = { MT: 'MOUNT', FT: 'FORT', PT: 'POINT', ST: 'SAINT', HTS: 'HEIGHTS', HGTS: 'HEIGHTS', BCH: 'BEACH', HBR: 'HARBOR', HARBOUR: 'HARBOR', SPGS: 'SPRINGS', HLDS: 'HIGHLANDS' };
+  var TOWN_FIRST = { N: 'NORTH', S: 'SOUTH', E: 'EAST', W: 'WEST' }, TOWN_SHORT = { DELRAY: 'DELRAYBEACH', BOCA: 'BOCARATON' };
+  function of(list, x) { return list.hasOwnProperty(x) ? list[x] : ''; }
   function townKey(t) {
-    return String(t || '').toUpperCase().replace(/[.,]/g, ' ').replace(/\b(NJ|NY|FL)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    var w = String(t || '').toUpperCase().replace(/[.,]/g, ' ').replace(/\b(NJ|NY|FL)\b/g, ' ').replace(/\s\d{5}\s*$/, '').replace(/\s+/g, ' ').trim()
+      .replace(/\s+(TOWNSHIP|TWP|BOROUGH|BORO|VILLAGE)$/, '').split(' ');
+    var k = w.map(function (x, i) { return (!i && w.length > 1 && of(TOWN_FIRST, x)) || of(TOWN_WORDS, x) || x; }).join('').replace(/['\u2019-]/g, '');
+    return of(TOWN_SHORT, k) || k;
   }
 
   /* one address: same street, same house number, same unit (none on both
@@ -273,5 +299,5 @@
   }
 
   return { normalize: normalize, same: same, full: full, startsWithAddress: startsWithAddress, unitKey: unitKey, matchFolder: matchFolder,
-    splitName: splitName, sameStreet: sameStreet, names: names, unitWord: unitWord };
+    splitName: splitName, sameStreet: sameStreet, names: names, unitWord: unitWord, townKey: townKey };
 });

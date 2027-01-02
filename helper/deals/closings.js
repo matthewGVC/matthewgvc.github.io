@@ -246,6 +246,14 @@ function build(o) {
     const street = fix.right({ market, address: a.street, town });
     const it = { gid: t.gid, side, hood: market !== 'NYC' && hood && /^[a-z][a-z .'-]{1,40}$/i.test(hood) ? hood : null, kind: rental ? 'rental' : 'sale', on: day(f['🗓️ Closing Date']), signed: day(f['🗓️ CS Date']) || day(f['🗓️ AO Date']),
       address: street, typed: a.street, unit: a.unit, town, zip: a.zip || zipOf(f['📍 Zip']), gone_id: t.property_id || null, agents: MAP.agentsOf(t, o.initials, o.roster).ids, spot: spot(market, street, a.unit, town) };
+    /* the addresses the home had here before they were corrected: the sold list may still have the old one */
+    it.old = [];
+    for (let i = log.length - 1, ad = a.street, un = a.unit; i >= 0; i--) {
+      const c = log[i]; if (c.field !== 'address' && c.field !== 'unit') continue;
+      if (c.field === 'address') ad = str(c.old_value) || ad; else un = str(c.old_value);
+      const s = spot(market, fix.right({ market, address: ad, town }), un, town);
+      if (!samePlace(s, it.spot) && !it.old.some(x => samePlace(x, s))) it.old.push(s);
+    }
     const own = side === 'buy' && it.kind === 'sale' && ours(it, t);   // a tenant's lease is never a purchase
     if (own) return hold(t, own);
     /* the sales before this one, on the same task */
@@ -294,17 +302,24 @@ function build(o) {
   }
 
   /* step 2: closed tasks with a date */
-  const free = [];
+  const free = [], moved = [];
+  // the sold list's line at an address this task had before, unless another task is that home's own sale (one with no date yet counts). The buyer's and the
+  // seller's task of one sale close together: when only one of them was put right, the other is this same sale, so it is no reason to count two
+  const oneSale = (x, t) => x.side !== t.side && (!x.on || !t.on || Math.abs(daysFrom(x.on, t.on)) <= 7);
+  const atOld = (r, t) => t.old.some(s => samePlace(r.spot, s)) && !closed.some(x => x !== t && x.kind === 'sale' && !oneSale(x, t) && samePlace(x.spot, r.spot) && (!x.on || near(x.on, r.on)));
   closed.filter(t => t.on).sort(inOrder).forEach(t => {
     if (t.kind === 'sale') {
       const hit = lines.filter(r => samePlace(r.spot, t.spot) && near(r.on, t.on));
       if (hit.length === 1) { hit[0].tasks.push(t); return; }
       if (hit.length) return hold(t, 'two lines of the sold list fit it');
       if (lines.some(r => lookAlike(r, t))) return hold(t, 'the sold list has one much like it');
+      if (t.old.length) { moved.push(t); return; }   // judged once every line has its own task
       if (t.on <= lastDay && lines.some(r => samePlace(r.spot, t.spot))) return hold(t, 'the sold list has this home on another date');
     }
     free.push(t);
   });
+  moved.forEach(t => { if (lines.some(r => near(r.on, t.on) && atOld(r, t))) hold(t, 'the sold list has it at the address it had before');
+    else if (t.on <= lastDay && lines.some(r => samePlace(r.spot, t.spot))) hold(t, 'the sold list has this home on another date'); else free.push(t); });
   const dated = group(free, ts => { const d = ts.map(t => t.on).sort(); return daysFrom(d[0], d[d.length - 1]) <= NEAR; });
   dated.forEach(r => { r.on = r.tasks.map(t => t.on).sort()[0]; });
 
@@ -318,6 +333,7 @@ function build(o) {
     const twins = undated.filter(x => x !== t && x.kind === t.kind && samePlace(x.spot, t.spot));
     if (twins.length) return hold(t, 'no closing date, and another task like it', twins.map(x => x.gid));
     if (t.kind === 'sale' && lines.some(r => lookAlike(r, t) && (!t.signed || follows(r)))) return hold(t, 'no closing date, and the sold list has one much like it');
+    if (t.kind === 'sale' && lines.some(r => (!t.signed || follows(r)) && atOld(r, t))) return hold(t, 'the sold list has it at the address it had before');
     alone.push({ kind: t.kind, spot: t.spot, on: null, tasks: [t] });
   });
   joins.forEach(j => j[0].tasks.push(j[1]));
@@ -449,8 +465,11 @@ async function read(client, table, match, cols, opts) {
 
 /* what changed on the homes sold and back on one task, and on no others: few, whatever the log grows to */
 async function logged(client, tasks) {
-  const ids = tasks.filter(t => t.property_id && MAP.soldBefore(t.history).length).map(t => t.property_id), out = [];
-  for (let i = 0; i < ids.length; i += 50) out.push(...await read(client, 'changes', null, 'property_id,field,old_value,new_value,at', { where: ['property_id=in.(' + ids.slice(i, i + 50).join(',') + ')'] }));
+  const back = tasks.filter(t => t.property_id && MAP.soldBefore(t.history).length).map(t => t.property_id), out = [], cols = 'property_id,field,old_value,new_value,at';
+  for (let i = 0; i < back.length; i += 50) out.push(...await read(client, 'changes', null, cols, { where: ['property_id=in.(' + back.slice(i, i + 50).join(',') + ')'] }));
+  // the rest: only a corrected address or unit
+  const rest = tasks.filter(t => t.property_id && back.indexOf(t.property_id) === -1 && ['Sold', 'Rented'].indexOf(MAP.stageOf(t).stage) !== -1).map(t => t.property_id);
+  for (let i = 0; i < rest.length; i += 50) out.push(...await read(client, 'changes', null, cols, { where: ['property_id=in.(' + rest.slice(i, i + 50).join(',') + ')', 'field=in.(address,unit)'] }));
   return out;
 }
 /* everything build() needs. lines: the sold list in memory (a hand run), else read from the database */

@@ -20,6 +20,7 @@
      GVC_PLACES.lostPitch(row)                      → archived, pitched and never listed: a pitch we didn't win
      GVC_PLACES.mistaken(row)                       → one of those that was added by mistake (asana.offWhy)
      GVC_PLACES.LIVE                                → the stages a deal is live at, Pitch to In contract
+     GVC_PLACES.isFor(row, 'rental')                → this listing's Asana task is the one for a rental of the home (or a sale)
      GVC_PLACES.lead(deals)                         → the deal a place's row opens
      GVC_PLACES.group(jobs, allRows)                → one row per place for the Overview and Resell
      GVC_PLACES.shown(all, passing, allRows)        → the rows to draw: each place a passing deal is on, with all its deals
@@ -33,7 +34,7 @@
 
    Uses GVC_ADDR (address-aliases.js) and, for placeFacts, GVC_FACTS
    (job-facts.js). Both are read only when a function needs them, so pages can
-   load this file without them and still use group, shown, lead, LIVE, sameTown,
+   load this file without them and still use group, shown, lead, LIVE,
    ellimanOnly and lostPitch.
 
    Loads in the browser (window.GVC_PLACES) and in Node (require).
@@ -91,11 +92,7 @@
   /* a town may be missing on one side: false only when both name one and differ; the state and a
      trailing Township, Twp, Borough, Boro or Village are left off ("Wall" is "Wall Township") */
   function sameTown(a, b) {
-    function key(t) {
-      return String(t || '').toUpperCase().replace(/[.,]/g, ' ').replace(/\b(NJ|NY|FL)\b/g, ' ').replace(/\s+/g, ' ').trim()
-        .replace(/\s+(TOWNSHIP|TWP|BOROUGH|BORO|VILLAGE)$/, '');
-    }
-    var x = key(a), y = key(b);
+    var x = addr().townKey(a), y = addr().townKey(b);   // however each is typed
     return !x || !y || x === y;
   }
 
@@ -154,6 +151,13 @@
   var LIVE = ['Pitch', 'Prep', 'Live', 'Accepted offer', 'In contract'];
 
   function isLive(stage) { return LIVE.indexOf(stage) !== -1; }
+
+  /* is this listing's task the one for a home of this kind ('sale' or 'rental')? Asana keeps one task for a home that is both for sale and for rent, held here
+     as a sale, so a listing counts as what we hold it as and as what its Asana task's Sale/Rent says. row: { kind, sale_rent } or with its `asana` */
+  function isFor(row, kind) {
+    var said = row.sale_rent !== undefined ? row.sale_rent : ((row.asana || {}).fields || {})['Sale/Rent'];
+    return (row.kind || 'sale') === kind || (kind === 'rental' ? /rent/i : /sale/i).test(String(said || ''));
+  }
 
   /* a development's unit made from Elliman with no Asana task (helper/dev-units.js): it has no folder
      of its own and nothing to check against Elliman (decisions 21 and 72) */
@@ -220,5 +224,5 @@
 
   return { splitTrailing: splitTrailing, cleanStreet: cleanStreet, streetKey: streetKey, placeKey: placeKey, samePlace: samePlace,
     buildingKey: buildingKey, sameTown: sameTown, placeFacts: placeFacts, inherit: inherit, ellimanOnly: ellimanOnly, lostPitch: lostPitch, mistaken: mistaken, pitchRemoved: pitchRemoved,
-    LIVE: LIVE, lead: lead, group: group, shown: shown, dealWord: dealWord };
+    LIVE: LIVE, isFor: isFor, lead: lead, group: group, shown: shown, dealWord: dealWord };
 });

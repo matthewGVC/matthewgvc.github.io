@@ -262,7 +262,7 @@
     var fresh = GVC_DRIVE_RULES.freshName(f.type === 'rental' ? 'rental' : 'sale', FR.nyYear());
     var h = home(), last = earlierHere().filter(function (r) { return r.folder_state === 'linked' && r.drive_folder; })[0];
     if (last && FR.fits({ market: f.market, type: f.type, unit: h.unit, town: h.town }, last.drive_folder) === 'ok')
-      return { path: GVC_DRIVE_RULES.freshBase(last.drive_folder), note: 'This address has an earlier listing. The new one gets its own ' + fresh + ' folder, inside the same ' + (h.unit ? 'apartment ' : '') + 'folder.' };
+      return { path: GVC_DRIVE_RULES.freshBase(last.drive_folder), note: 'This address has ' + (FR.LIVE_STAGES.indexOf(last.stage) !== -1 ? 'another' : 'an earlier') + ' listing. The new one gets its own ' + fresh + ' folder, inside the same ' + (h.unit ? 'apartment ' : '') + 'folder.' };
     return { path: w.path, note: 'If there is already a folder for this home, the new one gets its own ' + fresh + ' folder inside it.' };
   }
   // the newest earlier listing of this kind is only off the market: it may be the same one coming back
@@ -289,7 +289,7 @@
     if (!/^\d/.test(a)) return { text: 'Start the address with its street number, like 153 E57. A ' + (pitching() ? 'pitch can\'t be added' : 'listing can\'t be started') + ' without one.' };
     var kind = f.type === 'rental' ? 'rental' : 'sale', here = atHome();
     var at = known.deals.filter(function (r) {
-      return r.market === f.market && r.side !== 'buy' && (r.kind || 'sale') === kind && FR.LIVE_STAGES.indexOf(r.stage) !== -1 && here(r);
+      return r.market === f.market && r.side !== 'buy' && GVC_PLACES.isFor(r, kind) && FR.LIVE_STAGES.indexOf(r.stage) !== -1 && here(r);
     });
     var listing = at.filter(function (r) { return r.stage !== 'Pitch'; })[0], pitch = at.filter(function (r) { return r.stage === 'Pitch' && r.asana_gid; })[0];
     if (listing) return { listing: listing };
@@ -301,7 +301,7 @@
   function inOtherTown() {
     var town = townAsked() && starting() && !req ? home().town : '', kind = f.type === 'rental' ? 'rental' : 'sale', typed = town ? readings() : [];
     return known.deals.filter(function (r) {
-      return !!town && r.market === f.market && r.side !== 'buy' && (r.kind || 'sale') === kind && FR.LIVE_STAGES.indexOf(r.stage) !== -1 && (r.stage !== 'Pitch' || !!r.asana_gid) &&
+      return !!town && r.market === f.market && r.side !== 'buy' && GVC_PLACES.isFor(r, kind) && FR.LIVE_STAGES.indexOf(r.stage) !== -1 && (r.stage !== 'Pitch' || !!r.asana_gid) &&
         !GVC_PLACES.sameTown(r.city, town) && !agreed.other[otherKey(r, town)] && FR.readings({ address: r.address, unit: r.unit }).some(function (u) {
           return !!u.address && typed.some(function (h) { return ADDR.sameStreet(u.address, h.address) && ADDR.unitKey(u.unit) === ADDR.unitKey(h.unit); });
         });
@@ -719,7 +719,7 @@
     return Promise.all([
       get('/rest/v1/buildings?select=id,label,market&order=label.asc&limit=1000'),
       houses.length ? get('/rest/v1/places?select=address,town,market&market=in.(' + houses.join(',') + ')&order=address.asc&limit=1000') : [],
-      get('/rest/v1/properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id,found:match->list&stage=not.in.(' + encodeURIComponent(closed) + ')&order=id.asc&limit=1000'),
+      get('/rest/v1/properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id,found:match->list,sale_rent:asana->fields->>Sale/Rent&stage=not.in.(' + encodeURIComponent(closed) + ')&order=id.asc&limit=1000'),
       houses.length ? get('/rest/v1/dev_projects?select=id,slug,label,market,house_listing_id,homes:facts->homes,address:facts->>address,town:facts->>town&archived_at=is.null&status=eq.active&market=in.(' + houses.join(',') + ')&order=id.asc&limit=1000') : []
     ]).then(function (r) {
       known = { buildings: r[0], places: r[1], deals: r[2], devs: r[3] };

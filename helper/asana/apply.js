@@ -59,7 +59,8 @@
      that development rather than standing beside it (D141); when the development has no house
      yet it is a single-family new development and the house becomes it (house_listing_id): one
      job. A second house there with no unit is left to Matt: the Errors page's M29 asks
-     Matt to make the two one job.
+     Matt to make the two one job. Once that listing is lost and the house is listed again,
+     the development opens the new one (house-again.js).
      Every changed value is one `changes` row, source 'Asana'.
    - which tasks become rows: on the plan run, the ticked rows (unticked ones
      are cached as ignored and never come back by themselves); after that, an
@@ -127,6 +128,7 @@ const { looseNeedles, namesOne } = require('./read.js');
 const { askAll } = require('./ask.js');
 const { sameTask } = require('./same-task.js');
 const { knownHomes } = require('./homes.js');
+const { houseAgain } = require('./house-again.js');
 const DA = require('../../assets/js/dev-addresses.js');
 const GP = require('../../assets/js/places.js');
 const { findOrMakePlace, followRename } = require('../place-store.js');
@@ -1014,6 +1016,10 @@ async function writeRun(o, sr, out, now) {
     for (const gid of lines) if (goneWhy(gid)) await setAside(gid);
     out.asked = { asked: asked.asked, waiting: asked.waiting, gone: marked };
   }
+
+  /* ---------- a house lost and listed again: its development opens the new listing ---------- */
+  const again = await houseAgain({ client, devs: devs.filter(d => !conflicted.has(d.id)), props, save, log });
+  out.errors.push(...again.errors);
 
   /* ---------- Match, from the rows as they now stand (spec §5) ---------- */
   const ms = await storeMatches({ client, rows: props, now, runId: sr.id, roster, initials, skip: conflicted, devs });

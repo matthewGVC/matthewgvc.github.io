@@ -200,16 +200,37 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   check('a town that isn\'t words, and one too long', [await askNew({ town: 'Madeup' }), await askNew({ town: null }), await askNew({ town: 10.2 }), await askNew({ town: { a: 1 } }), await askNew({ town: 'x'.repeat(3000) })], ['ok', 'ok', 'bad value', 'bad value', 'bad value']);
   check('what was seen is kept short', await as('matt', "select public.ask_dev('line', null, 'none', '{\"units\":2}'::jsonb, $1::jsonb) r", [JSON.stringify({ units: null, x: 'x'.repeat(10000) })]), 'bad value');
 
+  /* ---------- 0100: a deleted project, one state without a list, and the same step under two phases ---------- */
+  const PLACES = files.find(f => /_step_places\.sql$/.test(f)), AGAIN = async () => { for (const f of files.filter(f => f > FILE)) await db.exec(read(path.join(DIR, f))); };
+  const lost = async () => (await as('tj', 'select public.site_board() r'))[0].r.developments.filter(d => d.slug === '12-sample-ln').map(d => d.gone)[0], wasMatch = (await q('select match from public.dev_projects where id = $1', [nj]))[0].match;
+  const said = []; for (const m of [null, {}, { list: [] }, { list: [{ code: 'M47', values: { lost: 'shut' } }] }, { list: [{ code: 'M12' }, { code: 'M47', values: { lost: 'deleted' } }] }]) { await q('update public.dev_projects set match = $1 where id = $2', [m && JSON.stringify(m), nj]); said.push(await lost()); }
+  check('TJ\'s page is told a development\'s Asana project was deleted, and only then', said, [false, false, false, false, true]);
+  await q('update public.dev_projects set match = $1 where id = $2', [JSON.stringify(wasMatch), nj]);
+  const opsWas = (await q('select market, markets from public.members where user_id = $1', [id.opsnj]))[0];
+  await q('alter table public.members disable trigger user'); await q("update public.members set market = 'NJ', markets = null where user_id = $1", [id.opsnj]);
+  check('an ops manager with one state and no list sees that state\'s builds', (await as('opsnj', 'select public.site_board() r'))[0].r.developments.map(d => d.market).filter((m, i, l) => l.indexOf(m) === i), ['NJ']);
+  await q('update public.members set market = $1, markets = $2 where user_id = $3', [opsWas.market, opsWas.markets, id.opsnj]); await q('alter table public.members enable trigger user');
+  const kept100 = (await q('select schedule, asana_project_gid g from public.dev_projects where id = $1', [nj]))[0];
+  await q("update public.dev_projects set asana_project_gid = '77', schedule = $1 where id = $2", [JSON.stringify({ tasks: [T('a', 'Frame', 'Construction'), T('b', 'Plans', 'Design'), T('p', 'Roof', 'Construction'), T('p1', 'Order it', null, 'p'), T('r', 'Siding', 'Construction'), T('r1', 'Pick it', null, 'r')] }), nj]);
+  await q("update public.sync_state set checked_at = now(), detail = 'on:step:NJ' where kind = 'dev-asks'");
+  const step100 = async v => { const r = await as('matt', "select public.ask_dev('step', $1, null, $2::jsonb, null) r", [nj, JSON.stringify(Object.assign({ name: 'Inspection' }, v))]); return Array.isArray(r) ? 'ok' : r === 'busy' ? 'on its way' : r; };
+  await q('delete from public.dev_asks');
+  check('a step of the same name can go under each phase and each step, once', [await step100({ section: 'Construction' }), await step100({ section: 'Design' }), await step100({ parentGid: 'p' }), await step100({ parentGid: 'r' }), await step100({ section: 'Design', name: ' inspection ' }), await step100({ parentGid: 'p' })], ['ok', 'ok', 'ok', 'ok', 'on its way', 'on its way']);
+  await q('delete from public.dev_asks'); await q('update public.dev_projects set schedule = $1, asana_project_gid = $2 where id = $3', [JSON.stringify(kept100.schedule), kept100.g, nj]);
+
   /* ---------- the way back ---------- */
   const state = async where => (await (where || db).query("select (select json_agg(json_build_object('n', p.oid::regprocedure::text, 'b', replace(p.prosrc, chr(13), ''), 'a', p.proacl::text, 'c', p.proconfig, 'd', p.prosecdef) order by p.oid::regprocedure::text) from pg_proc p where p.pronamespace = 'public'::regnamespace) f, (select json_agg(json_build_object('t', tablename, 'p', policyname, 'c', cmd, 'r', permissive, 'q', qual, 'w', with_check) order by tablename, policyname) from pg_policies) p, (select json_agg(viewname) from pg_views where schemaname = 'public') v")).rows[0];
-  const now = await state(); await db.exec(BACK); await db.exec(SQL);
+  const now = await state(); await db.exec(BACK); await db.exec(SQL); await AGAIN();
   const alone = new PGlite(); await alone.exec(STUBS);   // the files before this one, then this one on and off: whatever comes later
   await alone.query("insert into auth.users (email, email_confirmed_at) values ('matthew@" + D + "', now()), ('helper@" + D + "', now()), ('team@" + D + "', now()), ('tv@" + D + "', now())");
   for (const f of files.filter(f => f < FILE)) await alone.exec(read(path.join(DIR, f)));
   const was = await state(alone); await alone.exec(SQL); await alone.exec(SQL); const on = await state(alone); await alone.exec(BACK); await alone.exec(BACK); const back = await state(alone);
   const diff = k => was[k].filter((x, i) => JSON.stringify(x) !== JSON.stringify((back[k] || [])[i])).map(x => x.n || x.t + ' ' + x.p).slice(0, 5);
   check('the undo, twice, puts every function and rule back word for word', [was.f.length === back.f.length, diff('f'), was.p.length === back.p.length, diff('p'), back.v, on.f.length > was.f.length], [true, [], true, [], was.v, true]);
-  await db.exec(SQL); await db.exec(SQL); check('and it goes on again, twice', JSON.stringify(await state()) === JSON.stringify(now), true);
+  await db.exec(SQL); await db.exec(SQL); await AGAIN(); await AGAIN(); check('and it goes on again, twice, with the ones after it', JSON.stringify(await state()) === JSON.stringify(now), true);
+  await alone.exec(SQL); const before = await state(alone), file = read(path.join(DIR, PLACES)), undo = read(path.join(UNDO, PLACES.slice(0, 4) + '_undo.sql'));
+  await alone.exec(file); const with100 = await state(alone); await alone.exec(undo); await alone.exec(undo);
+  check('0100 changes two functions, and its undo puts them back', [with100.f.filter((x, i) => JSON.stringify(x) !== JSON.stringify(before.f[i])).map(x => x.n.replace(/\(.*/, '')), JSON.stringify(await state(alone)) === JSON.stringify(before)], [['ask_dev', 'site_board'], true]);
 
   console.log(pass + ' passed, ' + failures.length + ' failed'); failures.forEach(x => console.log('FAIL ' + x)); process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.log('FAIL ' + e.stack); process.exit(1); });

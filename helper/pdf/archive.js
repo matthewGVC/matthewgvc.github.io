@@ -87,7 +87,7 @@ function plan(o) {
     if (o.shared && !mineHere.length) return;
     if (same(name, 'Archive') || others.some(x => low.indexOf(x) === 0)) return;
     // named like paperwork, or like something private ("passport.jpg"): only this piece's own, by its record, on an address that may carry the word
-    const paper = hasPaperworkWord(name) || isPrivate(name);
+    const paper = hasPaperworkWord(name, o.home) || isPrivate(name);
     const mine = !paper ? [] : low.indexOf(prefix) === 0 && path.extname(low) === ext && o.allowed && o.allowed(name) ? ours.filter(x => same(lastPart(x.path), name)) : [];
     if (paper && !mine.length) return;
     let st;

@@ -36,6 +36,34 @@ const errs = R.build({ properties: [prop({ match: { list: [{ code: 'M3', key: 'M
 check('one error count: the head figure and the agenda line agree', [errs.counts.errors, /1 of the 2 on the Errors page/.test(errs.html)], [2, true]);
 const m34 = R.build({ properties: [prop({ match: { list: [{ code: 'M34', key: 'M34', text: 'x', since: '2026-10-30' }] } })] }, { today: '2026-11-02' });
 check('an M34 line is on the agenda, by its short name', [m34.counts.agenda, /Contract closing passed/.test(m34.html)], [1, true]);
+/* what Elliman shows, by the Errors page's own lines: on the row of a home the email names, and in a group of its own for one it only counts */
+{
+  const words = h => h.replace(/<(style|title)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+  const line = (code, values, o) => Object.assign({ code, key: code, text: 'x', since: '2026-10-01', values }, o), T = { today: '2026-11-02' };
+  const at = (id, o) => prop(Object.assign({ id, slug: 's-' + id, label: id + ' Sample St', core: { address: id + ' Sample St' }, milestones: {}, stage: 'Live' }, o));
+  const say = (ps, changes) => R.build({ properties: ps, changes }, T);
+  const sold = o => at('1', Object.assign({ stage: 'In contract', milestones: { ccOn: { on: '2026-10-20' } }, match: { list: [line('M34', { ccOn: '2026-10-20' }), line('M1', { asana: 'In contract', de: 'Sold' }, { fixAt: 'Asana' })] } }, o));
+  const read = [{ property_id: '1', field: 'de_stage', old_value: 'Live', new_value: 'In contract', at: '2026-10-05T14:00:00Z', source: 'DE' }, { property_id: '1', field: 'de_stage', old_value: 'In contract', new_value: 'Sold', at: '2026-10-31T02:00:00Z', source: 'DE' }];
+  const a = words(say([sold()], read).html);
+  check('a closing past due that Elliman shows as Sold: its row says so, with New York\'s day it was first read', /1 Sample St Was due Oct 20 Elliman shows it as Sold, first seen Oct 30/.test(a), true);
+  check('and it is said once, with no group of its own', [a.split('Elliman shows it').length - 1, /Different on Elliman/.test(a)], [1, false]);
+  check('with no reading of that stage to go by, no day is said, and not the line\'s own', [/shows it as Sold(?!, first seen)/.test(words(say([sold()], []).html)), /first seen/.test(words(say([sold()], read.slice(0, 1)).html))], [true, false]);
+  check('dismissed on the Errors page: nothing is said', /on Elliman|Elliman shows/.test(words(say([sold({ match: { list: [line('M1', { asana: 'In contract', de: 'Sold' }, { fixAt: 'Asana' })], dismissed: { M1: { values: { asana: 'In contract', de: 'Sold' } } } } })], read).html)), false);
+  const gone = say([at('2', { match: { list: [line('M44', { lastSeen: '2026-10-23' })] } }), at('3')], []), g = words(gone.html);
+  check('one counted as Active that Elliman no longer shows is named, and the count is still Asana\'s', [gone.counts.live, /Different on Elliman The figures above go by the stage in Asana\. 2 Sample St Last seen on Elliman Oct 23/.test(g), /3 Sample St/.test(g)], [2, true, false]);
+  check('an ended exclusive that has left Elliman says both on one row', /2 Sample St Ended Oct 20 Last seen on Elliman Oct 23/.test(words(say([at('2', { match: { list: [line('M9', { exclusiveExpiresOn: '2026-10-20', lastSeen: '2026-10-23' })] } })], []).html)), true);
+  const m1 = (de, to) => line('M1', { asana: 'In contract', de }, { fixAt: to || 'Asana' });
+  check('a home in two groups says it once', (() => { const w = words(say([at('5', { stage: 'In contract', match: { list: [line('M21', { stage: 'In contract' }), m1('Sold')] } })], []).html); return [w.split('5 Sample St').length - 1 > 1, w.split('Elliman shows it').length - 1]; })(), [true, 1]);
+  check('ahead and then gone: one line, and it no longer "shows" anything', (w => [/Last seen on Elliman Oct 23, as Sold/.test(w), /shows it as/.test(w)])(words(say([at('6', { stage: 'In contract', milestones: { ccOn: { on: '2026-12-20' } }, match: { list: [m1('Sold'), line('M44', { lastSeen: '2026-10-23' })] } })], []).html)), [true, false]);
+  const dev = { id: 'dF', slug: 'f', label: '7 Sample St', market: 'NJ', status: 'active', house_listing_id: '7', milestones: {}, facts: { homes: 1 }, overview: {} };
+  check('a house drawn as its development is named too, with its own day', /Different on Elliman.*7 Sample St Elliman shows it as Active, first seen Oct 30/.test(words(R.build({ properties: [at('7', { stage: 'Prep', dev_project_id: 'dF', match: { list: [line('M1', { asana: 'Prep', de: 'Live' }, { fixAt: 'Asana' })] } })], devProjects: [dev],
+    changes: [{ property_id: '7', field: 'de_stage', old_value: null, new_value: 'Live', at: '2026-10-30T14:00:00Z', source: 'DE' }] }, T).html)), true);
+  // the send at 8 PM on a Sunday in New York, 1 AM on Monday in UTC: an exclusive that ended on the Friday has ended, even where the stored line is from before it did
+  const ends = on => words(R.build({ properties: [at('8', { milestones: { exclusiveExpiresOn: { on, planned: true } }, match: { list: [line('M27', { exclusiveExpiresOn: on })] } })] }, { today: '2027-01-03', now: new Date('2027-01-04T01:00:00Z') }).html);
+  check('the line stored before it ended: it is under Exclusive expired', (w => [/Exclusive expired 8 Sample St Ended Jan 1/.test(w), /Exclusive ending/.test(w)])(ends('2027-01-01')), [true, false]);
+  check('one that ends that Sunday, or with a new date, is still ending', [/Exclusive ending 8 Sample St Ends/.test(ends('2027-01-03')), /Exclusive expired/.test(ends('2027-01-09'))], [true, false]);
+  check('Elliman behind Asana, in the team\'s words', /4 Sample St Elliman still shows it as Active/.test(words(say([at('4', { stage: 'In contract', milestones: { ccOn: { on: '2026-12-20' } }, match: { list: [line('M1', { asana: 'In contract', de: 'Live' }, { fixAt: 'DE' })] } })], []).html)), true);
+}
 check('another market\'s edition leaves it out', R.build({ properties: [prop()] }, { today: '2026-11-02', market: 'NYC' }).counts.contract, 0);
 check('no banned words', /\bDE\b|helper/.test(R.build({ properties: [prop({ match: { list: [{ code: 'M3', key: 'M3', text: 'Asana says $1; DE says $2.' }] } })] }, { today: '2026-11-02' }).html), false);
 /* a new development whose every home is a listing (D169): counted once, as that listing */

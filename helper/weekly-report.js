@@ -18,7 +18,7 @@
 
    One email, for Matt and for an admin alike, in the look every weekly email shares (weekly/layout.js): the four figures (active, in contract,
    closed this week, errors open), then, each section only when it has something:
-     For Monday (what needs a decision, by rules, each home with its date and whose it is), Deal dates (the next two weeks), Showings (this week's),
+     For Monday (what needs a decision, by rules, each home with its date, whose it is, and what Elliman shows where the Errors page says it differs), Deal dates (the next two weeks), Showings (this week's),
      New developments, Leads, What changed this week (one plain line a job: what it moved to, the price, the date it holds now), Marketing.
    A deal date is in one place only, Deal dates, and a development's late steps are only under New developments: the agenda repeats neither.
    Bosses get every market; an ops manager's edition is one market. Our own
@@ -133,19 +133,33 @@ function build(rows, opts) {
   const who = j => CH.and((j.agentIds || []).map(id => people.filter(p => p.id === id)[0]).filter(Boolean).map(p => p.name.split(' ')[0]));
   const gid = {}; (rows.properties || []).forEach(p => { gid[p.id] = p.asana_gid; });
   const picOf = j => [j.id].concat((devRow[j.id] || {}).house_listing_id || [], (j.homes || []).map(h => h.id)).filter(id => opts.photos && opts.photos.has(id))[0];
-  const home = j => ({ name: j.name, href: SITE + j.href, photo: picOf(j) });
+  // what Elliman shows, where the Errors page has a line for it: on the home's own row, or in a group of its own for one named nowhere else
+  const onElliman = j => CH.elliman(j, rows.changes, today), named = {};
+  const home = j => { const then = named[j.id] ? '' : onElliman(j); named[j.id] = true; return { name: j.name, href: SITE + j.href, photo: picOf(j), then }; };   // said once, on the first
+  const codeOf = m => m.code === 'M27' && m.values && m.values.exclusiveExpiresOn < today ? 'M9' : m.code;   // it has ended since the line was stored
   AGENDA_CHECKS.forEach(code => {
-    const hit = listings.filter(j => (j.match || []).some(m => m.code === code));
+    const hit = listings.filter(j => (j.match || []).some(m => codeOf(m) === code));
     if (code === 'M34') live.forEach(j => { const k = j.type === 'listing' && W.closingDate(j, today); if (k && k.on && k.on < today && k.label === 'Contract closing' && !hit.includes(j)) hit.push(j); });   // the days before the Errors line starts too
-    const dayFor = j => { const m = (j.match || []).filter(x => x.code === code)[0]; return (m && m.values ? m.values[DAY_OF[code]] : code === 'M34' ? (W.closingDate(j, today) || {}).on : '') || ''; };
+    const dayFor = j => { const m = (j.match || []).filter(x => codeOf(x) === code)[0]; return (m && m.values ? m.values[DAY_OF[code]] : code === 'M34' ? (W.closingDate(j, today) || {}).on : '') || ''; };
     hit.sort((a, b) => dayFor(a) < dayFor(b) ? 1 : dayFor(a) > dayFor(b) ? -1 : 0);   // newest first
     const soon1 = d => code === 'M27' && d >= today && d <= addDays(today, 7), VERB = { M34: 'was due ', M9: 'ended ', M27: 'ends ' };
     if (hit.length) agenda.push({ title: code === 'M28' ? 'Sold or rented, still open in Asana' : WORDS.check(code), list: code === 'M28',
-      rows: hit.map(j => { const d = dayFor(j); return Object.assign(home(j), { text: who(j), side: d ? (VERB[code] || '') + (soon1(d) ? W.fmtWeekday(d) : CH.day(d, today)) : '', hot: !!d && soon1(d) }, code === 'M28' && gid[j.id] ? { href: 'https://app.asana.com/0/0/' + gid[j.id] } : {}); }) });
+      rows: hit.map(j => { const d = dayFor(j), h = home(j); return Object.assign(h, { text: who(j), side: d ? (VERB[code] || '') + (soon1(d) ? W.fmtWeekday(d) : CH.day(d, today)) : '', hot: !!d && soon1(d) }, code === 'M28' ? Object.assign({ text: [who(j), h.then].filter(Boolean).join('. ') }, gid[j.id] ? { href: 'https://app.asana.com/0/0/' + gid[j.id] } : {}) : {}); }) });
   });
   // a unit in a building closes when the building does, so it isn't asked about
   const none = live.filter(j => (!j.devProjectId || j.ownListing) && CH.noClosing(j, today));
   if (none.length) agenda.splice(agenda.length && agenda[0].title === WORDS.check('M34') ? 1 : 0, 0, { title: 'In contract, no closing date', rows: none.map(j => Object.assign(home(j), { text: who(j) })) });
+  const differ = listings.filter(j => !named[j.id] && !W.goneNow(j) && onElliman(j));   // a building's unit Elliman dropped is in no figure
+  // a house drawn as its development keeps its lines there, each marked with whose it is
+  const folded = jobs.filter(j => j.type === 'development').reduce((out, j) => {
+    const homes = {}; (j.match || []).forEach(m => { const id = m.owner && m.owner.id; if (id && !named[id]) (homes[id] = homes[id] || []).push(m); });
+    return out.concat(Object.keys(homes).map(id => {
+      const p = (rows.properties || []).filter(x => x.id === id)[0] || {}, no = /\bHouse \d+\b/.exec(p.label || '');
+      return Object.assign(home(j), { text: no ? no[0] : '', then: CH.elliman({ id, kind: p.kind, match: homes[id] }, rows.changes, today) });
+    }).filter(r => r.then));
+  }, []);
+  const apart = differ.map(j => Object.assign(home(j), { text: who(j) })).concat(folded);
+  if (apart.length) agenda.push({ title: 'Different on Elliman', say: 'The figures above go by the stage in Asana.', rows: apart });
   if (oldErrors) agenda.push({ title: 'Errors open over a week', say: oldErrors + ' of the ' + errors + ' on the Errors page', rows: [], go: { text: 'Open the Errors page', href: SITE + 'match/' } });
 
   /* what changed this week, by job */

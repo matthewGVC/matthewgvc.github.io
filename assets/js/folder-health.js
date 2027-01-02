@@ -106,8 +106,8 @@
     var name = path[path.length - 1];
     return at !== -1 && path.length - at >= 3 && /\.pdf$/i.test(name) && !/\(small\)/i.test(name);
   }
-  function topPieceKey(name) {
-    if (RULES.isPaperworkFolder(name) || RULES.hasPaperworkWord(name)) return null;
+  function topPieceKey(name, home) {
+    if (RULES.of(home).isPaperwork(name)) return null;
     for (var k in TOP_NAME) if (TOP_NAME[k].test(String(name || '').trim())) return k;
     var end = TOP_END.exec(String(name || '').trim());
     return end ? (/^b/i.test(end[1]) ? 'brochure' : 'showsheet') : null;
@@ -130,7 +130,7 @@
 
   function health(tree, opts) {
     opts = opts || {};
-    var out = {
+    var R = RULES.of(opts.home), out = {
       notes: [],
       counts: { photos: { edited: 0, staged: 0, print: 0, web: 0, raw: 0, finals: 0, selects: 0, ps: 0, usable: 0 }, looseTop: 0 },
       pieces: {},
@@ -156,7 +156,8 @@
         if (c.skipped) return;
         var path = segs.concat(c.name);
         if (isDir(c)) {
-          if (!segs.length && (RULES.isPaperworkFolder(c.name) || !RULES.allowedInJob(c.name))) return;
+          if (!segs.length && (RULES.isPaperworkFolder(c.name) || !R.allowedInJob(c.name))) return;
+          if (!R.folderShown(path.join('/'))) return;   // a private folder: nothing in it is a piece, and its name is never said
           var isArchive = low(c.name) === 'archive';
           var key = piece || (isArchive ? null : folderKey(c.name));
           if (!piece && key && !archived) (dirsByPiece[key] = dirsByPiece[key] || []).push(path.join('\\'));
@@ -175,6 +176,7 @@
           if (!piece && !archived && segs.length === 1 && PHOTOS_TOP.test(low(segs[0])) && IMAGE.test(c.name)) {
             loosePhotos.push(withUrl({ path: path.join('/'), name: c.name, modified: c.modified || null, archived: false }, c));
           }
+          if (R.privateName(path.join('/'))) return;   // a net sheet saved in Showsheet is never the showsheet
           if (piece === 'photos') photoSets[set].push(withUrl({ path: path.join('/'), name: c.name, modified: c.modified || null, archived: archived }, c));
           else if (piece && (piece !== 'openhouse' || openHousePiece(path))) out.pieces[piece].push(withUrl({ path: path.join('/'), name: c.name, modified: c.modified || null, archived: archived }, c));
         }
@@ -184,12 +186,12 @@
     /* top-level files: details doc, a piece loose at the top, or just loose */
     (tree.children || []).forEach(function (c) {
       if (c.skipped || isDir(c)) return;
-      if (RULES.allowedInJob(c.name)) {
+      if (R.allowedInJob(c.name)) {
         var cur = out.detailsDoc;
         if (!cur || ms(c.modified) > ms(cur.modified)) out.detailsDoc = { name: c.name, size: c.size == null ? null : c.size, modified: c.modified || null };
         return;
       }
-      var key = topPieceKey(c.name);
+      var key = R.privateName(c.name) ? null : topPieceKey(c.name, opts.home);
       if (key) {
         out.pieces[key].push(withUrl({ path: c.name, name: c.name, modified: c.modified || null, archived: false }, c));
         note('pieceAtTop', 'A ' + LABEL[key] + ' file sits loose at the top of the folder. The standard keeps it in its own folder.');

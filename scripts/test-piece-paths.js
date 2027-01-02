@@ -54,8 +54,13 @@ const NJ = 'GVC - New Jersey/1. Residential Sales/1. Resale';
   try { await writePiece(Object.assign({}, base, { row: { drive_folder: row.drive_folder, core: { address: 'Signed Contract' } } })); } catch (e) { refused = e.status; }
   check('a label that is paperwork is still refused', refused, 403);
   refused = null;
-  try { await writePiece(Object.assign({}, base, { row: { drive_folder: NJ + '/Fair Haven/12 Main Street', core: { address: '510 Deal Lake Drive' } } })); } catch (e) { refused = e.status; }
-  check('the word Deal in a label needs the job\'s own folder to carry it', refused, 403);
+  try { await writePiece(Object.assign({}, base, { row: { drive_folder: NJ + '/Fair Haven/12 Main Street', core: { address: '12 Deal' } } })); } catch (e) { refused = e.status; }
+  check('a listed word with no street type isn\'t an address', refused, 403);
+  const lease = NJ + '/Fair Haven/12 Lease St'; mk(lease);
+  const atLease = { drive_folder: lease, label: '12 Lease St', core: { address: '12 Lease St' } };
+  const wl = await writePiece(Object.assign({}, base, { jobAbs: jobFolderOf(atLease, root, 'job'), row: atLease }));
+  check('a piece for a home on Lease St can be made', wl.name, 'Showsheet - 12 Lease St - 2026-12-13.pdf');
+  check('"12 Lease" with no street type is still paperwork', status(() => { mk(NJ + '/Fair Haven/12 Lease'); jobFolderOf({ drive_folder: NJ + '/Fair Haven/12 Lease' }, root, 'job'); }), 403);
 
   /* the sweep leaves the other piece sharing the folder alone */
   const sweepOf = (dirRel, files, keepName, spec) => {

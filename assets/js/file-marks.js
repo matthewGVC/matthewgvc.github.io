@@ -40,33 +40,12 @@
     signage: { prefix: 'For Sale Sign', make: 'Signage', folder: /^(signage|signs)$/i }
   };
 
-  var TYPES = { st: 'street', street: 'st', ave: 'avenue', av: 'avenue', avenue: 'ave', rd: 'road', road: 'rd', dr: 'drive', drive: 'dr', ln: 'lane', lane: 'ln', ct: 'court', court: 'ct',
-    pl: 'place', place: 'pl', blvd: 'boulevard', boulevard: 'blvd', ter: 'terrace', terr: 'terrace', terrace: 'ter', cir: 'circle', circle: 'cir', way: 'way', hwy: 'highway', highway: 'hwy', pkwy: 'parkway', parkway: 'pkwy' };
-  function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
   function str(v) { return String(v == null ? '' : v); }
-  function ending(name) { var m = /\.(?=[a-z0-9]*[a-z])[a-z0-9]{1,12}$/i.exec(str(name)); return m ? m[0].toLowerCase() : ''; }
+  function ending(name) { return rules().ending(name); }
   /* words parted by single spaces, the ending gone */
   function words(name) { var s = str(name); return s.slice(0, s.length - ending(s).length).replace(/['’‘`]/g, '').replace(/[-–—_.+,()#\s]+/g, ' ').trim(); }
 
-  /* the street address in a name, however its last word is written ("Drive", "Dr" or left off), then the unit after it. It must
-     start with a number: a bare street name could be a word that means something */
-  function withoutHome(name, home) {
-    var s = words(name), h = home || {};
-    [h.address, h.label].forEach(function (a) {
-      var w = words(str(a) + ' ').toLowerCase().split(' ').filter(Boolean);
-      if (w.length < 2 || !/^\d/.test(w[0])) return;
-      var last = w[w.length - 1], type = TYPES[last], unit = words(str(h.unit) + ' ').toLowerCase();
-      var body = (type ? w.slice(0, -1) : w).map(esc).join(' ');
-      if (type && w.length > 2) body += '(?: (?:' + Object.keys(TYPES).filter(function (k) { return k === last || TYPES[k] === last || k === type || TYPES[k] === type; }).join('|') + '))?';
-      else if (type) body += ' ' + esc(last);
-      if (unit) body += '(?: (?:unit |apt )?' + esc(unit) + ')?';
-      // its town too, only with the state after it ("… Deal NJ"): "12 Ocean Ave Deal sheet" is still a deal sheet
-      if (words(str(h.city) + ' ')) body += '(?: ' + esc(words(str(h.city) + ' ')) + ' (?:nj|ny|fl)(?: \\d{5})?)?';
-      s = s.replace(new RegExp('(^| )' + body + '(?= |$)', 'ig'), '$1|');
-    });
-    s = s.replace(/\b(show ?sheets?|brochures?|postcards?)( v ?\d+)?( us)? letter\b/ig, '$1');   // the paper size, not a letter to somebody
-    return s.replace(/\s+/g, ' ').trim();
-  }
+  function withoutHome(name, home) { return rules().withoutHome(name, home); }   // drive-rules.js: the page's files and this one leave out the same address
 
   function held(name, home, tool) {
     var R = rules();

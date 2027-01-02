@@ -12,6 +12,9 @@
                                 neither's news is ever read as the other's. baseName keeps the name without it
      outdated(job)            → "Showsheet out of date (flip tax changed)" for each stale piece, and [] for none
      noClosing(job, today)    → true for a sale in contract with no closing day, planned or passed
+     elliman(job, changes, today) → what Elliman shows where the Errors page has a line for it, else '': "Last seen on Elliman Dec 23", "Elliman shows it as
+                                Sold, first seen Dec 30", "Elliman still shows it as Active". The same lines as that page (a dismissed one says nothing), so the
+                                two never disagree. A day it was last seen is a day a whole read of Elliman showed it: a read that fails writes nothing. The first-seen day is the day that stage was read, from the changes given; with none there, no day is said
      day(d, today)            → '8 Sep', with the year when it isn't this one or is over half a year off (a step due last January isn't next month's)
      made(rows)               → ['New showsheet'], each piece once, however often it was made
      and(list)                → 'a, b and c'
@@ -21,6 +24,7 @@ const W = require('../../assets/js/workspace-data.js');
 const NAMING = require('../../assets/js/naming.js');
 const MK = require('../../assets/js/markets.js');
 const PL = require('../../assets/js/places.js');
+const L = require('../../assets/js/leads.js');
 
 const and = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
 const on = v => { const x = v && typeof v === 'object' ? v.on : v; return x ? W.day(x) : ''; };
@@ -45,6 +49,14 @@ function dates(rows, milestones, today) {
     const short = day(d, today) + (was && k !== 'exclusiveExpiresOn' ? ', was ' + day(was, today) : '');
     return { key: k, on: d, short, text: NAME[k] + ' ' + day(d, today) + (was && k !== 'exclusiveExpiresOn' ? ' (was ' + day(was, today) + ')' : '') };
   }).filter(Boolean);
+}
+function elliman(job, changes, today) {
+  const list = (job && job.match) || [], as = m => WORDS.plain(W.stageWord(m.values.de, job.kind)), stage = list.filter(m => m.code === 'M1' && m.values && m.values.de)[0], left = list.filter(m => (m.code === 'M44' || m.code === 'M9') && m.values && m.values.lastSeen)[0];
+  if (left) return 'Last seen on Elliman ' + day(left.values.lastSeen, today) + (stage ? ', as ' + as(stage) : '');
+  if (!stage) return '';
+  const read = (changes || []).filter(c => c.property_id === job.id && c.field === 'de_stage').sort((a, b) => a.at < b.at ? 1 : -1)[0];   // the newest: the stage it has now
+  // the line's own day can be older than this stage (it stays from one difference to the next), so it isn't used
+  return stage.fixAt === 'DE' ? 'Elliman still shows it as ' + as(stage) : 'Elliman shows it as ' + as(stage) + (read && read.new_value === stage.values.de ? ', first seen ' + day(L.nyDay(new Date(read.at)), today) : '');
 }
 function made(rows, job) {   // a piece already out of date isn't announced as new
   const old = outdated(job || {}).map(p => p.tool), tools = [...new Set((rows || []).filter(r => /^piece:/.test(r.field || '')).map(r => r.field.slice(6)))].filter(t => old.indexOf(t) === -1);
@@ -116,4 +128,4 @@ function ownNames(jobs, rows) {
 /* in contract with no day to close on, planned or passed: worth asking about. today: the reader's day */
 const noClosing = (j, today) => j.type === 'listing' && j.stage === 'In contract' && !(W.closingDate(j, today) || {}).on && !(j.dates || []).some(d => d.key === 'closedOn' && d.on);
 const outdated = j => (j.stalePieces || []).map(p => ({ tool: p.tool, text: (W.STALE_LABEL[p.tool] || p.label) + ' out of date (' + and(p.words) + ' changed)' }));
-module.exports = { dates, made, and, day, cleanNames, ownNames, noClosing, outdated, homeDates };
+module.exports = { elliman, dates, made, and, day, cleanNames, ownNames, noClosing, outdated, homeDates };

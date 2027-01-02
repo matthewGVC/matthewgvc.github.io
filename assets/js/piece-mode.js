@@ -527,11 +527,11 @@
         return;
       }
       setPhotoHtml('Reading the folder…');
-      return timed(D.tree(row.drive_folder, { timeoutMs: ms() })).then(function (tree) {
-        var ok = function (f) { return !f.archived && R.allowedInJob(f.path) && !R.isJunk(f.name) && !R.isPaperwork(f.name); };
+      return timed(D.tree(row.drive_folder, { timeoutMs: ms(), home: row })).then(function (tree) {
+        var mine = R.of(row), ok = function (f) { return !f.archived && mine.allowedInJob(f.path) && !R.isJunk(f.name) && !mine.privateName(f.path); };
         var photos, plans = [];
         if (kind === 'listing') {
-          var h = global.GVC_HEALTH.health(tree, { market: row.market, driveRoot: String(row.drive_folder).split('/')[0], isNew: false });
+          var h = global.GVC_HEALTH.health(tree, { market: row.market, driveRoot: String(row.drive_folder).split('/')[0], isNew: false, home: row });
           photos = (h.pieces.photos || []).filter(ok).filter(function (f) { return IMG.test(f.name); });
           plans = (h.pieces.floorplan || []).filter(ok);
           M.fileFound = (h.pieces[A.kitKey] || []).length > 0;
@@ -563,7 +563,7 @@
       setPhotoHtml(esc((e && e.message) || 'Drive could not be read.'));
     });
   }
-  function readFile(path) { return timed(M.api.readJobFile(M.row.drive_folder, path, { timeoutMs: ms() })); }
+  function readFile(path) { return timed(M.api.readJobFile(M.row.drive_folder, path, { timeoutMs: ms(), home: M.row })); }
   function pool(tasks, n) {
     var out = new Array(tasks.length), next = 0;
     function worker() {

@@ -58,7 +58,7 @@
   function newestMark(ctx) { var m = (ctx.marks || [])[0]; return m ? told(m) : null; }
   function recent(m) { return !!m && Date.now() - (Date.parse(m.done_at || m.asked_at) || 0) < DAY; }
   function sig(ctx) { return JSON.stringify((ctx.marks || []).map(told).map(function (m) { return [m.id, m.status]; })); }
-  function home(ctx) { var c = ctx.row.core || {}; return { address: c.address, unit: c.unit, city: c.city, label: labelOf(ctx) }; }
+  function home(ctx) { return global.GVC_DRIVE_RULES.homeOf(ctx.row); }
   function labelOf(ctx) { var c = ctx.row.core || {}; return M().label([c.address, c.unit].filter(Boolean).join(' ')) || M().label(ctx.row.label); }   // as helper/file-marks-run.js names them
   function today() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }   // New York's day, as the desktop app reads the moment it was asked
   function asMe(u) { return global.GVC_PROPS && global.GVC_PROPS.asMe ? global.GVC_PROPS.asMe(u) : u; }
@@ -192,7 +192,7 @@
     if (global.GVC_DRIVE_WEB && global.GVC_DRIVE_WEB.fresh) global.GVC_DRIVE_WEB.fresh();   // what this page read before is not what is there now
     var fail = function (e) { if (!ours()) return; S.reading = false; S.bad = e.timeout ? JP.drive.FAIL : (e.message || 'Couldn\'t read the folder.'); paint(); };
     if (!spec) return JP.drive.again(ctx).then(function (x) { if (!ours()) return; S.reading = false; S.tree = x.tree; paint(); }, fail);
-    var h = home(ctx), loose = function (name) { return global.GVC_HEALTH.topPieceKey(name) === what.replace(/-.*/, ''); };
+    var h = home(ctx), loose = function (name) { return global.GVC_HEALTH.topPieceKey(name, h) === what.replace(/-.*/, ''); };
     return Promise.all([JP.drive.timed(global.GVC_DRIVE.pieceFolder(ctx.row.drive_folder, { folder: spec.folder, held: function (x) { return M().held(x, h, what); }, loose: loose }, { timeoutMs: JP.drive.ms() })), sharedWith(ctx)]).then(function (r) {
       if (!ours()) return;
       S.reading = false; S.seen = r[0]; S.shared = r[1];

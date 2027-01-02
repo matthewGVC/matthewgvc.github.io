@@ -141,10 +141,10 @@ async function work(o, run) {
     }
     out.files.push({ id: f.id, name: f.name, main: n.main });
   }
-  if (!out.files.length) throw new Error((out.unnamed.length ? 'The files you ticked were given another name, one the workspace leaves alone.' : 'The files you ticked are no longer in the folder.') + (out.moved.length ? ' ' + out.moved.length + ' older ' + (out.moved.length === 1 ? 'file is' : 'files are') + ' in Archive.' : ''));
-  // a file that stepped aside and then couldn't take its own name is said with the name it has now
+  // looked at once more: one renamed or taken away since its own turn is said as it is now
   const end = top(dir);
-  out.files.forEach(f => { const x = at(end, f.id); if (x && !held(x.name)) f.name = x.name; });
+  out.files = out.files.filter(f => { const x = at(end, f.id); if (!x) { out.gone++; return false; } if (held(x.name)) { out.unnamed.push(null); return false; } f.name = x.name; return true; });
+  if (!out.files.length) throw new Error((out.unnamed.length ? 'The files you ticked were given another name, one the workspace leaves alone.' : 'The files you ticked are no longer in the folder.') + (out.moved.length ? ' ' + out.moved.length + ' older ' + (out.moved.length === 1 ? 'file is' : 'files are') + ' in Archive.' : ''));
   const main = out.files.filter(f => f.main)[0] || out.files[0];
   out.main = { id: main.id, name: main.name, path: rel(path.join(dir, main.name)) };
   out.files = out.files.map(f => ({ id: f.id, name: f.name }));

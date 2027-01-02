@@ -34,6 +34,22 @@ check('and private things that look like them', ['Check.jpg', 'Checks in.jpg', '
 check('a Google file by either name', ['Owner statement', 'Owner statement.gsheet', 'Statement.gslides'].map(x => M.held(x, {}, 'showsheet')), ['private', 'private', 'private']);
 check('a download that hasn\'t finished', ['a.pdf.crdownload', 'a.part', 'a.pdf.download', 'a.tmp'].map(x => M.held(x, {}, 'showsheet')), ['junk', 'junk', 'junk', 'junk']);
 
+/* ---------- what a fresh reviewer got through (2027-01-02) ---------- */
+const shown = (r, names, dir) => names.filter(x => R.of(r).showable((dir || 'Showsheet') + '/' + x)), free = (r, names) => names.filter(x => !R.of(r).privateName('Showsheet/' + x)), el = row('12 Elm St', 'Rumson');
+check('a contract\'s rider, and one to sign', free(el, ['12 Elm St Rider Under Contract.pdf', 'Smith Rider Under Contract.pdf', '12 Elm St sign in contract.pdf', 'sign in contract.jpg', '12 Elm St signs under contract.pdf']), []);
+check('but a For Lease sign is a sign', shown(el, ['For Lease Sign Rider.pdf', 'Under Contract Sign.pdf'], 'Signage').length, 2);
+check('a letter named by the address', shown(el, ['12 Elm St Letter.pdf', '12 Elm St - Letter.pdf', '12 Elm St Letter.jpg']), []);
+check('a street ending on a listed word, without its type', [shown(row('12 Old Lease Rd', 'Rumson'), ['12 Old Lease.pdf', '12 Old Lease.jpg']), shown(row('12 West Deal Dr', 'Rumson'), ['12 West Deal.pdf']), shown(row('12 Old Lease Rd', 'Rumson'), ['12 Old Lease Rd.pdf']).length], [[], [], 1]);
+check('a street\'s word that belongs to what follows', free(row('12 Bank St', 'Rumson'), ['12 Bank Details.jpg', '12 Bank Statement.pdf']).concat(free(row('12 Price Rd', 'Rumson'), ['12 Price list.jpg']), free(row('12 Gate Rd', 'Rumson'), ['12 Gate Codes.jpg'])), []);
+check('and its own files still show', [shown(row('12 Bank St', 'Rumson'), ['12 Bank showsheet.pdf', '12 Bank.pdf']).length, shown(row('510 Deal Lake Dr', 'Asbury Park'), ['510 Deal Lake showsheet.pdf', '510 Deal Lake.pdf']).length], [2, 2]);
+const P0 = require('../helper/backfill/snapshot.js'), segs = x => ['GVC - New Jersey', '1. Residential Sales', '1. Resale', 'Rumson', x];
+check('a folder of papers named by an address is never read as the home', ['12 Elm St, Offers', '12 Elm St, Signed Contract', '12 Elm St, Contract of Sale', '12 Elm Street, Commission', '12 Elm St, Closing Docs', '12 Elm St - Offers', '12 Elm St Contract', '12 Lease'].filter(x => !require('../helper/piece.js').placePaperwork(segs(x))), []);
+check('and a home on such a street is', ['12 Lease St', '12 Lease St, 4C', '510 Deal Lake Dr', '12 Elm St'].filter(x => require('../helper/piece.js').placePaperwork(segs(x))), []);
+check('a folder\'s second part is a unit only when it looks like one', [R.homeOf('x/12 Elm St, Offers').at[0].unit, R.homeOf('x/12 Elm St/Offers').at[0].unit, R.homeOf('x/12 Elm St/Lease').at[0].unit, R.homeOf('x/12 Elm St, 4C').at[0].unit, R.homeOf('x/12 Elm St/PH 2').at[0].unit], ['', '', '', '4C', 'PH 2']);
+check('a unit that is a listed word is not left out', R.of({ core: { address: '12 Elm St', unit: 'Offer' } }).allowedInJob('Showsheet/12 Elm St Offer.pdf'), false);
+check('its town is read from the folder too: the page and the office computer agree', [R.of(row('12 Ocean Ave', 'Deal')), R.of('G:/GVC - New Jersey/1. Resale/Deal/12 Ocean Ave')].map(r => [r.allowedInJob('Photos/12 Ocean Ave Deal NJ 01.jpg'), r.allowedInJob('Photos/12 Ocean Ave Deal 01.jpg')]), [[true, false], [true, false]]);
+check('versions and sizes after an address', ['Spec Sheet', 'Fact Sheet', 'One Pager', 'New Price', 'Reduced', 'Updated', 'New', 'Rev 2', 'for print', 'highres', 'bleed', 'Proof', 'MLS', '11x17'].filter(x => !R.of(el).showable('Showsheet/12 Elm St ' + x + '.pdf')), []);
+
 /* ---------- a private file is never the piece, and a private folder is never named ---------- */
 const f = (name, day) => ({ name, kind: 'file', modified: '2026-12-' + day + 'T12:00:00Z' }), d = (name, children) => ({ name, kind: 'directory', children }), home = row('12 Example Ln', 'Rumson');
 const tree = R.of(home).jobTree(d('12 Example Ln', [d('Showsheet', [f('Showsheet.pdf', '01'), f('Seller Net Sheet - Jane Doe.pdf', '20'), f('Offer - Jane Doe.pdf', '21'), d('Smith CMA', [f('Showsheet.pdf', '22')]), d('Offers', [f('a.pdf', '23')])]),

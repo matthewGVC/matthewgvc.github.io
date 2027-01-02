@@ -42,15 +42,18 @@ check('an NJ resale wants its town folder', agreement({ props: [deal('g', '12 El
   const NJR = 'GVC - New Jersey/1. Residential Sales/1. Resale';
   const wall = [deal('w', '40 Chapel Ln', NJR + '/Wall Township/40 Chapel Ln', { market: 'NJ' })];
   const wt = [{ gid: 'g-w', name: '40 Chapel Ln', fields: { '📍 City/Hood': 'Wall' } }];
-  check('no run: Wall Township for Wall is listed', agreement({ props: wall, tasks: wt, priorLogs: [] }).map(r => r.want), [NJR + '/Wall/40 Chapel Ln']);
+  check('no run: Wall Township is Wall\'s folder, and another town\'s is not', [agreement({ props: wall, tasks: wt, priorLogs: [] }).length, agreement({ props: wall, tasks: [{ gid: 'g-w', name: '40 Chapel Ln', fields: { '📍 City/Hood': 'Brielle' } }], priorLogs: [] }).map(r => r.want)], [0, [NJR + '/Brielle/40 Chapel Ln']]);
+  const chat = f => agreement({ props: [deal('w', '40 Chapel Ln', NJR + '/' + f + '/40 Chapel Ln', { market: 'NJ' })], tasks: [{ gid: 'g-w', name: '40 Chapel Ln', fields: { '📍 City/Hood': 'Chatham' } }], priorLogs: [] }).length;
+  check('Chatham and Chatham Township are two towns', [chat('Chatham Township'), chat('Chatham Borough'), chat('Chatham')], [1, 1, 0]);
+  const far = [{ gid: 'g-w', name: '40 Chapel Ln', fields: { '📍 City/Hood': 'Brielle' } }];   // a town whose name differs, so only the run settles it
   const ran = [{ at: '2026-12-02T10:00:00Z', row: 'P:w', op: 'rename', state: 'done', from: NJR + '/Wall Township/40 Chapel Lane', to: NJR + '/Wall Township/40 Chapel Ln' },
     { at: '2026-12-02T10:00:01Z', row: 'P:w', op: 'row-end', state: 'done' }];
-  check('a done run row put it there: it agrees', agreement({ props: wall, tasks: wt, priorLogs: ran }), []);
+  check('a done run row put it there: it agrees', agreement({ props: wall, tasks: far, priorLogs: ran }), []);
   const inside = [{ at: '2026-12-02T10:00:00Z', row: 'P:w', op: 'rename', state: 'done', from: NJR + '/Wall Township/40 Chapel Ln/Floor Plans', to: NJR + '/Wall Township/40 Chapel Ln/Floorplan' },
     { at: '2026-12-02T10:00:01Z', row: 'P:w', op: 'row-end', state: 'done' }];
-  check('a done rename inside it settles the town too', agreement({ props: wall, tasks: wt, priorLogs: inside }), []);
+  check('a done rename inside it settles the town too', agreement({ props: wall, tasks: far, priorLogs: inside }), []);
   const undone = ran.concat([{ at: '2026-12-02T11:00:00Z', row: 'P:w', op: 'row-end', state: 'undone' }]);
-  check('an undone row settles nothing', agreement({ props: wall, tasks: wt, priorLogs: undone }).length, 1);
+  check('an undone row settles nothing', agreement({ props: wall, tasks: far, priorLogs: undone }).length, 1);
 }
 
 /* a house of a build, a single-house build, a development's unit */

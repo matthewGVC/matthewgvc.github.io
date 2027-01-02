@@ -6,7 +6,8 @@
 
    Read once, when the page opens. The open ones and the ended ones are read apart, so old ones never push an open one off. Each
    line opens its job; a job the person can't open any more (an agent's sold listing) is named with no link: the database gives
-   back no address for it.
+   back no address for it. A listing is named as it is now, whatever it was called when it was asked, and one that has sold, rented or
+   come off the market says so.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -16,14 +17,15 @@
     var d = a.dev_projects, p = a.pitches, r = a.properties;
     return r ? 'job/?listing=' + encodeURIComponent(r.slug) : p ? 'job/?pitch=' + encodeURIComponent(p.slug) : d ? 'job/?dev=' + encodeURIComponent(d.slug) : '';
   }
+  function over(r) { return r && ['Sold', 'Rented', 'Off market', 'Archived'].indexOf(r.stage) !== -1 ? ' <span class="ask-w">' + esc(r.stage) + '</span>' : ''; }
   function item(a) {
-    var to = href(a), t = '<b data-raw>' + esc(a.job_name) + '</b><span class="ask-w">' + esc(A.title(a)) + (A.late(a) ? ' <span class="soon">Late</span>' : '') + '</span>';
+    var to = href(a), t = '<b data-raw>' + esc((a.properties && a.properties.label) || a.job_name) + '</b>' + over(a.properties) + '<span class="ask-w">' + esc(A.title(a)) + (A.late(a) ? ' <span class="soon">Late</span>' : '') + '</span>';
     return '<li class="ask' + (A.going(a) ? '' : ' over') + '">' + (to ? '<a class="ask-j" href="' + esc(to) + '">' + t + '</a>' : '<div class="ask-j">' + t + '</div>') + '<p class="ask-n" data-raw>' + esc(a.note) + '</p><p class="ask-w">' + esc(A.line(a)) + (A.going(a) ? '' : ' <span data-raw>' + esc(A.ended(a)) + '</span>') + (A.unwanted(a) ? ' <b>' + esc(A.unwanted(a)) + '</b>' : '') + '</p>' +
       (A.where(a) && (A.going(a) || A.at(a) === 'asana') ? '<p class="ask-w">' + esc(A.where(a)) + (a.task.gid ? ' <a href="https://app.asana.com/0/0/' + esc(a.task.gid) + '" target="_blank" rel="noopener">Open in Asana</a>' : '') + '</p>' : '') + '</li>';
   }
   function mount(host, o) {
     if (!host || !A || !o.see || !o.see.can('askPiece')) return Promise.resolve();
-    var takes = o.see.can('workAsks'), base = '/rest/v1/piece_asks?select=*,properties(slug),pitches(slug)' + (takes ? '' : '&asked_name=eq.' + encodeURIComponent(o.me.name));
+    var takes = o.see.can('workAsks'), base = '/rest/v1/piece_asks?select=*,properties(slug,label,stage),pitches(slug)' + (takes ? '' : '&asked_name=eq.' + encodeURIComponent(o.me.name));
     var call = function (q) { return global.GVC_PROPS.call(base + q); };
     return Promise.all([call('&status=in.(open,taken)&order=asked_at&limit=200'),
       takes ? [] : call('&status=in.(done,closed)&ended_at=gte.' + encodeURIComponent(new Date(Date.now() - DAYS * 864e5).toISOString()) + '&order=ended_at.desc&limit=50')]).then(function (r) {

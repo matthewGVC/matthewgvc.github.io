@@ -61,10 +61,11 @@
   }
   /* a floorplan piece never counts Floorplan/Design/: those are the references a plan is drawn from; nor does a showsheet, brochure, postcard or sign
      count its Links, Design or old files (the nightly scan's rows carry no path, so it marks them) */
+  var FILM = /\.(mp4|mov|m4v|webm|avi|mkv|mpe?g|wmv)$/i;   // a thumbnail or a poster beside the video is no video
   function realFiles(list, key) {
     var R = rules();
     return (list || []).filter(function (f) {
-      return f && !(R && R.isJunk(f.name)) && !f.work && !(R && R.inWorkFolder && R.inWorkFolder(f.path)) && !(key === 'floorplan' && R && (f.design || R.planPlace(f.path) === 'design'));
+      return f && !(R && R.isJunk(f.name)) && !f.work && !(R && R.inWorkFolder && R.inWorkFolder(f.path)) && !(key === 'floorplan' && R && (f.design || R.planPlace(f.path) === 'design')) && !(key === 'video' && !FILM.test(f.name || ''));
     });
   }
 

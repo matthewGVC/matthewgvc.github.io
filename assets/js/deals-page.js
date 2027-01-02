@@ -108,13 +108,13 @@
     };
     var notes = [f.kind === 'sale' && closed.length && !(f.at && f.at.spot) ? 'Homes we sold and homes we bought for clients.' : '', full ? T.missing(closed, f.kind) : '', f.at && f.at.off ? 'We couldn\'t place these addresses for certain, so they are listed here and left off the map.' : '', f.by === 'agent' && !flat && closed.length ? 'A shared deal is counted under each of its agents.' : '', T.unchecked(closed)].filter(Boolean);
     var where = !f.at || !closed.length ? '' : f.at.off ? ' not on the map' : f.at.spot ? ' at ' + closed[0].address : (/ Side$/.test(f.at.area) ? ' on the ' : / (Village|District)$/.test(f.at.area) ? ' in the ' : ' in ') + f.at.area;
-    var html = '', answer = closed.length ? '<p class="tr-say" id="trSay"' + (f.at ? ' data-raw' : '') + '>' + esc(T.sentence(closed, f.kind, where)) + '</p>' + (notes.length ? '<p class="dl-note tr-notes" id="trNotes">' + notes.map(esc).join('<br>') + '</p>' : '') : '<p class="tr-say" id="trNoMatch">' + (flat ? 'No closed deal matches that.' : f.kind === 'rental' ? 'No rentals here yet.' : 'No closed deals here yet.') + '</p>';
+    var html = '', answer = closed.length ? '<p class="tr-say" id="trSay"' + (f.at ? ' data-raw' : '') + '>' + esc(T.sentence(closed, f.kind, where)) + '</p>' + (notes.length ? '<p class="dl-note tr-notes" id="trNotes">' + notes.map(esc).join('<br>') + '</p>' : '') + '<button class="b sm ghost tr-copy" type="button" id="trCopy">Copy the addresses</button>' : '<p class="tr-say" id="trNoMatch">' + (flat ? 'No closed deal matches that.' : f.kind === 'rental' ? 'No rentals here yet.' : 'No closed deals here yet.') + '</p>';
     if (got.open.length && !f.at) html += '<section class="dl-year" id="trOpen"><h2>' + (f.kind === 'sale' ? 'Our buyers\' deals, not counted yet' : 'Our tenants\' deals, not counted yet') + '</h2>' + openList(got.open) + '</section>';
-    if (!closed.length) return { answer: answer, list: html, found: found, folds: 0 };
-    if (flat || few) return { answer: answer, list: html + '<section class="dl-year" id="trFlat">' + items(closed) + '</section>', found: found, folds: 0 };
+    if (!closed.length) return { answer: answer, list: html, found: found, shown: closed, folds: 0 };
+    if (flat || few) return { answer: answer, list: html + '<section class="dl-year" id="trFlat">' + items(closed) + '</section>', found: found, shown: closed, folds: 0 };
     var groups = T.groups(closed, f.by, labels, names, norm), fold = groups.length > 1;   // every fold starts closed (Matt, 2026-12-22); one group alone has nothing to fold
     var most = groups.reduce(function (m, g) { return Math.max(m, g.rows.length); }, 1);
-    return { answer: answer, found: found, folds: fold ? groups.length : 0, list: html + groups.map(function (g, i) {
+    return { answer: answer, found: found, shown: closed, folds: fold ? groups.length : 0, list: html + groups.map(function (g, i) {
       var head = '<span class="tr-title"' + (g.own ? ' data-raw' : '') + '>' + esc(g.title) + '</span>' + (fold && f.by === 'year' ? '<span class="tr-bar" aria-hidden="true"><i style="--n:' + (g.rows.length / most).toFixed(3) + '"></i></span>' : '') + '<span class="tr-sum">' + esc(T.groupLine(g.rows, f.kind)) + '</span>';
       return fold ? '<details class="dl-year" data-group="' + esc(g.key) + '"' + (opened && opened.indexOf(i) !== -1 ? ' open' : '') + '><summary>' + head + '</summary>' + items(g.rows) + '</details>'
         : '<section class="dl-year" data-group="' + esc(g.key) + '"><h2>' + head + '</h2>' + items(g.rows) + '</section>';
@@ -128,7 +128,7 @@
     return '<label class="tr-pick" for="' + id + '"><span>' + esc(label) + '</span><select class="inp" id="' + id + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('') + '</select></label>';
   }
   function drawTrack(host, rows, labels, partial, full, points, under, preview) {
-    var T = global.GVC_TRACK, DS = global.GVC_DEAL_SHEET, names = {};
+    var T = global.GVC_TRACK, DS = global.GVC_DEAL_SHEET, names = {}, shown = [];
     if (!rows.length) { host.innerHTML = '<div class="dl dl-screen" id="trMain">' + trackHead(full) + '<p class="dl-note" id="trEmpty">No closed deals here yet.</p></div>' + printLine(TRACK_PRINT); return; }
     (global.GVC_ROSTER || []).forEach(function (p) { names[p.id] = p.name; });
     var markets = Object.keys(T.MARKETS).filter(function (m) { return rows.some(function (r) { return r.market === m; }); });
@@ -154,7 +154,7 @@
     function draw(said) {
       var got = trackResults(T, DS, rows, f, labels, names, opened, full, ix, X);
       if (f.at && !got.found.some(function (r) { return M.keeps(ix, f.at, r); })) { f.at = null; got = trackResults(T, DS, rows, f, labels, names, null, full, ix, X); }   // the place chosen has none of these: the choice goes, never an empty page
-      opened = null;
+      opened = null; shown = got.shown;
       var typed = f.q.trim() !== '';
       if (ix) $('trMap').hidden = typed || !got.found.length;   // a search is its results, and no deals is no map
       out.setAttribute('data-by', f.by); $('trAnswer').innerHTML = got.answer; out.innerHTML = got.list;
@@ -162,6 +162,14 @@
       foldWords(); if (ix && !typed) drawMap(got.found);
       if (said) { var s = $('trAnswer').querySelector('#trSay, #trNoMatch'); $('trStatus').textContent = s ? s.textContent : ''; }
     }
+    /* the homes in view, for a pitch: Ayuen listed about forty by hand for one (email, 2026-12-09). Map Studio reads the list as it is */
+    $('trAnswer').addEventListener('click', function (e) {
+      if (!e.target.closest('#trCopy')) return;
+      var b = $('trCopy'), list = T.addresses(shown, global.GVC_ADDR, global.GVC_STREET.out), clip = global.navigator.clipboard;
+      var say = function (words) { $('trStatus').textContent = words; if (!b.isConnected) return; b.textContent = words; global.setTimeout(function () { b.textContent = 'Copy the addresses'; }, 2500); };
+      (clip ? clip.writeText(list.join('\n')) : Promise.reject(new Error('no clipboard'))).then(function () { say('Copied ' + list.length.toLocaleString('en-US') + (list.length === 1 ? ' address' : ' addresses')); },
+        function () { say('This browser didn\'t copy them'); });
+    });
     /* choosing whose deal it is. Only that list is drawn again, so the folds below stay as they are */
     function redrawOpen(id, to) {
       var was = $('trOpen'), box = global.document.createElement('div'); box.innerHTML = trackResults(T, DS, rows, f, labels, names, null, full, ix, X).list;

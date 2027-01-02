@@ -9,7 +9,7 @@
      GVC_JP.units.withOff(units, rows, dev) → a unit whose listing here is Off market says so, whatever Elliman said last; Elliman's units with the development's own homes that aren't among them added (all of them when Elliman
                                       has none). Each home that isn't on Elliman, while others are, says so in `off`: "Not on Elliman", or since when
                                       for one last seen there more than GONE_DAYS ago (the Errors check "Gone from Elliman" waits the same)
-                                      With the development's row (`dev`), one Elliman dropped (GVC_WS.droppedOn) is never for sale: "Not on Elliman", "Since Dec 4"
+                                      With the development's row (`dev`), one Elliman dropped (GVC_WS.droppedOn) is never for sale: "Not on Elliman", "Last seen Dec 4"
      GVC_JP.units.html(ctx)         → the Units card ('' when there are none); ctx.unitsFrom says
                                       where they came from ('elliman' or 'workspace'). Its count line is
                                       the helper's nightly overview.units when there is one (N of TOTAL
@@ -71,7 +71,7 @@
     var mark = function (u, row) {
       if (over(u) || ['Live', 'Accepted offer', 'In contract'].indexOf(row.stage) === -1) return;   // only these get the recorded day (match-check.js): the rest keep the line's own
       var on = W.droppedOn(row, dev), open = row.stage === 'Live';   // whatever Elliman last said of it, as its own page says
-      u.off = on ? (open ? 'Since ' : 'Not on Elliman since ') + W.fmtDay(on) : '';
+      u.off = on ? (open ? 'Last seen ' : 'Last seen on Elliman ') + W.fmtDay(on) : '';
       if (on && open) u.word = 'Not on Elliman';
       else if (on) u.word = STAGE[row.stage];   // in a deal here keeps that word, whatever Elliman last said
     };
@@ -79,7 +79,7 @@
       // Elliman's last word on a home that has left it: once its listing here is off the market, so is the line
       if (own.some(function (h) { return (h.deId && h.deId === u.id || building && !over(u) && !!u.prop && h.pid === u.prop && h.rent === !!u.rent) && h.word === 'Off market'; })) u.word = 'Off market';
       var ago = u.word !== 'Sold' && u.word !== 'Rented' && u.lastSeen ? (Date.now() - Date.parse(u.lastSeen)) / 864e5 : 0;
-      u.off = ago > GONE_DAYS ? 'Not on Elliman since ' + global.GVC_WS.fmtDay(u.lastSeen) : '';
+      u.off = ago > GONE_DAYS ? 'Last seen on Elliman ' + global.GVC_WS.fmtDay(u.lastSeen) : '';
       // the count is of homes for sale: one that left Elliman, or that is only for rent there, isn't in it, but it has its line here
       u.inCount = ago > COUNT_DAYS || !!u.rent && !units.some(function (x) { return !x.rent && key(x.unit) === key(u.unit); });
       var mine = ourRow(function (r) { return r.de_listing_id === u.id || !!u.prop && r.id === u.prop && (r.kind === 'rental') === !!u.rent; });   // a rental there can hang on the sale's listing: the sale's day isn't its own

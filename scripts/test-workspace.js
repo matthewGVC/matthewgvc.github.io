@@ -3318,7 +3318,7 @@ function part(n) {
     const GONE = () => { const T = HR('M44', { lastSeen: '2026-12-20' }); T.properties[0].de_status = 'Active'; T.properties[0].core = Object.assign({}, T.properties[0].core, { agentIds: ['jonathan-conlon'] }); return T; };
     for (const v of [PH, { width: 1280, height: 900 }]) {
       t = await open(browser, { path: '/workspace/jobs/', rows: GONE(), members: [OWN], viewport: v, folded: true }); p = t.page;
-      check('Resell at ' + v.width + ': Elliman stopped showing it', await p.$$eval(v === PH ? '#list .rs-el' : '#rows td .chip', e => e.map(x => x.textContent.trim()).filter(x => /gone/i.test(x))), [v === PH ? 'Elliman: gone since Dec 20' : 'Gone since Dec 20']);
+      check('Resell at ' + v.width + ': Elliman stopped showing it', await p.$$eval(v === PH ? '#list .rs-el' : '#rows td .chip', e => e.map(x => x.textContent.trim()).filter(x => /last seen/i.test(x))), [v === PH ? 'Elliman: last seen Dec 20' : 'Last seen Dec 20']);
       if (v === PH) {
         const who = await p.evaluate(() => (GVC_AGENT('jonathan-conlon') || {}).name || '');
         await p.click('#wsSearchBtn'); await p.fill('#wsSearchPop input[type="search"]', who.split(' ').pop()); await p.waitForTimeout(500);

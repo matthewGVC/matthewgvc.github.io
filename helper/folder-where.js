@@ -109,7 +109,9 @@ async function looseHits(D, row) {
   if (!want) return [];
   // a unit written another way in the folder's own name: "9 Palm Way 2B", "#2B", "Unit 2B"
   const sameUnit = n => { const sp = ADDR.splitName(n); return FR.readings({ address: sp.street, unit: sp.unit }).some(h => ADDR.sameStreet(h.address, au.street) && ADDR.unitKey(h.unit) === ADDR.unitKey(au.unit)); };
-  const match = n => { const c = cleanName(n); return !!c && (ADDR.same(c, want) || ADDR.startsWithAddress(c, want) || (!m.buildingFolders && !!au.unit && sameUnit(n))); };
+  // and "9 Palm Way -2B" or "9 Palm Way 2-B", whose dash reads as neither a unit's nor the address's
+  const dashUnit = n => { const t = /^(\d.*?\S)\s+[-\u2013]?\s*#?([a-z0-9]{1,4}(?:-[a-z0-9]{1,3})?)$/i.exec(tidy(n)); return !!t && unitKey(t[2]) === unitKey(au.unit) && ADDR.sameStreet(t[1], au.street); };
+  const match = n => { const c = cleanName(n); return !!c && (ADDR.same(c, want) || ADDR.startsWithAddress(c, want) || (!m.buildingFolders && !!au.unit && (sameUnit(n) || dashUnit(n)))); };
   const out = [];
   const inRoot = async root => { for (const n of (await dirsOf(D, root)) || []) if (match(n)) out.push(root + '/' + n); };
   if (m.buildingFolders) {

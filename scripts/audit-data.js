@@ -72,7 +72,7 @@ function drive(rel) { if (!rel) return null; const f = path.join(DRIVES, rel); i
     const wrongDrive = { NYC: 'GVC - New York', NJ: 'GVC - New Jersey', FL: 'GVC - Florida' }[r.market]; if (r.drive_folder && wrongDrive && !r.drive_folder.startsWith(wrongDrive + '/')) say('its folder is on another market\'s drive: ' + r.drive_folder);
     if (r.drive_folder && digits(r.label) && !r.drive_folder.includes(digits(r.label))) say('the folder\'s name has another number: ' + r.drive_folder);
     // Elliman stopped showing it: said on its page (after three days, as units.js and match-check.js count it, and a day's grace for when the backup was taken)
-    if (r.stage === 'Live' && d && d.last_seen && Date.now() - Date.parse(d.last_seen) > 4 * 864e5) say('last seen on Elliman ' + String(d.last_seen).slice(0, 10) + (/Not on Elliman since/i.test(p.text) ? ' (its page says so)' : ', and its page does not say so'));
+    if (r.stage === 'Live' && d && d.last_seen && Date.now() - Date.parse(d.last_seen) > 4 * 864e5) say('last seen on Elliman ' + String(d.last_seen).slice(0, 10) + (/last seen on Elliman/i.test(p.text) ? ' (its page says so)' : ', and its page does not say so'));
     if (p.photos.sets.length && /^\d+$/.test(p.photos.row) && !p.photos.sets.some(x => x.endsWith(p.photos.row))) say('photos: the row says ' + p.photos.row + ', the sets say ' + p.photos.sets.join(', '));
     twoPages('?listing=' + r.slug, p, say);
     const wp = val(r, 'price'); if (open && wp && !p.text.includes(Number(wp).toLocaleString('en-US'))) say('the page does not show the stored price');

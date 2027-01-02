@@ -4,9 +4,10 @@
      GVC_OLD_PRICE.change(changes, row) → { at } the day the listing came to today's price, or null when nothing proves one
          changes  the listing's `changes` rows, any order (other owners' and other fields' are skipped)
      GVC_OLD_PRICE.list(input) → null (nothing to say), or { at, old, check, unread, lastNight, posts, differ, website }
-         input  { row, changes, now, pieces, live, pending, noFolder, withDev, docsUnread, posts, judge(tool), docOf(tool) }
+         input  { row, changes, now, pieces, live, pending, noFolder, withDev, shares, docsUnread, posts, judge(tool), docOf(tool) }
                 pieces: kit key → files, as the Marketing card has them; live: read from Drive just now, else last night's scan;
-                pending: that read hasn't landed; noFolder: no folder is linked now, whatever the scan still holds; withDev: its pieces sit with its development
+                pending: that read hasn't landed; noFolder: no folder is linked now, whatever the scan still holds; withDev: its pieces sit with its development;
+                shares: the home is for sale and for rent at once and both listings keep their pieces in this one folder
          at        the change's date, or null (none proved, or more than 90 days ago)
          old       [{ tool, label, at }]   the workspace made it, and its record holds another price
          check     [{ tool, label, at }]   made by hand and saved on or before that day; at null: its date can't be trusted
@@ -35,6 +36,12 @@
   function isPiece(f, key) {
     return candidate(f) && (/\.pdf$/i.test(f.name) || !below(f, key));
   }
+  /* the Postcard folder holds other cards too: a Just Sold, Coming Soon or open house card never stands for the Just Listed one, whoever made it */
+  var OTHER_CARD = /\b(just )?(sold|leased|rented)\b|\bcoming ?soon\b|\bopen ?house\b|\b(in|under) ?contract\b/i, THIS_CARD = /\b(just ?)?(listed|reduced)\b|\bnew ?price\b/i;
+  function cardName(f) { return String(f.name || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_.\s]+/g, ' '); }
+  function otherCard(f) { var n = cardName(f); return OTHER_CARD.test(n) && !THIS_CARD.test(n); }
+  /* in a folder a sale and a rental share, the deal a file says it is for: the workspace puts "rental" in a rental's (helper/piece.js). null: it doesn't say */
+  function dealOf(f) { var n = cardName(f); return /\brental\b|\bfor (rent|lease)\b/i.test(n) ? 'rental' : /\bfor sale\b/i.test(n) ? 'sale' : null; }
   function candidate(f) { var R = rules(); return FILE.test(f.name || '') && !f.work && !(R && R.inWorkFolder && R.inWorkFolder(f.path)); }
   function below(f, key) {
     var up = String(f.path || '').split('/').slice(-2, -1)[0];
@@ -62,6 +69,12 @@
       if (c.no_rebuild) { if (last) last.to = to; return; }   // "Only a typo" puts the row before it right, and is no change of its own
       run.push({ at: c.at, was: was === null && i === 0 ? first : was, to: to });
     });
+    // emptied and typed again is one change, from the price before it was emptied
+    run = run.reduce(function (out, c) {
+      var last = out[out.length - 1];
+      if (last && last.to === null && c.was === null) { out.pop(); c = { at: c.at, was: last.was, to: c.to }; }
+      out.push(c); return out;
+    }, []);
     run = run.filter(function (c) { return c.was !== c.to; });
     var i = run.length - 1;
     if (now === null || i < 0 || run[i].to !== now || run[i].was === null) return null;
@@ -90,7 +103,7 @@
       if (!prints(tool, row) || (key === 'postcard' && rental(row))) return;
       var s = o.judge(tool), doc = o.docOf(tool), out = (doc && doc.output) || {}, rec = !!s && (s.state === 'fresh' || s.state === 'stale'), made = rec ? ms(out.madeAt || doc.built_at) : 0;
       var sold = key === 'postcard' ? ((o.docOf('postcard-sold') || {}).output || {}).name : null;
-      var there = ((o.pieces || {})[key] || []).filter(function (f) { return f && !f.archived && candidate(f) && f.name !== sold; }).sort(function (a, b) { return ms(b.modified) - ms(a.modified); });
+      var there = ((o.pieces || {})[key] || []).filter(function (f) { return f && !f.archived && candidate(f) && f.name !== sold && !(key === 'postcard' && otherCard(f)) && !(o.shares && f.name !== out.name && dealOf(f) && dealOf(f) !== (rental(row) ? 'rental' : 'sale')); }).sort(function (a, b) { return ms(b.modified) - ms(a.modified); });
       var files = there.filter(function (f) { return isPiece(f, key); });
       var f = files[0], other = !!s && (s.changes || []).some(function (x) { return (x.field === 'price' || x.field === 'rent') && num(x.was) !== null; });
       if (s && s.state === 'added') f = files.filter(function (x) { return x.name === out.name; })[0] || f;   // a file somebody added and marked current (0096) is the current one, whatever lies beside it
@@ -106,6 +119,10 @@
       if (!f) { if (blind && ((o.pieces || {})[key] || []).filter(function (x) { return x && !x.archived; }).length >= 5) check.push({ tool: tool, label: p[2], at: null }); return; }
       var d = handDate(f, end, ((scan && scan[key]) || []).filter(function (x) { return x && isPiece(x, key); }));
       if (d === undefined && blind && !f.top && !(rec && !other)) d = null;   // newer than the change, but it may only be a part of the old one
+      // a newer card whose name doesn't say which it is, beside our own card with the old price: ours may still be the one in use
+      if (d === undefined && key === 'postcard' && rec && !gone && other && !THIS_CARD.test(cardName(f))) d = null;
+      // a newer one that doesn't say whether it is the sale's or the rental's, in a folder both use: an old one beside it may still be this listing's
+      if (d === undefined && o.shares && !dealOf(f) && (rec && !gone ? other : files.some(function (x) { return x !== f && ms(x.modified) && ms(x.modified) <= end; }))) d = null;
       if (d !== undefined) check.push({ tool: tool, label: p[2], at: d });
     });
     var differ = W.activeMatch(row.match).some(function (x) { return x.code === 'M3'; });

@@ -184,7 +184,19 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
   {
     const root = drive(), T = baseTables(), before = tree(root);
     const r = await run(root, T, { market: 'NJ', address: '45 Clover Hill Ln', town: 'Brielle' });
-    check('NJ with a missing town fails plainly, nothing made', [r.req.status, r.req.message, newOnes(before, tree(root))], ['failed', 'There\'s no Brielle folder under Resale yet. Make the town folder first.', []]);
+    check('NJ with no town folders at all: Drive may still be loading, so nothing is made', [r.req.status, /may still be loading/.test(r.req.message), newOnes(before, tree(root))], ['failed', true, []]);
+  }
+  {
+    const at = async (have, town) => { const root = drive(have.map(x => NJR + '/' + x)), before = tree(root), r = await run(root, baseTables(), { market: 'NJ', address: '45 Clover Hill Ln', town }); return [r.req.status, (r.req.result || {}).path || r.req.message, newOnes(before, tree(root)).filter(p => p.split('/').length === NJR.split('/').length + 2)]; };
+    check('NJ: a first sale in a town makes the town\'s folder too, by its own name', [await at(['Colts Neck'], 'Brielle'), await at(['Colts Neck'], 'hazlet TWP')],
+      [['done', NJR + '/Brielle/45 Clover Hill Ln', [NJR + '/Brielle/']], ['done', NJR + '/Hazlet/45 Clover Hill Ln', [NJR + '/Hazlet/']]]);
+    check('...a town filed under its longer name is that folder, never a second one', await at(['Wall Township', 'Colts Neck'], 'Wall'), ['done', NJR + '/Wall Township/45 Clover Hill Ln', []]);
+    check('...nor for a space or a hyphen', [await at(['Redbank'], 'Red Bank'), await at(['Ho Ho Kus'], 'Ho-Ho-Kus')].map(x => [x[0], x[2]]), [['done', []], ['done', []]]);
+    check('...two towns of one name never share a folder, and neither is guessed', [await at(['Chatham'], 'Chatham Township'), await at(['Chatham Township'], 'Chatham'), await at(['Colts Neck'], 'Freehold')].map(x => [x[0], /more than one town called (Chatham|Freehold)/.test(x[1]), x[2]]), [['failed', true, []], ['failed', true, []], ['failed', true, []]]);
+    check('...but a folder with that very name is used', await at(['Chatham', 'Chatham Township'], 'chatham township'), ['done', NJR + '/Chatham Township/45 Clover Hill Ln', []]);
+    check('...and a state is no town', (await at(['Colts Neck'], 'NJ'))[0], 'failed');
+    check('...two folders for it are asked about', await at(['Wall Township', 'Wall Twp'], 'Wall'), ['failed', 'There is more than one folder for Wall: Wall Township and Wall Twp. Nothing was made. Ask Matt which one to use.', []]);
+    check('...and a name that is no town makes nothing', await at(['Colts Neck'], 'Breille'), ['failed', 'There\'s no Breille folder yet, and it isn\'t on the list of New Jersey towns. Nothing was made. Check the town\'s spelling. If it is right, ask Matt to make the folder.', []]);
   }
   {
     const root = drive(), T = baseTables();
@@ -195,7 +207,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     const root = drive(), T = baseTables();
     const r = await run(root, T, { market: 'FL', address: '9 Palm Way', unit: '2B' });
     check('FL resale', [r.req.status, r.req.result && r.req.result.path], ['done', FLR + '/9 Palm Way - 2B']);
-    for (const name of ['9 Palm Way 2B', '9 Palm Way #2B', '9 Palm Way Unit 2B', '9 Palm Way-2B']) {
+    for (const name of ['9 Palm Way 2B', '9 Palm Way #2B', '9 Palm Way Unit 2B', '9 Palm Way-2B', '9 Palm Way -2B', '9 Palm Way 2-B', '9 Palm Way - 2-B']) {
       const root2 = drive(), T2 = baseTables(); fs.mkdirSync(path.join(root2, FLR, name, 'Photos', '2 Edits'), { recursive: true }); fs.writeFileSync(path.join(root2, FLR, name, 'Photos', '2 Edits', 'a.jpg'), 'x');
       const was = tree(root2), q = await run(root2, T2, { market: 'FL', address: '9 Palm Way', unit: '2B' });
       check('FL: a unit whose folder is named "' + name + '": that one is used or named, and no second folder is made beside it', [fs.readdirSync(path.join(root2, FLR)).filter(x => /^9 Palm/.test(x)), was.every(x => tree(root2).includes(x)), q.req.status === 'done' ? q.req.result.path.indexOf(FLR + '/' + name) === 0 : (q.req.message || '').indexOf(name) !== -1], [[name], true, true]);
@@ -325,6 +337,12 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     check('...and its Asana label is the only thing it used', /can't be used in a folder name/.test(d.req.message || ''), true);
     const e = await run(root, T, { market: 'FL', address: 'Contract St Offer 5' });
     check('a paperwork word in the name is refused', e.req.status, 'failed');
+    const PP = (...x) => FR.paperPart(...x), SALE = 'GVC - New Jersey/1. Residential Sales/1. Resale/';
+    check('a street or the town of Deal is no paperwork; paperwork beside the address is', [PP('12 Lease St', SALE + 'Wall/12 Lease St'), PP('510 Deal Lake Dr', SALE + 'Asbury Park/510 Deal Lake Dr'), PP('12 Contract St', 'GVC - New York/Building Information/12 Contract St/4A'), PP('Deal', SALE + 'Deal/12 Elm St', true),
+      PP('Deal', SALE + 'Deal/12 Elm St'), PP('12 Elm St Offer', SALE + 'Wall/12 Elm St Offer'), PP('12 Lease St Lease', SALE + 'Wall/12 Lease St Lease'), PP('Offers', SALE + 'Wall/Offers', true), PP('12 Lease St')], [false, false, false, false, true, true, true, true, true]);
+    check('fits: the same, on the page', [['', 'Wall/12 Lease St'], ['Deal', 'Deal/12 Elm St'], ['', 'Wall/12 Elm St Offer'], ['', 'Offers/12 Elm St'], ['', 'Deal']].map(x => FR.fits({ market: 'NJ', type: 'resale', unit: '', town: x[0] }, SALE + x[1])), ['ok', 'ok', 'no', 'no', 'no']);
+    const ls = await run(root, T, { market: 'FL', address: '12 Lease St' });
+    check('a home on Lease St gets its folder', [ls.req.status, newOnes(before, tree(root)).indexOf('GVC - Florida/Resale/12 Lease St/') !== -1], ['done', true]);
   }
   {
     // a junction on the way is refused
@@ -860,7 +878,8 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       }
       check('R11: a New Jersey sale goes under its town; a New Jersey rental and Florida take the town for Asana only', [place, posted],
         [[['done', NJR + '/Red Bank/12 Elm St', undefined], ['done', NJRENT + '/12 Elm St', undefined], ['done', FLR + '/12 Elm St', undefined], ['done', FLR + '/12 Elm St', undefined]], ['c0', 'c0', 'c0', 'c0']]);
-      { const f = asanaFake(), r = await go(NJ({ town: 'Wall' }), tabs(), f); check('R11: a missing town folder stops before any task', [out(r), NONE(f)], [['failed', 'There\'s no Wall folder under Resale yet. Make the town folder first.'], 0]); }
+      { const f = asanaFake(), r = await go(NJ({ town: 'Breille' }), tabs(), f, null, drive([NJR + '/Red Bank'])); check('R11: a town whose folder can\'t be made stops before any task', [out(r)[0], /isn't on the list of New Jersey towns/.test(r.req.message), NONE(f), elm(r.root)], ['failed', true, 0, []]);
+        const f2 = asanaFake(), r2 = await go(NJ({ town: 'Brielle' }), tabs(), f2, null, drive([NJR + '/Red Bank'])); check('R11: starting a listing in a new town makes the town\'s folder, then the one task', [r2.req.status, r2.req.result && r2.req.result.path, NONE(f2)], ['done', NJR + '/Brielle/12 Elm St', 1]); }
       for (const q of [NJ({ town: null }), NJ({ town: ' ', type: 'rental' }), FL({ town: null })]) {
         const f = asanaFake(), r = await go(q, tabs(), f, null, drive([NJR + '/Red Bank'])); check('R11: no town is refused: ' + q.market + ' ' + (q.type || 'sale'), [out(r), NONE(f), elm(r.root)], [['failed', 'The town is missing. Reload the page and fill it in.'], 0, []]);
       }

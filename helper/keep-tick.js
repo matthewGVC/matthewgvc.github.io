@@ -1,7 +1,8 @@
 /* A step ticked done (or opened again) from a page goes on our kept copy at once, so New Dev, the Overview and the step's own line don't show it as
-   open until the next read. On a paused or finished development nothing else would: its project isn't read (asana-sync.js). Nothing here may fail the
+   open until the next read. On a paused or finished development nothing else may: its project isn't read, unless the settings or a portfolio name it. Nothing here may fail the
    tick, so a save that doesn't go through is tried four times, then logged.
-     keepTick(db, w, at, log) → true when our copy was changed. w: the asana_writes row; at: when Asana says it was ticked, or null when it was so already */
+     keepTick(db, w, at, log) → true when our copy was changed. w: the asana_writes row; at: when Asana says it was ticked here; null for an Undo, one that
+     was so already, and one whose moment isn't known */
 'use strict';
 const OV = require('./dev-overview.js'), TRIES = 4;
 

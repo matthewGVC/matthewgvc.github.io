@@ -1378,7 +1378,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('step: ticked by hand just before, or while Asana was busy: theirs stays, and it is not ours to take back', [await at(2, 0), await at(3, 1)], [['done', 0, null, 'james'], ['done', 1, null, 'james']]); }
 
     let drops = 3;
-    // our own copy follows at once, on a paused or finished development too: its project isn't read, so nothing else would put it right (P2-1)
+    // our own copy follows at once, on a paused or finished development too: its project is seldom read, so nothing else may put it right (P2-1)
     {
       const slab = o => Object.assign({ gid: '55', parentGid: null, name: 'Pour the slab', completed: false, completedAt: null, dueOn: '2026-12-20' }, o), frame = { gid: '57', parentGid: null, name: 'Framing', completed: false, completedAt: null, dueOn: '2027-01-10' };
       const dev = (o, s) => ({ status: 'dormant', version: 7, schedule: { tasks: [slab(s), frame], more: 1 }, overview: Object.assign({ units: 3 }, o) }), of = x => x.kept.map(([p, v]) => [p.schedule.tasks.map(t => [t.gid, t.completed, t.completedAt]), p.schedule.more, p.overview.units, p.overview.open.map(s => s.label), p.overview.steps, p.overview.lastDone, v]);
@@ -1391,7 +1391,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       r = await go({ dev: dev(), keep: n => { if (drops-- > 0) throw new Error('cut off'); } }); check('our copy: three saves cut off, the fourth goes', [said(r), r.kept.length], [['done', null, 1], 1]);
       const clash = () => Object.assign(new Error('changed'), { name: 'ConflictError' });
       r = await go({ dev: dev(), keep: (() => { let n = 0; return () => { if (!n++) throw clash(); }; })() }); check('our copy: someone saved at the same moment: read again and put on theirs', [said(r), r.kept.length], [['done', null, 1], 1]);
-      for (const [what, keep] of [['twice over', () => { throw clash(); }], ['the database down', () => { throw new Error('down'); }]]) { r = await go({ dev: dev(), keep }); check('our copy: not kept (' + what + '): the tick is done all the same', [said(r), r.kept.length], [['done', null, 1], 0]); }
+      for (const [what, keep] of [['every time', () => { throw clash(); }], ['the database down', () => { throw new Error('down'); }]]) { r = await go({ dev: dev(), keep }); check('our copy: not kept (' + what + '): the tick is done all the same', [said(r), r.kept.length], [['done', null, 1], 0]); }
       for (const [what, put] of [['refused', ({ res }) => res(null, 403)], ['lost', ({ res }) => res(null, 500)]]) { r = await go({ dev: dev(), put }); check('our copy: a tick ' + what + ' changes nothing here', [r.row.status, r.kept.length], ['failed', 0]); }
       r = await go({ prop: {} }); check('our copy: a listing\'s folder step touches no development', r.kept.length, 0);
     }

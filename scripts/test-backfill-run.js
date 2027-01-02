@@ -503,11 +503,13 @@ const dbOfDeals = deals => fakeDb({ properties: deals.map(d => clone(d.prop)) })
   {
     // one run tells 50 people at most, counted and taken before its first change (notices.js)
     const fol = { 1: 30, 2: 20, 3: 51 }, took = [], deps = n => ({ call: async (m, p) => { const g = /(\d+)\?/.exec(p)[1]; if (g === '4') throw new Error('away'); const l = Array.from({ length: fol[g] }, () => ({ gid: 'x' })); return /^\/projects/.test(p) ? { members: l } : { followers: l }; },
-      db: { rpc: async (f, a) => { took.push(a.p_n); return { ok: !n, stopped: !!n }; } } });
+      db: { rpc: async (f, a) => { took.push(a.p_n); if (n === 'away') throw new Error('away'); return { ok: !n, stopped: !!n }; } } });
     const t = (ops, n) => CLI.takeFor(deps(n), ops, 'the backfill').then(() => null, e => e.message);
     check('50 goes, counted once; a project\'s members count too', [await t([{ gid: '1' }, { projectGid: '2' }]), took], [null, [50]]);
     check('two changes to one task count twice: too many, in words, and nothing is asked', [/tell 60 people at once, and the limit is 50.*--rows/.test(await t([{ gid: '1' }, { gid: '1' }])), took.length], [true, 1]);
     check('followers that can\'t be read, or the stop: nothing is changed', [/could not be read. Nothing was changed/.test(await t([{ gid: '4' }])), /Matt starts them again/.test(await t([{ gid: '2' }], true))], [true, true]);
+    require('../helper/notices.js').state.held = false;
+    { const e = await t([{ gid: '2' }], 'away'); check('the count can\'t be reached: it says so, and never that Matt stopped it', [/could not be looked up, so nothing was changed/.test(e), /stopped|Matt/.test(e)], [true, false]); }
   }
   {
     // an undone row is planned again

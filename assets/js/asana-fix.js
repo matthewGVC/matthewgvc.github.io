@@ -62,7 +62,7 @@
 
   var FIELD = 'fix', ASANA_FIELD = 'Dates and links', KIND = 'fix-write';
   var MIN = 60000, FRESH_MS = 15 * MIN, WAIT_MS = 10 * MIN, DAY_MS = 24 * 60 * MIN;
-  var LINK = 'https://www.elliman.com/';
+  var LINK = 'https://www.elliman.com/', LINK_MAX = 500;   // the longest real one is under 200
   /* past: today or earlier; clear: may be cleared (a deal can fall through; the quiet five are plans); sale: never on a rental;
      quiet: pitch, est. listing and the board, which the form offers no "An earlier task had" for. The order is the form's.
      listedOn (0086) is never cleared, may be a day ahead, and is loud: the form asks before it is saved (listedAsk) */
@@ -215,6 +215,7 @@
       if (k === 'zip') { if (typeof v !== 'string' || !/^\d{5}$/.test(v)) return 'A zip is five digits.'; continue; }
       if (k === 'listingUrl') {
         if (typeof v !== 'string' || v.indexOf(LINK) !== 0 || /\s/.test(v)) return 'That isn\'t a link to a page on Elliman\'s site.';
+        if (v.length > LINK_MAX) return 'That link is too long to be a page on Elliman\'s site.';
         if (now.listingUrl) return 'Asana already has an Elliman link.';
         continue;
       }

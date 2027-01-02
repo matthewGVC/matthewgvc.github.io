@@ -77,6 +77,7 @@ check('the five quiet dates may be any day, ahead or back, on a sale or a rental
   check('one press may hold every date, and no more than that', [say(many), !!say(Object.assign({ zip: '10021' }, many)), Object.keys(many).length], ['', true, 12]); }
 check('nothing at all, or a key we do not know, is refused', [!!say({}), !!say({ listingOn: TODAY })], [true, true]);
 check('a zip is five digits', ['10021', '1002', '10021-1234', null].map(z => !say({ zip: z })), [true, false, false, false]);
+check('a link longer than any page on Elliman\'s site is refused', [say({ listingUrl: 'https://www.elliman.com/' + 'a'.repeat(476) }), /too long/.test(say({ listingUrl: 'https://www.elliman.com/' + 'a'.repeat(477) }))], ['', true]);
 check('the Elliman link must be Elliman\'s, and only fills a blank', [say({ listingUrl: 'https://www.elliman.com/a/b' }), !!say({ listingUrl: 'https://elliman.example/a' }), !!say({ listingUrl: null }),
   !!say({ listingUrl: 'https://www.elliman.com/a/b' }, row({ [F.listingUrl]: 'https://www.elliman.com/old' }))], ['', true, true, true]);
 

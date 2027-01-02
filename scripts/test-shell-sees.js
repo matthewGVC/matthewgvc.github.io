@@ -83,7 +83,7 @@ async function open(browser, o) {
   const ctx = o.ctx || await browser.newContext({ viewport: o.viewport || { width: 1400, height: 900 } });
   const page = await ctx.newPage();
   const log = { errors: [], reads: [], writes: [], urls: [] };
-  page.on('request', r => { if (/\/rest\/v1\//.test(r.url())) { const u = new URL(r.url()); if (r.method() === 'GET') log.urls.push(decodeURIComponent(u.pathname.split('/').pop() + u.search)); (r.method() === 'GET' ? log.reads : log.writes).push(r.method() + ' ' + u.pathname.split('/').pop() + (r.method() === 'GET' ? '' : ' ' + (r.postData() || ''))); } });
+  page.on('request', r => { if (/\/rest\/v1\//.test(r.url())) { const u = new URL(r.url()); if (r.method() === 'GET') log.urls.push(decodeURIComponent(u.pathname.split('/').pop().replace(/_seen$/, '') + u.search)); (r.method() === 'GET' ? log.reads : log.writes).push(r.method() + ' ' + u.pathname.split('/').pop().replace(/_seen$/, '') + (r.method() === 'GET' ? '' : ' ' + (r.postData() || ''))); } });
   if (o.viewas) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), o.viewas);
   if (o.realTour) await page.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }));
   page.on('pageerror', e => log.errors.push(e.message));
@@ -100,7 +100,7 @@ async function open(browser, o) {
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u-' + ((w && w.name) || 'none'), email: (((w && w.name) || 'nobody').split(' ')[0].toLowerCase()) + '@example.com' }) });
   });
   await page.route('**/rest/v1/**', async r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, '');
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (table === 'members') {
       if (o.hold) await o.hold;

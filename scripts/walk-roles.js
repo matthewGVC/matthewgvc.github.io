@@ -115,7 +115,7 @@ async function open(browser, who, size, urlPath, log) {
   if (process.env.OPEN) await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));
   await page.route('**/rest/v1/**', r => {
     const u = new URL(r.request().url()), m = r.request().method();
-    const parts = u.pathname.split('/'), name = parts.pop(), isRpc = parts.pop() === 'rpc';
+    const parts = u.pathname.split('/'), name = parts.pop().replace(/_seen$/, ''), isRpc = parts.pop() === 'rpc';
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (isRpc) {
       if (name === 'my_roster_id') return json(200, null);

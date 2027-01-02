@@ -84,7 +84,7 @@ async function open(browser, opts) {
   let release;
   const gate = new Promise(r => { release = r; });
   await page.route('**/rest/v1/**', async r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, '');
     reads.push(table + u.search);
     const body = x => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
     if (table === 'members') return body([opts.member || { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]);

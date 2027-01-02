@@ -236,6 +236,7 @@ seen it, read it before you change or explain that feature, and keep it current 
 - `deals-and-cheat-sheet.md`: the Cheat Sheet, sellers, deal records, the track record and its map
 - `weekly-emails.md`: the team's Sunday emails, built and switched off
 - `team-website.md`: the listings on the team's public website, updated each day at 9:30 AM New York time
+- `asks-and-showsheets.md`: asking a person for a piece, a showsheet made by an ops manager, and what goes to Archive when a piece is made
 - `fifty-stop.md`: never more than 50 emails or Asana notices at once, and what every new write to Asana or email must say first
 - `shoot-and-video.md`: the day of a listing's shoot, where its footage is, and who OK'd its video
 - `showsheet.md`: the Showsheet Generator, the most asked-for change

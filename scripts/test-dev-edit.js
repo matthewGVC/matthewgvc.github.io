@@ -32,7 +32,7 @@ async function open(browser, path, T, o) {
   await page.route(u => !u.href.startsWith(BASE), r => r.abort());
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u1","email":"x@example.com"}' }));
   await page.route('**/rest/v1/**', r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), say = (x, s) => r.fulfill({ status: s || 200, contentType: 'application/json', body: JSON.stringify(x) });
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), say = (x, s) => r.fulfill({ status: s || 200, contentType: 'application/json', body: JSON.stringify(x) });
     if (table === 'members') return say([o.member || OWNER]);
     if (table === 'dev_asks' && o.noTable) return say({ message: 'relation "public.dev_asks" does not exist' }, 404);
     if (table === 'ask_dev') {

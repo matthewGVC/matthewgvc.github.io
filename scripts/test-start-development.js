@@ -53,7 +53,7 @@ async function open(browser, o) {
   if (o.viewas) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), o.viewas);
   const json = (r, status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   await page.route('**/rest/v1/**', r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), post = r.request().method() === 'POST', q = decodeURIComponent(u.search);
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), post = r.request().method() === 'POST', q = decodeURIComponent(u.search);
     if (!post) t.reads.push(table + q);
     if (table === 'members') return json(r, 200, [o.who || JAMES]);
     if (table === 'sync_state' && /start-dev-notices/.test(q)) return o.slow ? setTimeout(() => json(r, 200, [NOTICES()]), o.slow) : json(r, 200, o.notices === undefined ? [NOTICES()] : o.notices);

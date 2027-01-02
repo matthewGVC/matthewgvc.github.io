@@ -62,7 +62,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
     const T = { properties: opts.props || PROPS, places: [{ id: 'pl-1', buildings: Object.assign({}, building, { facts: bFacts }) }], deal_sellers: opts.noSeller ? [] : [Object.assign({ property_id: '1-example-tower-4a' }, opts.seller || SELLER)], buildings: opts.buildings || [] };
     const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     await page.route('**/rest/v1/**', r => {
-      const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+      const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, '');
       if (table === 'members') return r.fulfill(json(opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]));
       if (r.request().method() !== 'GET') return r.fulfill(json([]));
       if (table === 'places' && opts.failPlaces) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'unavailable' }) });

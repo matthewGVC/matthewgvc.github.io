@@ -210,7 +210,9 @@ if (require.main === module) {
   catch (e) { console.log('Folder requests failed to start: ' + e.message); }
   // 0054: the developments asked for on Start a development, or Make its Asana project (dev-make.js)
   // 0073: what a person changed about a development in Asana from its page or the pipeline (dev-asks.js), once this copy has the port too
+  // 0098: the asks that are tasks in Creative Requests too (ask-tasks.js)
   startWhenBound(cfg, c => {
+    try { require('./ask-tasks.js').startAskTasks(c, { look }); } catch (e) { console.log('Requests in Asana failed to start: ' + e.message); }
     try { require('./dev-asks.js').startDevAsks(c, { look }); } catch (e) { console.log('Development changes failed to start: ' + e.message); }
     return require('./dev-make.js').startDevMaker(c, { look });
   }, m => console.log(m));

@@ -113,6 +113,21 @@
     return end ? (/^b/i.test(end[1]) ? 'brochure' : 'showsheet') : null;
   }
 
+  /* files a person marked as one version (a PDF and its design file, a front and a back: output.files of an added piece, 0096)
+     count as one. together: [[name, …], …] */
+  function oneVersion(list, together) {
+    var seen = {};
+    return list.filter(function (f) {
+      for (var i = 0; i < (together || []).length; i++) if (together[i].indexOf(f.name) !== -1) { if (seen[i]) return false; seen[i] = true; }
+      return true;
+    });
+  }
+  /* those lists, from a listing's piece records */
+  function togetherOf(docs) {
+    return (docs || []).map(function (d) { var o = (d && d.output) || {}; return o.via === 'added' && Array.isArray(o.files) ? o.files.map(function (f) { return f && f.name; }).filter(Boolean) : []; })
+      .filter(function (x) { return x.length > 1; });
+  }
+
   function health(tree, opts) {
     opts = opts || {};
     var out = {
@@ -222,7 +237,7 @@
         (byDir[d] = byDir[d] || []).push(f);
       });
       Object.keys(byDir).forEach(function (d) {
-        var list = byDir[d];
+        var list = oneVersion(byDir[d], opts.together);
         if (list.length < 2) return;
         var days = list.map(function (f) { return ms(f.modified); }).filter(Boolean).sort(function (a, b) { return a - b; })
           .map(fmt).filter(function (v, i, a) { return a.indexOf(v) === i; });
@@ -240,5 +255,5 @@
     return out;
   }
 
-  return { health: health, KEYS: KEYS, LABEL: LABEL, FOLDER: FOLDER, topPieceKey: topPieceKey };
+  return { health: health, oneVersion: oneVersion, togetherOf: togetherOf, KEYS: KEYS, LABEL: LABEL, FOLDER: FOLDER, topPieceKey: topPieceKey };
 });

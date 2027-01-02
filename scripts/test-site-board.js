@@ -120,7 +120,7 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
     page.on('pageerror', e => errs.push(String(e)));
     await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
     await page.route('**/rest/v1/**', r => {
-      const table = new URL(r.request().url()).pathname.split('/').pop();
+      const table = new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '');
       const body = x => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
       asked.push(table);
       if (opts.nobody && table !== 'site_board') return body(table === 'claim_member' ? null : []);

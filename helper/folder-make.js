@@ -88,6 +88,7 @@ const UNLINKED = { 'same address': 'The task is made, but another listing in the
 
 // a fresh folder's stops (D166); fresh-folder.js has the ones about the folder itself
 const NOT_PREP = 'Only a listing in Prep gets a fresh folder. Nothing was made.';
+const FILES_OPEN = 'Files are being sorted into this listing\'s folder. Nothing was changed. Try again in a few minutes.';   // file_marks (0096)
 const PIECE_OPEN = 'A piece is being made for this listing. Nothing was changed. Try again when it is done.';
 const UNFINISHED = 'The fresh folder is made and the listing is on it, but the last step did not finish. Ask Matt.';
 const RELINKED = 'The listing\'s folder was changed while this was being made, so it was left alone. Try again.';
@@ -514,8 +515,11 @@ function createMaker(o) {
     }
     const no = await notFresh(row);
     if (no) throw fail(no);
-    const pieceOpen = async () => (await db.select('piece_requests', { property_id: row.id }, 'id,status')).some(p => p.status === 'waiting' || p.status === 'working');
-    if (await pieceOpen()) throw fail(PIECE_OPEN);
+    const going = rows => (rows || []).some(p => p.status === 'waiting' || p.status === 'working');
+    const marksOf = () => db.select('file_marks', { property_id: row.id }, 'id,status').catch(e => { if (e.status === 404) return []; throw e; });   // the table comes with 0096
+    const inUse = async () => going(await db.select('piece_requests', { property_id: row.id }, 'id,status')) ? PIECE_OPEN : going(await marksOf()) ? FILES_OPEN : null;
+    const use = await inUse();
+    if (use) throw fail(use);
     const w = CK.wantOf(row, null, []);
     if (!w) throw fail('The listing\'s name can\'t be read, so its folder can\'t be told.');
     if (w.type === 'build' || w.type === 'newdev') throw fail(DEV_MSG);
@@ -542,7 +546,8 @@ function createMaker(o) {
         if (left) throw fail(left);
         result.picks = r.photo_hero || (r.photo_order || []).length ? { hero: r.photo_hero || null, order: r.photo_order || [] } : null;
         await setStatus(req, { result: Object.assign({}, result) });
-        if (await pieceOpen()) throw fail(PIECE_OPEN);
+        const late = await inUse();
+        if (late) throw fail(late);
         return true;
       },
       // last night's scan and the photo picks are the old folder's

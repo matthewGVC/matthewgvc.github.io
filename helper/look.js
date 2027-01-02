@@ -4,7 +4,7 @@
    nearly all empty, and the wrapping on each one counts towards the plan's monthly traffic.
 
      const look = createLook({ db, every?, log? })
-     look.add(fn)       fn(r) at each look. r: { pieces, folders, devs, writes, named }, each true or false; or null when the
+     look.add(fn)       fn(r) at each look. r: { pieces, folders, devs, writes, named }, each true or false, and marks and asks once their tables are there; or null when the
                         database gave no such answer (0064 not there, or away), and then a worker looks for itself, as before
      look.none(key)     true only when the last look is fresh and said there is none of it
      look.start(), look.stop()

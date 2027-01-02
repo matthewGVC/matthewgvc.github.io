@@ -35,10 +35,9 @@ const STUBS = `
   const db = new PGlite(), id = {};
   await db.exec(STUBS);
   for (const k of ['matthew', 'helper', 'team', 'stranger']) id[k] = (await db.query('insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id', [k + '@gvcrealestateteam.com'])).rows[0].id;
-  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && !/_development_steps_seen\.sql$/.test(f)).sort(),   // its rules are test-dev-seen-db.js's: here the rules before and after this file are compared
-    NUM = files.find(f => f.endsWith('_showings_for_suggested.sql')).slice(0, 4);
-  let polBefore = null;
-  for (const f of files) { if (f.endsWith('_showings_for_suggested.sql')) polBefore = (await db.query(`select tablename, policyname, cmd, qual, with_check from pg_policies order by 1, 2`)).rows; await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8')); }
+  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort(), NUM = files.find(f => f.endsWith('_showings_for_suggested.sql')).slice(0, 4);
+  let polBefore = null, polAfter = null;   // taken either side of it alone: a later one may add rules of its own
+  for (const f of files) { if (f.endsWith('_showings_for_suggested.sql')) polBefore = (await db.query(`select tablename, policyname, cmd, qual, with_check from pg_policies order by 1, 2`)).rows; await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8')); if (f.endsWith('_showings_for_suggested.sql')) polAfter = (await db.query(`select tablename, policyname, cmd, qual, with_check from pg_policies order by 1, 2`)).rows; }
   /* run as someone, and keep what it did */
   const as = async (who, sql, args) => {
     await db.exec('begin');
@@ -130,7 +129,7 @@ const STUBS = `
   await db.exec(undo); await db.exec(undo); const off = await defs(), sawOff = await sees(), noMore = [await add('sug80', p), await fb('sug80', 'cal80'), ok(await add('con80', both)), await fb('con80', 'cal80b')];
   await db.exec(file('migrations', '_showings.sql')); const was = await defs(); await db.exec(SQL);
   check('the undo, twice, puts both functions back exactly as they were; then it goes on again', [off.map(r => r[0]), off, noMore, await defs()], [['add_feedback', 'add_showing'], was, [NOT, NOTF, true, 'CO'], on]);
-  check('what the agent can read is the same with it and without it, and no read rule is any different from before it ran', [saw === sawOff, JSON.stringify(polOn) === JSON.stringify(polBefore)], [true, true]);
+  check('what the agent can read is the same with it and without it, and no read rule is any different from before it ran', [saw === sawOff, JSON.stringify(polAfter) === JSON.stringify(polBefore) && JSON.stringify(await policies()) === JSON.stringify(polOn)], [true, true]);
 
   console.log(pass + ' passed, ' + failures.length + ' failed');
   failures.forEach(f => console.log('  FAIL ' + f));

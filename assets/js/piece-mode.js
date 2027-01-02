@@ -221,7 +221,7 @@
   function madeHere() { return ST.counts(M.doc, M.row) ? M.doc.output : null; }
   function fileLinks() {
     var out = madeHere();
-    if (!out || out.via !== 'helper' || !/^https:\/\/drive\.google\.com\//.test(String(out.url || ''))) return '';
+    if (!out || (out.via !== 'helper' && out.via !== 'added') || !/^https:\/\/drive\.google\.com\//.test(String(out.url || ''))) return '';
     return ' · <a data-open href="' + esc(out.url) + '" target="_blank" rel="noopener">Open</a>' +
       ' · <button type="button" class="linkbtn" data-copy>Copy Drive link</button>';
   }
@@ -231,6 +231,7 @@
     if (s.state === 'none') return 'Not made yet';
     if (s.state === 'untracked') return ST.UNSURE;
     var when = (out && out.madeAt) || M.doc.built_at;
+    if (s.state === 'added') return 'Added ' + day(when) + (out.by ? ' by ' + out.by : '') + ', not made here';
     var made = (new Date(when).toDateString() === new Date().toDateString() ? 'Made today' : 'Made ' + day(when)) +
       (out && out.paper ? ' · ' + String(out.paper).toUpperCase() : '') + (out && out.via === 'print' ? ' · printed by hand, file not tracked' : '');
     return s.state === 'stale' ? 'Stale: ' + ST.words(s.changes) + ' · ' + made : made;
@@ -425,7 +426,8 @@
     return Object.assign({}, row, { core: Object.assign({}, c, { address: G.out(c.address, GVC_MARKETS.orDefault(row.market)) }) });
   }
   function lay() {
-    var saved = M.doc && M.doc.state && typeof M.doc.state === 'object' ? JSON.parse(JSON.stringify(M.doc.state)) : null;
+    // a record made for a file somebody added (0096) holds no wording: a fresh start, not saved work that is empty
+    var saved = M.doc && M.doc.state && typeof M.doc.state === 'object' && Object.keys(M.doc.state).length ? JSON.parse(JSON.stringify(M.doc.state)) : null;
     var lists = saved && saved.listsFrom && typeof saved.listsFrom === 'object' ? saved.listsFrom : null;
     if (saved) delete saved.listsFrom;
     var names = RU.FIELDS(M.row, A.state()).filter(function (n) { return /features$/i.test(n); });

@@ -24,18 +24,23 @@ function childDir(parent, rx) {
   return hit ? path.join(parent, hit) : null;
 }
 
-function pieceDir(jobAbs, spec) {
+/* the piece's folder when there is one, never made: helper/file-marks.js, and pieceDir below */
+function findPieceDir(jobAbs, spec) {
   const marketing = childDir(jobAbs, /^marketing$/i);
   // a Marketing junction or link must not carry a new folder outside the job
   const real = p => fs.realpathSync(p).toLowerCase();
   if (marketing && real(marketing).indexOf(real(jobAbs) + path.sep) !== 0) {
     throw Object.assign(new Error('The job\'s ' + spec.words + ' folder points outside the job folder.'), { status: 403 });
   }
-  const found = childDir(jobAbs, spec.folder) || (marketing && childDir(marketing, spec.folder));
+  return childDir(jobAbs, spec.folder) || (marketing && childDir(marketing, spec.folder)) || null;
+}
+
+function pieceDir(jobAbs, spec) {
+  const found = findPieceDir(jobAbs, spec);
   if (found) return { dir: found, made: false };
   const dir = path.join(jobAbs, spec.make);
   fs.mkdirSync(dir, { recursive: true });
   return { dir, made: true };
 }
 
-module.exports = { pieceDir };
+module.exports = { pieceDir, findPieceDir };

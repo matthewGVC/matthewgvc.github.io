@@ -34,7 +34,8 @@ const page = (role, o) => {
   const LR = () => ({ id: '1', slug: 'le-reve', label: 'Le Reve', name: 'Le Reve', job_name: 'Le Reve - B', drive_folder: 'GVC - Florida/New Development/3 - Le Reve', schedule: { tasks: [{ name: 'Le Reve' }] } });
   const gets = async (at, rows, o) => page('owner', { rows }).P.call('/rest/v1/' + at, o);
   { const r = (await gets('dev_projects?select=*', [LR()]))[0]; check('a development: its name only', [r.label, r.name, r.slug, r.drive_folder, r.schedule.tasks[0].name], ['Le Rêve', 'Le Reve', 'le-reve', 'GVC - Florida/New Development/3 - Le Reve', 'Le Reve']); }
-  check('a pipeline line, a request, a place leads come from', [(await gets('dev_pipeline?select=name', [LR()]))[0].name, (await gets('piece_asks?select=*', [LR()]))[0].job_name, (await gets('lead_doors?select=*', [{ label: 'Le Reve website' }]))[0].label], ['Le Rêve', 'Le Rêve - B', 'Le Rêve website']);
+  check('a pipeline line, a request', [(await gets('dev_pipeline?select=name', [LR()]))[0].name, (await gets('piece_asks?select=*', [LR()]))[0].job_name], ['Le Rêve', 'Le Rêve - B']);
+  check('what a form edits and saves back comes as stored: a place leads come from, and a pipeline line asked for that way', [(await gets('lead_doors?select=*', [{ label: 'Le Reve website' }]))[0].label, (await gets('dev_pipeline?select=name', [LR()], { asStored: true }))[0].name], ['Le Reve website', 'Le Reve']);
   const P1 = { method: 'POST', body: '{}' };
   check('an office screen, and TJ\'s page', [(await gets('rpc/tv_board', { devs: [LR()] }, P1)).devs[0].label, (await gets('rpc/site_board', { read_at: null, developments: [LR()] }, P1)).developments[0].label], ['Le Rêve', 'Le Rêve']);
   check('any other table is given as it is', [(await gets('changes?select=*', [LR()]))[0].label, (await gets('properties?select=*', [LR()]))[0].label], ['Le Reve', 'Le Reve']);

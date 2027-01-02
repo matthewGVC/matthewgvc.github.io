@@ -98,6 +98,7 @@
     if (!Array.isArray(rows) || !rows.length) return null;
     return rows.map(function (r) {
       var p = placeOf(r);
+      p.label = String(r.label == null ? '' : r.label);   // as stored: the form edits it and saves it back
       p.sources = Array.isArray(r.fub_sources) ? r.fub_sources.slice() : [];
       p.tags = Array.isArray(r.fub_tags) ? r.fub_tags.slice() : [];
       p.sort = r.sort == null ? 0 : +r.sort;

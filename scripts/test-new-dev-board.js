@@ -376,6 +376,14 @@ const rowOf = (page, slug) => page.evaluate(s => {
       await r.ctx.close();
     }
 
+    {
+      const full = { id: 'd8', slug: 'rents', label: 'Rent Test', market: 'NJ', status: 'active', version: 1, folder_state: 'linked', facts: { kind: 'multi', units: 49 }, milestones: {}, overview: { units: { total: 49, typed: true, seen: 0, listed: 0, contract: 0, sold: 0, offElliman: 49, left: 49, rental: { rent: 0 } } }, match: { list: [], dismissed: {} } };
+      const r = await open(browser, { houses: [], devs: [full], pipeline: [] });
+      await r.page.waitForFunction(() => window.__ndOut);
+      check('a rental building with every home rented: its homes, never that its units aren\'t set', await r.page.evaluate(() => { const t = document.getElementById('ndHead').textContent; return [/49 homes at Rent Test/.test(t), /not set/.test(t)]; }), [true, false]);
+      await r.ctx.close();
+    }
+
     /* ---------- a development with no town or number of homes of its own takes its pipeline line's; houses not listed yet are not units left ---------- */
     {
       const D = JSON.parse(JSON.stringify(DEVS.filter(d => d.id === 'd3' || d.id === 'd6')));

@@ -321,7 +321,7 @@
       var n = withU.length - soon, left = withU.reduce(function (t, j) { return t + (j.unitsWord === NOT_YET ? 0 : +j.units.left || 0); }, 0), parts = [];
       if (n) parts.push(left + ' unit' + (left === 1 ? '' : 's') + ' left across ' + n + ' development' + (n === 1 ? '' : 's'));
       if (soon) parts.push(soon + ' house' + (soon === 1 ? '' : 's') + ' not listed yet');
-      act.forEach(function (j) { if (j.unitsWord && +j.units.total > 0 && j.units.rental && +j.units.rental.rent > 0) parts.push(esc(j.units.rental.rent + ' for rent at ' + j.name)); });   // a rental building has no units left, only homes for rent
+      act.forEach(function (j) { if (j.unitsWord && +j.units.total > 0 && j.units.rental) parts.push(esc((+j.units.rental.rent > 0 ? j.units.rental.rent + ' for rent' : j.unitsWord) + ' at ' + j.name)); });   // a rental building has no units left, only homes for rent
       act.forEach(function (j) { if (j.unitsWord && !(+j.units.total > 0)) parts.push(esc(j.unitsWord + ' at ' + j.name)); });   // how many it has in all isn't known, so it is never in "units left"
       return parts.join(', ');
     }

@@ -28,6 +28,7 @@ const ALLOWED = [
   'supabase/migrations/0090_chosen_agent_clash.sql',   // two people choosing one deal's agent: the second is told
   'supabase/migrations/0091_buyer_tasks.sql',        // whose market an answer is in: the same people, and no deal table is read
   'supabase/migrations/0088_prices.sql',             // who may read a contract price asked for: the same people, and no deal table is read
+  'supabase/migrations/0107_small_rules.sql',        // the same function as 0088's with the same people, and no deal table is read
   'assets/js/client-deals-card.js',                  // an agent's own, on their Overview: the one reader there
   'supabase/migrations/0069_mark_taken_off.sql',   // a mark taken off is remembered
   'supabase/migrations/0066_whole_deal_records.sql',   // the mark kept on a record set aside, and the import's one write

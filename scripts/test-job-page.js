@@ -5685,6 +5685,13 @@ function part(n) {
     await x.ctx.close();
   }
 
+  for (const side of ['buy', 'list']) {
+    x = await go(); q = x.page; x.T.properties[0].side = side;
+    await q.evaluate(() => GVC_JP.reload()); await settle(q);
+    check('the top says it is our own purchase, and only then: ' + side, (await q.$$eval('.sub span', e => e.map(s => s.textContent))).filter(t => t === 'Our own purchase').length, side === 'buy' ? 1 : 0);
+    await x.ctx.close();
+  }
+
   // what stops it, each in words
   x = await go(); q = x.page;
   const said = async P => { await x.set(P); await x.pick(''); await x.pick('showsheet'); return [await text(q, '[data-af-piece] .fmk-state'), !!(await q.$('[data-af-go]'))]; };

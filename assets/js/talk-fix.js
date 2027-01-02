@@ -58,12 +58,15 @@
     var a = (row && row.asana) || {}, at = step || a, key = step ? 'whoGid' : 'assigneeGid';
     if (!own(at, key)) return { known: false, gid: null, name: null };   // not read from Asana since this began
     var out = { known: true, gid: id(at[key]), name: (step ? at.who : at.assignee) || null };
+    // one refused because somebody else had it says who (the app's `seen`): that is who has it until the next read
+    var landed = function (x) { return x.status === 'done' || (x.status === 'failed' && !!x.seen && typeof x.seen === 'object' && own(x.seen, 'v')); };
+    var then = function (x) { return id(x.status === 'done' ? x.value.to : x.seen.v); };
     // every change that landed in the last ten minutes, oldest first, each only when it starts from who has it by then: one read back already, or changed by somebody since, adds nothing
-    var w = mine(rows, step ? step.gid : row.asana_gid).filter(function (x) { return x.status === 'done' && age(x.done_at || x.asked_at, now) < WAIT_MS; }).reverse()
-      .reduce(function (last, x) { return id(x.value.from) === (last ? id(last.value.to) : out.gid) ? x : last; }, null);
-    if (!w || id(w.value.to) === out.gid) return out;
-    var p = id(w.value.to) === null ? null : pick(list, w.value.to);
-    return { known: true, gid: id(w.value.to), name: p ? p.label : null };
+    var w = mine(rows, step ? step.gid : row.asana_gid).filter(function (x) { return landed(x) && age(x.done_at || x.asked_at, now) < WAIT_MS; }).reverse()
+      .reduce(function (last, x) { return id(x.value.from) === (last ? then(last) : out.gid) ? x : last; }, null);
+    if (!w || then(w) === out.gid) return out;
+    var p = then(w) === null ? null : pick(list, then(w));
+    return { known: true, gid: then(w), name: p ? p.label : null };
   }
 
   /* only accounts the app has seen lately, by the newest it has seen: a PC that was off for a week empties nothing */

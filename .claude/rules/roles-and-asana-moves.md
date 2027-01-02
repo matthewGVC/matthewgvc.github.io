@@ -79,7 +79,7 @@ An ops manager edits facts and agents only on listings in their own markets (`GV
 Who sees what is `assets/js/who-sees.js` (`GVC_SEES`): every page asks it, never a role test of its own; each workspace page
 has a `data-page` key the shell gates on. Every tool loads `supabase-config.js` then `tool-gate.js` first in its head
 (`check-tools.js` checks it). The shared password was switched off on 2026-12-14 (the read-only `shared` role remains, no one can sign in with it), and the office TV login reads only `tv_board`.
-A builder's site lead (role `site`, migration 0041, TJ for the New Jersey builds) is a stranger to every table in the database (`is_member()` is false for him) and reads only `site_board()`, a New Jersey development's schedule tasks with money-worded ones left out, and his own row through `my_member()`; his one page is `workspace/site/` (`assets/js/site-board.js`: a folding card for each build, the first open, which is one with something late whenever any has), and only an outside address may be invited with that role.
+A builder's site lead (role `site`, migration 0041, TJ for the New Jersey builds) is a stranger to every table in the database (`is_member()` is false for him) and reads only `site_board()`, a New Jersey development's schedule tasks with money-worded ones and the company set-up steps left out (0099, our call), and his own row through `my_member()`; his one page is `workspace/site/` (`assets/js/site-board.js`: a folding card for each build, the first open, which is one with something late whenever any has), and only an outside address may be invited with that role.
 
 **When the desktop app is quiet.** A switch row that says yes but hasn't been checked for 15 minutes means Matt's computer hasn't checked in, which is not the same as switched off. Switched off: the button isn't drawn, as before.
 Quiet: the stage and dates buttons stay, shut, with the reason beside them (`isAway` and `awaySays` in `assets/js/asana-fix.js`), and the Errors page says so once at the top and keeps Fix in Asana. The row's age is judged as of when the page
@@ -101,3 +101,15 @@ A move forward or back needs Asana's section to allow it as well as its Listing 
 **A price emptied in Asana goes here too** (`takeBack` in `assets/js/job-facts.js`, called in `helper/asana/apply.js`): at the next update, Elliman's price shows if it has one, else none. Only Asana's own price, and only where the same task held one before; other facts keep their last value.
 
 **A task marked [Duplicate] in Asana is never written to.** Every writer asks the task itself just before it sends, and refuses: stage moves (`writeStage`), dates and the other facts, the address, prices, assigning, comments, the Drive link, the folder step and a development's ticks (its dates, new steps and pipeline line, in `helper/dev-asks.js`, don't look yet, 2027-01-01). The database refuses a stage move too (0094, one trigger for `ask_stage`, `ask_forward` and `ask_house`), and a listing's page takes the control away and says why. A new writer needs the same look (`LINK.isDuplicate(task.name)`).
+
+### A development's land and company steps, in the database (0099)
+An agent ("team") and the shared sign-in can't read `dev_projects`. `GVC_PROPS.call` (`assets/js/property-library.js`, `devsFor`) sends their reads to the view
+`dev_projects_seen`: the same columns, with the steps for buying the land and setting up the company left out of the schedule, the short list, what comes next,
+the milestones and the history. A page asks for `/rest/v1/dev_projects?...` as before; a read that asks for a development inside another table
+(`select=*,dev_projects(slug)`) comes back without it for those two, so ask for it in a read of its own.
+- The rule is in two places, `withoutLand` in `assets/js/who-sees.js` and `land_steps()` in the database: change both together. `node scripts/test-dev-seen-db.js`
+  runs the same schedules through both, and fails while the view lacks a column the table has.
+- A rule or a function that looks a development up as the person asking finds none for an agent: use `dev_keys()` (ids only) or the view.
+- Running an older migration again (0005, 0041, 0058, 0073, 0082, or any with `save_job`) undoes part of it: run 0099 after it. Its undo goes before 0070's.
+- TJ's page (`site_board()`) leaves out the company set-up steps (LLC, bank account, checks) and what is under them, as well as the money words. Our call, not
+  Matt's (2027-01-01). A step that names the HUD stays there: the one that has the power and the meter taken out does.

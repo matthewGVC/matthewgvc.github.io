@@ -52,7 +52,7 @@ async function open(browser, o) {
   await page.route(u => !u.href.startsWith(BASE), r => r.abort());
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'x@example.com' }) }));
   await page.route('**/storage/v1/object/public/covers/**', r => { photos.push(r.request().url()); return o.noPhotos ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ status: 200, contentType: 'image/png', body: PNG }); });
-  await page.route('**/rest/v1/**', r => { const t = new URL(r.request().url()).pathname.split('/').pop();
+  await page.route('**/rest/v1/**', r => { const t = new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '');
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(t === 'members' ? [w] : t === 'claim_member' ? null : T[t] || []) }); });
   const go = p => page.goto(BASE + p, { waitUntil: 'networkidle' });
   await go(o.path || '/workspace/'); await page.waitForSelector('body.who-ready');

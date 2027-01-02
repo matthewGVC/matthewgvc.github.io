@@ -195,6 +195,7 @@
     });
     return out;
   }
+  /* the database keeps the same rule, for an agent reading it directly: land_steps() (0099). Change both together (scripts/test-dev-seen-db.js) */
   function withoutLand(tasks) {
     var by = {}, kids = {}, gone = {};
     (tasks || []).forEach(function (t) { by[t.gid] = t; if (t.parentGid) (kids[t.parentGid] = kids[t.parentGid] || []).push(t); });
@@ -207,7 +208,10 @@
     };
     (tasks || []).forEach(function (t) { if (land(t)) gone[t.gid] = true; });
     // a step whose every part is hidden goes with them: with none left it would read as work of its own
-    (tasks || []).forEach(function (t) { if (kids[t.gid] && kids[t.gid].every(function (k) { return gone[k.gid]; })) gone[t.gid] = true; });
+    for (var more = true; more;) {   // again while one goes: the step above it may have nothing left either
+      more = false;
+      (tasks || []).forEach(function (t) { if (!gone[t.gid] && kids[t.gid] && kids[t.gid].every(function (k) { return gone[k.gid]; })) more = gone[t.gid] = true; });
+    }
     return (tasks || []).filter(function (t) { return !gone[t.gid]; });
   }
 

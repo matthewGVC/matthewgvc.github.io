@@ -98,7 +98,7 @@ async function open(browser, o) {
   if (o.signedIn !== false) await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await page.addInitScript(() => { delete window.showDirectoryPicker; });
   await page.route('**/rest/v1/**', r => {
-    const table = new URL(r.request().url()).pathname.split('/').pop();
+    const table = new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '');
     reads.push(table);
     const body = table === 'members' ? [{ name: 'Matt Bloomfield', initials: 'MB', role: o.role || 'owner', market: 'NYC' }] : [];
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });

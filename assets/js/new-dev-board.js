@@ -42,7 +42,7 @@
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var NOT_YET = 'Not listed yet';
   var day = function (s) { return s ? String(s).slice(0, 10) : null; };
-  function fmt(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return isNaN(d) ? '' : global.GVC_WORDS.date(d, { year: d.getFullYear() !== new Date().getFullYear() }); }   // another year is said: a step due last March isn't this March's
+  function fmt(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return isNaN(d) ? '' : global.GVC_WORDS.date(d, { year: String(d.getFullYear()) !== global.GVC_MARKETS.nyDay().slice(0, 4) }); }   // another year is said: a step due last March isn't this March's
 
   /* the units in words: "4 of 8 left" for a building, the house's state for a one-house development, and "2 for sale, 1 sold" for a building whose number of units nobody has typed */
   function unitsWord(row, u) {

@@ -14,8 +14,8 @@ Google, and `scripts/test-calendar-google.js` fails on any write). `job.js` runs
 `node scripts/test-calendar-job.js` checks it.
 
 **The pages show showings and open houses, nothing else** (Matt, 2027-01-02, 05:45 UTC: "We just want showings, nothing else, work v. personal is the wrong question here"). The kinds are `GVC_CAL.SHOWN`
-(`calendar-page.js`), and the Calendar page and a listing's Showings card ask the database for those alone. Everything else the calendar holds (meetings, closings, inspections, previews, shoots) is stored as
-`other_work` and drawn on neither: `shoots.js` reads it for a listing's shoot dates. Nobody is ever asked whether an event is work or personal: one Claude isn't sure about is left out. The button above the list is only for a calendar
+(`calendar-page.js`), and the Calendar page and a listing's Showings card ask the database for those alone. Other work at one of our places (a closing, an inspection, a shoot) is stored as
+`other_work` and drawn on neither: `shoots.js` reads it for a listing's shoot dates. Other work anywhere else isn't stored, and costs no second question (`neverSeen` in `job.js`); rows from before stay until they leave the window or change in Google. Nobody is ever asked whether an event is work or personal: one Claude isn't sure about is left out. The button above the list is only for a calendar
 the desktop app doesn't know yet, which Matt reads or skips (`calendar-review.json`, `helper/calendar/review.js`, owner-only routes in `helper/routes.js`).
 
 Two readings (2026-12-29): an event is stored only when Sonnet 5.5 and then Opus 5.6 both call it work (`readTwice` in `job.js`). The second reader is never shown the first's answer. If they differ, the event is left out, except that a showing or an open house that says so in its title needs only the first reader's yes unless the second says no. If the second model is refused, only the second reading stops until the next day: its events wait, hidden, while everything else goes on, and moves and cancellations still show.

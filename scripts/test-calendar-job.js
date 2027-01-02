@@ -159,7 +159,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     /* the same meeting invited twice, beside another */
     const g2 = fakeGoogle(NYC_LIST), d2 = stubDb({ places: [PLACE], properties: [DEAL] });
     g2.put('c-all', mk('m1', 'Synced invitation: Weekly Sync @ Mon Dec 7, 2026 1pm (EST) (a@example.com)', 60)); g2.put('c-master', mk('m2', 'Weekly Sync', 60)); g2.put('c-all', mk('m3', 'Coffee with the painter', 60, { location: '(305) 555-0101' }));
-    await runCalendar({ cfg: cfgFor(freshHome('twice')), client: d2, cal: g2, ask: async (p, s) => { const v = { work: 'yes', kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; if (s.properties.sameEvent) v.sameEvent = !/painter/.test(p); return v; }, log: () => {} });
+    await runCalendar({ cfg: cfgFor(freshHome('twice')), client: d2, cal: g2, ask: async (p, s) => { const v = { work: 'yes', kind: 'buyer_showing', cancelled: false, place: -1, agentInitials: '' }; if (s.properties.sameEvent) v.sameEvent = !/painter/.test(p); return v; }, log: () => {} });
     check('meeting invited twice: one row; the place is as typed', d2.T.calendar_events.map(r => [r.title, r.copies.length, r.location]).sort(), [['Coffee with the painter', 1, '(305) 555-0101'], ['Weekly Sync', 2, null]]);
     check('busy: never asked about', asked.some(p => /KC - (?:Busy|Something)/.test(p)), false);
   }
@@ -180,7 +180,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
       return v;
     };
     await runCalendar({ cfg: cfgFor(freshHome('twice')), client: d, cal: gg, ask, log: () => {} });
-    check('twice: one showing and one meeting stored', d.T.calendar_events.map(r => r.kind + ' ' + r.copies.length).sort(), ['listing_showing 2', 'other_work 1']);
+    check('twice: the two copies are one showing, and the meeting at none of our places is not stored', d.T.calendar_events.map(r => r.kind + ' ' + r.copies.length).sort(), ['listing_showing 2']);
     check('twice: only the showing\'s notes are asked about', asked.filter(p => /^These are the notes/.test(p)).map(p => /Bring the plan/.test(p)), [false]);
   }
 
@@ -292,7 +292,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
   check('the personal title was never sent to the database', db.sent.join('\n').indexOf('Dentist'), -1);
   check('no guest address or notes in anything stored', db.sent.join('\n').indexOf('guest@example.com') === -1 && db.sent.join('\n').indexOf('Buyers loved') === -1, true);
   check('the personal title is in no helper file either', ['calendar-seen.json', 'calendar-pending.json', 'calendar-sync.json'].every(f => !fs.existsSync(path.join(home, f)) || fs.readFileSync(path.join(home, f), 'utf8').indexOf('Dentist') === -1), true);
-  check('the log line holds counts only', lines.length === 1 && /^calendar: read 3, asked 2, work 1, personal 1, unsure 0, removed 0, waiting 0$/.test(lines[0]), true);
+  check('the log line holds counts only', lines.length === 1 && /^calendar: read 3, asked 2, stored 1, left out 1, unsure 0, removed 0, waiting 0$/.test(lines[0]), true);
   check('the verdict prompts hold no notes or guests (only the notes call, for a work event, sees notes)', asked.filter(p => /Title:/.test(p)).every(p => p.indexOf('guest@example.com') === -1 && p.indexOf('no price talk') === -1), true);
 
   /* ----- nothing changed: nothing asked ----- */
@@ -611,6 +611,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     const setup = (name, evs) => { const h = freshHome(name), g = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] }); evs.forEach(e => g.put('c-all', e)); return { h, g, d, a: [], b: [], lines: [] }; };
     const says = (log, work) => async (p, s) => { log.push(p); const w = typeof work === 'function' ? work(p) : work; if (w instanceof Error) throw w; const v = { work: w, kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; if (s.properties.sameEvent) v.sameEvent = true; return v; };
     const go = (x, second, o) => runCalendar(Object.assign({ cfg: cfgFor(x.h), client: x.d, cal: x.g, ask: stubAsk(x.a), second, log: m => x.lines.push(m) }, big, o || {}));
+    const weekly0 = () => [0, 1, 2].map(i => mk('w0_' + i, 'Budget review', 60 + i * 7 * DAY, { recurringEventId: 'S-w0' }));
     const titles = x => x.d.T.calendar_events.map(r => r.title).sort();
     const listed = x => { const d = JSON.parse(fs.readFileSync(path.join(x.h, 'calendar-seen.json'), 'utf8')).groups; return Object.keys(d).filter(k => d[k].work === 'unsure').length; };   // left out as unsure
 
@@ -631,6 +632,16 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
       x = setup('two-says-' + name, [mk('a', title, 60)]); await go(x, says(x.b, second), { ask: sure });
       check('two readings: a title that says showing, second reader ' + second + ' (' + name + ')', titles(x).length, want);
     }
+
+    /* work no page can show costs one question and is not stored; at one of our places it may be a shoot, so it is read twice and stored */
+    const workAt = place => async p => { x.a.push(p); return { work: 'yes', kind: 'other_work', cancelled: false, place, agentInitials: '' }; };
+    for (const [name, title, place, want] of [['meeting', 'Budget review', -1, [0, 1, 0, 1]], ['shoot', 'Photos at 12 Test St', 0, [1, 1, 1, 0]], ['says-showing', 'Showing prep', -1, [1, 1, 1, 0]]]) {
+      x = setup('never-' + name, [mk('a', title, 60, place ? {} : { location: '12 Test St' })]); r = await go(x, says(x.b, 'yes'), { ask: workAt(place) });
+      check('other work (' + name + '): stored, questions to each reader, counted as left out', [titles(x).length, x.a.length, x.b.length, r.personal], want);
+      if (name === 'meeting') { await go(x, says(x.b, 'yes'), { ask: workAt(place) }); check('other work: and it is not asked about again', [x.a.length, x.b.length, loadPending(x.h).length], [1, 0, 0]); }
+    }
+    x = setup('never-series', weekly0()); await go(x, says(x.b, 'yes'), { ask: workAt(-1) });
+    check('other work: a repeating meeting costs one question for all its dates', [titles(x), x.a.length, x.b.length], [[], 1, 0]);
 
     /* slow: hidden, still queued, only the second asked again, and it ends after three */
     x = setup('two-slow', [mk('a', 'Budget review', 60)]);
@@ -709,7 +720,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
       check('refused: the next hour nothing waiting is asked again, and what is new in Google is still read', [x.a.length - a0, x.b.length - b0, r.personal, x.lines.some(l => /turned the second reading of calendar events down/.test(l))], [1, 0, 1, true]); }
     /* the paid credit is out: both readers go on through the backup, the same day */
     x = setup('two-low', [mk('a', 'Budget review', 60), mk('b', 'Zed lunch', 5 * DAY)]);
-    { const low = async () => { throw Object.assign(new Error('Your credit balance is too low to access the Anthropic API.'), { status: 400 }); }, yes = v => async p => ({ work: v(p), kind: 'other_work', cancelled: false, place: -1, agentInitials: '' });
+    { const low = async () => { throw Object.assign(new Error('Your credit balance is too low to access the Anthropic API.'), { status: 400 }); }, yes = v => async p => ({ work: v(p), kind: 'buyer_showing', cancelled: false, place: -1, agentInitials: '' });
       const U3 = require('../helper/usage.js').createUsage(x.h);
       await go(x, Object.assign((...a) => low(...a), { backup: yes(p => (/Zed/.test(p) ? 'no' : 'yes')) }), { usage: U3, ask: Object.assign((...a) => low(...a), { backup: yes(() => 'yes') }) });
       check('low credit: still two readings, through the backup', [titles(x), listed(x), loadPending(x.h).length, U3.status().blocked, U3.status().limit], [['Budget review'], 1, 0, null, 150]); }
@@ -722,7 +733,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     x = setup('two-refused-set', [mk('a', 'Budget review', 60)]);
     await go(x, says(x.b, 'yes'));
     x.g.put('c-all', mk('a', 'Dentist', 60, { updated: new Date(NOW + 60000).toISOString() })); x.g.put('c-all', mk('b', 'Smith walkthrough', 60));
-    const apart = async (p, s) => { x.a.push(p); const v = { work: s.properties.sameEvent || /Smith/.test(p) ? 'yes' : 'no', kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; if (s.properties.sameEvent) v.sameEvent = false; return v; };
+    const apart = async (p, s) => { x.a.push(p); const v = { work: s.properties.sameEvent || /Smith/.test(p) ? 'yes' : 'no', kind: 'buyer_showing', cancelled: false, place: -1, agentInitials: '' }; if (s.properties.sameEvent) v.sameEvent = false; return v; };
     await go(x, says(x.b, no), { ask: apart });
     { const n = x.a.length; await go(x, says(x.b, no), { ask: apart });
       check('refused: one of two at the same time waits, the other is settled, and nothing is asked twice', [titles(x), loadPending(x.h).map(p => p.eventId), x.a.length - n], [[], ['b'], 0]); }

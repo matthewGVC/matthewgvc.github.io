@@ -8,7 +8,8 @@
         second  the same for classify.js SECOND_MODEL: an event `ask` calls work is stored only when `second`, shown the event
                 and not the first answer, calls it work too (readTwice). Left out only by tests of the rest of the job;
                 null (no second reader to be had) aborts the run like a missing key: nothing is stored on one reading
-        → { read, asked, work, personal, unsure, removed, waiting }   counts only; one line with these
+        → { read, asked, work, personal, unsure, removed, waiting }   counts only (personal also counts
+                the work no page can show); one line with these
                 goes to the log. Titles never do.
 
    It runs inside the runner's tick once an hour (Matt, 2026-12-14: "we can even cut it down to once an hour"),
@@ -28,12 +29,12 @@
 
    Nobody is asked about an event (Matt, 2027-01-02: "We just want showings, nothing else, work v. personal is the wrong
    question here"): an unsure one is simply not stored. The pages show showings and open houses only (GVC_CAL.SHOWN);
-   other work is stored for the shoot dates on a listing's page.
+   other work at one of our places is stored for the shoot dates on a listing's page, and the rest isn't stored (neverSeen).
 
    A group is the unit of work: its copies' references leave the queue once the group is stored or judged,
    and its verdict is remembered (calendar-seen.json) only after the database write succeeded, so a
    crash re-does at most the group in hand. Only work ('yes') is written; personal and unsure never
-   are, and only remove a row that already exists (a work event retitled personal leaves the page).
+   are, and only remove a row that already exists (a showing retitled to something personal leaves the page).
    Copies deleted in Google are removed; a row goes when every copy is gone. After a full read, stored
    copies on that calendar the read didn't return count as deleted too.
 
@@ -302,12 +303,17 @@ async function runCalendar(o) {
      answer (slow, down, or the day's questions are used) the error goes up, nothing is stored and the event stays queued;
      the first answer is kept by a hash of the question, so the next run asks only the second. Three slow answers in three
      runs, or one that can't be used, end it: unsure. */
+  /* work that no page can show: not a showing or an open house, and at none of our places, so it can't be a listing's shoot either.
+     It isn't stored, and costs no second question (Matt, 2027-01-02: only showings). A title that says showing, or a row already tied to a listing, goes on */
+  const saysVisit = g => g.copies.some(c => VISIT.test((eventOf(c) || {}).summary || ''));
+  const neverSeen = (g, v) => v.work === 'yes' && v.kind === 'other_work' && v.place === -1 && !(g.sameStart && !v.sameEvent) && !saysVisit(g) && !(store.byKey(g.key) || {}).property_id;
   async function readTwice(g, cands) {
     const id = second ? crypto.createHash('sha1').update(C.promptFor(g, cands)).digest('hex').slice(0, 24) : null;
     const held = second && seen.half(id);
     let v;
     if (held) v = held.v;
     else { counts.asked++; v = await C.verdict({ ask, group: g, candidates: cands }); }
+    if (neverSeen(g, v)) { if (held) seen.dropHalf(id); return Object.assign({}, v, { work: 'no' }); }
     if (!second || v.work !== 'yes' || (g.sameStart && !v.sameEvent)) return v;
     if (!held) seen.recordHalf(id, v);
     let v2;
@@ -319,7 +325,7 @@ async function runCalendar(o) {
     }
     seen.dropHalf(id);
     if (g.sameStart && !v2.sameEvent) return Object.assign({}, v, { sameEvent: false });   // not one event to both: each is read on its own
-    const says = v2.work === 'unsure' && v.kind !== 'other_work' && g.copies.some(c => VISIT.test((eventOf(c) || {}).summary || ''));
+    const says = v2.work === 'unsure' && v.kind !== 'other_work' && saysVisit(g);
     return v2.work === 'yes' || says ? Object.assign({}, v, { twice: true }) : Object.assign({}, v, { work: 'unsure', twice: true });
   }
   /* an answer the other dates of a repeating meeting may take: "work" only once both readers said so */
@@ -636,7 +642,7 @@ async function runCalendar(o) {
   const left = loadPending(home), now = nowMs();
   counts.waiting = workable(left, now).length;
   const later = left.length - counts.waiting;
-  log('calendar: read ' + counts.read + ', asked ' + counts.asked + (counts.series ? ', answered from a repeating meeting ' + counts.series : '') + ', work ' + counts.work + ', personal ' + counts.personal +
+  log('calendar: read ' + counts.read + ', asked ' + counts.asked + (counts.series ? ', answered from a repeating meeting ' + counts.series : '') + ', stored ' + counts.work + ', left out ' + counts.personal +
     ', unsure ' + counts.unsure + ', removed ' + counts.removed + ', waiting ' + counts.waiting +
     (later ? ', held for later (more than 60 days ahead) ' + later : ''));
   return counts;

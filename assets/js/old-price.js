@@ -40,7 +40,11 @@
     var up = String(f.path || '').split('/').slice(-2, -1)[0];
     return !!f.under || (!!up && up.toLowerCase().replace(/[^a-z]/g, '').indexOf(key) === -1);
   }
-  function dayEnd(t) { var d = new Date(t); d.setHours(23, 59, 59, 999); return d.getTime(); }
+  /* the last moment of that day in New York: 04:59:59.999 UTC the next morning in winter, an hour earlier in summer */
+  function dayEnd(t) {
+    var M = typeof module === 'object' && module.exports ? require('./markets.js') : globalThis.GVC_MARKETS, d = M.nyDay(t), end = Date.parse(d + 'T00:00:00Z') + 29 * 3600 * 1000 - 1;
+    return M.nyDay(end) === d ? end : end - 3600 * 1000;
+  }
 
   function change(changes, row) {
     var now = today(row), all = (changes || []).filter(function (c) { return c && c.property_id === row.id && (c.field === 'price' || c.field === 'rent'); })
@@ -113,5 +117,5 @@
       posts: at && from ? (o.posts || []).filter(function (x) { var t = ms(x.completed_at); return t && x.property_id === row.id && (x.fields || {}).stage !== 'Did Not Post' && t >= ms(from) && t < ms(at); }).length : 0 };
   }
 
-  return { change: change, list: list };
+  return { change: change, list: list, dayEnd: dayEnd };
 });

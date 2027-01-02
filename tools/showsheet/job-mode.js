@@ -232,7 +232,7 @@
     /* a photo that may be virtually staged is never printed without the words and without anyone knowing: the desktop app says why it stopped */
     notReady: function () {
       var s = SH.state, p = [s.heroIndex, s.secondaryIndex].map(function (i) { return i == null ? null : s.photos[i]; }).filter(function (x) { return x && !x.staged && PJ.stagedHint(x.path); })[0];
-      return p ? 'Is "' + p.name + '" virtually staged? Open the Showsheet, answer beside that photo under Photos and save, then make it again.' : null;
+      return p ? 'Is "' + p.name + '" virtually staged? That has to be answered beside the photo in the Showsheet, then it can be made again.' : null;
     },
     /* the sheet as it prints: the two photos and the plans inline, nothing else in the tray */
     printable: function () {

@@ -44,7 +44,7 @@ const TABLES = ['properties', 'documents', 'photos', 'developments', 'todos', 'm
   'dev_projects', 'dev_budgets', 'changes', 'floorplans', 'sync_runs', 'de_listings', 'asana_tasks', 'asana_people',
   'places', 'buildings', 'building_changes', 'streeteasy', 'deal_sellers', 'deal_seller_changes', 'client_deal_agents', 'calendar_events', 'showing_feedback', 'typed_showings', 'folder_requests',
   'match_claims', 'piece_requests', 'asana_writes', 'sync_state', 'lead_doors', 'lead_days', 'lead_state', 'dev_pipeline', 'deal_records', 'deal_parties',
-  'deal_sold_list', 'deal_closings', 'deal_points', 'deal_address_fixes', 'dev_requests', 'dev_asks', 'source_findings', 'notices', 'job_video', 'job_video_changes', 'asana_users', 'buy_side_answers'];
+  'deal_sold_list', 'deal_closings', 'deal_points', 'deal_address_fixes', 'dev_requests', 'dev_asks', 'source_findings', 'notices', 'job_video', 'job_video_changes', 'asana_users', 'buy_side_answers', 'file_marks', 'piece_asks', 'piece_ask_tasks', 'piece_ask_presses'];
 // Not here, on purpose: invites, google_tokens and screen_logins. No signed-in account may read google_tokens or
 // screen_logins (all access revoked), and only the owner reads invites, so the helper's account cannot select them. scripts/test-helper-db.js fails when a
 // table a migration creates is neither in TABLES nor on its exclude list.
@@ -56,6 +56,7 @@ const MOST = 40;  // folders, however many nights fail or are flagged
 const BIG = 20;   // rows (or photos) a table must have had for a loss of more than half to be flagged
 const SOME = 5;   // … or for being empty now to be flagged
 const CLEARED = ['piece_requests'];   // a queue the app empties itself (piece-build.js): empty is normal
+const AGED = ['piece_ask_presses'];   // the database drops rows over 30 days old (0098): fewer, or none, is normal
 const dateOf = now => require('./facts-backup.js').dateOf(now || new Date());
 
 const README = [
@@ -88,7 +89,9 @@ const README = [
   '   Google sign-in, the address and key in supabase-config.js and the desktop',
   '   app\'s config, the TV login, the invites).',
   '7. Before starting the desktop app, look for "waiting" or "working" rows in',
-  '   asana_writes, folder_requests, piece_requests, dev_requests and dev_asks: they are acted on.',
+  '   asana_writes, folder_requests, piece_requests, dev_requests, dev_asks, file_marks, piece_ask_tasks',
+  '   and piece_ask_presses: they are acted on. A "waiting" ask whose task was made',
+  '   after this backup would be made in Asana a second time.',
   '',
   'This PC gone? The copy on Google Drive (My Drive, GVC Workspace Backups) is',
   'locked with the recovery phrase shown when helper/backup-key.js was run. On any',
@@ -226,7 +229,7 @@ async function backup(o) {
     if (n !== rows.length) throw new Error(t + ': the database counts ' + n + ' rows but ' + rows.length + ' were read. The backup is incomplete.');
     fs.writeFileSync(path.join(out, t + '.json'), JSON.stringify(rows, null, 2));
     manifest.tables[t] = rows.length;
-    if (lost(before.count(t), rows.length) && !(rows.length === 0 && CLEARED.indexOf(t) !== -1)) flag(t, before.count(t), rows.length);
+    if (AGED.indexOf(t) === -1 && lost(before.count(t), rows.length) && !(rows.length === 0 && CLEARED.indexOf(t) !== -1)) flag(t, before.count(t), rows.length);
   }
 
   if (o.bucket) {

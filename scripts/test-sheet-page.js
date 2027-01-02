@@ -105,7 +105,7 @@ async function open(browser, opts) {
   const T = opts.rows || rowsFor(opts);
   T.piece_requests = T.piece_requests || [];
   await page.route('**/rest/v1/**', r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), m = r.request().method();
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (table === 'members') return json(200, opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]);
     if (table === 'piece_requests' && m === 'POST') {
@@ -578,7 +578,7 @@ function part(n) {
   check('staged: a file name that says it in full is the answer: the words are printed, nothing asked, nothing held up', [await cap(), await ask(), named.why || '', named.state && named.state.photos.filter(x => x.staged === 'yes').length], [['Virtually staged'], [], '', 1]);
   await p.click('#imgList .vs-ask button');   // Change: nobody has said, so it asks
   check('staged: Change asks again', [(await ask()).length, /name says it is virtually staged/.test((await ask())[0])], [1, true]);
-  check('staged: the desktop app stops while nobody has answered', /^Is "01 Virtually Staged.jpg" virtually staged\? Open the Showsheet/.test((await payload(t)).why || ''), true);
+  check('staged: the desktop app stops while nobody has answered', /^Is "01 Virtually Staged.jpg" virtually staged\? That has to be answered beside the photo in the Showsheet, then it can be made again\.$/.test((await payload(t)).why || ''), true);
   await p.click('#imgList .vs-ask.open button'); await p.waitForSelector('#sheetFront .vs-cap', { timeout: 3000 }).catch(() => {});   // the sheet is drawn on the next frame
   check('staged: yes: the words are on the photo, and it counts as unsaved work', [await cap(), await ask(), await p.evaluate(() => GVC_UNSAVED.isDirty())], [['Virtually staged'], [], true]);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/sheet-staged.png' });

@@ -337,8 +337,11 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`insert into public.dev_pipeline (asana_gid, name, section, state) values ('seed-pipe', 'Made Up Line', 'Pause', 'FL')`);
   await sup(`insert into public.dev_requests (ask, market, kind, name, address, town) values ('new', 'NJ', 'house', '1 Seed St', '1 Seed St', 'Seedtown')`);
   await sup(`insert into public.dev_asks (kind, market, label, value, asked_by) values ('newline', 'NJ', 'Seed Court', '{"name": "Seed Court"}', 'Seed')`);   // 0073: read by whoever may ask in that market
+  await sup(`insert into public.file_marks (property_id, tool, folder_id, keep, move, asked_name) values ($1, 'brochure', 'seed-folder-1', '[]', '[]', 'Seed')`, [ap.live]);   // 0096: read by whoever may ask for that listing
   await sup(`insert into public.job_video (property_id, footage, by_initials, by_user) values ($1, 'seed', 'XX', gen_random_uuid())`, [ap.live]);   // 0087: with its listing
   await sup(`insert into public.job_video_changes (property_id, was, by_user) values ($1, '{}', gen_random_uuid())`, [ap.live]);   // 0087: the owner and the helper
+  await sup(`insert into public.piece_asks (id, property_id, job_name, what, note, asked_name) values (gen_random_uuid(), $1, 'Seed', 'other', 'seed', 'Seed')`, [ap.live]);   // 0097: the owner, admin, marketing and the helper read all, anyone else their own
+  await sup(`insert into public.piece_ask_tasks (ask_id) select id from public.piece_asks`); await sup(`insert into public.piece_ask_presses (ask_id, action, asked_name, seen) select id, 'take', 'Seed', '{}' from public.piece_asks`);   // 0098: read by the helper only; the pages are given ask_view()
   await sup(`insert into public.lead_days (door_id, day, n) select id, '2026-11-01', 1 from public.lead_doors where unnamed`);
   const dealId = (await sup(`insert into public.deal_records (source, source_tab, address, sale_price) values ('nyc-closed', 'Seed Tab', '1 Seed St', 1000000) returning id`)).rows[0].id;
   await sup(`insert into public.deal_parties (deal_id, role, position, name) values ($1, 'purchaser', 1, 'Seed Buyer')`, [dealId]);
@@ -362,11 +365,12 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('a non-member and the TV login read no storage.objects row', [await n('stranger', 'storage.objects'), await n('tv', 'storage.objects')], [0, 0]);
   // the owner reads every table with a row in it, except the two nobody signed in can read at all (a token store and the TV logins)
   // and the sold list, which only the helper reads (0048: a page reads deal_closings), and the map's points (0056: a page calls team_deal_points)
-  const closedToAll = ['google_tokens', 'screen_logins'], helperOnly = ['deal_sold_list', 'deal_points', 'deal_address_fixes', 'source_findings'];
+  const closedToAll = ['google_tokens', 'screen_logins'], helperOnly = ['deal_sold_list', 'deal_points', 'deal_address_fixes', 'source_findings', 'piece_ask_tasks', 'piece_ask_presses'];
   const ownerReads = {}; for (const t of tables) ownerReads[t] = await n('matt', 'public.' + t);
   check('control: the owner reads more than 0 rows from every table the others were refused (so 0 means refused, not empty)', tables.filter(t => closedToAll.indexOf(t) === -1 && helperOnly.indexOf(t) === -1 && !(ownerReads[t] > 0)), []);
   check('control: what a check of the sources found (0061) reads 0 rows for the owner and 1 for the helper', [ownerReads.source_findings, await n('helper', 'public.source_findings')], [0, 1]);
   check('control: the sold list and the map\'s points read 0 rows for the owner and 1 for the helper', [ownerReads.deal_sold_list, await n('helper', 'public.deal_sold_list'), ownerReads.deal_points, await n('helper', 'public.deal_points'), ownerReads.deal_address_fixes, await n('helper', 'public.deal_address_fixes')], [0, 1, 0, 1, 0, 1]);
+  check('control: an ask\'s task and its presses (0098) read 0 rows for the owner and 1 for the helper', [ownerReads.piece_ask_tasks, await n('helper', 'public.piece_ask_tasks'), ownerReads.piece_ask_presses, await n('helper', 'public.piece_ask_presses')], [0, 1, 0, 1]);
   check('control: the two tables closed to everyone are denied to the owner too', closedToAll.map(t => ownerReads[t]), ['denied', 'denied']);
   check('screen_logins is closed to every signed-in role and to anon (permission denied, not 0 rows)', await Promise.all(['matt', 'helper', 'team', 'adminu', 'stranger', 'tv', 'anon'].map(w => n(w, 'public.screen_logins'))), Array(7).fill('denied'));
   check('screen_logins cannot be written by anyone signed in', await Promise.all(['matt', 'tv', 'stranger'].map(w => fails(w, `insert into public.screen_logins (user_id) values ($1)`, [id.stranger]))), [true, true, true]);
@@ -408,6 +412,16 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   const count50 = {}; for (const w of ['matt', 'adminu', 'jamesu', 'karlu', 'helper', 'team', 'tv', 'sitem', 'stranger']) count50[w] = (await teamRows(w)).length;
   check('0050: the owner and an admin get every market, an ops manager their own; the helper, the shared sign-in, the TV login, a site lead and a stranger get no row', count50, { matt: 3, adminu: 3, jamesu: 2, karlu: 1, helper: 0, team: 0, tv: 0, sitem: 0, stranger: 0 });
   check('0050: anon cannot call it', await fails('anon', 'select * from public.team_track_record()'), true);
+  // our own purchase on the record: everybody but an agent keeps it
+  await sup(`update public.deal_closings set our_purchase = true where address = '2 Seed St'`);
+  const ours = {}; for (const w of ['agentu', 'mktg', 'matt', 'adminu', 'jamesu']) ours[w] = (await teamRows(w)).some(r => r.address === '2 Seed St');
+  check('our own purchase: not given to an agent, kept by everybody else, and its other deals stay', [ours, (await teamRows('agentu')).length], [{ agentu: false, mktg: true, matt: true, adminu: true, jamesu: true }, 2]);
+  {
+    const fs = require('fs'), path = require('path'), up = path.join(__dirname, '..', 'supabase/migrations'), f = fs.readdirSync(up).find(x => /_our_purchases_on_the_record\.sql$/.test(x)), read = p => fs.readFileSync(p, 'utf8');
+    await db.exec('reset role'); await db.exec(read(path.join(up, '../undo', f.slice(0, 4) + '_undo.sql')));
+    check('its undo: an agent has the row again, and the mark is gone', [(await teamRows('agentu')).some(r => r.address === '2 Seed St'), (await sup(`select count(*)::int n from information_schema.columns where table_name = 'deal_closings' and column_name = 'our_purchase'`)).rows[0].n], [true, 0]);
+    await db.exec('reset role'); await db.exec(read(path.join(up, f)));
+  }
   // two deals of one year, the later one first by address, one of them in a building we know: the order must not give the day away
   const bld = (await sup('select id, label from public.buildings limit 1')).rows[0];
   await sup(`insert into public.deal_closings (market, state, kind, side, address, closed_on, building_id) values ('NYC', 'closed', 'sale', 'list', '7 Seed St', '2019-02-01', $1), ('NYC', 'closed', 'sale', 'list', '6 Seed St', '2019-01-01', null), ('NYC', 'closed', 'sale', 'list', '8 Seed St', '2019-03-01', null)`, [bld.id]);
@@ -684,7 +698,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     [writes.filter(p => p.tablename === 'match_claims').map(p => p.cmd + ': ' + p.q + ' | ' + p.w), writes.filter(p => /can_fix_errors\(\)/.test(p.q + p.w)).length], [['ALL: can_fix_error(owner_table, owner_id) | can_fix_error(owner_table, owner_id)'], 0]);
   const otherWrites = writes.filter(p => memberWrites.indexOf(p) === -1);
   check('audit: every other write policy names a role the shared sign-in is not in', otherWrites.filter(p => /member_role\(\) <> 'shared'/.test(p.q + p.w) === false &&
-    !/(member_role\(\)\s*=|member_role\(\) in|may_ask_piece|may_ask_folder|may_start_dev\(market\)|may_edit_facts|can_fix_error\(owner_table, owner_id\)|may_see_budgets|\.owner)/.test(p.q + p.w)).map(p => p.tablename + ': ' + p.policyname + ' [' + p.q + '|' + p.w + ']'), []);
+    !/(member_role\(\)\s*=|member_role\(\) in|may_make_piece\(property_id, pitch_id, tool\)|may_ask_folder|may_start_dev\(market\)|may_edit_facts|can_fix_error\(owner_table, owner_id\)|may_see_budgets|\.owner)/.test(p.q + p.w)).map(p => p.tablename + ': ' + p.policyname + ' [' + p.q + '|' + p.w + ']'), []);
   const fns = (await sup(`select p.proname, pg_get_function_identity_arguments(p.oid) args, p.prosecdef sd, p.prorettype::regtype::text ret,
       has_function_privilege('authenticated', p.oid, 'execute') auth_x, has_function_privilege('anon', p.oid, 'execute') anon_x
     from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.prokind = 'f' order by 1, 2`)).rows;

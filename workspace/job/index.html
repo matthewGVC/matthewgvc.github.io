@@ -63,6 +63,7 @@
 #actMsg > span + span{margin-top:6px}
 .act-fail{font-size:15px;color:var(--gvc-text)}
 .act-fail .link{display:flex;width:max-content;max-width:100%;min-height:44px;font-size:15px}   /* a full tap high */
+.act-fail .linkb{display:inline-flex;align-items:center;min-height:44px}
 #actMsg:empty,#arMsg:empty{display:none}
 /* the agents, top right: a button that opens their card for a listing, plain for a development */
 .who{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
@@ -461,11 +462,33 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
 .hl .k{font-family:var(--mono);font-size:12px;color:var(--ink-soft);white-space:nowrap}
 .hl.warn .x .ph{color:var(--gvc-attention)}
 .tree{margin-top:10px}
-.trd summary{display:flex;justify-content:space-between;gap:10px;cursor:pointer;padding:6px 0;font-size:14px;border-bottom:1px solid var(--rule)}
-.trd summary .x{overflow-wrap:anywhere;min-width:0}
-.trd summary .k{font-family:var(--mono);font-size:12px;color:var(--ink-soft);white-space:nowrap}
+.trd summary{display:flex;align-items:center;gap:10px;cursor:pointer;padding:8px 0;list-style:none;font-size:14px;border-bottom:1px solid var(--rule)}
+.trd summary::-webkit-details-marker{display:none}
+.trd summary:hover{background:var(--paper-2)}
+.trd summary .ph{flex:none;font-size:14px;color:var(--ink-soft);transition:transform .15s}
+.trd[open] > summary .ph{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){.trd summary .ph{transition:none}}
+.trd summary .x{overflow-wrap:anywhere;min-width:0;flex:1}
+.trd summary .k{font-size:12px;color:var(--ink-soft);text-align:right}
 .tri{padding-left:14px}
 .troff{font-size:13px;color:var(--ink-soft);margin-top:8px}
+/* the files in a folder (files.js) */
+.ff-q{width:100%;margin-top:10px}
+.ffs{list-style:none;margin:0;padding:0}
+.ff{display:flex;align-items:center;gap:6px 12px;padding:8px 0;border-bottom:1px solid var(--rule);flex-wrap:wrap}
+.ff-pic{width:44px;height:44px;border-radius:8px;background:var(--paper-2);display:grid;place-items:center;overflow:hidden;flex:none;color:var(--ink-soft)}
+.ff-pic img{width:100%;height:100%;object-fit:cover;display:block}
+.ff-t{flex:1 1 140px;min-width:0;display:grid;gap:2px}
+.ff-n{font-size:14px;overflow-wrap:anywhere}
+.ff-k{font-size:12px;color:var(--ink-soft);overflow-wrap:anywhere}
+.ff-b{display:flex;gap:6px;margin-left:auto}
+.ff-more{margin:8px 0}
+@media(max-width:760px){.trd summary{padding:12px 0}.ff{flex-wrap:nowrap}.ff-t{flex-basis:0}.ff .b,.ff-more{min-height:44px}.ff .b:not([data-copied]){width:44px;padding:0;gap:0;justify-content:center;font-size:0}.ff .b[data-copied]{padding:0 10px}.ff .b[data-copied] .ph{display:none}.ff-q{height:44px;font-size:16px}}
+.af-box{border-top:1px solid var(--rule);padding-top:14px}
+.af-names{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:2px}
+.af-names li{overflow-wrap:anywhere}
+.af label{display:flex;align-items:center;gap:12px;flex:1 1 200px;min-width:0;min-height:44px;cursor:pointer}
+.af label input{width:20px;height:20px;flex:none;margin:0;accent-color:var(--ink)}
 .docl{font-size:14px;overflow-wrap:anywhere}
 #docNow{font-size:13px;margin-top:6px;overflow-wrap:anywhere}
 @media (max-width:640px){ .fpm{grid-template-columns:64px repeat(3,minmax(0,1fr))} .kr{grid-template-columns:minmax(0,1fr)} .kr .ic{display:none} .kr .a{justify-content:flex-start} }
@@ -599,6 +622,7 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
 @media print{#dealSheetHost,#pastDealHost{display:none !important}}
 </style>
 <link rel="stylesheet" href="../../assets/css/errors-fix.css">
+<link rel="stylesheet" href="../../assets/css/asks.css">
 <link rel="stylesheet" href="../../assets/css/workspace-phone.css" media="screen and (max-width:720px)">
 </head>
 <body data-nav="resell" data-root="../" data-page="job">
@@ -688,7 +712,13 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 <script src="../../assets/js/folder-request.js"></script>
 <script src="../../assets/js/folder-preview.js"></script>
 <script src="../../assets/js/folder-ask.js"></script>
+<script src="../../assets/js/job-page/files.js"></script>
+<script src="../../assets/js/file-marks.js"></script>
+<script src="../../assets/js/job-page/add-files.js"></script>
 <script src="../../assets/js/job-page/folder.js"></script>
+<script src="../../assets/js/job-page/make-sheet.js"></script>
+<script src="../../assets/js/asks.js"></script>
+<script src="../../assets/js/job-page/asks.js"></script>
 <script src="../../assets/js/shoots.js"></script>
 <script src="../../assets/js/job-page/video-line.js"></script>
 <script src="../../assets/js/old-price.js"></script>
@@ -844,9 +874,9 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         // the pieces asked of the helper (0017); unreadable (0017 not run yet) means none
         kind === 'listing' || kind === 'pitch' ? requestsOf(row) : Promise.resolve([]),
         // a development's own house listings: where it is and who sells it (overhaul 7a)
-        kind === 'dev' ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=id,slug,label,stage,side,kind,core,match,de_listing_id,dev_project_id,cover:de->>cover&order=slug').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'dev' ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=id,slug,label,stage,side,kind,core,match,de_listing_id,dev_project_id,cover:de->>cover&order=slug').catch(function () { return null; }) : Promise.resolve([]),
         // a development's units as Elliman lists them, at its street (overhaul 7b)
-        kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,property_id,kind,last_seen,raw').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,property_id,kind,last_seen,raw').catch(function () { return null; }) : Promise.resolve([]),
         // a development that is one house (D141): the development's own log, posts and budget too
         dv ? rest('/changes?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&or=(field.is.null,field.neq.milestone_hints)&select=*&order=at.desc&limit=500').catch(function () { return []; }) : Promise.resolve([]),
         dv ? rest('/asana_tasks?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&kind=eq.post&select=gid,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),
@@ -864,7 +894,9 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         // a two-home lot (D169): the lot and its houses, for the links between their pages; unreadable leaves the links out
         lotOf(row, dv),
         // the newest sends of the facts that go on to Asana (R9): Facts says when one failed; unreadable means none
-        kind === 'listing' ? rest('/asana_writes?property_id=eq.' + encodeURIComponent(row.id) + '&field=in.(zip,lotSize,fix)&select=*&order=asked_at.desc&limit=20').catch(function () { return []; }) : Promise.resolve([])
+        kind === 'listing' ? rest('/asana_writes?property_id=eq.' + encodeURIComponent(row.id) + '&field=in.(zip,lotSize,fix)&select=*&order=asked_at.desc&limit=20').catch(function () { return []; }) : Promise.resolve([]),
+        // Add files (0096): where the last ones asked for stand. The database gives them only to those who may ask; unreadable means none
+        kind === 'listing' ? rest('/file_marks?property_id=eq.' + encodeURIComponent(row.id) + '&select=' + JP.addFiles.COLS + '&order=asked_at.desc&limit=3').catch(function () { return []; }) : Promise.resolve([])
       ]).then(function (r) {
         var place = (r[14] || [])[0], bld = place && place.buildings && place.buildings.id ? place.buildings : null;
         row.building = bld;   // decided from the row: a unit shows building facts only when its place is in a building
@@ -877,17 +909,20 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         state.me = r[3];
         state.folderReq = (r[17] || [])[0] || null;
         state.factWrites = r[19] || [];
+        state.marks = r[20] || [];
         state.docs = r[4] || []; state.docsUnread = !r[4];
         state.posts = (r[5] || []).concat(r[11] || []);
         state.budget = GVC_SEES.of(r[3]).budgets ? (r[6] || [])[0] || (r[12] || [])[0] || null : null;   // the database refuses anyone else; this keeps it off the owner's View as too
         state.doc = state.docs.filter(function (d) { return d && d.tool === 'showsheet'; })[0] || null;
         state.requests = r[7] || [];
-        state.houses = r[8] || [];
+        var seesDeal = GVC_SEES.of(r[3]).seesDeal;   // the database keeps our own purchases from an agent; this keeps them off the owner's View as too
+        state.houses = (r[8] || []).filter(seesDeal);
+        state.unitsUnread = !r[8] || !r[9];   // either read failed: the Units card says so, never "none listed"
         state.lot = r[18] || null;
-        state.deals = r[13] || [];
+        state.deals = (r[13] || []).filter(seesDeal);
         // a unit made from Elliman is always a building's, so its own development needn't have been read
         state.deals.forEach(function (x) { x.goneSince = W.droppedOn(x, state.unitDev && x.dev_project_id === state.unitDev.id ? state.unitDev : x.stage_source === 'DE' && x.dev_project_id ? {} : null); });
-        state.units = JP.units.of(r[9], row);
+        state.units = JP.units.of(r[9] || [], row);
         // an Elliman unit that is a deal here (helper/dev-units.js, decision 71) opens that deal
         state.units.forEach(function (u) {
           var deal = state.houses.filter(function (h) { return h.de_listing_id && h.de_listing_id === u.id; })[0] || state.houses.filter(function (h) { return u.prop && h.id === u.prop && (h.kind === 'rental') === !!u.rent; })[0];   // put back on under a new number, it is still that deal
@@ -906,6 +941,8 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         JP.canFacts = kind === 'listing' ? state.see.mayEdit(row) : state.see.can('editFacts');
         JP.canAgents = kind === 'listing' ? state.see.mayEdit(row) : state.see.can('editAgents');
         JP.canAsk = state.see.can('makePieces');
+        // may this person have the app make this piece: the owner any, an ops manager a showsheet on a live listing in their own markets (0097)
+        JP.mayMake = function (tool) { return JP.canAsk || (tool === 'showsheet' && kind === 'listing' && state.see.mayMakeSheet(state.row)); };
         // making a property's folder is the owner's, admins' and ops managers' (Matt, 2026-12-11 and 2026-12-22), an ops manager's in their own markets (0055)
         JP.canFolder = state.see.can('folders', row.market || null);
         JP.slim = !!state.see && (state.see.view === 'agent' || state.see.view === 'shared');
@@ -943,8 +980,8 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   JP.redraw = function () { if (state.row) render(); };
 
   function ctx() {
-    return { kind: kind, table: TABLE, row: state.row, job: state.job, changes: state.changes, me: state.me, canEdit: JP.canEdit, canAsk: JP.canAsk, canFolder: JP.canFolder, slim: !!JP.slim, shared: !!JP.shared, see: state.see, folderReq: state.folderReq, dev: state.dev, lot: state.lot, parent: state.parent, drive: state.drive, W: W, I: I, esc: esc,
-      doc: state.doc, docs: state.docs, docsUnread: state.docsUnread, posts: state.posts, budget: state.budget, requests: state.requests, units: state.units, unitsFrom: state.unitsFrom, houses: state.houses, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, factWrites: state.factWrites, onSheet: paintRebuild,
+    return { kind: kind, table: TABLE, row: state.row, job: state.job, changes: state.changes, me: state.me, canEdit: JP.canEdit, canAsk: JP.canAsk, mayMake: JP.mayMake, canFolder: JP.canFolder, slim: !!JP.slim, shared: !!JP.shared, see: state.see, folderReq: state.folderReq, dev: state.dev, lot: state.lot, parent: state.parent, drive: state.drive, W: W, I: I, esc: esc,
+      doc: state.doc, docs: state.docs, docsUnread: state.docsUnread, posts: state.posts, budget: state.budget, requests: state.requests, marks: state.marks || [], units: state.units, unitsUnread: state.unitsUnread, unitsFrom: state.unitsFrom, houses: state.houses, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, factWrites: state.factWrites, onSheet: paintRebuild,
       priceShown: priceShown, figures: function () { return figures(); }, currentRow: function () { return state.row; } };
   }
   // the Leads card's inputs (stage 11d): the development, who is looking, and the listings on it with their agents
@@ -964,7 +1001,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
      makes them (at once when it runs on this computer, else when it next runs). Asking again for a
      piece already waiting joins that request. The page follows the requests and reloads once the
      helper has finished one, so the row shows the file it made. */
-  // making pieces is Matt's alone (GVC_SEES 'makePieces'; Matt, 2026-12-11 22:08 UTC); anyone else sees the status, Open and Copy Drive link
+  // making pieces is Matt's alone (GVC_SEES 'makePieces'; Matt, 2026-12-11 22:08 UTC), but for an ops manager's showsheets (make-sheet.js; Matt, 2026-12-31); anyone else sees the status, Open and Copy Drive link
   function requestsOf(row) {
     return rest('/piece_requests?' + OWNER + '=eq.' + encodeURIComponent(row.id) + '&select=*&order=asked_at.desc&limit=40').catch(function () { return []; });
   }
@@ -989,27 +1026,35 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         follow();
       });
     }, function (e) {
-      $('actMsg').textContent = e && (e.status === 401 || e.status === 403) ? 'This account can\'t ask the helper to make pieces.' : (e && e.message) || 'The request didn\'t go through.';
+      $('actMsg').textContent = e && e.message === 'files being filed' ? 'Files are waiting to be sorted into this listing\'s folder, or being sorted now. Try again when that\'s done.' : e && (e.status === 401 || e.status === 403) ? 'This account can\'t ask the helper to make pieces.' : (e && e.message) || 'The request didn\'t go through.';
       // the button was greyed while asking: let the person try again
       document.querySelectorAll('[data-build], button#rebuildStale').forEach(function (x) { x.disabled = false; });
     });
   }
   /* the line under the page's buttons; with nothing to say it goes back to where the pieces are (askedHtml), so a piece that didn't get made stays said */
   function actSay(t) { if (t) $('actMsg').textContent = t; else $('actMsg').innerHTML = JP.kit.askedHtml(ctx()); }
+  /* an ops manager's showsheet has been asked for (make-sheet.js). The app on this computer is asked nothing: only the owner's page may */
+  JP.madeAsk = function () {
+    return requestsOf(state.row).then(function (rows) { state.requests = rows || []; render(); follow(); $('actMsg').setAttribute('tabindex', '-1'); $('actMsg').focus({ preventScroll: true }); });
+  };
   var following = null;
   function follow() {
     var open = function () { return (state.requests || []).some(function (q) { return q.status === 'waiting' || q.status === 'working'; }); };
     if (following || !state.row || !open()) return;
     var asked = [];   // every piece waited for since this began: several can finish at different times
-    following = setInterval(function () {
-      if (!state.row) { clearInterval(following); following = null; return; }
+    // the owner's page looks every 5 seconds for as long as it is open. Anyone else's every 3 for a minute, then every 15, and stops after ten minutes
+    var began = Date.now(), stop = function () { clearTimeout(following); following = null; };
+    var next = function () { following = setTimeout(look, window.__jobPollMs || (JP.canAsk ? 5000 : Date.now() - began < 60000 ? 3000 : 15000)); };
+    var look = function () {
+      if (!state.row) return stop();
+      if (!JP.canAsk && Date.now() - began > (window.__jobPollStopMs || 600000)) { stop(); if (JP.mayMake('showsheet')) $('actMsg').textContent = 'Still waiting. It will be made when Matt\'s computer is on.'; return; }
       requestsOf(state.row).then(function (rows) {
         (state.requests || []).forEach(function (q) { if (/^(waiting|working)$/.test(q.status) && asked.indexOf(q.id) === -1) asked.push(q.id); });
         var before = JSON.stringify((state.requests || []).map(function (q) { return [q.id, q.status]; }));
         state.requests = rows || [];
         var after = JSON.stringify(state.requests.map(function (q) { return [q.id, q.status]; }));
-        if (open()) { if (before !== after) render(); return; }
-        clearInterval(following); following = null;
+        if (open()) { if (before !== after) render(); return next(); }
+        stop();
         // the last one finished: their records are new. A PDF with text cut off says so here too, where Make was pressed
         var made = state.requests.filter(function (q) { return q.status === 'done' && asked.indexOf(q.id) !== -1; }).map(function (q) { return q.tool; });
         Promise.resolve(load()).then(function () {
@@ -1021,13 +1066,15 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
           if (say) { var line = document.createElement('span'); line.textContent = say; $('actMsg').appendChild(line); }
         });
       });
-    }, window.__jobPollMs || 5000);
+    };
+    next();
   }
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-build], button#rebuildStale');
-    if (!b || b.disabled || !JP.canAsk || !state.row) return;
+    if (!b || b.disabled || !state.row) return;
     var tools = b.id === 'rebuildStale' ? String(b.dataset.tools || '').split(',').filter(Boolean) : [b.dataset.build];
-    if (!tools.length) return;
+    if (!tools.length || !tools.every(JP.mayMake)) return;
+    if (!JP.canAsk) { JP.makeSheet.toggle(ctx(), b.id === 'rebuildStale'); return; }   // first what will move, in the row itself
     b.disabled = true;
     $('actMsg').textContent = 'Asking the helper…';
     ask(tools);
@@ -1041,8 +1088,8 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     if (!host) return;
     var stale = (Array.isArray(list) ? list : []).filter(function (x) { return x && x.s && x.s.state === 'stale'; });
     var K = JP.kit, c = ctx();
-    var made = stale.filter(function (x) { return K.HELPER_MAKES.indexOf(x.tool) !== -1 && !K.openRequest(c, x.tool); });
-    if (JP.canAsk && made.length && state.row.drive_folder) {
+    var made = stale.filter(function (x) { return K.HELPER_MAKES.indexOf(x.tool) !== -1 && JP.mayMake(x.tool) && !K.openRequest(c, x.tool); });
+    if (made.length && state.row.drive_folder && (JP.canAsk || !JP.makeSheet.never(c))) {
       host.innerHTML = '<button class="b" type="button" id="rebuildStale" data-tools="' + esc(made.map(function (x) { return x.tool; }).join(',')) + '">' + esc(updateWord(made)) + '</button>';
       return;
     }
@@ -1413,11 +1460,12 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var stage = isArchived() ? '<span class="pill">Archived' + (kind === 'listing' && !dv && GVC_PLACES.lostPitch(r) ? ' · ' + (GVC_PLACES.mistaken(r) ? 'added by mistake' : GVC_PLACES.pitchRemoved(r) ? 'removed in Asana' : 'pitch lost') : '') + '</span>' : kind === 'dev' ? phase(false, j) : dv ? (two ? own + ' ' : '') + phase(carded, state.devJob) : own;
     // "Take it off the market" (stage-ask.js, R3) and its line, in the stages card; nothing where there is nothing to ask
     var sa = kind === 'listing' && JP.stageAsk && (JP.stageAsk.houseCard(c) || JP.stageAsk.houseBox(c)) ? JP.stageAsk.html(c) : null;
-    var box = function (id, html) { return '<div id="' + id + '">' + (html || '') + '</div>'; }, main = [], rest = [];
+    var box = function (id, html) { return '<div id="' + id + '">' + (html || '') + '</div>'; }, main = [], rest = [], asks = JP.asks.html(c);
+    if (asks) asks = box('asksHost', asks);
     var sc = Object.assign({}, c, { dev: dv, canFacts: state.see.can('editSellers') });   // the seller and attorney: New York deals only (stage 7)
     if (kind === 'listing') {
       var kit = box('kitHost', JP.kit.html(c, { photos: withDev ? undefined : box('photosHost', JP.photos.html(c)), floorplan: withDev ? undefined : box('fpHost', JP.floorplans.html(c)),
-        posts: JP.slim ? undefined : box('postsHost', JP.posts.html(c)), postsWord: JP.posts.word(c), files: dv && !JP.slim ? JP.devFiles.html(dc) : '', filesWord: dv ? JP.devFiles.word(dc) : '' }));
+        posts: JP.slim ? undefined : box('postsHost', JP.posts.html(c)), postsWord: JP.posts.word(c), files: dv && !JP.slim ? JP.devFiles.html(dc) : '', filesWord: dv ? JP.devFiles.word(dc) : '' })) + asks;
       var facts = box('factsHost', JP.facts.html(factsCtx())), build = dv ? box('ovHost', JP.build.steps(dc)) : '', plan = dv ? box('schedHost', JP.build.schedule(dc)) + JP.build.phases(dc) + box('budgetHost', JP.build.budget(dc)) : '';
       // a house still being built opens on its build; from its listing on it reads as a listing, with the build after its facts
       main = dv && !two ? [build, !isArchived() && JP.stageAsk && JP.stageAsk.houseBox(c) ? readyBox(sa) : '', plan, kit, facts] : [steps(sa), kit, facts, build, plan];
@@ -1431,10 +1479,10 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         rest.push(box('folderHost', JP.folder.html(c)), asanaCard(), box('docHost', JP.doc.html(c)), deals || past);
       } else rest.push(JP.dealSheet ? JP.dealSheet.pastHtml(c) : '');
     } else if (kind === 'pitch') {
-      main = [pitchCard(), box('piecesHost', JP.kit.piecesHtml(c))];
+      main = [pitchCard(), box('piecesHost', JP.kit.piecesHtml(c)) + asks];
       rest = [box('logHost', JP.log.html(c)), JP.slim ? '' : box('folderHost', JP.folder.html(c))];
     } else {
-      main = [box('ovHost', JP.build.steps(c)), JP.units.html(c), box('leadsHost'), box('schedHost', JP.build.schedule(c)), JP.build.phases(c), box('budgetHost', JP.build.budget(c)), JP.devFiles.card(c), box('devCardHost', JP.devFacts.card(c, devWho()))];
+      main = [box('ovHost', JP.build.steps(c)), JP.units.html(c), box('leadsHost'), box('schedHost', JP.build.schedule(c)), JP.build.phases(c), box('budgetHost', JP.build.budget(c)), JP.devFiles.card(c) + asks, box('devCardHost', JP.devFacts.card(c, devWho()))];
       rest = [box('finHost', JP.finishes.html(c)), box('logHost', JP.log.html(c))];
     }
     function whoCard() { var f = JP.agents.faces(c); return !f ? '' : '<div class="card who-c" id="whoCard" data-collapse="off"><h2>Agents</h2>' + f + JP.fold.panel('agents', box('agentsHost', JP.agents.html(c)), JP.agents.needs(c)) + '</div>'; }
@@ -1483,6 +1531,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     });
     if (kind === 'listing' || kind === 'pitch') paintRebuild(JP.kit.judgeAll(c, (r.scan && r.scan.pieces) || {}, false));
     if ($('piecesHost')) JP.kit.wirePieces(c);
+    if ($('asksHost')) JP.asks.wire($('asksHost'), c);
     if (kind === 'dev') JP.build.wire($('page'), c);
     if (dv) JP.build.wire($('page'), dc);
     if ($('devProjHost')) JP.devProject.wire($('devProjHost'), dv ? dc : c);
@@ -1506,6 +1555,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       if ($(x[0])) JP[x[1]].wire($(x[0]), c);
     });
     if (kind === 'listing') JP.stepAsk.wireList(c);
+    JP.makeSheet.wire(c);
     if (kind === 'listing') JP.videoLine.wire(c);
 
     // Open folder: the folder on drive.google.com in a new tab, File Explorer only when no Drive link is known (Matt, 10-30)

@@ -159,7 +159,7 @@ async function inAsana(call, project, p, gid, home) {
       if (!LINK.townsAgree(task, home.town)) continue;
       const exact = matches(task.name, { address: home.address, unit: home.unit, city: home.town });
       if (!exact && !FF.sameHome(FF.homeOf({ label: task.name, market: p.market }), home)) continue;
-      if (exact && MAP.isGvcListing(task) && LINK.saleRentOf(task)) return F.SAY.taken;
+      if (exact && MAP.isGvcListing(task) && LINK.saleRentOf(task)) return F.SAY.inAsana;
       maybe = F.SAY.unclear;   // a later page may still name it outright
     }
     offset = got && got.next_page && got.next_page.offset;

@@ -12,7 +12,7 @@
                                       an open job, its date and "may be old") and is never said
                                       again inside: there, one line (made or updated, older versions), what changed, who
                                       ticked it in Asana, then its actions: Make / Update (the helper, 0017:
-                                      [data-build], ctx.canAsk, the newest request's state in [data-build-state]), Open
+                                      [data-build], ctx.mayMake(tool), the newest request's state in [data-build-state]), Open
                                       and Copy link (the helper's PDF, else the file the track found), Edit (the
                                       owner's: it opens the piece's own tool).
                                       inner: { photos, floorplan, posts, files } the sections that open inside a row
@@ -104,7 +104,7 @@
     var opts = { fileFound: !!(newest(pieces.showsheet) || newest(scanned)) };
     if (live) {
       var R = global.GVC_DRIVE_RULES;
-      var ok = function (f) { return !f.archived && f.path && R.allowedInJob(f.path) && !R.isJunk(f.name); };
+      var ok = function (f) { return !f.archived && f.path && R.of(ctx.row).allowedInJob(f.path) && !R.isJunk(f.name); };
       var photos = (pieces.photos || []).filter(ok).filter(function (f) { return IMG.test(f.name); }), plans = (pieces.floorplan || []).filter(ok);
       opts.files = {};
       photos.concat(plans).forEach(function (f) { opts.files[f.path] = { modified: f.modified }; });
@@ -122,7 +122,8 @@
   /* ---------- 0017: the helper makes a piece from one click (overturns D89, D91) ----------
      Make / Rebuild on a piece asks the helper (a piece_requests row, through the page's
      [data-build] handler); the piece's own page stays one click away as Open. Only the owner
-     (ctx.canAsk: Matt, 2026-12-11) sees Make, Update and Edit, on any device; everyone else sees
+     (ctx.canAsk: Matt, 2026-12-11) sees Make, Update and Edit, on any device; an ops manager Make and Update for the showsheet
+     (ctx.mayMake(tool): Matt, 2026-12-31), which first shows what will move (make-sheet.js); everyone else sees
      the status, Open and Copy Drive link. The map is still made in Map Studio.
      The tile says where the newest request is: waiting for the helper, being made, or why it couldn't. */
   var HELPER_MAKES = ['showsheet', 'brochure', 'postcard-listed', 'postcard-sold', 'seller', 'signage'];
@@ -139,18 +140,23 @@
   /* the line under the page's own buttons, where Update was pressed: a piece being made, or one that didn't get made, why, and the way to the
      place that answers it. The rows say the same, but they are folded away, and on a phone nobody saw them (Matt, 2026-12-29) */
   function askedHtml(ctx) {
-    if (!ctx.canAsk || ctx.kind === 'dev') return '';
-    var esc = ctx.esc, busy = HELPER_MAKES.filter(function (t) { return openRequest(ctx, t); });
-    var said = HELPER_MAKES.map(function (t) {
+    var mine = ctx.kind === 'dev' ? [] : HELPER_MAKES.filter(ctx.mayMake);
+    if (!mine.length) return '';
+    var esc = ctx.esc, busy = mine.filter(function (t) { return openRequest(ctx, t); });
+    var said = mine.map(function (t) {
       var doc = docOf(ctx, t), r = failedRequest(ctx, t, doc);
       if (!r) return '';
       var why = r.message || 'It stopped.', page = t === 'showsheet' ? sheetHref(ctx) : pieceHref(ctx, t);
       return '<span class="act-fail" data-act-fail="' + esc(t) + '"><b>The ' + esc(nameOf(t)) + (doc && (doc.output || doc.built_at) ? ' wasn\'t updated.' : ' wasn\'t made.') + '</b> <span>' + esc(why) + '</span>' +
-        (/^Is "/.test(why) ? ' <a class="link" href="' + esc(page) + '">Answer it on the ' + esc(nameOf(t)) + '</a>' : '') + '</span>';
+        (!ctx.canAsk ? sheetAsk(ctx, why) : /^Is "/.test(why) ? ' <a class="link" href="' + esc(page) + '">Answer it on the ' + esc(nameOf(t)) + '</a>' : '') + '</span>';
     }).join('');
     // only one being made is said to be: with the computer off or busy, an ask waits (the row's own word)
     var line = function (status, words) { var l = busy.filter(function (t) { return openRequest(ctx, t).status === status; }).map(nameOf); return l.length ? '<span>' + words + ' the ' + esc(l.join(' and the ')) + '. This page says when it is done.</span>' : ''; };
     return said + line('working', 'The helper is making') + line('waiting', 'Waiting for the helper to make');
+  }
+  /* somebody who can't open the tool, after a showsheet that couldn't be made: who answers it, and the way to ask for it instead */
+  function sheetAsk(ctx, why) {
+    return (/^Is "/.test(why) ? ' <span>Matt answers that.</span>' : /^Drive hasn't/.test(why) ? ' <span>Matt does that.</span>' : '') + (JP.asks.may(ctx) ? ' <button class="linkb" type="button" data-ask-for="showsheet">Request a change</button>' : '');
   }
   // a request's time of day (named apart from clockOf: a second declaration would replace it)
   function timeOf(v) {
@@ -162,19 +168,27 @@
   /* the request line under a piece, and the one-click button (or '') */
   function buildBits(ctx, tool, s, doc, name) {
     var esc = ctx.esc, out = { line: '', btn: '' };
-    if (HELPER_MAKES.indexOf(tool) === -1 || !ctx.canAsk || ctx.kind === 'dev') return out;
+    if (HELPER_MAKES.indexOf(tool) === -1 || !ctx.mayMake(tool) || ctx.kind === 'dev') return out;
     var r = failedRequest(ctx, tool, doc), open = openRequest(ctx, tool);
     if (open && open.status === 'working') out.line = 'The helper is making it now…';
     else if (open) out.line = 'Waiting for the helper (asked ' + timeOf(open.asked_at) + (open.asked_name ? ' by ' + open.asked_name : '') + ')';
     else if (r) out.line = 'The helper couldn\'t make it: ' + (r.message || 'it stopped.');
     if (out.line) out.line = '<div class="d" data-build-state="' + esc(tool) + '">' + esc(out.line) + '</div>';
-    if (s.state !== 'stale' && s.state !== 'none') return out;
+    if (s.state !== 'stale' && s.state !== 'none' && s.state !== 'added') {
+      if (!ctx.canAsk && JP.asks.may(ctx)) out.btn = '<button class="b sm ghost" type="button" data-ask-for="' + esc(tool) + '">Request a change</button>';
+      return out;
+    }
+    var never = ctx.canAsk ? '' : JP.makeSheet.never(ctx);
+    if (never) { out.line += '<div class="d" data-build-state="' + esc(tool) + '">' + esc(never) + '</div>'; return out; }
     if (!ctx.row.drive_folder) {
       out.line += '<div class="d" data-build-state="' + esc(tool) + '">Link the Drive folder so the helper can make it.</div>';
       return out;
     }
     var label = open ? (open.status === 'working' ? 'Making…' : 'Waiting for the helper') : s.state === 'stale' ? 'Update ' + (name || 'showsheet') : 'Make ' + (name || 'showsheet');
-    out.btn = '<button class="b sm primary" type="button" data-build="' + esc(tool) + '"' + (open ? ' disabled' : '') + '>' + esc(label) + '</button>';
+    // a file a person added is replaced when one is made here: said before the press, by name
+    if (s.state === 'added' && ctx.canAsk) out.line += '<div class="d" data-build-moves="' + esc(tool) + '">' + esc('Making one here moves ' + addedFiles(doc).join(', ') + ' to Archive.') + '</div>';
+    out.btn = '<button class="b sm ' + (s.state === 'added' || (!ctx.canAsk && JP.makeSheet.isOpen(ctx)) ? 'ghost' : 'primary') + '" type="button" data-build="' + esc(tool) + '"' + (open ? ' disabled' : '') + (ctx.canAsk ? '' : ' aria-expanded="' + JP.makeSheet.isOpen(ctx) + '"') + '>' + esc(label) + '</button>';
+    if (!ctx.canAsk && !open) out.line += JP.makeSheet.html(ctx);
     return out;
   }
 
@@ -191,7 +205,12 @@
   var FOLDER_KEY = { brochure: 'brochure', signage: 'signage' };
   var CUT = 'Doesn\'t all fit';   // a made PDF with text cut off or left off, on its row
   var TIDY = 'Old one not archived';   // an older version the desktop app couldn't move (leftLines), on its row
-  function untidy(ctx, out) { return !ctx.slim && !!out && Array.isArray(out.left) && out.left.length > 0; }
+  /* the names of the files a person added and marked current (0096): one version, whatever how many */
+  function addedFiles(doc) { var o = (doc && doc.output) || {}; return o.via === 'added' ? (Array.isArray(o.files) && o.files.length ? o.files.map(function (f) { return f.name; }) : [o.name]).filter(Boolean) : []; }
+  /* may this person say which file is current, here and now (add-files.js) */
+  function marking(ctx, tool) { return !!(JP.addFiles && JP.addFiles.may(ctx) && JP.drive.mode(ctx) === 'live' && JP.addFiles.tools(ctx).indexOf(tool) !== -1); }
+  function current_(s) { return s.state === 'fresh' || s.state === 'stale' || s.state === 'added'; }
+  function untidy(ctx, out) { return !ctx.slim && !!out && Array.isArray(out.left) && out.left.some(function (l) { return !l || l.why !== 'new'; }); }   // one that came while it was being made is nothing to tidy
   function docOf(ctx, tool) {
     if (tool === 'showsheet') return ctx.doc || (ctx.docs || []).filter(function (d) { return d && d.tool === tool; })[0] || null;
     return (ctx.docs || []).filter(function (d) { return d && d.tool === tool; })[0] || null;
@@ -205,7 +224,7 @@
     var opts = { fileFound: !!key && !!(newest(pieces[key]) || newest(scanned)) };
     if (live && ctx.kind === 'listing') {
       var R = global.GVC_DRIVE_RULES;
-      var ok = function (f) { return !f.archived && f.path && R.allowedInJob(f.path) && !R.isJunk(f.name); };
+      var ok = function (f) { return !f.archived && f.path && R.of(ctx.row).allowedInJob(f.path) && !R.isJunk(f.name); };
       var photos = (pieces.photos || []).filter(ok).filter(function (f) { return IMG.test(f.name); }), plans = (pieces.floorplan || []).filter(ok);
       opts.files = {};
       photos.concat(plans).forEach(function (f) { opts.files[f.path] = { modified: f.modified }; });
@@ -218,17 +237,20 @@
   }
   /* the Photos row points at the whole Photos folder, not its newest file (Sydney's note):
      the folder of that file up to its "Photos" folder, else the file's own folder */
-  function photosDir(cur) {
-    var segs = String((cur && cur.path) || '').split('/').slice(0, -1);
+  function photosDir(cur, own) {
+    var at = String((cur && cur.path) || ''), name = '/' + ((cur && cur.name) || '');   // Drive allows a slash in a file's own name
+    var segs = name !== '/' && at.slice(-name.length) === name ? at.slice(0, -name.length).split('/') : at.split('/').slice(0, -1);
+    if (own && segs.length) return segs.join('/');   // an agent's link goes to the finished set itself, not to the raw photos beside it
     for (var i = 0; i < segs.length; i++) if (/^photos$/i.test(segs[i])) return segs.slice(0, i + 1).join('/');
     return segs.length ? segs.join('/') : 'Photos';
   }
   /* a folder's Drive link in the live tree ('Photos/Edits'), or null */
   function dirUrl(tree, rel) {
-    var node = tree;
-    String(rel || '').split('/').filter(Boolean).forEach(function (n) {
-      node = node && (node.children || []).filter(function (c) { return c.kind === 'directory' && c.name === n; })[0];
-    });
+    var node = tree, left = String(rel || '');
+    while (node && left) {   // a folder's own name can hold a slash too ("10/12 shoot"): the longest name that fits is the folder
+      node = (node.children || []).filter(function (c) { return c.kind === 'directory' && (left + '/').indexOf(c.name + '/') === 0; }).sort(function (a, b) { return b.name.length - a.name.length; })[0];
+      if (node) left = left.slice(node.name.length + 1);
+    }
     return node && node !== tree && DRIVE_LINK.test(node.url || '') ? node.url : null;
   }
   function pieceHref(ctx, tool, rebuild) {
@@ -248,11 +270,12 @@
     var left = (out && Array.isArray(out.left) && out.left) || [];
     if (ctx.slim || !left.length) return '';
     var say = function (t) { return '<div class="d" data-piece-left="' + ctx.esc(tool) + '">' + ctx.esc(t) + '</div>'; };
-    var names = function (changed) { return left.filter(function (l) { return l && l.name && (l.why === 'changed') === changed; }).map(function (l) { return l.name; }).join(', '); };
-    var stuck = names(false), changed = names(true), more = +out.leftMore || 0, clears = ' Move it in Drive. This note clears the next time it\'s made.';
+    var names = function (why) { return left.filter(function (l) { return l && l.name && (l.why === 'changed' || l.why === 'new' ? l.why : '') === why; }).map(function (l) { return l.name; }).join(', '); };
+    var stuck = names(''), changed = names('changed'), late = names('new'), more = +out.leftMore || 0, clears = ' Move it in Drive. This note clears the next time it\'s made.';
     return (left.some(function (l) { return l && l.why === 'unread'; }) ? say('When it was made, its folder couldn\'t be checked for older versions. Look in Drive.') : '') +
       (stuck ? say('When it was made, this couldn\'t be moved to Archive: ' + stuck + (more ? ' and ' + more + ' more' : '') + '.' + clears) : '') +
-      (changed ? say('Changed since it was made, so it wasn\'t moved to Archive: ' + changed + '.' + clears) : '');
+      (changed ? say('Changed since it was made, so it wasn\'t moved to Archive: ' + changed + '.' + clears) : '') +
+      (late ? say('Saved after it was asked for, so it stayed: ' + late + '.') : '');
   }
   /* one piece's line and its way in. The row says the piece's word (its date, Not made, Out of date), so the line never repeats it: when it
      was made and how many older versions, and what changed. named: this row holds two pieces (the two postcards, the Seller Package and its
@@ -265,20 +288,24 @@
     if (tool === 'postcard-sold' && !soldYet(ctx) && s.state === 'none') return { lines: named ? piece('Once the job is sold') : '', act: '', url: null, at: 0, linked: false, made: false };
     var got = DRIVE_LINK.test(String((out && out.url) || '')) ? out.url : null;   // the PDF in Drive, if the helper wrote one
     var at = Date.parse((doc && doc.built_at) || (out && out.madeAt) || 0) || 0;   // the same date buildBits reads
-    if (out && (s.state === 'fresh' || s.state === 'stale')) {
+    if (out && s.state === 'added') {
+      var on = dayOf(ctx, out.madeAt || doc.built_at);
+      lines = piece(esc(['Added' + (on ? ' ' + on : '') + (out.by ? ' by ' + out.by : ''), extra].filter(Boolean).join(', ')), true);
+    } else if (out && (s.state === 'fresh' || s.state === 'stale')) {
       var when = dayOf(ctx, out.madeAt || doc.built_at), paper = String(out.paper || '').toUpperCase();
       lines = piece(esc(['Made' + (when ? ' ' + when : ''), paper === 'LETTER' ? 'Letter' : paper, out.via === 'print' ? 'printed by hand' : '', extra].filter(Boolean).join(', ')), true);
     } else if (named) lines = piece(s.state === 'none' ? 'Not made yet' : s.state === 'stale' ? 'Out of date' : 'On Drive');
     var why = reasonOf(s);
     if (s.state === 'untracked' && !ctx.docsUnread) lines += '<div class="d" data-piece-unsure="' + esc(tool) + '">' + esc(global.GVC_STALE.UNSURE) + '</div>';
+    var pick = s.state === 'untracked' && marking(ctx, tool) ? '<button class="b sm ghost" type="button" data-mark-piece="' + esc(tool) + '">Mark the current one</button>' : '';
     if (why) lines += '<div class="d" data-piece-why="' + esc(tool) + '">' + esc(why) + '</div>';
     // text the made PDF had no room for: said to everyone, as the PDF may be sent on
     var cut = out && (s.state === 'fresh' || s.state === 'stale') ? global.GVC_PIECEJOB.cutWords(doc, ctx.canAsk) : '';
     if (cut) lines += '<div class="d" data-piece-cut="' + esc(tool) + '">' + esc(cut) + '</div>';
-    var shown = !!out && (s.state === 'fresh' || s.state === 'stale');
+    var shown = !!out && current_(s);
     if (shown) lines += leftLines(ctx, tool, out);
     // the made PDF: Open and Copy Drive link, the same two buttons as the Marketing track's files, for everyone
-    var get = got && (s.state === 'fresh' || s.state === 'stale') && out.via !== 'print'
+    var get = got && current_(s) && out.via !== 'print'
       ? '<a class="b sm ghost" data-piece-get="' + esc(tool) + '" href="' + esc(got) + '" target="_blank" rel="noopener">' + ctx.I('arrow') + 'Open</a>' +
         '<button class="b sm ghost" type="button" data-piece-copy="' + esc(tool) + '" aria-label="Copy the ' + esc(name || tool) + '\'s Drive link">' + ctx.I('copy') + 'Copy link</button>' : '';
     if (HELPER_MAKES.indexOf(tool) !== -1) {
@@ -289,7 +316,7 @@
       // its own page, where the wording changes: Edit, for whoever may make it (no View: a tool opens for the owner only)
       var open = tool === 'showsheet' || !ctx.canAsk ? '' : '<a class="b sm ghost" data-piece="' + esc(tool) + '" href="' +
         esc(pieceHref(ctx, tool, s.state === 'stale')) + '">' + esc('Edit ' + name) + '</a>';
-      return { lines: lines + b.line, act: b.btn + get + open, url: got && get ? got : null, at: at, linked: !!get, made: lines.indexOf('data-piece-made') !== -1, cut: !!cut, untidy: shown && untidy(ctx, out) };
+      return { lines: lines + b.line, act: b.btn + get + open + pick, url: got && get ? got : null, at: at, linked: !!get, made: lines.indexOf('data-piece-made') !== -1, cut: !!cut, untidy: shown && untidy(ctx, out) };
     }
     // the map: made by a person in Map Studio; a teammate gets the file or asks Matt
     var flags = { linked: !!get, made: lines.indexOf('data-piece-made') !== -1, url: got && get ? got : null, at: at, untidy: shown && untidy(ctx, out) };
@@ -343,7 +370,7 @@
   function picOf(ctx, key, live) {
     var P = global.GVC_PHOTO, whole = (ctx.row.de || {}).cover, at = key === 'photos' && P ? P.src(whole, 480) : '', cur = current[key];
     if (at) return '<img src="' + ctx.esc(at) + '" alt="" data-whole="' + ctx.esc(whole) + '" loading="lazy" onerror="var w=this.dataset.whole;if(w){delete this.dataset.whole;this.src=w}else this.remove()">';   // no small copy yet: Elliman's own
-    if (!live || !cur || !cur.path || !/\.(jpe?g|png|webp|pdf)$/i.test(cur.name || '') || !JP.photos.small || global.matchMedia('(max-width:720px)').matches) return '';
+    if (!live || !cur || !cur.path || !/\.(jpe?g|png|webp|pdf)$/i.test(cur.name || '') || !JP.photos.small || (/(^|\/)(photos?|pictures)\//i.test(cur.path) && global.GVC_DRIVE_RULES.of(ctx.row).privateName(cur.path)) || global.matchMedia('(max-width:720px)').matches) return '';
     return JP.photos.small(ctx, cur.path);
   }
 
@@ -373,6 +400,7 @@
         JP.drive.copy(url, 'Copied the Drive link.', el, b).then(function () { if (el) JP.drive.msgs.kit = el.textContent; });
       });
     });
+    host.querySelectorAll('[data-mark-piece]').forEach(function (b) { b.addEventListener('click', function () { JP.addFiles.open(ctx, b.dataset.markPiece); }); });
     restoreFocus(host);
   }
 
@@ -438,9 +466,9 @@
       var s = judgeTool(ctx, t, pieces, live), doc = s && docOf(ctx, t);
       // a file on Drive the workspace never recorded (made before it kept track) is not "Not made yet"
       // (unless it is the other tool's own file: the Just Sold card says nothing of the Just Listed one)
-      var others = cur && tools.some(function (o) { return o !== t && ((docOf(ctx, o) || {}).output || {}).name === cur.name; });
+      var others = cur && tools.some(function (o) { return o !== t && (((docOf(ctx, o) || {}).output || {}).name === cur.name || addedFiles(docOf(ctx, o)).indexOf(cur.name) !== -1); });
       if (s && s.state === 'none' && cur && !others && t !== 'postcard-sold') s = { state: 'untracked', changes: [] };
-      if (tools.length > 1 && (cur || (doc && doc.output && (s.state === 'fresh' || s.state === 'stale')))) named = true;
+      if (tools.length > 1 && (cur || (doc && doc.output && s && current_(s)))) named = true;
       return s;
     });
     tools.forEach(function (t, i) {
@@ -450,14 +478,14 @@
       lines += b.lines; acts += b.act; any = true;
       if (s.state === 'stale') stale = true;
       if (b.made && b.at > at) at = b.at;
-      var q = ctx.canAsk ? openRequest(ctx, t) : null;
+      var q = ctx.mayMake(t) ? openRequest(ctx, t) : null;
       if (q) asked = q.status === 'working' ? 'Being made' : 'Waiting';
       if (s.state === 'untracked') there = true;   // last night's scan proves the file, even where this read of Drive didn't list it
       if (b.linked) linked = true;
       if (b.cut) cutOff = true;
       if (b.untidy) messy = true;
       if (b.made) made = true;
-      if (!(t === 'postcard-sold' && !soldYet(ctx) && s.state === 'none') && s.state !== 'fresh' && s.state !== 'untracked') done = false;
+      if (!(t === 'postcard-sold' && !soldYet(ctx) && s.state === 'none') && s.state !== 'fresh' && s.state !== 'added' && s.state !== 'untracked') done = false;
     });
     if (!any) return null;
     if (cur && !linked) {
@@ -544,11 +572,28 @@
       body: ctx.slim && !has ? '' : (x.state === 'notHere' ? '<div class="d kt-st">Not in this folder yet</div>' : '') + (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + asanaLines(ctx, x, has) }); } };
   }
 
+  function isAdded(d, row) {
+    try { return !!global.GVC_STALE && global.GVC_STALE.added(d, row); }
+    catch (e) { return false; }   // as in judge: never takes the page down (a browser may hold an older piece-stale.js for a while, too)
+  }
+  /* the files marked as one version count as one, and it is the one Open uses: a design file or the back of a card is not an older version, nor
+     the newest file. Looked for by name: last night's scan keeps no ids */
+  function oneVersion(ctx, pieces) {
+    var out = Object.assign({}, pieces), drop = {};
+    ['showsheet', 'brochure', 'postcard-listed', 'postcard-sold', 'signage'].forEach(function (t) {
+      var d = docOf(ctx, t), names = isAdded(d, ctx.row) ? addedFiles(d) : [], key = t.replace(/-.*/, '');
+      if (names.length > 1 && (out[key] || []).some(function (f) { return !f.archived && f.name === d.output.name; })) names.forEach(function (n) { if (n !== d.output.name) (drop[key] = drop[key] || []).push(n); });
+    });
+    Object.keys(drop).forEach(function (key) { out[key] = out[key].filter(function (f) { return f.archived || drop[key].indexOf(f.name) === -1; }); });
+    return out;
+  }
+
   /* slots: the sections that open inside a row. A repaint passes none ({}): wire() then puts the ones already on the page back in place */
   var drawn = null;   // the pieces the rows were last drawn from: last night's, or Drive's own
   function rowsHtml(pieces, ctx, live, slots) {
     var r = ctx.row, esc = ctx.esc, I = ctx.I;
     slots = slots || {};
+    pieces = oneVersion(ctx, pieces);
     var t = global.GVC_KIT.track({ kind: r.kind, market: r.market, pieces: pieces, checklist: (r.asana || {}).checklist, match: r.match, fresh: global.GVC_DRIVE_RULES.freshOf(r) });
     current = {}; drawn = { id: r.id, pieces: pieces, live: live };
     var by = {}, made = 0, steps = [];
@@ -641,7 +686,7 @@
       // a blob: URL runs with this site's origin, so only types that can't run script open inline
       if (!SAFE_EXT.test(cur.name)) { elsewhere(cur); return; }
       say('Opening the file…');
-      JP.drive.timed(global.GVC_DRIVE.readJobFile(r.drive_folder, cur.path, { timeoutMs: JP.drive.ms() })).then(function (f) {
+      JP.drive.timed(global.GVC_DRIVE.readJobFile(r.drive_folder, cur.path, { timeoutMs: JP.drive.ms(), home: r })).then(function (f) {
         if (f.type && !SAFE_TYPE.test(f.type)) { elsewhere(cur); return; }
         var typed = f.type ? f : new global.Blob([f], { type: TYPE_OF[(/\.([a-z0-9]+)$/i.exec(cur.name) || [])[1].toLowerCase()] });
         var u = global.URL.createObjectURL(typed);
@@ -659,16 +704,16 @@
           JP.drive.copyLink(r, cur.path || null, cur.url || null, msg, b).then(function () { JP.drive.msgs.kit = msg.textContent; });
         });
       });
-      var dir = function () { return { drive_folder: r.drive_folder + '/' + photosDir(current.photos) }; };
+      var dir = function () { return { drive_folder: r.drive_folder + '/' + photosDir(current.photos, ctx.slim) }; };
       var openDir = function () {
-        var u = dirUrl(lastTree, photosDir(current.photos));
+        var u = dirUrl(lastTree, photosDir(current.photos, ctx.slim));
         if (u) { global.open(asMe(u), '_blank', 'noopener'); say(''); return; }
         JP.drive.openWeb(dir(), say);
       };
       body.querySelectorAll('[data-open-dir]').forEach(function (b) { b.addEventListener('click', openDir); });
       body.querySelectorAll('[data-copy-dir]').forEach(function (b) {
         b.addEventListener('click', function () {
-          JP.drive.copyLink(dir(), null, dirUrl(lastTree, photosDir(current.photos)), msg, b).then(function () { JP.drive.msgs.kit = msg.textContent; });
+          JP.drive.copyLink(dir(), null, dirUrl(lastTree, photosDir(current.photos, ctx.slim)), msg, b).then(function () { JP.drive.msgs.kit = msg.textContent; });
         });
       });
       body.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { openCur(b.dataset.open); }); });
@@ -685,9 +730,9 @@
       if (kept.files) words.filesWord = says('files');
       var out = rowsHtml(x.health.pieces, ctx, true, words);
       var at = global.document.activeElement, slot = at && at.closest && body.contains(at) ? at.closest('[data-slot]') : null;
-      remember();   // focus goes back to the same row, or to the same button of the old-price line
-      var onOld = at && at.closest && at.closest('#oldPrice') ? JP.held.of(at) : null;
-      if (onOld) pending = null;
+      remember();   // focus goes back to the same row, or to the same button: of the old-price line, a piece's Make, or the showsheet's confirm
+      var onBtn = at && at.closest && at.closest('#oldPrice, #makeSheet, #kitBody [data-build]') ? JP.held.of(at) : null;
+      if (onBtn) pending = null;
       body.innerHTML = out.html;
       body.querySelectorAll('[data-slot]').forEach(function (s) { if (kept[s.dataset.slot]) s.replaceWith(kept[s.dataset.slot]); });
       if (JP.videoLine) JP.videoLine.drawn();   // Drive may know a newer video than last night's scan did
@@ -697,7 +742,7 @@
       if (madeN) madeN.textContent = countWords(out.made);
       var reading = host.querySelector('.card > [data-reading]');
       if (reading) reading.remove();
-      if (onOld) JP.held.back(onOld);
+      if (onBtn) JP.held.back(onBtn);
       if (ctx.onSheet && body.isConnected) ctx.onSheet(out.all);   // a read that lands after a redraw paints nothing
       hook();
     }, function (e) {
@@ -707,6 +752,11 @@
     });
   }
 
+  /* would the sheet have a photo on its front: the same picks the desktop app makes (sheet-job.js photosOf) */
+  function hasFront(ctx, pieces) {
+    var R = global.GVC_DRIVE_RULES, p = global.GVC_SHEETJOB.photosOf(ctx.row, ((pieces || {}).photos || []).filter(function (f) { return !f.archived && f.path && R.of(ctx.row).allowedInJob(f.path) && !R.isJunk(f.name) && IMG.test(f.name); }).map(function (f) { return f.path; }));
+    return !!(p && p.front);
+  }
   /* a piece's name in plain words, for the header's Update button */
   function nameOf(tool) { return tool === 'showsheet' ? 'showsheet' : NAME[tool] || tool; }
   /* after a step was ticked on the page (step-ask.js): the Marketing checklist's row, and of each other row what Asana's step changes: its lines, its mark,
@@ -735,5 +785,5 @@
     was.querySelector('.ck-block').innerHTML = now.querySelector('.ck-block').innerHTML;
   }
 
-  JP.kit = { recount: recount, nameOf: nameOf, row: row, columns: columns, html: html, wire: wire, judge: judge, judgeAll: judgeAll, piecesHtml: piecesHtml, wirePieces: wirePieces, remember: remember, HELPER_MAKES: HELPER_MAKES, openRequest: openRequest, askedHtml: askedHtml, soldYet: soldYet };
+  JP.kit = { recount: recount, nameOf: nameOf, hasFront: hasFront, row: row, columns: columns, html: html, wire: wire, judge: judge, judgeAll: judgeAll, piecesHtml: piecesHtml, wirePieces: wirePieces, remember: remember, HELPER_MAKES: HELPER_MAKES, openRequest: openRequest, askedHtml: askedHtml, soldYet: soldYet };
 })(window);

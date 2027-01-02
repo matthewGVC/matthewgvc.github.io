@@ -21,7 +21,7 @@ const L = (gid, done) => ({ property_id: 'p1', task_gid: gid, value: { done: don
   check('ticked in Asana already, its day not known: done with none', [await keepTick(d, L('1'), null, d.log), d.row.asana.checklist[0].steps[0].doneOn], [true, null]);
   d = db(LIST()); check('a step we don\'t hold, and no listing: nothing written', [await keepTick(d, L('77'), AT, d.log), await keepTick(db(null), L('1'), AT, d.log), d.puts], [false, false, 0]);
   d = db(LIST(), { clash: 1 }); check('someone saved meanwhile: read again, then kept', [await keepTick(d, L('1'), AT, d.log), d.puts, d.said.length], [true, 2, 0]);
-  d = db(LIST(), { clash: 9 }); check('twice: left for the next read, and said in the log', [await keepTick(d, L('1'), AT, d.log), d.puts, d.said.length], [false, 2, 1]);
+  d = db(LIST(), { clash: 9 }); check('four times over: left for the next read, and said in the log', [await keepTick(d, L('1'), AT, d.log), d.puts, d.said.length], [false, 4, 1]);
   d = db(LIST(), { down: true }); check('the database away: it never throws', [await keepTick(d, L('1'), AT, d.log), d.said.length], [false, 1]);
   d = db(DEV()); check('a development\'s step, and what New Dev and the Overview count from', [await keepTick(d, D('1'), AT, d.log), d.table, d.row.schedule.tasks.map(t => t.completed), d.row.schedule.tasks[0].completedAt, d.row.overview.kept, !!d.row.overview.askedAt], [true, 'dev_projects', [true, false], AT, 'yes', true]);
   console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

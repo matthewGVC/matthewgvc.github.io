@@ -79,7 +79,7 @@ of those to it. The rows are `deal_closings` (migration 0048), one per closed de
 `helper/deals/closings.js` from the team's sold list ("All Sold", imported by hand into `deal_sold_list`), Asana's listing tasks and the
 deal sheets, and the New Jersey sales by TJ, Marli and James since July 2024 that only the MLS has (`helper/deals/mls-sales.js`, Matt, 2026-12-28; an agent's name
 taken from there is marked `agents_from` 'mls', migration 0067), and rebuilt each morning at 4:45 (one run a New York day; it reads the database only, so it costs nothing, and stops past
-3,000 rows). When it is unsure it holds a task and names its gid instead of counting a deal twice; the fix is made in Asana or in the sold
+3,000 rows). When it is unsure it holds a task and names its gid instead of counting a deal twice (also when the sold list has the home at the address or unit it had here before somebody put that right); the fix is made in Asana or in the sold
 list, never in the table. A home sold and put back on the market on its old task keeps its old sale (`soldBefore` in `assets/js/asana-map.js`; two weeks tells a sale from a slip). Asana's own price is never used, and no price shows for a rental. The sums and words are
 `assets/js/track-record.js`, where `UNCHECKED` holds the markets whose list nobody has confirmed. A new sold list:
 `node helper/deals/closings.js --list "<workbook>"` is a dry run, `--apply` writes after a fresh backup. Tests: `node scripts/test-closings.js`, `node scripts/test-mls-sales.js`,
@@ -89,3 +89,5 @@ The map is our own drawing (`assets/js/track-map.js`, outlines in `assets/js/dea
 Each address's point is looked up once by `helper/deals/points.js` (free: New York City's address service and the US Census; 700 a hand run, 25 a morning) and kept in
 `deal_points` (migration 0056). Only a plain number and street, with its town and zip, is ever sent out, never a unit, a name or a price, and an address it can't be sure of is left
 off the map and counted on the page, never guessed; one a person has since found in two sources is a row in `deal_address_fixes` (migration 0057, helper only; never in the repo). Pages read the points through `team_deal_points()` only. `node scripts/test-deal-points.js`.
+
+**Our own purchases on it:** a sold-list line that is our own purchase of a property (the workspace says so, or ops or an admin answered "It's ours" on Errors) stays on the record and is counted, marked `our_purchase` by the morning's rebuild. `team_track_record()` doesn't give a marked row to an agent; everybody else has it. An answer shows there after the next 4:45 AM rebuild (the PC's time). Matt's View as an agent still shows the row, because the database answers him as the owner.

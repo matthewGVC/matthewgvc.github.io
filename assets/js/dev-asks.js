@@ -83,6 +83,7 @@
 
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function blank(v) { return v === null || v === undefined || v === ''; }
+  function MK() { return typeof module === 'object' && module.exports ? require('./markets.js') : GVC_MARKETS; }
   function AD() { return typeof module === 'object' && module.exports ? require('./address-aliases.js') : GVC_ADDR; }
   function tidy(s) { return String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim(); }
   function sameName(a, b) { return tidy(a).toLowerCase() === tidy(b).toLowerCase(); }
@@ -91,7 +92,7 @@
   function nameKey(name) {
     var s = tidy(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^the\s+/, ''), lot = null, phase = null, m;
     if ((m = /\bphase[\s-]*([0-9a-z]+)/.exec(s))) { phase = { i: '1', ii: '2', iii: '3', iv: '4', v: '5', one: '1', two: '2', three: '3', four: '4', five: '5' }[m[1]] || m[1]; s = tidy(s.replace(m[0], ' ').replace(/\(\s*\)/, ' ').replace(/[\s,-]+$/, '')); }
-    s = s.replace(/\b(highway|hwy|route|rte|rt)\.?\s*#?\s*(?=\d)/, '$1 ');
+    s = s.replace(/\b(?:highway|hwy|route|rte|rt)\.?\s*#?\s*(?=\d)/, 'route ').replace(/\bsaint\s+(?=\S)/g, 'st ').replace(/\bst\.\s*(?=[a-z])/g, 'st ');   // one road, and one saint, however it is written
     var words = function (x) { return x.replace(/[a-z]+/g, function (w) { return WAY.hasOwnProperty(w) ? WAY[w] : w; }); };
     if (/^\d+[a-z]?(?:\s*-\s*\d+)?\s/.test(s)) {   // a house number: "1st Residences" is a name
       if ((m = /(?:\b(?:house|home|lot|unit)\s*#?|\s-|[#,])\s*(\d+)\s*\)?$/.exec(s))) { lot = m[1]; s = s.slice(0, m.index); }
@@ -136,7 +137,7 @@
   function emptied(e) { return e.type === 'keyup' && (e.key === 'Delete' || e.key === 'Backspace') && e.target.type === 'date'; }
 
   function problem(kind, v, today) {
-    today = today || new Date().toISOString().slice(0, 10);
+    today = today || MK().nyDay();
     if (!own(KEYS, kind) || !v || typeof v !== 'object') return SAID['bad value'];
     if (Object.keys(v).some(function (k) { return KEYS[kind].indexOf(k) === -1; })) return SAID['bad value'];
     if (kind === 'dates') return badDates(v, today);
@@ -156,7 +157,7 @@
     var m = String((e && e.message) || e || ''), hit = Object.keys(SAID).filter(function (k) { return m.indexOf(k) !== -1; }).sort(function (a, b) { return b.length - a.length; })[0];
     if (hit) return SAID[hit];
     if (e && (e.signIn || e.unsent && e.reach || /^Couldn't reach sign-in/.test(m))) return m;   // stopped before anything was sent: signed out, offline
-    if (e && e.status === 401) return 'It wasn\'t sent: your sign-in had run out. Sign out, sign in again, then try once more.';
+    if (e && e.status === 401) return (typeof module === 'object' && module.exports ? require('./words.js') : GVC_WORDS).ranOut('It wasn\'t sent');
     return e && (e.unsent || e.status && e.status < 500) ? 'It couldn\'t be sent. Try again.' : 'No answer came back, so it may have been sent. Load the page again to see.';
   }
   var NO_FIELD = /^Asana has no “[^”]{1,60}” field(?: with the choice “[^”]{1,60}”| that the workspace can find)\. Nothing was changed\. Ask Matt$/;   // SAY.noField

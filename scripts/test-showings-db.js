@@ -36,8 +36,8 @@ const STUBS = `
   await db.exec(STUBS);
   for (const k of ['matthew', 'helper', 'team', 'stranger']) id[k] = (await db.query('insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id', [k + '@gvcrealestateteam.com'])).rows[0].id;
   const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort(), NUM = files.find(f => f.endsWith('_showings_for_suggested.sql')).slice(0, 4);
-  let polBefore = null;
-  for (const f of files) { if (f.endsWith('_showings_for_suggested.sql')) polBefore = (await db.query(`select tablename, policyname, cmd, qual, with_check from pg_policies order by 1, 2`)).rows; await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8')); }
+  let polBefore = null, polAfter = null;   // taken either side of it alone: a later one may add rules of its own
+  for (const f of files) { if (f.endsWith('_showings_for_suggested.sql')) polBefore = (await db.query(`select tablename, policyname, cmd, qual, with_check from pg_policies order by 1, 2`)).rows; await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8')); if (f.endsWith('_showings_for_suggested.sql')) polAfter = (await db.query(`select tablename, policyname, cmd, qual, with_check from pg_policies order by 1, 2`)).rows; }
   /* run as someone, and keep what it did */
   const as = async (who, sql, args) => {
     await db.exec('begin');
@@ -72,6 +72,16 @@ const STUBS = `
 
   const a = await add('sug80', p, 'Liked the light.');
   check('suggested, nobody confirmed: adds a showing with its line, and feedback on it and on the calendar\'s, in their own initials', [ok(a), a.by_initials, await fb('sug80', a.event_key), await fb('sug80', 'cal80')], [true, 'SU', 'SU', 'SU']);
+  {
+    // our own purchase (0100): nobody named on it writes on it as an agent; ops and admins still do
+    const ours = await prop('80-bought', { agentIds: ['agent-81'], suggestedAgentIds: ['agent-80'] }, { dev }); await db.query("update public.properties set side = 'buy' where id = $1", [ours]); await ev('cal80x', ours);
+    const video = who => as(who, "select public.set_job_video($1, 'https://drive.google.com/drive/folders/abc', null, null, null, null) r", [ours]).then(r => r.rows[0].r && r.rows[0].r.ok === true, e => e.message);
+    check('our own purchase: no showing, no feedback and no video from an agent named on it', [await add('con80', ours), await add('sug80', ours), await fb('con80', 'cal80x'), await video('con80')], ['Not allowed.', NOT, 'Not allowed.', 'Not allowed.']);   // agent-80 is only suggested beside a confirmed agent, so 0093 refuses it first
+    await db.query("update public.properties set core = '{\"suggestedAgentIds\": [\"agent-80\"]}' where id = $1", [ours]); check('...nor from one suggested alone', await add('sug80', ours), 'Not allowed.');
+    await db.query("update public.properties set core = '{\"agentIds\": [\"agent-81\"]}' where id = $1", [ours]);
+    await db.query("update public.properties set side = 'list' where id = $1", [ours]); check('...the same home for sale: all of them', [ok(await add('con80', ours)), await fb('con80', 'cal80x'), await video('con80')], [true, 'CO', true]);
+    await db.query('delete from public.job_video where property_id = $1', [ours]);
+  }
   check('a development\'s unit and its house, in another market', [ok(await add('sug80', unit)), await fb('sug80', 'cal80u'), ok(await add('sug80', house))], [true, 'SU', true]);
   check('once someone is confirmed the suggestion counts for nothing; the confirmed one adds as before', [await add('sug80', both), await fb('sug80', 'cal80b'), ok(await add('con80', both)), await fb('con80', 'cal80b')], [NOT, NOTF, true, 'CO']);
   check('not suggested, or a listing in another market', [await add('out80', p), await fb('out80', 'cal80'), await add('sug80', fl), await add('far80', p), await fb('far80', 'cal80')], [NOT, NOTF, NOT, NOT, NOTF]);
@@ -129,7 +139,7 @@ const STUBS = `
   await db.exec(undo); await db.exec(undo); const off = await defs(), sawOff = await sees(), noMore = [await add('sug80', p), await fb('sug80', 'cal80'), ok(await add('con80', both)), await fb('con80', 'cal80b')];
   await db.exec(file('migrations', '_showings.sql')); const was = await defs(); await db.exec(SQL);
   check('the undo, twice, puts both functions back exactly as they were; then it goes on again', [off.map(r => r[0]), off, noMore, await defs()], [['add_feedback', 'add_showing'], was, [NOT, NOTF, true, 'CO'], on]);
-  check('what the agent can read is the same with it and without it, and no read rule is any different from before it ran', [saw === sawOff, JSON.stringify(polOn) === JSON.stringify(polBefore)], [true, true]);
+  check('what the agent can read is the same with it and without it, and no read rule is any different from before it ran', [saw === sawOff, JSON.stringify(polAfter) === JSON.stringify(polBefore) && JSON.stringify(await policies()) === JSON.stringify(polOn)], [true, true]);
 
   console.log(pass + ' passed, ' + failures.length + ' failed');
   failures.forEach(f => console.log('  FAIL ' + f));

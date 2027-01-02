@@ -85,8 +85,8 @@
   function listing(ctx, dir) {
     var key = ctx.row.drive_folder + '|' + dir;
     if (!lists[key]) {
-      lists[key] = JP.drive.timed(global.GVC_DRIVE.listJob(ctx.row.drive_folder, dir, { timeoutMs: JP.drive.ms() })).then(function (xs) {
-        return (xs || []).filter(function (e) { return global.GVC_DRIVE_RULES.allowedInJob(dir + '/' + e.name) && !(e.kind !== 'directory' && global.GVC_DRIVE_RULES.isJunk(e.name)); });
+      lists[key] = JP.drive.timed(global.GVC_DRIVE.listJob(ctx.row.drive_folder, dir, { timeoutMs: JP.drive.ms(), home: ctx.row })).then(function (xs) {
+        return (xs || []).filter(function (e) { return global.GVC_DRIVE_RULES.of(ctx.row).allowedInJob(dir + '/' + e.name) && !(e.kind !== 'directory' && global.GVC_DRIVE_RULES.isJunk(e.name)); });
       });
       lists[key].catch(function () {});
     }
@@ -135,7 +135,7 @@
     while (inflight < LIMIT && queue.length) {
       (function (path) {
         inflight++;
-        JP.drive.timed(global.GVC_DRIVE.readJobFile(ctxNow.row.drive_folder, path, { timeoutMs: JP.drive.ms() }).then(function (f) { return shrink(f, path); })).then(function (url) {
+        JP.drive.timed(global.GVC_DRIVE.readJobFile(ctxNow.row.drive_folder, path, { timeoutMs: JP.drive.ms(), home: ctxNow.row }).then(function (f) { return shrink(f, path); })).then(function (url) {
           thumbs[path] = { url: url };
         }, function (e) {
           thumbs[path] = { fail: e && e.timeout ? JP.drive.FAIL : 'Can\'t show this photo.' };
@@ -161,11 +161,11 @@
       var key = global.GVC_DRIVE_RULES.usablePhotos(counts).first, set = sets.filter(function (s) { return s.key === (key || 'loose') && s.count; })[0];
       return set ? listing(ctx, set.path).then(function (xs) {
         number(set.path, xs);
-        return xs.filter(function (e) { return e.kind === 'file' && IMG.test(e.name) && !/\b(storage|parking|floor ?plan)\b/i.test(e.name.replace(/_/g, ' ')); }).map(function (e) { return set.path + '/' + e.name; })
+        return xs.filter(function (e) { return e.kind === 'file' && IMG.test(e.name) && !/\b(storage|parking|floor ?plan)\b/i.test(e.name.replace(/_/g, ' ')) && !global.GVC_DRIVE_RULES.of(ctx.row).privateName(set.path + '/' + e.name); }).map(function (e) { return set.path + '/' + e.name; })
           .sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
       }).then(function (files) { files.total = set.count; return files; }) : [];
     }).then(function (files) {
-      var all = [ctx.row.photo_hero].concat(ctx.row.photo_order || [], files).filter(function (p, i, all) { return p && all.indexOf(p) === i && global.GVC_DRIVE_RULES.allowedInJob(p); });
+      var all = [ctx.row.photo_hero].concat(ctx.row.photo_order || [], files).filter(function (p, i, all) { return p && all.indexOf(p) === i && global.GVC_DRIVE_RULES.of(ctx.row).allowedInJob(p) && !global.GVC_DRIVE_RULES.of(ctx.row).privateName(p); });
       all.total = files.total || 0; return all;
     });
   }
@@ -282,7 +282,7 @@
     var dirs = {};
     paths.forEach(function (path) {
       var d = String(path).split('/').slice(0, -1).join('/');
-      if (d && global.GVC_DRIVE_RULES.allowedInJob(path)) (dirs[d] = dirs[d] || []).push(path);
+      if (d && global.GVC_DRIVE_RULES.of(ctx.row).allowedInJob(path)) (dirs[d] = dirs[d] || []).push(path);
     });
     Object.keys(dirs).forEach(function (d) {
       listing(ctx, d).then(function (xs) {
@@ -344,8 +344,15 @@
     });
   }
 
+  /* what an agent gets: the finished sets alone (Selects and Finals, or Edits while there are no Finals), never raw, PS or staged ones */
+  function finished(sets) {
+    var counts = {}; (sets || []).forEach(function (s) { counts[s.key] = s.count; });
+    var use = global.GVC_DRIVE_RULES.usablePhotos(counts).list;
+    return (sets || []).filter(function (s) { return use.indexOf(s.key) !== -1 || (s.key === 'loose' && !use.length); });
+  }
   function grid(host, ctx, sets) {
     var body = host.querySelector('#phBody'), esc = ctx.esc;
+    if (ctx.slim && sets) { sets = finished(sets); if (!sets.length) { body.innerHTML = '<p class="soft">No finished photos yet.</p>'; return; } }
     if (!sets) { body.innerHTML = '<p class="soft">No Photos folder found.</p>'; return; }
     if (!sets.length) { body.innerHTML = '<p class="soft">The Photos folder has no Edits, Finals or Selects folder yet.</p>'; return; }
     if (!sets.some(function (s) { return s.key === setKey; })) {
@@ -371,10 +378,13 @@
       var p = picks(ctx.row);
       number(cur.path, xs[0]);
       if (edited && cur.key === 'staged') number(edited.path, xs[1]);
-      var files = xs[0].filter(function (e) { return e.kind === 'file' && IMG.test(e.name); });
+      var shown = function (at) { return function (e) { return e.kind === 'file' && IMG.test(e.name) && !global.GVC_DRIVE_RULES.of(ctx.row).privateName(at + '/' + e.name); }; };
+      var files = xs[0].filter(shown(cur.path)), held = xs[0].filter(function (e) { return e.kind === 'file' && IMG.test(e.name); }).length - files.length;
+      if (held) body.querySelector('#phMore').insertAdjacentHTML('afterend', '<p class="soft" data-ph-held>' + held + ' more here, not shown: ' + (held === 1 ? 'its name looks' : 'their names look') + ' private.</p>');
+      if (!files.length && held) { g.innerHTML = ''; return; }
       if (!files.length) { g.innerHTML = '<p class="soft">No JPG, PNG or WebP photos in this folder.</p>'; return; }
       var originals = {};
-      xs[1].forEach(function (e) { if (e.kind === 'file' && IMG.test(e.name)) originals[e.name.replace(/\.[^.]+$/, '').toLowerCase()] = edited.path + '/' + e.name; });
+      xs[1].filter(shown(edited && edited.path)).forEach(function (e) { originals[e.name.replace(/\.[^.]+$/, '').toLowerCase()] = edited.path + '/' + e.name; });
       g.innerHTML = files.map(function (f) {
         var path = cur.path + '/' + f.name, orig = originals[f.name.replace(/\.[^.]+$/, '').toLowerCase()];
         return orig ? '<div class="pair">' + tile(path, ctx, p) + tile(orig, ctx, p) + '</div>' : tile(path, ctx, p);

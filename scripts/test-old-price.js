@@ -58,6 +58,8 @@ check('one postcard line, never the sold card\'s file', [said(run({ pieces: { po
 check('a rental has no postcard', run({ pieces: { postcard: [f('card.pdf', BEFORE)] } }, rent(), [ch(AT, 5000, 4500)]), null);
 check('a sign prints no price', run({ pieces: { signage: [f('sign.pdf', BEFORE)] } }), null);
 
+check('added and marked current', said(run({ docs: [{ tool: 'brochure', built_at: AFTER, output: { via: 'added', name: 'mine.pdf', madeAt: AFTER } }], pieces: { brochure: [f('mine.pdf', BEFORE), f('back.pdf', AFTER)] } })).check, ['brochure']);
+
 /* ---------- what it was made with never stands for it ---------- */
 const old1 = f('brochure.pdf', BEFORE, { path: 'Brochure/brochure.pdf' }), later = p => f(p.split('/').pop(), AFTER, { path: p });
 check('a newer PDF in Links, Design or an old folder: the old one is still said, ours and a hand-made one', ['Brochure/Links/logo.pdf', 'Brochure/Design/draft.pdf', 'Brochure/2 - Design/v2/draft.pdf', 'Marketing/Brochure/Working Files/a.pdf', 'Brochure/Old/b.pdf'].map(p =>
@@ -96,6 +98,10 @@ const post = (d, o) => Object.assign({ property_id: 'p1', completed_at: d, field
 check('posts since it was listed and before the cut', [run(Object.assign({ posts }, hand)).posts, run(Object.assign({ posts }, hand), row({ milestones: {} })).posts], [1, 0]);
 check('posts alone are no reason to show', run({ posts }), null);
 check('no price and no file name leaves', /900|1000|mine/.test(JSON.stringify(run(hand))), false);
+
+// the end of a change's day is New York's, whatever clock the device keeps: winter, summer, and the two days the clocks change
+check('dayEnd: New York\'s midnight', ['2027-01-15T04:30:00Z', '2027-01-15T05:30:00Z', '2027-07-15T03:30:00Z', '2027-03-14T12:00:00Z', '2027-11-07T12:00:00Z'].map(t => new Date(P.dayEnd(t)).toISOString()),
+  ['2027-01-15T04:59:59.999Z', '2027-01-16T04:59:59.999Z', '2027-07-15T03:59:59.999Z', '2027-03-15T03:59:59.999Z', '2027-11-08T04:59:59.999Z']);
 
 console.log(pass + ' passed' + (bad.length ? ', ' + bad.length + ' failed\n\n  ' + bad.join('\n\n  ') : ''));
 process.exit(bad.length ? 1 : 0);

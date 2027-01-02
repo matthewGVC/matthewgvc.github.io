@@ -14,7 +14,7 @@ function fakeDb(seed) {
   const T = { properties: [], pitches: [], dev_projects: [], changes: [], sync_runs: [], asana_tasks: [], places: [], buildings: [], asana_writes: [], buy_side_answers: [] };
   Object.keys(seed).forEach(k => { T[k] = seed[k].map(r => Object.assign(k === 'asana_tasks' ? {} : { version: 1 }, copy(r))); });
   let n = 0;
-  const hit = (r, m) => Object.keys(m || {}).every(k => String(r[k]) === String(m[k]));
+  const hit = (r, m) => Object.keys(m || {}).every(k => String(/->>/.test(k) ? (r[k.split('->>')[0]] || {})[k.split('->>')[1]] : r[k]) === String(m[k]));
   return { T, ready: () => true,
     select: async (t, m) => T[t].filter(r => hit(r, m)).map(copy),
     insert: async (t, rows) => [].concat(rows).map(r => { const x = Object.assign({ id: t + '-' + (++n), version: 1 }, copy(r)); T[t].push(x); return copy(x); }),
@@ -350,7 +350,7 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
 
     const { unitsOf } = require('../helper/dev-overview.js');
     const lots = (slug, facts) => unitsOf({ slug, facts }, { houses: [{ id: 'a', side: 'list', stage: 'Prep' }], deRows: [] }), t = u => [u.total, u.left];
-    check('a two-home lot has two units, unless its facts say otherwise; one home counts as before', [t(lots('304-union-ln', {})), t(lots('304-union-ln', { units: 3 })), t(lots('619-bradley', {})), t(lots('casa-avenida', {}))], [[2, 2], [3, 3], [1, 1], [1, 1]]);
+    check('a two-home lot has two units, unless its facts say otherwise; one home counts as before; a building with no number typed has none', [t(lots('304-union-ln', {})), t(lots('304-union-ln', { units: 3 })), t(lots('619-bradley', {})), t(lots('casa-avenida', {}))], [[2, 2], [3, 3], [1, 1], [0, 0]]);
   }
   /* ================= 8. the steps Asana has open (D169) ================= */
   {
@@ -511,6 +511,18 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
       db.T.buy_side_answers = [{ task_gid: 'b1', ours: true }]; await go(db, [buy('Buy Side', 'Active', '30 Lot Rd')], {}, half);
       check('ours: a purchase, at the next read', db.T.properties.map(p => [p.side, p.label, p.asana_gid, p.dev_project_id]), [['buy', '30 Lot Rd', 'b1', 'd1']]);
       await go(db, [task('b1', '30 Lot Rd', { fields: { 'Deal Side': 'Buy Side', 'Listing Status': 'In Contract' } })], {}, half); check('...and it follows Asana from then on', db.T.properties[0].stage, 'In contract'); }
+    for (const TJ of [false, true]) {
+      const t = () => Object.assign(buy('Buy Side', 'Complete'), TJ ? { history: [{ at: '2026-03-30T12:00:00Z', type: 'section', from: 'TJ New Dev', to: 'In Contract' }] } : {});
+      const db = seed(TJ ? { places: [], dev_projects: [] } : {}), q = [{ gid: 'b1', name: null, why: 'ours or a client', market: 'NJ', at: TJ ? undefined : '30 Lot Rd', done: true }], run = async o => { await go(db, [t()], {}, o); return db.T.sync_runs[db.T.sync_runs.length - 1].totals.unlinked; };
+      check('a finished purchase ' + (TJ ? 'that was in TJ New Dev' : 'at our address') + ': asked, with no name and no listing', [await run(), await run(half), db.T.properties.length, has(db)], [q, q, 0, false]);
+      for (const ours of [true, false]) { db.T.buy_side_answers = [{ task_gid: 'b1', ours }]; check('...answered ' + ours + ': it goes, and still makes no listing', [await run(), await run(half), db.T.properties.length, has(db)], [[], [], 0, false]); }
+    }
+    for (const [what, more] of [['deleted in Asana', { section: 'Gone from Asana', ignored: true }], ['marked a duplicate', { name: '[Duplicate] 30 Lot Rd', property_id: 'px' }], ['set aside, then deleted: not seen since the last full read', { ignored: true, last_seen: '2026-05-01T10:00:00Z' }]]) {
+      const db = seed({ sync_runs: [{ id: 'f', kind: 'asana', ok: true, started_at: '2026-06-01T10:00:00Z', totals: { full: true } }], properties: [listing('px', 's1', '77 Elsewhere St', '', {})], asana_tasks: [line('s1', '30 Lot Rd', Object.assign({ section: 'Active', fields: { 'Deal Side': 'List Side', 'Listing Status': 'Active' } }, more))] });
+      await go(db, [buy('Buy Side', 'In Contract')], {}, half);
+      check('our own task there is ' + what + ': it says nothing about who sold it, so it is asked', db.T.sync_runs[db.T.sync_runs.length - 1].totals.unlinked.filter(u => u.gid === 'b1').map(u => u.at), ['30 Lot Rd']);
+      if (/set aside/.test(what)) { await go(db, [buy('Buy Side', 'In Contract')], {}, { run: { full: true } }); check('...and by a full read without it', db.T.sync_runs[db.T.sync_runs.length - 1].totals.unlinked.filter(u => u.gid === 'b1').length, 1); }
+    }
     for (const [side, status] of [['Tenant', 'Active'], ['Buy (Direct)', 'Active'], ['Buy Side', 'Complete']]) { const db = seed({ buy_side_answers: [{ task_gid: 'b1', ours: true }] }); await go(db, [buy(side, status)], {}); check('an answer makes no listing of a ' + side + ' task, ' + status, [db.T.properties.length, has(db)], [0, false]); }
     { const db = seed({ buy_side_answers: [{ task_gid: 'b1', ours: true }] }); await go(db, [buy('Buy Side', 'Active', '99 Elsewhere Rd (' + NAME + ')')], {}); check('...nor of one at no street of ours', [db.T.properties.length, has(db)], [0, false]); }
     { const db = seed(), sel = db.select; db.select = async (t, ...a) => { if (t === 'buy_side_answers') throw new Error('not there yet'); return sel(t, ...a); }; await go(db, [buy('Buy Side')], {}); const sr = db.T.sync_runs[0]; check('the answers can\'t be read: nothing is ours, nobody is asked, and the run says so', [db.T.properties.length, has(db), sr.totals.unlinked, sr.ok, (sr.errors || []).map(e => e.what + ': ' + e.detail)], [0, false, [], true, ['warning: What was answered about Buy Side tasks couldn\'t be read, so each was taken for a client\'s and nothing was changed for it.']]); }

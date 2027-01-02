@@ -56,7 +56,7 @@
     var pieces = (row.scan && row.scan.pieces) || {};
     return KIT.realFiles(pieces[key], key).filter(function (f) { return !f.archived; });
   }
-  function madeHere(row, docs, tool) { return (docs || []).some(function (d) { return d.tool === tool && !!d.built_from && ST.counts(d, row); }); }
+  function madeHere(row, docs, tool) { return (docs || []).some(function (d) { return d.tool === tool && (ST.added(d, row) || (!!d.built_from && ST.counts(d, row))); }); }
   function stepsOf(row) {
     return ((row.asana && row.asana.checklist) || []).reduce(function (out, b) { return out.concat(b.steps || []); }, []);
   }
@@ -107,8 +107,8 @@
   }
 
   function dayBefore(today, n) {
-    var d = new Date(today + 'T12:00:00'); d.setDate(d.getDate() - n);
-    return W.today(d);
+    var d = new Date(today + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n);   // a day is a day: no clock comes into it
+    return d.toISOString().slice(0, 10);
   }
   function dateOf(row, key) {
     var m = (row.milestones || {})[key], on = typeof m === 'string' ? m : m && m.on;

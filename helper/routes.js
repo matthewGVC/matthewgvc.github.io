@@ -91,7 +91,7 @@ route('POST', '/open-folder', openFolderRoute({ driveRoot: 'G:\\Shared drives' }
    whole shared drive are refused before anything is touched. */
 function driveLinkRoute(o) {
   const root = path.resolve(o.driveRoot);
-  const { allowedInJob, isPaperworkFolder, hasPaperworkWord } = require('../assets/js/drive-rules.js');
+  const RULES = require('../assets/js/drive-rules.js'), { placePaperwork } = require('./piece.js');   // a town or street called Deal is a place, not a deal
   const { driveLink } = require('./drive-link.js');
   const under = rel => {
     const segs = String(rel || '').split(/[\\/]+/).filter(Boolean);
@@ -102,14 +102,14 @@ function driveLinkRoute(o) {
   };
   return async body => {
     const f = under(body.folder);
-    if (f.segs.length < 2 || f.segs.some(s => isPaperworkFolder(s) || hasPaperworkWord(s))) throw fail(403, 'The workspace doesn\'t link that folder.');
+    if (f.segs.length < 2 || placePaperwork(f.segs)) throw fail(403, 'The workspace doesn\'t link that folder.');
     if (!body.file) {
       const url = driveLink(f.abs, true);
       if (!url) throw fail(404, 'No Drive id beside this item');
       return { url };
     }
     const inside = String(body.file).split(/[\\/]+/).filter(Boolean).join('/');
-    if (!allowedInJob(inside) || /[:"<>|*?]/.test(inside)) throw fail(403, 'The workspace doesn\'t link that file.');
+    if (!RULES.of(f.segs.join('/')).allowedInJob(inside) || /[:"<>|*?]/.test(inside)) throw fail(403, 'The workspace doesn\'t link that file.');
     const abs = path.resolve(f.abs, ...inside.split('/'));
     if (abs.indexOf(f.abs + path.sep) !== 0) throw fail(400, 'That isn\'t a path the helper reads.');
     const url = driveLink(abs, false);
@@ -139,11 +139,11 @@ route('POST', '/pieces/run', () => require('./piece-build.js').poke());
    is a picture under Floorplan\, Photos\ or Marketing\ (pdf/lay.js readJobFile), sent as base64. */
 function jobReadRoutes(o) {
   const root = path.resolve(o.driveRoot);
-  const { isPaperworkFolder, hasPaperworkWord } = require('../assets/js/drive-rules.js');
+  const { placePaperwork } = require('./piece.js');
   const folderOf = body => {
     const segs = String((body && body.folder) || '').split(/[\\/]+/).filter(Boolean);
     if (segs.length < 2 || segs.some(s => /^[.\s]+$/.test(s) || /[:"<>|*?]/.test(s))) throw fail(400, 'That isn\'t a job folder the helper reads.');
-    if (segs.some(s => isPaperworkFolder(s) || hasPaperworkWord(s))) throw fail(403, 'The workspace doesn\'t read that folder.');
+    if (placePaperwork(segs)) throw fail(403, 'The workspace doesn\'t read that folder.');
     const abs = path.resolve(root, ...segs);
     if (abs.indexOf(root + path.sep) !== 0) throw fail(400, 'That isn\'t a job folder the helper reads.');
     return { abs, name: segs[segs.length - 1] };

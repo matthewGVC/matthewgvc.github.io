@@ -10,20 +10,24 @@
      b.start(ms)          recover, then runAll every ms (15 s), clean once a day
      startBuilder(cfg)    the real one, once the helper has its account; poke() reaches it
 
-   One request: claim it (waiting → working, so it is never made twice), read the
+   One request: claim it (waiting → working, so it is never made twice), ask the database whether
+   whoever asked still may (may_make_piece_for, 0097: it may have waited for days), read the
    job and the piece's records with the helper's own account, check the job's
    folder (piece.js jobFolderOf: linked, under Shared drives, no paperwork), read
    the folder's tree (scan.js treeOf), let the piece's own page lay it out
    (pdf/lay.js), draw it (pdf/render.js, the same drawing as before), write it into
    the folder (piece.js writePiece: never overwriting, every older
    file there to Archive\), and record it (save_piece_build), which marks the request done.
+   A request from anyone but the owner carries `seen`, the files the person was shown: when the folder holds another that
+   would move, nothing is made; one that turns up while it is being made stays (archive.js).
    Anything that stops it marks the request failed, with the sentence that says why.
+   The same loop files what a person added to a piece's folder (file-marks-run.js), in the order both were asked.
    ============================================================ */
 'use strict';
 
 const path = require('path');
 const { PIECES } = require('./pieces.js');
-const { sharedFolder, jobFolderOf, writePiece, capped, fail, localDay, RENDER_MS } = require('./piece.js');
+const { sharedFolder, jobFolderOf, wouldMove, writePiece, capped, fail, localDay, RENDER_MS } = require('./piece.js');
 
 const EVERY_MS = 15 * 1000;
 const KEEP_DAYS = 30;
@@ -39,6 +43,7 @@ function createBuilder(o) {
   const now = o.now || (() => new Date());
   const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   const log = o.log || (() => {});
+  const marks = require('./file-marks-run.js').createMarks({ db, driveRoot: root, now, log, file: o.fileMarks });
   let running = null, again = false, timer = null, cleanedOn = null;
 
   async function oldest() {
@@ -56,6 +61,9 @@ function createBuilder(o) {
   async function build(req) {
     const spec = Object.prototype.hasOwnProperty.call(PIECES, req.tool) ? PIECES[req.tool] : null;
     if (!spec || !spec.page) throw fail(400, 'The helper can\'t make a ' + req.tool + ' from a job.');
+    if (await db.rpc('may_make_piece_for', { p_request: req.id }) !== true) throw fail(403, 'Whoever asked for this can\'t make it any more, so nothing was made.');
+    // when it was pressed, by this computer's clock: the database says how long ago that was, so the two clocks never have to agree
+    const asked = Date.now(), age = await db.rpc('piece_request_age', { p_request: req.id }), pressed = typeof age === 'number' && age >= 0 ? asked - age * 1000 : null;
     const table = req.pitch_id ? 'pitches' : 'properties', col = req.pitch_id ? 'pitch_id' : 'property_id';
     const noun = req.pitch_id ? 'pitch' : 'listing';
     if (spec.owners.indexOf(table) === -1) throw fail(400, 'A pitch doesn\'t have a ' + spec.words + '.');
@@ -64,7 +72,12 @@ function createBuilder(o) {
     const jobAbs = jobFolderOf(row, root, noun);
     const docs = await db.select('documents', { [col]: row.id }, '*');
     const doc = docs.filter(d => d.tool === req.tool)[0] || null;
-    const tree = o.treeOf(jobAbs, 4);
+    const seen = Array.isArray(req.seen) ? req.seen : null;
+    if (seen) {
+      const w = wouldMove({ jobAbs, spec, tool: req.tool, row, doc, shared: await sharedFolder(db, row, !!req.pitch_id), seen, pressed, idOf: o.idOf });
+      if (w.left.some(l => l.why === 'new')) throw fail(409, 'A file was added to the ' + path.basename(w.dir) + ' folder after you looked. Look again, then press Make.');
+    }
+    const tree = o.treeOf(jobAbs, 4, row);
 
     const lay = await capped(o.layPiece({ tool: req.tool, kind: req.pitch_id ? 'pitch' : 'listing', row, docs, tree, jobAbs, siteBase: o.siteBase }),
       o.layMs || LAY_MS, 'The ' + spec.words + ' took too long to lay out. Nothing was saved; ask again.');
@@ -72,7 +85,7 @@ function createBuilder(o) {
     const r = await capped(o.render({ tool: req.tool, state: lay.state, paper: lay.paper || null, siteBase: o.siteBase }), o.renderMs || RENDER_MS,
       'The ' + spec.words + ' took too long to draw. Nothing was saved; ask again.');
     // checked again: laying it out and drawing it take minutes, and the folder may lead elsewhere by now
-    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc, shared: await sharedFolder(db, row, !!req.pitch_id), today, sleep, driveLink: o.driveLink, linkMs: o.linkMs || LINK_MS });
+    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, tool: req.tool, row, file: r, doc, shared: await sharedFolder(db, row, !!req.pitch_id), seen, pressed, idOf: o.idOf, today, sleep, driveLink: o.driveLink, linkMs: o.linkMs || LINK_MS });
     const output = { path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url || null, paper: lay.paper || null,
       madeAt: now().toISOString(), via: 'helper' };
     if (w.left.length) { output.left = w.left; if (w.leftMore) output.leftMore = w.leftMore; }   // the job's page says what stayed in the folder
@@ -89,7 +102,8 @@ function createBuilder(o) {
   }
 
   async function runOne() {
-    const req = await oldest();
+    const req = await oldest(), mark = await marks.next();
+    if (mark && (!req || mark.asked_at <= req.asked_at)) { const r = await marks.runOne(); if (r || !req) return r; }   // null: somebody else has it, or it was closed
     if (!req) return null;
     const mine = await claim(req);
     if (!mine) return { skipped: req.id };
@@ -147,7 +161,7 @@ function createBuilder(o) {
     /* look (look.js): the app's one look for all its workers, in place of a timer of its own */
     start(ms, look) {
       recover().then(() => runAll());
-      if (look) { look.add(r => { clean(); return !r || r.pieces ? runAll() : null; }); return null; }
+      if (look) { look.add(r => { clean(); return !r || r.pieces || r.marks ? runAll() : null; }); return null; }
       timer = setInterval(() => { runAll(); clean(); }, ms || EVERY_MS);
       return timer;
     },
@@ -166,7 +180,7 @@ function startBuilder(cfg, look) {
     layPiece: x => require('./pdf/lay.js').layPiece(x),
     render: x => require('./pdf/render.js').renderPiece(x),
     driveLink: (abs, isFolder) => require('./drive-link.js').driveLink(abs, isFolder),
-    treeOf: (abs, depth) => require('./scan.js').treeOf(abs, depth),
+    treeOf: (abs, depth, home) => require('./scan.js').treeOf(abs, depth, home),
     log: m => console.log(new Date().toISOString() + ' ' + m)
   });
   current.start(undefined, look);

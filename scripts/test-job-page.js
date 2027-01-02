@@ -145,7 +145,22 @@ const FAKE_DRIVE = `(function () {
     d('Trifold', [f('Trifold v2.pdf', '14'), f('Trifold (small) v2.pdf', '16'), f('preview.png', '14'), d('Archive', [f('Trifold v1.pdf', '13')])]),
     d('E-invite draft', [f('email.html', '15'), f('E-invite for compliance.pdf', '12')])]));
   if (cfg.design) tree.children.filter(function (c) { return c.name === 'Floorplan'; })[0].children.push(d('Design', [f('cubicasa.png', '20'), f('architect.pdf', '22'), f('Signed contract plan.pdf', '22')]));
+  if (cfg.files) (function () {   // the files on the page (part 12b): private names in shown folders, a long folder, a folder read only when opened
+    var T = 'https://lh3.googleusercontent.com/', top = function (n) { return tree.children.filter(function (c) { return c.name === n; })[0]; };
+    var pic = function (n, day) { var x = f(n, day); x.thumb = T + encodeURIComponent(n) + '=s220'; return x; };
+    top('Photos').children = [d('5 Finals', Array.from({ length: 30 }, function (x, i) { return pic('Room ' + (i + 1) + '.jpg', '08'); }).concat([pic('Newest <b>one</b>.jpg', '20'), pic('Invoice 4471.jpg', '21'), f('Price List.xlsx', '21')])),
+      d('1 Raw', [f('IMG_1.CR3', '07')]), d('Deep', [d('Deeper', [])])];
+    top('Photos').children[2].children[0].more = true;
+    tree.children.push(d('Brochure', [pic('Room 1 plan.pdf', '09'), f('Smith POF.pdf', '10'), f('Seller Net Sheet.pdf', '13'), d('Smith CMA', [pic('Room 1.jpg', '14')])]), d('Pitch', [f('Jane Client deck.pdf', '10')]));
+    if (cfg.odd) {   // names Drive allows: a slash, a quote, HTML, two folders of one name, and folders whose files are all held
+      top('Photos').children.push(d('10/12 shoot', [pic('Slash.jpg', '11')]), d('Final', [pic('First.jpg', '11')]), d('Final', [pic('Second.jpg', '12')]), d('"<i>Ω</i>\\'s', [pic('Marks.jpg', '12')]), Object.assign(d('Twin', []), { more: true }), Object.assign(d('Twin', []), { more: true }));
+      tree.children.push(d('Signage', [f('Signed permit.pdf', '10')]));
+      top('Photos').children[0].children.push(pic('A very long photo name from the photographer that goes on 100 Example Street Apartment 4A final v2.jpg', '22'));
+    }
+    window.__deep = [pic('Terrace.jpg', '11'), f('Seller Report.pdf', '11')];
+  })();
   if (cfg.html) tree.children.filter(function (c) { return c.name === 'Video'; })[0].children.push(f('Video page - 100 Example St 4A.html', '12'));
+  if (cfg.noSheet) (function cut(n) { n.children = (n.children || []).filter(function (c) { return c.name !== 'Showsheet'; }); n.children.forEach(cut); })(tree);
   // Drive through Google: every file and folder carries its real Drive link
   if (cfg.web) (function link(n) { n.url = 'https://drive.google.com/' + (n.kind === 'directory' ? 'drive/folders/' : 'file/d/') + encodeURIComponent(n.name) + (n.kind === 'directory' ? '' : '/view'); (n.children || []).forEach(link); })(tree);
   var log = window.__driveLog ={ tree: 0, list: [], read: [], fin: [], inflight: 0, max: 0 };
@@ -167,6 +182,7 @@ const FAKE_DRIVE = `(function () {
     tree: function () {
       log.tree++;
       var t = JSON.parse(JSON.stringify(tree));
+      if (cfg.noDrive) { var no = new Error(window.GVC_MARKETS.driveAccess(cfg.noDrive)); no.name = 'NoDriveError'; return Promise.reject(no); }
       if (cfg.refused) return Promise.reject(new Error('Drive said no.'));
       if (cfg.broken) t = { broken: true };
       if (cfg.noDoc) t.children = t.children.filter(function (c) { return !/docx$/.test(c.name); });
@@ -178,8 +194,18 @@ const FAKE_DRIVE = `(function () {
         window.__releaseTree = function () { while (window.__treeHeld.length) window.__treeHeld.shift()(); };
       });
     },
+    // Add files (part 37): the test sets window.__piece to what the folder holds; held() is the page's own rule, tried here on every name
+    pieceFolder: function (folder, spec) {
+      log.piece = (log.piece || 0) + 1;
+      if (window.__pieceFail) return Promise.reject(new Error(typeof window.__pieceFail === 'string' ? window.__pieceFail : 'Google Drive answered 500.'));
+      var P = JSON.parse(JSON.stringify(window.__piece || { state: 'none' })), held = { private: 0, other: 0 };
+      P.jobUrl = 'https://drive.google.com/drive/folders/JOB';
+      if (P.files) P.files = P.files.filter(function (x) { var w = spec.held(x.name); if (w) held[w]++; return !w; });
+      return new Promise(function (ok) { setTimeout(function () { ok(Object.assign({ held: held, loose: 0 }, P)); }, window.__pieceWait || 0); });
+    },
     listJob: function (folder, sub) {
       log.list.push(sub);
+      if (/Deeper$/.test(sub)) return window.__deepFail ? Promise.reject(new Error('Google Drive answered 500.')) : new Promise(function (ok) { setTimeout(ok, window.__deepWait || 0); }).then(function () { return window.__deep.map(function (x) { return Object.assign({ url: 'https://drive.google.com/file/d/' + encodeURIComponent(x.name) + '/view' }, x); }); });
       var n = find(sub);
       if (!n || n.kind !== 'directory') { var e = new Error('not found'); e.name = 'NotFoundError'; return Promise.reject(e); }
       return Promise.resolve(n.children.map(function (c) { return { name: c.name, kind: c.kind, size: c.size, modified: c.modified }; }));
@@ -231,7 +257,7 @@ async function open(browser, opts) {
   }
   const T = opts.rows || rowsFor();
   await page.route('**/rest/v1/**', async r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), m = r.request().method();
     reads.push(m + ' ' + table);
     urls.push(table + u.search);   // the whole request, for the checks that must prove what was asked for (the answers below look at eq. only)
     if ((opts.abortTables || []).indexOf(table) !== -1) return r.abort();
@@ -293,6 +319,44 @@ async function open(browser, opts) {
       all.unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
+    if (table === 'mark_files' || table === 'cancel_file_mark') {   // 0096: Add files' two calls
+      const body = JSON.parse(r.request().postData() || '{}'), all = T.file_marks = T.file_marks || [];
+      writes.push('POST ' + table + ' ' + JSON.stringify(body));
+      if (opts.markFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.markFail }) });
+      if (table === 'cancel_file_mark') { all.find(x => x.id === body.p_id).status = 'cancelled'; return r.fulfill({ status: 200, contentType: 'application/json', body: 'true' }); }
+      const row = { id: 'fm' + (all.length + 1), property_id: body.p_property, tool: body.p_tool, status: 'waiting', result: null, error: null, asked_name: 'Matt Bloomfield', asked_at: new Date().toISOString(), done_at: null };
+      all.unshift(row);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
+    }
+    if (table === 'folder_also') {   // 0096: the other open job on this listing's folder; a POST that is no write
+      const b = JSON.parse(r.request().postData() || '{}'), me = T.properties.find(x => x.id === b.p_property) || {}, o = T.properties.find(x => x.id !== me.id && x.drive_folder === me.drive_folder && x.side !== 'buy' && ['Archived', 'Sold', 'Rented'].indexOf(x.stage) === -1 && !(x.stage === 'Off market' && x.kind === me.kind));
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(me.drive_folder && o ? o.label : null) });
+    }
+    if (table === 'asks_of') return r.fulfill({ status: opts.asksFail ? 500 : 200, contentType: 'application/json', body: JSON.stringify(opts.asksFail ? { message: 'down' } : T.piece_asks || []) });   // 0097: a POST that is no write
+    if (table === 'asks_word') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.askWord || 'off') });   // 0098: a POST that is no write
+    if (table === 'press_ask' || table === 'want_ask') {
+      const b = JSON.parse(r.request().postData() || '{}'), a = (T.piece_asks || []).find(x => x.id === b.p_id), me = ((opts.members || [])[0] || {}).name || 'Matt Bloomfield', at = new Date().toISOString();
+      writes.push('POST ' + table + ' ' + JSON.stringify(b));
+      if (table === 'want_ask') Object.assign(a, { unwanted_at: b.p_wanted ? null : at, unwanted_name: b.p_wanted ? null : me });
+      else a.task.press = { action: b.p_action, by: me, at, state: 'waiting', say: null };
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ask: a }) });
+    }
+    if (table === 'ask_piece' || table === 'work_piece_ask') {
+      const b = JSON.parse(r.request().postData() || '{}'), all = T.piece_asks = T.piece_asks || [], at = new Date().toISOString(), me = ((opts.members || [])[0] || {}).name || 'Matt Bloomfield';
+      const out = x => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
+      writes.push('POST ' + table + ' ' + JSON.stringify(b));
+      if (opts.askDrop && !opts.askDropped) { opts.askDropped = true; return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"The line dropped."}' }); }
+      if (table === 'ask_piece') {
+        const was = all.find(x => x.what === b.p_what && x.change === b.p_change && x.asked_name === me && /open|taken/.test(x.status));
+        if (was) return out({ already: true, ask: was });
+        all.unshift({ id: b.p_id, what: b.p_what, change: b.p_change, note: b.p_note, need_by: b.p_need_by, asked_name: me, asked_at: at, status: 'open' });
+        return out({ ask: all[0] });
+      }
+      const a = all.find(x => x.id === b.p_id);
+      if (opts.askTaken) { Object.assign(a, { status: 'taken', taken_name: 'Somebody Else', taken_at: at }); return out({ ok: false, ask: a }); }
+      Object.assign(a, b.p_action === 'take' ? { status: 'taken', taken_name: me, taken_at: at } : b.p_action === 'back' ? { status: 'open', taken_name: null } : { status: { done: 'done', close: 'closed', cancel: 'cancelled' }[b.p_action], ended_name: me, ended_at: at, answer: b.p_answer });
+      return out({ ok: true, ask: a });
+    }
     if (table === 'set_job_video') {   // 0087
       const b = JSON.parse(r.request().postData() || '{}'), was = (T.job_video || [])[0] || null;
       writes.push('POST set_job_video ' + JSON.stringify(b));
@@ -311,6 +375,7 @@ async function open(browser, opts) {
       const body = JSON.parse(r.request().postData() || '{}');
       saves.push(body);
       if (opts.notAllowed) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'not allowed' }) });
+      if (opts.ranOut) return r.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST301', message: 'JWT expired' }) });
       if (typeof opts.conflict === 'function' ? opts.conflict(T, saves.length) : opts.conflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });   // a function: what the other person saved goes on the rows first
       const row = (T[body.p_table] || []).find(x => x.id === body.p_id) || {};
       if (opts.keepSaves) Object.assign(row, body.p_set, { version: row.version + 1 });   // the page's next read has what was saved
@@ -354,7 +419,8 @@ async function open(browser, opts) {
       return r.fulfill({ status: 201, contentType: 'application/json', body: table === 'dev_budgets' ? '[' + r.request().postData() + ']' : '[]' });
     }
     const eqs = [...u.searchParams].filter(([, v]) => /^eq\./.test(v)).map(([k, v]) => [k, v.slice(3)]);
-    const hit = row => eqs.every(([k, v]) => String(row[k]) === v);
+    const neqs = [...u.searchParams].filter(([, v]) => /^neq\./.test(v)).map(([k, v]) => [k, v.slice(4)]);
+    const hit = row => eqs.every(([k, v]) => String(row[k]) === v) && neqs.every(([k, v]) => String(row[k]) !== v);
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((T[table] || []).filter(hit)) });
   });
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
@@ -390,7 +456,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 3, 1, 2, 2, 1, 4];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 3, 1, 2, 2, 1, 4, 7];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -555,6 +621,12 @@ function part(n) {
   check('conflict keeps the typed value', [await text(p, '#fMsg'), await p.$eval('#fIn', i => i.value).catch(() => null)],
     ['This page changed a moment ago. Reloaded; try again.', '10009']);
   check('conflict: the job was read again', t.saves.length, 1);
+  await t.ctx.close();
+
+  /* a sign-in that ran out is said in words, and what was typed stays */
+  t = await open(browser, { path: LISTING, ranOut: true }); p = t.page;
+  await p.click('tr[data-fact="zip"] [data-edit]'); await p.fill('#fIn', '10009'); await p.click('#fSave'); await settle(p);
+  check('a save with the sign-in run out', [await text(p, '#fMsg'), await p.$eval('#fIn', i => i.value).catch(() => null)], ['Not saved: your sign-in had run out. Sign out, sign in again, then try once more.', '10009']);
   await t.ctx.close();
   }
 
@@ -1293,6 +1365,11 @@ function part(n) {
     (await text(t.page, '.hd .sub')).includes('Building in Boca Raton, Florida'), t.errors],
     ['2 for sale, 1 in contract', ['B $4,799,000 For sale', 'E $5,550,000 For sale', 'C $4,499,000 In contract'], true, []]);
   await t.ctx.close();
+  // P2-11: a read that fails is said, never taken for "none listed"
+  for (const phone of [false, true]) {
+    const x = await open(browser, { rows: RU, path: '/workspace/job/?dev=le-reve', refuseTables: ['de_listings'], phone });
+    check('units: Elliman\'s listings can\'t be read: said, never "none listed"' + (phone ? ', on a phone' : ''), [await text(x.page, '#unitsCard [data-unread]'), /None listed|no listing yet/.test(await text(x.page, '#unitsCard'))], ['The listings couldn\'t be read. Reload the page to try again.', false]); await x.ctx.close();
+  }
   // decision 71: a development opens onto its units; a unit with a deal (helper/dev-units.js) opens that deal
   RU.properties.push({ id: 'u3', slug: '200-e-boca-raton-rd-residence-b', label: '200 E Boca Raton Rd, Residence B, Boca Raton, FL', stage: 'Live', stage_source: 'DE',
     kind: 'sale', market: 'FL', dev_project_id: 'd2', de_listing_id: '3', asana_gid: null, core: { address: '200 E Boca Raton Rd', unit: 'B' } });
@@ -1510,11 +1587,10 @@ function part(n) {
   await p.waitForSelector('#folderBody .tree');
   /* folder tree and health */
   const fb = await text(p, '#folderBody');
-  check('folder: readable folders in the tree', ['Floorplan\\', 'Marketing\\', 'Photos\\'].map(n => fb.includes(n)), [true, true, true]);
-  check('folder: two levels open, deeper closed', [await p.$$eval('#folderBody .tree > details, #folderBody .tree > details > .tri > details', ds => ds.length > 3 && ds.every(d => d.open)),
-    await p.$$eval('#folderBody .tri .tri details', ds => ds.length > 0 && ds.every(d => !d.open))], [true, true]);
-  check('folder: Docs never read, Offers only counted', [fb.includes('Docs\\ · never read'), fb.includes('1 paperwork folder · never read'), fb.includes('Offers')], [true, true, false]);
-  check('folder: loose top files a count only', /Loose files at the top ?1, not read/.test(fb), true);
+  check('folder: readable folders in the tree', ['Floorplan', 'Marketing', 'Photos'].map(n => fb.includes(n)).concat(/\\/.test(fb)), [true, true, true, false]);
+  check('folder: every folder starts shut, with no file named', [await p.$$eval('#folderBody .tree > details', ds => ds.length > 2 && ds.every(d => !d.open)), /\.(pdf|jpe?g|png|m4v|cr3)/i.test(await p.$eval('#folderBody', e => e.innerHTML))], [true, false]);
+  check('folder: paperwork folders are only counted, never named', [fb.includes('Paperwork (2 folders), open it in Drive'), /Offers|Docs/.test(fb)], [true, false]);
+  check('folder: loose top files a count only', /Files outside the folders ?1, open in Drive/.test(fb), true);
   check('folder: health note from the tree', (await text(p, '#folderBody [data-note="pieceAtTop"]')) || '', 'A brochure file sits loose at the top of the folder. The standard keeps it in its own folder.');
   check('folder: the tree is read once for every card', await p.evaluate(() => window.__driveLog.tree), 1);
   /* the marketing track */
@@ -1785,7 +1861,7 @@ function part(n) {
   check('scan: no last-night scan lines (Matt, 10-29: visual only)', (await text(p, 'main')).includes('last night'), false);
   check('scan: kit from the stored pieces', [/^[A-Z][a-z]{2} \d+/.test(await text(p, '#kitCard [data-kit="showsheet"] .ln-v')), await p.$eval('#kitCard [data-kit="showsheet"] a', a => a.getAttribute('href')).catch(() => null)],
     [true, 'https://drive.google.com/file/d/SS1/view']);
-  check('scan: health notes and counts', [(await text(p, '#folderBody')).includes('brochure file sits loose'), (await text(p, '#folderBody')).includes('edited 6 · raws 2')], [true, true]);
+  check('scan: health notes and counts', [(await text(p, '#folderBody')).includes('brochure file sits loose'), (await text(p, '#folderBody')).includes('6 finished · 2 raw')], [true, true]);
   check('scan: floorplans from the stored names', await p.$$eval('#fpCard .ver', els => els.map(e => e.dataset.ver)), ['3', '2']);
   check('scan: picks as names', [await text(p, '#phPicks .phh'), await p.$$eval('#phPicks [data-pk]', els => els.length)], ['Hero: Edited photo', 2]);
   check('scan: doc card says when it was last read', (await text(p, '#docRec')).startsWith('Last read Oct 11 from the details doc'), true);
@@ -1797,7 +1873,7 @@ function part(n) {
     sc.pieces.photos = [{ name: 'a.jpg', modified: '2026-10-08T10:00:00.000Z', archived: false, url: 'https://drive.google.com/file/d/PH1/view' }];
     const tf = await open(browser, { rows: RF3, path: LISTING, drive: { state: 'not-connected' } });
     await tf.page.waitForSelector('#kitCard [data-kit="photos"]');
-    check('scan: only Finals, the usable count on the folder, photos and kit cards', [(await text(tf.page, '#folderBody')).includes('edited 3'),
+    check('scan: only Finals, the usable count on the folder, photos and kit cards', [(await text(tf.page, '#folderBody')).includes('3 finished'),
       (await text(tf.page, '#phBody')).includes('3 finished photos'), (await text(tf.page, '#kitCard [data-kit="photos"] .ln-v')) === '3'], [true, true, true]);
     check('scan: only Finals, no page errors', tf.errors, []);
     await tf.ctx.close();
@@ -3397,8 +3473,8 @@ function part(n) {
     /* --- 9. a first visit: what is open, and that everything else is one click away, in place --- */
     {
       t = await open(browser, { path: LISTING, firstVisit: true }); p = t.page;
-      check('first visit: the stages, Marketing and Facts cards never fold; every other card starts folded', await p.evaluate(() => { const c = [...document.querySelectorAll('.jp .card')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length);
-        const shut = c.filter(e => e.classList.contains('cz-shut')).map(e => e.id); return [c.filter(e => !shut.includes(e.id)).map(e => e.id), shut.length > 2]; }), [['stagesCard', 'kitCard', 'factsCard'], true]);
+      check('first visit: the stages, Marketing, Asks and Facts cards never fold; every other card starts folded', await p.evaluate(() => { const c = [...document.querySelectorAll('.jp .card')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length);
+        const shut = c.filter(e => e.classList.contains('cz-shut')).map(e => e.id); return [c.filter(e => !shut.includes(e.id)).map(e => e.id), shut.length > 2]; }), [['stagesCard', 'kitCard', 'asksCard', 'factsCard'], true]);
       check('first visit: every row and "All" link starts shut', await p.$$eval('#page [data-fold]', e => [e.length > 5, e.filter(b => b.getAttribute('aria-expanded') !== 'false').map(b => b.dataset.fold)]), [true, []]);
       check('first visit: every folded card still says its one figure', await p.$$eval('.jp .card.cz-shut', e => e.filter(c => !(c.querySelector('.card-h .card-n') || {}).textContent).map(c => c.id)), ['folderCard']);   // the folder speaks up only when it is missing or moved
       const bodyOf = k => p.isVisible('#kitCard [data-kit="' + k + '"] .kt-in');
@@ -5354,6 +5430,8 @@ function part(n) {
     /* the log's words */
     check('log: places by name, a check by its name, no ids, no "helper"', await p.evaluate(() => ['Moved up from 100-example-st-4a, 20-sample-ave-7b', 'Mismatch dismissed (M3): the seller agreed', 'Asana task 1201234567890123 ignored on the Match page', 'Backfill (review Sheet row 12)', 'Renamed in Asana by the helper (naming rule)', 'Price check M3']
       .map(x => GVC_JP.log.plain(x, { '100-example-st-4a': '100 Example St 4A' }))), ['Moved up from 100 Example St 4A, 20 Sample Ave 7B', 'Dismissed: the seller agreed', 'Asana task ignored on the Match page', '', 'Renamed in Asana by the workspace (naming rule)', 'Price check Price']);
+    check('log: our own working notes never show (s3): who checked it, a decision\'s number, a sheet\'s id, a day before its month', await p.evaluate(() => ['From the key facts in its Drive folder. Corrected by Claude in the facts check of 27 Dec.', 'Linked to its Asana project, 9 Sample St, made there on 21 Dec. Set by Claude in the facts check of 27 Dec.', 'Made one job: it shows only here. Matt 11-03, D141.', 'Development added by Claude on Matt\'s word (10-26); linked to its Asana project', 'Sheet 1aB2cD3eF4gH5iJ6kL7mN8oP9qR0sT1uV2wX3yZ4aB5cD6 linked', 'Renamed in Asana: 4 May St → 6 May St', 'unit 2 May close later', '12-Oak-Street-Sample-Showsheet-v2-Final.pdf was added', 'Unit set to 4, D12', 'Order Folders was ticked in Asana on 25 Mar, ahead of its due date of 24 Apr.', 'Unit D21 is 30 Dec 2026'].map(x => GVC_JP.log.plain(x, {}))),
+      ['From the key facts in its Drive folder.', 'Linked to its Asana project, 9 Sample St, made there on Dec 21.', 'Made one job: it shows only here.', 'Development added; linked to its Asana project', 'Sheet linked', 'Renamed in Asana: 4 May St → 6 May St', 'unit 2 May close later', '12-Oak-Street-Sample-Showsheet-v2-Final.pdf was added', 'Unit set to 4, D12', 'Order Folders was ticked in Asana on Mar 25, ahead of its due date of Apr 24.', 'Unit D21 is Dec 30, 2026']);
     check('log: ordinary words and sums are left alone, a date is written as everywhere else', await p.evaluate(() => ['Price drops Friday 2026-12-11 to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house'].map(x => GVC_JP.log.plain(x, {}))), ['Price drops Friday Dec 11 to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house']);
     check('log: a field is called by its name, never its code', await p.evaluate(() => GVC_JP.log.plain('You typed Condop for propertyType; Asana says Cond-op.', {})), 'You typed Condop for property type; Asana says Cond-op.');
     check('log: who did it', await p.evaluate(() => [{ source: 'DE' }, { source: 'Asana' }, { source: 'Helper' }, { source: 'Helper', asked_by: 'Helper' }, { source: 'seed' }, { source: 'Matt', asked_by: 'Katie Cook' }, { source: 'Matt' }].map(GVC_JP.log.by)),
@@ -5510,6 +5588,322 @@ function part(n) {
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
   /* ---------- a finished step, marked done in Asana (0070) ---------- */
+  /* ---------- Add files (add-files.js, 0096) ---------- */
+  if (part(38)) {
+  const D = 'https://drive.google.com/file/d/', LOW = '0123456789', id = k => k + LOW;
+  const F = (k, name, day, more) => Object.assign({ id: id(k), name, url: D + k + '/view', thumb: null, created: '2026-12-' + day + 'T12:00:00Z', modified: '2020-01-01T12:00:00Z' }, more || {});
+  const ONE = files => ({ state: 'one', id: id('FOLDER'), name: 'Showsheet', url: 'https://drive.google.com/drive/folders/SS', files });
+  const BASEF = [F('OLD', 'Old sheet.pdf', '01'), F('NEW', 'scan <b>1</b>.pdf', '30', { thumb: 'https://lh3.googleusercontent.com/new=s220' }), F('ART', 'scan.ai', '29'), F('DEAL', 'Signed contract Jane Client.pdf', '30')];
+  const go = async o => {
+    const x = await open(browser, Object.assign({ path: LISTING, drive: { web: true } }, o || {}));
+    x.pics = []; await x.page.route('https://lh3.googleusercontent.com/**', r => { x.pics.push(r.request().url()); return r.fulfill({ status: 403, body: '' }); });
+    x.set = (P, more) => x.page.evaluate(([P, m]) => { window.__piece = P; Object.assign(window, m || {}); }, [P, more]);
+    x.pick = async v => { if (!(await x.page.$('#afWhat'))) await x.page.click('[data-add-files]'); await x.page.selectOption('#afWhat', v); await settle(x.page); };
+    x.rows = () => x.page.$$eval('#addFiles .af .ff-n', e => e.map(n => n.textContent));
+    x.tick = k => x.page.click('[data-af-tick="' + id(k) + '"]');
+    x.before = () => text(x.page, '[data-af-before]');
+    return x;
+  };
+  const today = (() => { const d = new Date(), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); })();
+  const B = 'Showsheet - 100 Example St 4A - ' + today;
+
+  let x = await go(), q = x.page;
+  check('add: one button, nothing open or read until it is pressed', [await text(q, '[data-add-files]'), !!(await q.$('[data-af-panel]')), await q.evaluate(() => window.__driveLog.piece || 0)], ['Add files', false, 0]);
+  await q.click('[data-add-files]');
+  check('add: it asks what, and New York is not offered a sign', [await q.evaluate(() => document.activeElement.id), await q.$$eval('#afWhat optgroup', e => e.map(g => g.label + ': ' + [...g.children].map(o => o.textContent).join('; ')))],
+    ['afWhat', ['Photos: Photos, finals; Photos, edits; Photos, selects; Photos, raw', 'Floorplan: Floorplan, branded; Floorplan, unbranded; Floorplan, reference to draw from', 'Film: Video', 'Pieces: Showsheet; Brochure; Just Listed postcard; Just Sold postcard']]);
+  await x.pick('edits');
+  check('add: photos only open the right folder, whatever it is called there', [await q.$eval('[data-af-media] a', a => a.href), (await text(q, '[data-af-media]')).includes('There\'s no'), !!(await q.$('[data-af-go]'))], ['https://drive.google.com/drive/folders/Edited', false, false]);
+  await x.pick('finals');
+  check('add: a set with no folder yet: the one above it, and its name', [await q.$eval('[data-af-media] a', a => a.href), /There's no 5 Finals folder yet\. Make one there named 5 Finals,/.test(await text(q, '[data-af-media]'))], ['https://drive.google.com/drive/folders/Photos', true]);
+
+  await x.set(ONE(BASEF)); await x.pick('showsheet');
+  check('add: newest arrival first, by when it came to Drive; a private name is only counted', [await x.rows(), await text(q, '[data-af-aside]'), (await q.content()).includes('Jane Client.pdf')], [['scan <b>1</b>.pdf', 'scan.ai', 'Old sheet.pdf'], '1 other file here is left alone, as a word in the name reads as private or paperwork. If it\'s the one you added, rename it in Drive and look again.', false]);
+  check('add: nothing is ticked for them, and Make current waits', [await q.$$eval('[data-af-tick]:checked', e => e.length), await q.$eval('[data-af-go]', b => b.disabled), await q.$$eval('#addFiles .ff-n b', e => e.length)], [0, true, 0]);
+  await x.tick('NEW');
+  check('add: the words before the press: the new name, and each file that moves', await x.before(), 'This becomes' + B + '.pdfThese 2 move to Archivescan.aiOld sheet.pdf');
+  check('add: the keyboard stays on the box just ticked', await q.evaluate(() => document.activeElement.getAttribute('data-af-tick')), id('NEW'));
+  await x.tick('ART');
+  check('add: a design file goes with it', await q.$$eval('[data-af-before] li', e => e.map(l => l.textContent)), [B + '.pdf', B + '.ai', 'Old sheet.pdf']);
+  await q.evaluate(() => GVC_JP.redraw()); await settle(q);
+  check('add: a redraw keeps the panel, the choice and the ticks', [await q.$eval('#afWhat', e => e.value), await q.$$eval('[data-af-tick]:checked', e => e.length)], ['showsheet', 2]);
+  // it changed in Drive meanwhile: what went is unticked, what came isn't ticked
+  await x.set(ONE([BASEF[1], F('TWO', 'late.pdf', '31')]), { __afLookMs: 1 }); await q.waitForTimeout(20);
+  await q.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await settle(q);
+  check('add: back from Drive it looks again by itself', [await x.rows(), await q.$$eval('[data-af-tick]:checked', e => e.map(c => c.getAttribute('data-af-tick')))], [['late.pdf', 'scan <b>1</b>.pdf'], [id('NEW')]]);
+  // left open past midnight: the names it promised are yesterday's, so the first press only says so
+  await q.evaluate(() => { window.__D = Date; const D = Date; window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + 864e5); } static now() { return D.now() + 864e5; } }; });
+  await q.click('[data-af-go]'); await settle(q);
+  check('add: pressed on a new day: nothing is sent, and the new names are shown', [x.writes.filter(w => /mark_files/.test(w)).length, /It's a new day/.test(await text(q, '[data-af-msg]')), (await x.before()).includes(B)], [0, true, false]);
+  await q.evaluate(() => { window.Date = window.__D; GVC_JP.redraw(); }); await settle(q);
+  await q.click('[data-af-go]'); await q.waitForFunction(() => document.querySelector('[data-af-state="waiting"]'));
+  const sent = x.writes.filter(w => /mark_files/.test(w));
+  check('add: one ask, with the folder and every file by its Drive id', sent, ['POST mark_files ' + JSON.stringify({ p_property: 'p1', p_tool: 'showsheet', p_folder: id('FOLDER'), p_keep: [{ id: id('NEW'), name: 'scan <b>1</b>.pdf' }], p_move: [{ id: id('TWO'), name: 'late.pdf' }] })]);
+  check('add: then it waits, says so, and can be taken back', [await text(q, '[data-af-state]'), !!(await q.$('[data-af-panel]')), await text(q, '[data-af-cancel]')], ['Waiting for the office computer. The Showsheet is next. You can leave this page. If the computer stays off for an hour, nothing moves.', false, 'Cancel']);
+  x.T.file_marks[0].status = 'working'; await q.waitForFunction(() => document.querySelector('[data-af-state="working"]'));
+  check('add: being worked on: no Cancel', !!(await q.$('[data-af-cancel]')), false);
+  // done, with a file that couldn't move, one kept its name, and a newcomer; the record it wrote shows on the row
+  Object.assign(x.T.file_marks[0], { status: 'done', done_at: new Date().toISOString(), result: { moved: ['late.pdf'], left: [{ name: 'stuck.pdf' }, { name: null }], unnamed: [], gone: 0, newcomers: 1 } });
+  x.T.documents = (x.T.documents || []).filter(d => d.tool !== 'showsheet').concat([{ id: 'dd1', property_id: 'p1', tool: 'showsheet', state: {}, built_from: null, output: { via: 'added', by: 'Avery Sample', name: B + '.pdf', path: x.T.properties[0].drive_folder + '/Showsheet/' + B + '.pdf', url: D + 'NEW/view', madeAt: '2026-12-31T20:00:00Z', files: [{ id: id('NEW'), name: B + '.pdf' }, { id: id('ART'), name: B + '.ai' }] } }]);
+  await q.waitForFunction(() => document.querySelector('[data-af-state="done"]')); await settle(q); await settle(q);
+  check('add: done says what moved and where it is', await text(q, '[data-af-state="done"]'), 'The Showsheet is current. 1 older file moved to Archive. Moved the wrong one? It\'s in Archive, in the same folder.');
+  check('add: and what could not be done, a private name never said', await q.$$eval('[data-af-note]', e => e.map(n => n.textContent)), ['Couldn\'t be moved to Archive: stuck.pdf. Move it in Drive.', 'A file renamed to something private was left alone.', '1 file arrived meanwhile and was left alone.']);
+  await openKit(q, 'showsheet');
+  const row = '#kitCard [data-kit="showsheet"]';
+  check('add: the row says who added it, opens it, and warns before one is made over it', [/Added Dec 31 by Avery Sample/.test(await text(q, row)), await q.$eval(row + ' [data-piece-get]', a => a.href), await text(q, row + ' [data-build-moves]'), await q.$$eval(row + ' [data-piece-unsure]', e => e.length)],
+    [true, D + 'NEW/view', 'Making one here moves ' + B + '.pdf, ' + B + '.ai to Archive.', 0]);
+  check('add: no page errors', x.errors, []);
+  await x.ctx.close();
+
+  // what stops it, each in words
+  x = await go(); q = x.page;
+  const said = async P => { await x.set(P); await x.pick(''); await x.pick('showsheet'); return [await text(q, '[data-af-piece] .fmk-state'), !!(await q.$('[data-af-go]'))]; };
+  check('add: no folder yet', await said({ state: 'none' }), ['There\'s no Showsheet folder yet. Make one there named Showsheet, put the file in it, then come back here.', false]);
+  check('add: only inside an earlier year', await said({ state: 'inside', names: ['2025 Sale, Showsheet'] }), ['Its only Showsheet folder is inside a year\'s folder: 2025 Sale, Showsheet. Make one named Showsheet at the top of the listing\'s folder, put the file in it, then come back here.', false]);
+  check('add: two that could be it', await said({ state: 'several', names: ['Showsheet', 'Show Sheets'] }), ['There are 2 folders for this: Showsheet; Show Sheets. Put the files in one of them and give the other a different name, then look again.', false]);
+  check('add: an empty one', await said(ONE([])), ['The folder is empty. Put the file in it, then come back here.', false]);
+  await x.set(ONE(BASEF), { __pieceFail: true }); await x.pick(''); await x.pick('brochure');
+  const why = await text(q, '[data-af-piece] [role="alert"]'); await q.evaluate(() => { window.__pieceFail = false; }); await q.click('[data-af-look]'); await settle(q);
+  check('add: a folder that can\'t be read says why, and Look again reads it', [why, (await x.rows()).length], ['Google Drive answered 500.', 3]);
+  await x.set(ONE(Array.from({ length: 9 }, (v, i) => F('M' + i, 'm' + i + '.pdf', '1' + i)))); await q.click('[data-af-look]'); await settle(q);
+  for (let i = 0; i < 7; i++) await x.tick('M' + i);
+  check('add: seven is too many', [await x.before(), await q.$eval('[data-af-go]', b => b.disabled)], ['Six files at most. Untick some.', true]);
+  // a slow read of the last choice never lands on this one
+  await x.set(ONE([F('SLOW', 'slow.pdf', '01')]), { __pieceWait: 500 }); await q.selectOption('#afWhat', 'showsheet'); await x.set(ONE([F('FAST', 'fast.pdf', '01')]), { __pieceWait: 0 }); await q.selectOption('#afWhat', 'brochure'); await q.waitForTimeout(800);
+  check('add: a slow read of another choice is dropped', await x.rows(), ['fast.pdf']);
+  await x.ctx.close();
+
+  // refused by the database, a shared folder, a listing already being sorted
+  x = await go({ markFail: 'making' }); q = x.page; await x.set(ONE(BASEF)); await x.pick('showsheet'); await x.tick('NEW'); await q.click('[data-af-go]'); await settle(q);
+  check('add: a refusal is said in words, the ticks kept', [await text(q, '[data-af-msg]'), await q.$$eval('[data-af-tick]:checked', e => e.length)], ['A piece is being made for this listing. Try again when it\'s done.', 1]);
+  await x.ctx.close();
+  const R = rowsFor(); R.properties.push(Object.assign({}, R.properties[0], { id: 'p99', slug: 'other', label: 'Other Listing 1B', stage: 'Live' }));
+  R.file_marks = [{ id: 'fm9', property_id: 'p1', tool: 'brochure', status: 'failed', error: 'The folder changed.', asked_name: 'Avery Sample', asked_at: iso(NOW - 3600e3), done_at: iso(NOW - 3500e3) }];
+  x = await go({ rows: R }); q = x.page;
+  check('add: one that failed today says why', await text(q, '[data-af-state="failed"]'), 'The Brochure\'s files weren\'t sorted. The folder changed.');
+  await x.set(ONE(BASEF)); await x.pick('showsheet'); await x.tick('NEW');
+  check('add: a folder another listing uses can\'t be sorted', [/Other Listing 1B uses this same folder/.test(await text(q, '[data-af-piece]')), await q.$eval('[data-af-go]', b => b.disabled)], [true, true]);
+  await x.ctx.close();
+
+  // an ask nobody took for an hour, or given up on, reads as ended, and can be pressed again
+  const marked = m => { const r = rowsFor(); r.file_marks = [Object.assign({ id: 'fm8', property_id: 'p1', tool: 'showsheet', folder_id: id('FOLDER'), tries: 0, beat_at: null, error: null, result: null, asked_name: 'Somebody Else', done_at: null }, m)]; return r; };
+  for (const [m, say] of [[{ status: 'waiting', asked_at: iso(Date.now() - 7200e3) }, 'The office computer was off, so nothing was moved. Press again.'],
+    [{ status: 'working', tries: 3, asked_at: iso(Date.now() - 900e3), beat_at: iso(Date.now() - 600e3) }, 'The office computer stopped before this was finished. Look in the folder, then press again.']]) {
+    x = await go({ rows: marked(m) }); q = x.page; await x.set(ONE(BASEF));
+    const line = await text(q, '[data-af-state="failed"]'); await q.click('[data-add-files]'); await settle(q); await x.tick('NEW');
+    check('add: ' + m.status + ' too long: it says so, opens on the same piece with the reason kept, and can be pressed', [line, await text(q, '[data-af-state="failed"]'), await q.$eval('#afWhat', e => e.value), await q.$eval('[data-af-go]', b => b.disabled)],
+      ['The Showsheet\'s files weren\'t sorted. ' + say, 'The Showsheet\'s files weren\'t sorted. ' + say, 'showsheet', false]);
+    await x.ctx.close();
+  }
+  // it fails while the page is open: the same piece, the ticks and the reason are there
+  x = await go(); q = x.page; await x.set(ONE(BASEF)); await x.pick('showsheet'); await x.tick('NEW'); await q.click('[data-af-go]'); await q.waitForSelector('[data-af-state="waiting"]');
+  Object.assign(x.T.file_marks[0], { status: 'failed', done_at: new Date().toISOString(), error: 'The folder changed.' });
+  await q.waitForSelector('[data-af-state="failed"]'); await q.waitForSelector('[data-af-tick]'); await settle(q);
+  check('add: one that fails comes back with its ticks', [await text(q, '[data-af-state="failed"]'), await q.$$eval('[data-af-tick]:checked', e => e.map(c => c.getAttribute('data-af-tick'))), await q.$eval('[data-af-go]', b => b.disabled)],
+    ['The Showsheet\'s files weren\'t sorted. The folder changed.', [id('NEW')], false]);
+  await q.focus('[data-af-look]'); await q.click('[data-af-look]'); await settle(q);
+  check('add: Look again keeps the keyboard', await q.evaluate(() => document.activeElement.hasAttribute('data-af-look')), true);
+  await x.ctx.close();
+  // somebody else pressed first: their line shows, then this page says when it's done
+  x = await go({ markFail: 'busy' }); q = x.page; await x.set(ONE(BASEF)); await x.pick('showsheet'); await x.tick('NEW');
+  x.T.file_marks = marked({ status: 'working', tries: 1, asked_at: iso(Date.now()), beat_at: iso(Date.now()) }).file_marks;
+  await q.click('[data-af-go]'); await q.waitForSelector('[data-af-state="working"]');
+  Object.assign(x.T.file_marks[0], { status: 'done', done_at: new Date().toISOString(), result: { moved: ['Old sheet.pdf'] } }); await q.waitForSelector('[data-af-state="done"]'); await settle(q);
+  check('add: another person\'s ask is followed to its end, with a way to the folder', [await q.$eval('[data-af-state="done"] a', a => a.href), !!(await q.$('[data-af-msg]'))], ['https://drive.google.com/drive/folders/' + id('FOLDER'), false]);
+  await x.ctx.close();
+  // the cards as people have them: folded until pressed
+  for (const phone of [false, true]) {
+    x = await go({ firstVisit: true, phone }); q = x.page;
+    x.T.file_marks = marked({ status: 'waiting', asked_at: iso(Date.now()) }).file_marks; await q.evaluate(() => GVC_JP.reload()); await q.waitForSelector('[data-af-state="waiting"]', { state: 'attached' });   // after the page has settled: it asks again and again while one waits
+    const shows = s => q.$eval(s, e => e.getClientRects().length > 0).catch(() => false);
+    const a = await shows('[data-af-state="waiting"]'); await x.ctx.close();
+    x = await go({ firstVisit: true, phone }); q = x.page; await x.set(ONE(BASEF));
+    const b = await shows('[data-add-files]'); await q.waitForSelector('[data-mark-piece]', { state: 'attached' }); await q.evaluate(() => document.querySelector('[data-mark-piece]').click()); await settle(q);
+    check('add: ' + (phone ? 'phone' : 'computer') + ': an ask that waits is seen without opening the card, and the Marketing row\'s button opens it', [a, b, await shows('#afWhat'), await shows('[data-af-tick]')], [true, false, true, true]);
+    await x.ctx.close();
+  }
+  // Drive's sign-in ran out; photos kept in a deal's folder; a folder that went
+  x = await go(); q = x.page; await x.set(ONE(BASEF), { __pieceFail: 'Drive needs one click to reconnect.' }); await x.pick('showsheet');
+  check('add: a sign-in that ran out has its button', await q.$$eval('[data-af-piece] button', e => e.map(b => b.textContent)), ['Connect Drive', 'Look again']);
+  const media = async tree => { await q.evaluate(t => { const was = GVC_JP.drive.again; GVC_JP.drive.again = () => { GVC_JP.drive.again = was; return Promise.resolve({ tree: t }); }; }, tree); await x.pick(''); await x.pick('finals'); return [await q.$eval('[data-af-media] a', a => a.href).catch(() => null), await text(q, '[data-af-media] .fmk-state')]; };
+  const dd = (name, children) => ({ name, kind: 'directory', url: 'https://drive.google.com/drive/folders/' + name.replace(/\W/g, ''), children: children || [] });
+  check('add: photos inside a deal\'s folder are found there; two are asked about; a folder that went is said', [await media(dd('4A', [dd('2026 Sale', [dd('Photos', [dd('5 Finals')])])])), await media(dd('4A', [dd('2025 Sale', [dd('Photos')]), dd('2026 Rental', [dd('Photos')])])), await media({ name: '4A', kind: 'directory', broken: true })],
+    [['https://drive.google.com/drive/folders/5Finals', 'Put the files there. That\'s all: they show here the next time the page is opened.'],
+      ['https://drive.google.com/drive/folders/4A', 'There\'s a Photos folder in 2025 Sale and in 2026 Rental. Put the files in the one for this listing.'], [null, 'The listing\'s folder was moved, renamed or deleted in Drive.']]);
+  await x.ctx.close();
+
+  // who
+  const seen = [];
+  for (const m of [{ role: 'admin' }, { role: 'marketing' }, { role: 'ops', market: 'NYC', markets: ['NYC'] }, { role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }, { role: 'team', market: 'NYC', markets: ['NYC'] }, { role: 'shared' }]) {
+    const y = await go({ members: [Object.assign({ name: 'Avery Sample', initials: 'AS' }, m)] }); seen.push(!!(await y.page.$('[data-add-files]'))); await y.ctx.close();
+  }
+  check('add: admins, marketing, and ops in their own markets; never an agent or the shared sign-in', seen, [true, true, true, false, false, false]);
+  x = await go({ phone: true }); q = x.page; await x.set(ONE(BASEF.concat([F('LONG', 'A_very_long_file_name_from_the_printer_that_goes_on_and_on_100ExampleStreet4A_final_v12.pdf', '28')]))); await x.pick('showsheet'); await x.tick('LONG');
+  check('add: on a phone nothing runs off the side, and each row is a full tap', [await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), await q.$$eval('.af label', e => e.every(l => l.getBoundingClientRect().height >= 44))], [true, true]);
+  await x.ctx.close();
+
+  // the real reader over made-up folders (drive.js _pieceOf)
+  x = await open(browser, { path: LISTING }); q = x.page;
+  check('add: the folder is found where the office app finds it, and a held file is only counted', await q.evaluate(async () => {
+    const f = (name, i) => ({ kind: 'file', name, id: i || name, url: 'https://drive.google.com/file/d/' + (i || name) + '/view', meta: { created: 'c', modified: 'm' } });
+    const d = (name, kids, more) => Object.assign({ kind: 'directory', name, id: 'D' + name, values: () => (async function* () { yield* kids; })() }, more || {});
+    const spec = { folder: GVC_FILE_MARKS.PIECES.showsheet.folder, held: n => /contract/i.test(n) ? 'private' : null, loose: n => /^showsheet/i.test(n) }, at = (...k) => GVC_DRIVE._pieceOf(d('4A', k), spec, {}).then(r => r.state + (r.names ? ' ' + r.names.join('|') : '') + (r.files ? ' ' + r.id + ' ' + r.files.map(x => x.id).join(',') + ' ' + r.held.private + ' ' + r.loose : ''));
+    return [await at(d('Showsheets', [f('a.pdf', 'A'), f('a.pdf', 'B'), f('Contract.pdf'), d('Archive', [f('z.pdf')])]), f('Showsheet loose.pdf'), f('Contract showsheet.pdf')), await at(d('Marketing', [d('Show Sheet', [f('b.pdf')])])),
+      await at(d('Showsheet', []), d('Marketing', [d('Showsheet', [])])), await at(d('2025 Sale', [d('Showsheet', [])])), await at(d('Photos', [])), await at(d('Showsheet', [f('a.pdf')], { joined: true }))];
+  }), ['one DShowsheets A,B 1 1', 'one DShow Sheet b.pdf 0 0', 'one DShowsheet  0 0', 'inside 2025 Sale, Showsheet', 'none', 'several Showsheet']);
+  await x.ctx.close();
+  }
+  /* ---------- the files in the Folder card (files.js) ---------- */
+  if (part(37)) {
+  const shown = async (extra, routes) => {
+    const x = await open(browser, Object.assign({ path: LISTING, drive: { files: true, web: true } }, extra || {}));
+    x.pics = [];
+    await x.page.route('https://lh3.googleusercontent.com/**', r => { x.pics.push(decodeURIComponent(r.request().url())); return x.noPics ? r.fulfill({ status: 403, body: '' }) : r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }); });
+    await x.page.waitForSelector('#folderBody [data-ff-list]');
+    return x;
+  };
+  const dir = path => '#folderBody [data-ff-dir="' + path + '"]';
+  const press = async (page, path) => { await page.click(dir(path) + ' > summary'); await page.waitForTimeout(60); };
+  const names = (page, sel) => page.$$eval((sel || '#folderBody') + ' .ff-n', e => e.map(x => x.textContent));
+  const SECRET = /Smith CMA|Net Sheet|Invoice 4471|Price List|Smith POF|Jane Client|Seller Report|IMG_1/;
+  const x = await shown(), q = x.page;
+  check('files: nothing is named or pictured until a folder is opened', [await names(q), x.pics.length], [[], 0]);
+  await press(q, 'Photos'); await press(q, 'Photos/5 Finals');
+  const F = dir('Photos/5 Finals');
+  const first = await names(q, F);
+  check('files: twelve at a time, newest first, then by name with numbers in order', [first.length, first.slice(0, 4)], [12, ['Newest <b>one</b>.jpg', 'Room 1.jpg', 'Room 2.jpg', 'Room 3.jpg']]);
+  check('files: a name with HTML in it is only text', await q.$$eval('#folderBody .ff-n b', e => e.length), 0);
+  check('files: what is held is counted, with the way to it', await text(q, F + ' .troff'), '2 more here, not shown. Open in Drive');
+  check('files: a folder\'s line speaks of the files listed in it: how many, and the newest of those', [await text(q, F + ' > summary .k'), await text(q, F + ' .ff .ff-k')].map(x => x.replace(/^.*newest /, '')).concat(/^31 files · newest /.test(await text(q, F + ' > summary .k'))), [await text(q, F + ' .ff .ff-k'), await text(q, F + ' .ff .ff-k'), true]);
+  check('files: an arrow on each folder, turned on an open one, and the whole row is the button', [await q.$$eval('#folderBody summary', e => e.every(x => !!x.querySelector('.ph-caret-right'))), await q.$eval(F + ' > summary', x => { const w = x.getBoundingClientRect().width; return Math.round(w) === Math.round(x.parentNode.getBoundingClientRect().width); }), await q.$eval(dir('Brochure'), d => getComputedStyle(d.querySelector('summary .ph')).transform)], [true, true, 'none']);
+  await q.waitForTimeout(250);
+  check('files: the open one\'s arrow points down', await q.$eval(F + ' > summary .ph', i => getComputedStyle(i).transform !== 'none'), true);
+  await q.click(F + ' .ff-more'); await q.waitForTimeout(60);
+  check('files: the next twelve, and the keyboard is on the first of them', [(await names(q, F)).length, await q.evaluate(() => document.activeElement.getAttribute('aria-label')), await text(q, F + ' .ff-more')], [24, 'Open Room 12.jpg', '7 more']);
+  await q.click(F + ' .ff-more'); await q.waitForTimeout(60);
+  check('files: all of them, and no more button', [(await names(q, F)).length, await q.$$eval(F + ' .ff-more', e => e.length)], [31, 0]);
+  // no private name anywhere, with every folder opened
+  for (const p of ['Brochure', 'Pitch', 'Photos/1 Raw', 'Photos/Deep', 'Photos/Deep/Deeper']) await press(q, p);
+  await q.waitForFunction(() => /Terrace/.test(document.querySelector('#folderBody').textContent));
+  check('files: a folder read only in part is read when it is opened', [await names(q, dir('Photos/Deep/Deeper')), await q.evaluate(() => window.__driveLog.list.filter(l => /Deeper/.test(l)))], [['Terrace.jpg'], ['Photos/Deep/Deeper']]);
+  check('files: no private file is named, found or pictured with every folder open', [SECRET.test(await q.$eval('#folderCard', e => e.outerHTML)), x.pics.some(u => SECRET.test(u))], [false, false]);
+  check('files: a folder with a private name is only counted, beside the files', await text(q, dir('Brochure') + ' > .tri > .troff'), '2 more and 1 folder here, not shown. Open in Drive');
+  check('files: a newer private file is never the brochure', await q.$$eval('#kitCard .kt-row', e => e.map(x => x.textContent).filter(t => /^\s*Brochure/.test(t)).map(t => [/Oct 9/.test(t), /Oct 13/.test(t)])), [[true, false]]);
+  check('files: a pitch folder and a raw set are only counts', [await text(q, dir('Pitch') + ' .troff'), await text(q, dir('Photos/1 Raw') + ' .troff')], ['1 file here, not shown. Open in Drive', '1 file here, not shown. Open in Drive']);
+  check('files: no file name is written on a button; a screen reader hears which file', [await q.$$eval('#folderBody .ff-b > *', e => [...new Set(e.map(b => b.textContent))]), await q.$eval(dir('Brochure') + ' .ff-b', e => [...e.children].map(b => b.getAttribute('aria-label')))], [['Open', 'Copy link'], ['Open Room 1 plan.pdf', 'Copy link to Room 1 plan.pdf']]);
+  await q.click(dir('Brochure') + ' [data-ff-copy]'); await settle(q);
+  check('files: Copy link copies the file\'s Drive link and says who can open it', [await q.evaluate(() => navigator.clipboard.readText()), await text(q, '#folderMsg'), await text(q, dir('Brochure') + ' [data-ff-copy]')], ['https://drive.google.com/file/d/Room%201%20plan.pdf/view', 'Copied the Drive link. It opens for people on the team\'s Drive.', 'Copied']);
+  // finding one
+  const find = async v => { await q.fill('#folderBody .ff-q', v); await q.waitForTimeout(60); };
+  await find('room 1');
+  check('files: find looks in every folder read, says how many, and where each is', [await text(q, '[data-ff-said]'), (await names(q)).length, await text(q, '#folderBody .ff .ff-k')], ['13 files found.', 12, 'Oct 9 · Brochure']);
+  const tried = [];
+  for (const v of ['Invoice 4471', 'price list', 'POF', 'Jane', 'Seller Report', 'IMG_1']) { await find(v); tried.push((await names(q)).length + ' ' + await text(q, '[data-ff-said]')); }
+  check('files: a private name typed exactly finds nothing', [...new Set(tried)], ['0 No file found.']);
+  await find('finals room');
+  await q.evaluate(() => { document.activeElement.blur(); return GVC_JP.redraw(); }); await q.waitForSelector('#folderBody .ff');
+  check('files: a redraw of the page keeps what was typed and found', [await q.$eval('#folderBody .ff-q', e => e.value), await text(q, '[data-ff-said]')], ['finals room', '30 files found.']);
+  await find('');
+  check('files: with the box empty the folders are as they were left', [await q.$$eval('#folderBody details[open]', e => e.length), (await names(q, F)).length], [7, 31]);
+  await q.evaluate(() => GVC_JP.redraw()); await q.waitForSelector('#folderBody .ff');
+  check('files: a redraw keeps the folders open', [await q.$$eval('#folderBody details[open]', e => e.length), (await names(q, F)).length], [7, 31]);
+  await press(q, 'Photos');
+  check('files: a folder shut again stays shut', await q.$eval(dir('Photos'), d => d.open), false);
+  check('files: no page error', x.errors, []);
+  await x.ctx.close();
+
+  // unread folders are said, a failed read can be tried again, and Google's pictures running out
+  const y = await shown(), r = y.page;
+  await r.evaluate(() => { window.__fresh = 0; window.GVC_DRIVE_WEB = Object.assign({}, window.GVC_DRIVE_WEB, { fresh: () => window.__fresh++ }); window.__deepFail = true; });
+  await r.fill('#folderBody .ff-q', 'terrace'); await r.waitForTimeout(60);
+  check('files: find says when a folder hasn\'t been read', await text(r, '[data-ff-said]'), 'No file found. 1 folder hasn\'t been searched yet. Open it to include it.');
+  await r.fill('#folderBody .ff-q', ''); await r.waitForTimeout(60);
+  await press(r, 'Photos'); await press(r, 'Photos/Deep'); await press(r, 'Photos/Deep/Deeper');
+  await r.waitForSelector('#folderBody [data-ff-again]');
+  check('files: a folder that couldn\'t be read says why', await text(r, dir('Photos/Deep/Deeper') + ' .fmsg'), 'Google Drive answered 500.');
+  await r.evaluate(() => { window.__deepFail = false; }); await r.click('[data-ff-again]');
+  await r.waitForFunction(() => /Terrace/.test(document.querySelector('#folderBody').textContent));
+  check('files: and Try again reads it', await names(r, dir('Photos/Deep/Deeper')), ['Terrace.jpg']);
+  y.noPics = true;
+  await press(r, 'Brochure'); await press(r, 'Photos/5 Finals'); await r.locator(F).scrollIntoViewIfNeeded(); await settle(r); await settle(r);
+  check('files: pictures that fail become icons, and the folder is read again once', [await r.$$eval(F + ' .ff-pic', e => e.every(p => !p.querySelector('img') && !!p.querySelector('.ph, svg'))), await r.evaluate(() => window.__fresh), await r.evaluate(() => window.__driveLog.tree), (await names(r, F)).length, y.errors], [true, 1, 2, 12, []]);
+  await y.ctx.close();
+
+  // folder names Drive allows and a path can't hold
+  for (const [role, who, cards] of [['ops', { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC' }, ['#phBody', '#folderBody']], ['team', { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }, ['#phBody']]]) {
+    const q = await open(browser, { path: LISTING, drive: { web: true, noDrive: 'GVC - New York' }, members: [who], phone: role === 'team' });
+    await q.page.waitForSelector('#phBody .fmsg', { state: 'attached' });
+    const SAYS = 'You don\'t have access to the shared drive this folder is in (New York). Ayuen Gai can add you.';
+    check('not on the shared drive, ' + role + ': each card that reads the folder says so and who can add them, never that it moved or is empty',
+      [await q.page.evaluate(c => c.map(s => { const e = document.querySelector(s + ' .fmsg'); return e && e.textContent; }), cards), /renamed or moved|No photos/i.test(await q.page.$eval('main', e => e.innerText)), q.errors], [cards.map(() => SAYS), false, []]);
+    if (process.env.SHOTS) await q.page.locator('#phBody').screenshot({ path: process.env.SHOTS + '/no-drive-' + role + '.png' }).catch(() => {});
+    await q.ctx.close();
+  }
+  const o = await shown({ drive: { files: true, web: true, odd: true } }), n = o.page;
+  await press(n, 'Photos');
+  const at = i => n.$$eval(dir('Photos') + ' > .tri > details', (e, i) => { const d = e[i]; d.querySelector('summary').click(); return new Promise(ok => setTimeout(() => ok([d.querySelector('.x').textContent, [...d.querySelectorAll('.ff-n')].map(x => x.textContent).join(), (d.querySelector('.troff') || {}).textContent || '']), 80)); }, i);
+  check('files: a folder with a slash, two of one name and one with quotes and HTML each show their own files', [await at(3), await at(4), await at(5), await at(6)],
+    [['10/12 shoot', 'Slash.jpg', ''], ['Final', 'First.jpg', ''], ['Final', 'Second.jpg', ''], ['"<i>Ω</i>\'s', 'Marks.jpg', '']]);
+  check('files: two unread folders of one name are a way to Drive, never one read for the other', [await at(7), await at(8), await n.evaluate(() => window.__driveLog.list.filter(l => /Twin/.test(l)).length)],
+    [['Twin', '', 'Not shown here. Open in Drive'], ['Twin', '', 'Not shown here. Open in Drive'], 0]);
+  await press(n, 'Signage');
+  check('files: a folder whose files are all held is never called empty', [await text(n, dir('Signage') + ' summary .k'), await text(n, dir('Signage') + ' .troff')], ['1 file, only in Drive', '1 file here, not shown. Open in Drive']);
+  // a read that ends while the person is searching, or after the page was drawn again
+  await n.evaluate(() => { window.__deepWait = 220; });
+  await press(n, 'Photos/Deep'); await press(n, 'Photos/Deep/Deeper');
+  await n.fill('#folderBody .ff-q', 'terrace'); await n.waitForTimeout(60);
+  const early = (await names(n)).length;
+  await n.evaluate(() => GVC_JP.redraw()); await n.waitForTimeout(1200);
+  check('files: a read that ends during a search, after a redraw, adds what it found', [early, await names(n)], [0, ['Terrace.jpg']]);
+  await n.focus('#folderBody .ff-q'); await n.evaluate(() => GVC_JP.redraw()); await n.waitForSelector('#folderBody .ff'); await n.waitForTimeout(300);
+  await n.keyboard.type('x');
+  check('files: a redraw under someone typing: the box has the focus back, at the end', await n.$eval('#folderBody .ff-q', e => e.value), 'terracex');
+  await n.fill('#folderBody .ff-q', ''); await n.waitForTimeout(60);
+  await n.focus(dir('Photos') + ' > summary'); await n.evaluate(() => GVC_JP.redraw()); await n.waitForSelector('#folderBody .ff'); await n.waitForTimeout(300);
+  check('files: and a folder that had the focus has it again', [await n.evaluate(() => document.activeElement.getAttribute('data-ff-sum')), o.errors], ['Photos', []]);
+  await o.ctx.close();
+  // an agent has no Folder card: only the finished pieces, in Marketing. Everyone else sees one list, and none a private name
+  const g = await open(browser, { path: LISTING, drive: { files: true, web: true }, members: [{ name: 'Pat Example', initials: 'PE', role: 'team', market: 'NYC' }] });
+  await g.page.waitForSelector('#kitCard'); await g.page.waitForTimeout(800);
+  check('files: an agent has no list of the folder, and no private name on the page', [await g.page.$$eval('#folderCard, .ff, [data-ff-dir]', e => e.length), (SECRET.exec(await g.page.evaluate(() => document.body.outerHTML.replace(/<script[\s\S]*?<\/script>/g, '').replace(/([\s\S]{0,160})(Invoice 4471|Price List|Smith POF|Jane Client|Seller Report|IMG_1)/, (m, b, c) => { window.__near = b + c; return m; }))) ? await g.page.evaluate(() => window.__near) : false), g.errors], [0, false, []]);
+  const sets = await g.page.$$eval('#photosCard .phs > *', e => e.map(x => x.textContent.replace(/\d+/, '')));
+  check('photos: an agent is offered finished photos only, never raw, PS or staged', [sets.length > 0, sets.filter(x => !/^(Selects|Finals|Edits)$/.test(x))], [true, []]);
+  const opened = await g.page.evaluate(async () => {   // pressed until Drive has been read, however busy this computer is
+    const u = []; window.open = x => { u.push(decodeURIComponent(String(x))); return null; };
+    for (let i = 0; i < 50 && !/5 Finals/.test(u[u.length - 1] || ''); i++) { const b = document.querySelector('[data-open-dir]'); if (b) b.click(); await new Promise(ok => setTimeout(ok, 300)); }
+    return [!!document.querySelector('[data-open-dir]'), u[u.length - 1]];
+  });
+  check('photos: an agent\'s Open folder goes to the finished set, not to the folder with the raw photos in it', [opened[0], /5 Finals/.test(opened[1] || '')], [true, true]);
+  await g.ctx.close();
+  const held = await shown();
+  await held.page.waitForSelector('#phGrid [data-ph]'); await held.page.waitForTimeout(500);
+  check('files: the photo grid leaves a private name out and says so', [await held.page.$$eval('[data-ph*="Invoice"], [data-pkt*="Invoice"]', e => e.length), await text(held.page, '[data-ph-held]')], [0, '1 more here, not shown: its name looks private.']);
+  check('photos: no private name in the pictures across the top or in the Marketing rows', await held.page.evaluate(() => /Invoice/.test((document.getElementById('across') || {}).outerHTML || '') || /Invoice/.test(document.getElementById('kitCard').querySelector('.kt-row').outerHTML)), false);
+  await held.ctx.close();
+  for (const role of ['ops', 'marketing', 'admin']) {
+    const v = await shown({ members: [{ name: 'Pat Example', initials: 'PE', role, market: 'NYC' }] });
+    for (const p of ['Photos', 'Photos/5 Finals', 'Brochure', 'Pitch', 'Photos/Deep', 'Photos/Deep/Deeper']) await press(v.page, p);
+    await v.page.waitForTimeout(100);
+    check('files: ' + role + ' sees the same files, and no private name', [(await names(v.page)).length, SECRET.test(await v.page.$eval('#folderCard', e => e.outerHTML)), v.errors], [14, false, []]);
+    await v.ctx.close();
+  }
+
+  // a phone: nothing runs off the side, and what is pressed is big enough
+  const z = await shown({ phone: true, drive: { files: true, web: true, odd: true } }), m = z.page;
+  await press(m, 'Photos'); await press(m, 'Photos/5 Finals');
+  check('files: a phone', [await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth), await m.$$eval('#folderBody .ff-b > *, #folderBody .ff-more, #folderBody .ff-q', e => e.every(b => b.getBoundingClientRect().height >= 43.5)),
+    await m.$$eval(F + ' .ff', e => e.filter(l => !/very long/.test(l.textContent)).every(l => l.getBoundingClientRect().height < 80))], [true, true, true]);
+  check('files: on a phone each icon button says what it does and to which file, and each folder row is 44 px', [await m.$$eval(F + ' .ff-b > *', e => e.every(b => /^(Open|Copy link to) \S/.test(b.getAttribute('aria-label') || ''))), await m.$$eval('#folderBody summary', e => e.every(x => x.getBoundingClientRect().height >= 43.5))], [true, true]);
+  await m.click(F + ' [data-ff-copy]'); await settle(m);
+  check('files: on a phone the row\'s buttons are icons, and the one pressed still says Copied', [await m.$eval(F + ' .ff-b > a', a => Math.round(a.getBoundingClientRect().width)), await text(m, F + ' [data-ff-copy]'), await m.$eval(F + ' [data-ff-copy]', b => getComputedStyle(b).fontSize !== '0px'), await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], [44, 'Copied', true, true]);
+  await z.ctx.close();
+  // few files: no box
+  const w = await open(browser, { path: LISTING, drive: { stagedOnly: true } });
+  await w.page.waitForSelector('#folderBody .tree');
+  check('files: a small folder has no find box', await w.page.$$eval('#folderBody .ff-q', e => e.length), 0);
+  await w.ctx.close();
+  }
+
   if (part(35)) {
     const now = Date.now(), DEV = '/workspace/job/?dev=619-example-ave', SWITCH = { kind: 'step-write', checked_at: iso(now), ok: true, detail: 'on:NYC,NJ,FL' };
     const R = o => { const X = rowsFor(), k = (gid, name, days, parentGid, completed) => ({ gid, name, dueOn: ymd(now + days * 864e5), completed: !!completed, section: '3. Construction', parentGid: parentGid || null });
@@ -5760,6 +6154,168 @@ function part(n) {
     }
   }
 
+  if (part(42)) {   // 0097: a showsheet made by an ops manager, and asking a person for a piece
+    const LOW = '0123456789', F = (k, name) => ({ id: k + LOW, name, url: 'https://drive.google.com/file/d/' + k + '/view', created: '2026-12-01T12:00:00Z', modified: '2020-01-01T12:00:00Z' });
+    const ONE = files => ({ state: 'one', id: 'FOLDER' + LOW, name: 'Showsheet', url: 'https://drive.google.com/drive/folders/SS', files });
+    const OPS = { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC', markets: ['NYC'] }, AGENT = { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }, MKT = { name: 'Sydney Manno', initials: 'SM', role: 'marketing' };
+    const go = async (who, o, P) => {
+      const x = await open(browser, Object.assign({ path: LISTING, drive: { web: true, noSheet: !o || !o.sheet }, members: who ? [who] : undefined }, o || {}));
+      x.local = 0; x.page.on('request', r => { if (/localhost:47610|127\.0\.0\.1:47610/.test(r.url())) x.local++; });
+      await x.page.evaluate(P => { window.__piece = P; }, P || ONE([F('OLD', 'Old sheet.pdf'), F('ART', 'scan.ai'), F('DEAL', 'Signed contract Jane Client.pdf'), F('PASS', 'passport.jpg')]));
+      x.sheet = () => text(x.page, '#makeSheet'); x.press = async () => { await x.page.click('[data-build="showsheet"]'); await settle(x.page); };
+      return x;
+    };
+    // no showsheet anywhere: no record, none in last night's scan, and none in Drive (noSheet)
+    const none = more => { const r = rowsFor(); r.documents = (r.documents || []).filter(d => d.tool !== 'showsheet'); delete r.properties[0].scan.pieces.showsheet; return Object.assign(r, more || {}); };
+    // a showsheet the app made and recorded
+    const recorded = r => { const PJ = require('../assets/js/piece-job.js'), d = { property_id: 'p1', tool: 'showsheet', version: 2, built_from: PJ.builtFrom('showsheet', {}, r.properties[0], { photos: [] }), built_at: '2026-10-22T14:00:00.000Z',
+      output: { name: 'showsheet.pdf', url: 'https://drive.google.com/file/d/showsheet/view', paper: 'letter', madeAt: '2026-10-22T14:00:00.000Z', via: 'helper' } }; r.documents = [d]; return d; };
+    const sends = x => x.writes.filter(w => /piece_requests/.test(w));
+    const shot = async (x, name) => { if (process.env.SHOTS) await x.page.screenshot({ path: process.env.SHOTS + '/' + name + '.png', fullPage: true }); };
+
+    let x = await go(OPS, { rows: none() }), q = x.page;
+    check('ops: Make for the showsheet alone', await q.$$eval('[data-build]', e => e.map(b => b.dataset.build)), ['showsheet']);
+    check('ops: no tool to open, nothing read before the press', [await q.$$eval('#kitCard a[href*="tools/"]', e => e.length), await q.evaluate(() => window.__driveLog.piece || 0)], [0, 0]);
+    await x.press();
+    check('ops: what moves, by name; a private one is only a count', [await x.sheet(), (await q.content()).includes('Jane Client'), (await q.content()).includes('passport')],
+      ['These 2 move to ArchiveOld sheet.pdfscan.ai2 files stay where they are, as a word in the name reads as private or paperwork.Make itCancel', false, false]);
+    await shot(x, 'sheet');
+    await q.evaluate(() => GVC_JP.redraw()); await settle(q);
+    check('ops: a redraw keeps it open', /These 2 move/.test(await x.sheet()), true);
+    await q.click('[data-ms="shut"]'); await settle(q);
+    check('ops: Cancel sends nothing, and the keyboard is back on Make', [sends(x).length, await q.$('#makeSheet'), await q.evaluate(() => document.activeElement.dataset.build)], [0, null, 'showsheet']);
+    await q.evaluate(P => { window.__piece = P; }, ONE([F('OLD', 'Old sheet.pdf'), F('LATE', 'Came later.pdf')])); await x.press();
+    check('ops: opened again, it has the file added since', /These 2 move to ArchiveOld sheet\.pdfCame later\.pdf/.test(await x.sheet()), true);
+    await q.click('[data-ms="make"]'); await q.waitForSelector('[data-build-state="showsheet"]', { state: 'attached' });
+    check('ops: one ask, with the files it named', sends(x), ['POST piece_requests ' + JSON.stringify({ tool: 'showsheet', property_id: 'p1', seen: [{ id: 'OLD' + LOW, name: 'Old sheet.pdf' }, { id: 'LATE' + LOW, name: 'Came later.pdf' }] })]);
+    check('ops: it says it is waiting, and Make is off', [/Waiting for the helper to make the showsheet/.test(await text(q, '#actMsg')), await q.$eval('[data-build="showsheet"]', b => b.disabled)], [true, true]);
+    Object.assign(x.T.piece_requests[0], { status: 'failed', message: 'A file was added to the Showsheet folder after you looked. Look again, then press Make.', finished_at: new Date().toISOString() });
+    await q.waitForSelector('[data-act-fail="showsheet"]'); await settle(q);
+    check('ops: why it failed, with no link into the tool, and the way to ask', [/A file was added to the Showsheet folder after you looked/.test(await text(q, '[data-act-fail]')), await q.$$eval('[data-act-fail] a', e => e.length), await text(q, '[data-act-fail] [data-ask-for]')], [true, 0, 'Request a change']);
+    await q.setViewportSize({ width: 375, height: 812 }); check('ops: on a phone that button is a full tap high', await q.$eval('[data-act-fail] [data-ask-for]', b => b.getBoundingClientRect().height >= 44), true); await q.setViewportSize({ width: 1280, height: 900 });
+    await q.click('[data-act-fail] [data-ask-for]');
+    check('ops: that opens the ask, as a change to the showsheet', [await q.$eval('#askWhat', s => s.value), await q.$eval('[data-ask-new="1"]', b => b.getAttribute('aria-pressed')), await q.evaluate(() => document.activeElement.id)], ['showsheet', 'true', 'askNote']);
+    check('ops: the app on this computer is never asked', [x.local, x.errors], [0, []]);
+    await x.ctx.close();
+
+    // each thing that stops it: no Make it, and why
+    const stops = async (P, o) => { const y = await go(OPS, Object.assign({ rows: none() }, o || {}), P); await y.press(); const r = [await y.sheet(), !!(await y.page.$('[data-ms="make"]')), y.errors.length]; await y.ctx.close(); return r; };
+    const two = await stops({ state: 'several', names: ['Showsheet', 'Showsheets'] });
+    check('ops: two folders', [/There are 2 showsheet folders: Showsheet; Showsheets\./.test(two[0]), two[1], two[2]], [true, false, 0]);
+    const many = await stops(ONE(Array.from({ length: 201 }, (_, i) => F('M' + i, 'old ' + i + '.pdf'))));
+    check('ops: over 200', [/too many older files/.test(many[0]), many[1], many[2]], [true, false, 0]);
+    const shared = none(); shared.properties = shared.properties.concat(Object.assign({}, shared.properties[0], { id: 'p77', slug: 'other', label: '9 Shared St' }));
+    const sh = await stops(null, { rows: shared });
+    check('ops: a folder another live listing uses', [/^9 Shared St uses this same folder/.test(sh[0]), sh[1], sh[2]], [true, false, 0]);
+    check('ops: no folder yet, or an empty one: nothing moves', [(await stops({ state: 'none' })).slice(0, 2), (await stops(ONE([]))).slice(0, 2)], [['Nothing moves.Make itCancel', true], ['Nothing moves.Make itCancel', true]]);
+    x = await go(OPS, { rows: none() }); await x.page.evaluate(() => { window.__pieceFail = true; }); await x.press();
+    check('ops: Drive couldn\'t be read', [/Google Drive answered 500/.test(await x.sheet()), !!(await x.page.$('[data-ms="make"]'))], [true, false]);
+    await x.page.evaluate(() => { window.__pieceFail = false; }); await x.page.click('[data-ms="look"]'); await settle(x.page);
+    check('ops: look again', /These 2 move/.test(await x.sheet()), true); await x.ctx.close();
+
+    x = await go(OPS, { rows: none() }); await x.page.evaluate(() => { const r = GVC_DRIVE_WEB.fresh; window.__fresh = 0; GVC_DRIVE_WEB.fresh = function () { window.__fresh++; return r && r.apply(this, arguments); }; }); await x.press(); await x.page.waitForTimeout(50);
+    check('ops: one press reads Drive afresh, once, with the keyboard in the confirm', [await x.page.evaluate(() => [window.__fresh, window.__driveLog.piece, !!document.activeElement.closest('#makeSheet')])], [[1, 1, true]]); await x.ctx.close();
+    { const r = none(); r.properties[0].folder_state = 'broken'; x = await go(OPS, { rows: r }); await x.press(); check('ops: a broken folder link says so, with no Connect Drive', [/link to this listing's Drive folder is broken/.test(await x.sheet()), !!(await x.page.$('#makeSheet [data-connect-drive]'))], [true, false]); await x.ctx.close(); }
+    // one of ours at an address with a paperwork word in it: the app knows it by its size and date, the page only by its name
+    for (const [ADDR, want] of [['12 Exclusive', /This moves to ArchiveFlyer\.pdfThis moves too, unless it was changed by hand since it was madeShowsheet - 12 Exclusive - 2026-10-01\.pdf/], ['510 Deal Lake Drive', /These 2 move to Archive(?=.*Flyer\.pdf)(?=.*Showsheet - 510 Deal Lake Drive - 2026-10-01\.pdf)(?!.*unless it was changed)/]]) { const r = rowsFor(), SH = 'Showsheet - ' + ADDR + ' - 2026-10-01.pdf', d = recorded(r);
+      r.properties[0].core = Object.assign({}, r.properties[0].core, { address: ADDR, unit: null });
+      d.built_from = null; d.output = { via: 'added', name: 'Flyer.pdf', files: [{ id: 'FLY' + LOW, name: 'Flyer.pdf' }] }; d.outputs = [{ via: 'helper', name: SH, path: 'Showsheet/' + SH }, d.output];
+      x = await go(OPS, { rows: r }, ONE([F('FLY', 'Flyer.pdf'), F('OURS', SH)])); await x.press();
+      check('ops: one that moves unless somebody changed it is said apart, and a street\'s own name is no reason to: ' + ADDR, want.test((await x.sheet()).replace(/\n/g, '')), true); await x.ctx.close(); }
+    x = await go(OPS, { rows: none(), sheet: true });
+    check('ops: one made by hand, never marked: no Make, and a way to ask', [await x.page.$$eval('[data-build]', e => e.length), await x.page.$$eval('#kitCard [data-kit="showsheet"] [data-ask-for]', e => e.map(b => b.textContent))], [0, ['Request a change']]); await x.ctx.close();
+    const seen = [];
+    for (const [who, rows] of [[OPS, r => { r.properties[0].market = 'NJ'; }], [OPS, r => { r.properties[0].stage = 'Sold'; }], [AGENT, null], [MKT, null], [OPS, r => { r.properties[0].drive_folder = 'South Street Development Docs/1. Projects/1 Sample Ave'; }]]) {
+      const r = none(); if (rows) rows(r); const y = await go(who, { rows: r }); seen.push(await y.page.$$eval('[data-build]', e => e.length)); await y.ctx.close();
+    }
+    check('nobody else gets a Make: another market, a sold listing, an agent, marketing, a South Street folder', seen, [0, 0, 0, 0, 0]);
+    // the owner's press still asks at once, as before
+    x = await go(null, { rows: none() }); await x.press();
+    check('the owner: no confirm, one ask with no list', [await x.page.$('#makeSheet'), sends(x).map(w => JSON.parse(w.replace('POST piece_requests ', '')))], [null, [{ tool: 'showsheet', property_id: 'p1' }]]); await x.ctx.close();
+    // one that came while it was being made
+    { const r = rowsFor(), d = recorded(r); d.output = Object.assign({}, d.output, { left: [{ name: 'Came in.pdf', why: 'new' }] });
+      x = await go(null, { rows: r }); const t = await x.page.$$eval('[data-piece-left="showsheet"]', e => e.map(n => n.textContent));
+      check('a file that came meanwhile: said, not called untidy', [t, /Old one not archived/.test(await text(x.page, '#kitCard'))], [['Saved after it was asked for, so it stayed: Came in.pdf.'], false]); await x.ctx.close(); }
+
+    /* ---------- asking ---------- */
+    x = await go(AGENT); q = x.page;
+    check('asks: one button and nothing else when there are none', await text(q, '#asksCard'), 'RequestsRequest something');
+    check('asks: straight after Marketing', await q.evaluate(() => document.getElementById('asksHost').previousElementSibling.id), 'kitHost');
+    await q.click('#askOpenForm');
+    check('asks: New York is not offered a sign; Send waits', [await q.$$eval('#askWhat option', e => e.map(n => n.textContent).join('; ')), await q.$eval('#askSend', b => b.disabled)], ['Choose; Showsheet; Brochure; Just Listed postcard; Just Sold postcard; Seller package; Floorplan; Photos; Video; Email; Social post; Something else', true]);
+    await q.selectOption('#askWhat', 'brochure'); await q.fill('#askNote', 'Two for <b>Sunday</b>');
+    await q.evaluate(() => GVC_JP.redraw()); await settle(q);
+    check('asks: half typed stays through a redraw', [await q.$eval('#askWhat', s => s.value), await q.$eval('#askNote', s => s.value), await q.$eval('#askSend', b => b.disabled)], ['brochure', 'Two for <b>Sunday</b>', false]);
+    await shot(x, 'ask-form');
+    await q.click('#askSend'); await settle(q);
+    const first = JSON.parse(x.writes.filter(w => /ask_piece /.test(w))[0].replace('POST ask_piece ', ''));
+    check('asks: what is sent', [/^[0-9a-f]{8}-[0-9a-f]{4}-4/.test(first.p_id), first.p_property, first.p_pitch, first.p_development, first.p_what, first.p_change, first.p_note, first.p_need_by], [true, 'p1', null, null, 'brochure', false, 'Two for <b>Sunday</b>', null]);
+    check('asks: its line, as text, with only Cancel for an agent', [await text(q, '.ask-t'), await text(q, '.ask-n'), /^Requested by Katie Cook on \w+ \d+\.$/.test(await text(q, '.ask-w')), await q.$$eval('[data-ask-do]', e => e.map(b => b.textContent))], ['Brochure', 'Two for <b>Sunday</b>', true, ['Cancel the request']]);
+    await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'brochure'); await q.fill('#askNote', 'Again'); await q.click('#askSend'); await settle(q);
+    check('asks: the same again is told so, with Cancel beside it', [/You already requested this on \w+ \d+\. Cancel that one/.test(await text(q, '#askForm')), x.T.piece_asks.length], [true, 1]);
+    await q.click('#askForm [data-ask-do="cancel"]'); await settle(q);
+    check('asks: cancelled goes behind Earlier requests', [await q.$$eval('.ask', e => e.length), await text(q, '#askOld'), x.T.piece_asks[0].status], [0, 'Earlier requests (1)', 'cancelled']); check('asks: no page error', x.errors, []); await x.ctx.close();
+
+    x = await go(AGENT, { askDrop: true }); q = x.page; await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'video'); await q.fill('#askNote', 'Clip'); await q.click('#askSend'); await settle(q); await q.click('#askSend'); await settle(q);
+    const ids = x.writes.filter(w => /ask_piece /.test(w)).map(w => JSON.parse(w.replace('POST ask_piece ', '')).p_id);
+    check('asks: pressed again after a dropped line, it is the same ask', [ids.length, ids[0] === ids[1], x.T.piece_asks.length], [2, true, 1]); await x.ctx.close();
+
+    const A = (o, days) => Object.assign({ id: 'a' + Math.random(), what: 'brochure', change: true, note: 'New price on the back.', need_by: null, asked_name: 'Katie Cook', asked_at: new Date(Date.now() - (days || 1) * 864e5).toISOString(), status: 'open' }, o);
+    const asked = () => Object.assign(rowsFor(), { piece_asks: [A({ id: 'a1' }, 3), A({ id: 'a2', what: 'photos', change: false, note: 'Twilight shots', need_by: '2020-01-05' }, 2), A({ id: 'a3', what: 'video', status: 'done', ended_name: 'Sydney Manno', ended_at: new Date(Date.now() - 2 * 864e5).toISOString(), answer: 'In the Video folder.' }, 9), A({ id: 'a4', what: 'email', status: 'closed', ended_name: 'Sydney Manno', ended_at: new Date(Date.now() - 20 * 864e5).toISOString(), answer: 'No.' }, 30)] });
+    x = await go(MKT, { rows: asked() }); q = x.page;
+    check('asks: marketing: late first, then open, then lately ended; older ones behind a button', [await q.$$eval('.ask', e => e.map(n => n.dataset.askRow)), await text(q, '[data-ask-row="a2"] .ask-t'), await text(q, '#askOld')], [['a2', 'a1', 'a3'], 'Photos Late', 'Earlier requests (1)']);
+    check('asks: marketing may take, finish or refuse, never cancel another\'s', await q.$$eval('[data-ask-row="a1"] [data-ask-do]', e => e.map(b => b.dataset.askDo)), ['take', 'done', 'close']);
+    await shot(x, 'asks');
+    await q.click('[data-ask-row="a1"] [data-ask-do="take"]'); await settle(q);
+    check('asks: taken', [/Taken by Sydney Manno\./.test(await text(q, '[data-ask-row="a1"] .ask-w')), await q.$$eval('[data-ask-row="a1"] [data-ask-do]', e => e.map(b => b.dataset.askDo))], [true, ['done', 'back', 'close']]);
+    await q.click('[data-ask-row="a1"] [data-ask-do="close"]'); await q.click('[data-ask-end]');
+    check('asks: can\'t do it needs a reason', [/Say why/.test(await text(q, '[data-ask-row="a1"] .fmsg')), x.writes.filter(w => /work_piece_ask/.test(w)).length], [true, 1]);
+    await q.fill('#askAnswer', 'No photos yet'); await q.click('[data-ask-end]'); await settle(q);
+    check('asks: and then says it', /Can't be done, says Sydney Manno on \w+ \d+\. No photos yet$/.test(await text(q, '[data-ask-row="a1"] .ask-w')), true); check('asks: marketing: no page error', x.errors, []); await x.ctx.close();
+    x = await go(MKT, { rows: asked(), askTaken: true }); await x.page.click('[data-ask-row="a1"] [data-ask-do="take"]'); await settle(x.page);
+    check('asks: somebody got there first', [/Somebody got there first/.test(await text(x.page, '[data-ask-row="a1"]')), /Taken by Somebody Else/.test(await text(x.page, '[data-ask-row="a1"]'))], [true, true]); await x.ctx.close();
+    { const r = asked(); r.documents = (r.documents || []).filter(d => d.tool !== 'brochure').concat({ property_id: 'p1', tool: 'brochure', version: 1, built_at: new Date().toISOString(), built_from: {}, output: { via: 'helper', name: 'b.pdf' } });
+      x = await go(MKT, { rows: r }); check('asks: a new one made since is said, and the ask stays open', [/A new one was made on \w+ \d+\./.test(await text(x.page, '[data-ask-row="a1"]')), !!(await x.page.$('[data-ask-row="a1"] [data-ask-do="done"]'))], [true, true]); await x.ctx.close(); }
+    // one that is a task in Asana (0098)
+    { const r = asked(), one = r.piece_asks[0]; one.task = { state: 'sent', read_at: new Date().toISOString(), gid: '55', mine: false, press: null };
+      x = await go(MKT, { rows: r, askWord: 'on' }); q = x.page; await shot(x, 'asks-asana');
+      check('asks in Asana: the link, and Take and Done', [await q.$eval('[data-ask-row="a1"] a', a => a.href), await q.$$eval('[data-ask-row="a1"] [data-ask-do]', e => e.map(b => b.dataset.askDo))], ['https://app.asana.com/0/0/55', ['press-take', 'press-done']]);
+      await q.focus('[data-ask-row="a1"] [data-ask-do="press-done"]'); await q.keyboard.press('Enter'); await settle(q);
+      check('asks in Asana: pressed: said to be on its way, still open, and the keyboard keeps its place', [/Sydney Manno pressed Done\. Sent to Asana\./.test(await text(q, '[data-ask-row="a1"]')), /Done by/.test(await text(q, '[data-ask-row="a1"]')), await q.evaluate(() => document.activeElement.getAttribute('data-ask-row'))], [true, false, 'a1']);
+      await shot(x, 'asks-asana-sent'); await q.click('#askOpenForm'); await q.fill('#askNote', 'Half typed');
+      const live = x.T.piece_asks.find(a => a.id === 'a1'); Object.assign(live, { status: 'done', ended_name: 'Sydney Manno', ended_at: new Date().toISOString() }); live.task.press.state = 'done';
+      await q.waitForFunction(() => /Done by Sydney Manno/.test(document.querySelector('[data-ask-row="a1"]').textContent), null, { timeout: 12000 });
+      check('asks in Asana: read again by itself, with what is half typed kept', [await q.$eval('#askNote', n => n.value), await q.evaluate(() => document.activeElement.id), /This also goes to Asana\./.test(await text(q, '#askForm'))], ['Half typed', 'askNote', true]);
+      check('asks in Asana: no page error', x.errors, []); await x.ctx.close();
+      const r2 = asked(); r2.piece_asks[0].task = { state: 'sent', read_at: new Date().toISOString(), gid: null, mine: false, press: null };
+      x = await go(AGENT, { rows: r2, phone: true }); q = x.page; await q.click('[data-ask-row="a1"] [data-ask-do="unwant"]'); await settle(q);
+      check('asks in Asana, on a phone: no longer needed, 44 high, nothing past the edge', [/No longer needed, says Katie Cook/.test(await text(q, '[data-ask-row="a1"]')), await q.$eval('[data-ask-row="a1"] .b', b => b.getBoundingClientRect().height >= 44), await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), !!(await q.$('[data-ask-row="a1"] a'))], [true, true, true, false]);
+      await shot(x, 'asks-asana-phone'); await x.ctx.close(); }
+    x = await go(AGENT, { asksFail: true }); check('asks: unreadable is said, never "none"', /couldn't be read/.test(await text(x.page, '#asksCard')), true); await x.ctx.close();
+    x = await go({ name: 'Team', initials: 'T', role: 'shared' }); check('asks: the shared sign-in has none', await x.page.$('#asksHost'), null); await x.ctx.close();
+    // the owner looking as an ops manager: everything drawn, nothing pressable
+    x = await go(null, { rows: Object.assign(none(), { piece_asks: asked().piece_asks }), init: () => sessionStorage.setItem('gvc.viewas', 'ops-nyc') });
+    if (await x.page.evaluate(() => GVC_JP.canAsk)) check('View as is on', false, true);
+    else { await x.press(); await x.page.click('#askOpenForm'); await x.page.selectOption('#askWhat', 'video'); await x.page.fill('#askNote', 'x');
+      check('View as: Make it and Send are off', [await x.page.$eval('[data-ms="make"]', b => b.disabled), await x.page.$eval('#askSend', b => b.disabled), x.writes.filter(w => /ask_|piece_requests/.test(w))], [true, true, []]); }
+    await x.ctx.close();
+    // a phone
+    for (const [who, rows] of [[OPS, Object.assign(none(), { piece_asks: asked().piece_asks })]]) {
+      x = await go(who, { rows, phone: true }); await openKit(x.page, 'showsheet'); await x.press(); await x.page.click('#askOpenForm');
+      check('phone: nothing wider than the screen, and every button a thumb can press', [await x.page.evaluate(() => document.documentElement.scrollWidth), await x.page.$$eval('#asksCard button, #makeSheet button', e => e.filter(b => b.getClientRects().length && b.getBoundingClientRect().height < 40).map(b => b.textContent))], [375, []]);
+      await shot(x, 'phone'); await x.ctx.close();
+    }
+    // the Overview's card, by itself (test-workspace.js has it on the Overview)
+    const card = async (who, rows) => { const y = await go(who, { rows: Object.assign(rowsFor(), { piece_asks: rows }) }); await y.page.addScriptTag({ url: BASE + '/assets/js/asks-card.js' });
+      await y.page.evaluate(async () => { document.body.insertAdjacentHTML('beforeend', '<div id="t"></div>'); const me = await GVC_PROPS.whoAmI(); await GVC_ASKS_CARD.mount(document.getElementById('t'), { me, see: GVC_SEES.of(me) }); });
+      const r = [await text(y.page, '#t h2'), await y.page.$$eval('#t .ask', e => e.map(n => n.querySelector('b').textContent + (n.querySelector('a') ? ' ' + n.querySelector('a').getAttribute('href') : ''))), y.urls.filter(u => /^piece_asks/.test(u)).map(u => decodeURIComponent(u))]; await y.ctx.close(); return r; };
+    const J = [Object.assign(A({ id: 'c1' }), { job_name: '1 Sample St', properties: { slug: 'one' } }), Object.assign(A({ id: 'c2', need_by: '2020-01-01' }), { job_name: 'Sold <i>home</i>', properties: null })];
+    const m = await card(MKT, J), ag = await card(AGENT, []);
+    check('card: marketing, late first; one they can\'t open is named with no link', [m[0], m[1], m[2].length, /asked_name/.test(m[2][0])], ['Requests', ['Sold <i>home</i>', '1 Sample St job/?listing=one'], 1, false]);
+    check('card: anyone else asks for their own only, and it is gone when there are none', [ag[0], ag[2].length, ag[2].every(u => /asked_name=eq\.Katie Cook/.test(u))], [null, 2, true]);
+  }
+
+
   /* ---------- what Elliman and Asana have otherwise: one count, one list, and the way to put each right ---------- */
   if (part(39)) {
     const EL = 'https://www.elliman.com/newyorkcity/sale/100-example-st-9001', AS = 'https://app.asana.com/0/1/1201';
@@ -5791,6 +6347,7 @@ function part(n) {
     t = await go(ROWS(x => { x.kind = 'rental'; x.core.facts = { price: { value: 4000, source: 'DE', bySource: { DE: 4000, Asana: 4200 } } }; x.core.price = 4000; })); p = t.page;
     check('disagree: a rent that differs counts, and its row says who has what', [await said(p), await list(p), await text(p, 'tr[data-fact="rent"] .fo'), await p.$$eval('[data-home="Elliman"] a', e => e.length)], ['1 fact disagrees', ['rent'], 'Asana says $4,200. Change it in Asana', await p.$$eval('[data-home="Elliman"]', e => e.length)]);
     await t.ctx.close();
+
 
     // for sale and for rent at once: Asana's one price is the other deal's, so it is said and never counted or sent to be changed (555 W59 - PHC)
     for (const [kind, sr, n, line] of [['sale', 'For Rent', null, 'Asana has the rent, $29,995 a month'], ['rental', 'For Sale', null, 'Asana has the sale price, $8,995,000'], ['sale', 'For Sale', '1 fact disagrees', 'Asana says $29,995. Change it in Asana'], ['sale', 'For Sale or Rent', '1 fact disagrees', 'Asana says $29,995. Change it in Asana']]) {
@@ -5982,7 +6539,15 @@ function part(n) {
     check('old price: a redraw keeps it open', await q.$eval('#fold-kit-oldprice', e => e.hidden), false);
     await x.ctx.close();
 
-    for (const m of [OPS, MKT, ADMIN]) { x = await go(m, cut()); await x.page.click('#oldPrice .op-h'); check('old price: ' + m.role + ' sees both, and who to ask; nothing to press that they may not do', [(await lines(x.page)).length, await acts(x.page), /If one is old, ask Matt for a new one\./.test(await text(x.page, '#oldPrice')), x.writes, x.errors], [2, [], true, [], []]); await x.ctx.close(); }
+    x = await go(OPS, cut()); q = x.page; await q.click('#oldPrice .op-h');
+    check('old price: an ops manager has no Update on either of these: one is Matt\'s to make, one was made by hand', await acts(q), ['ask brochure', 'ask showsheet']);
+    await q.click('[data-oldprice-ask="brochure"]'); await settle(q);
+    check('old price: the ask is filled in and not sent', [await q.$eval('#askWhat', s => s.value), await q.$eval('[data-ask-new="1"]', b => b.getAttribute('aria-pressed')), await q.$eval('#askNote', n => n.value), x.writes, x.errors], ['brochure', 'true', 'New price.', [], []]);
+    await q.fill('#askNote', 'My own words'); await q.click('[data-oldprice-ask="brochure"]'); await settle(q);
+    check('old price: what was typed stays', await q.$eval('#askNote', n => n.value), 'My own words');
+    await x.ctx.close();
+
+    for (const m of [MKT, ADMIN]) { x = await go(m, cut()); await x.page.click('#oldPrice .op-h'); check('old price: ' + m.role + ' asks for both', [await acts(x.page), x.errors], [['ask brochure', 'ask showsheet'], []]); await x.ctx.close(); }
     x = await go(AGENT, cut()); check('old price: an agent has no line', [await x.page.$('#oldPrice'), x.errors], [null, []]); await x.ctx.close();
 
     const shown = async rows => { const y = await go(null, rows), r = await y.page.$eval('#oldPrice', e => e.hidden ? '' : e.querySelector('.op-h').textContent); await y.ctx.close(); return r; };
@@ -5994,7 +6559,7 @@ function part(n) {
 
     // a newer file that may only be a part of it: a scan that marks it keeps the old one on the line, and one from before the marks says it can't tell
     const beside = (o, marks) => { const r = cut(), s = r.properties[0].scan; r.documents = []; s.pieces.brochure = [{ name: 'brochure.pdf', modified: iso(NOW - 20 * 864e5), archived: false }, Object.assign({ name: 'logo.pdf', modified: iso(NOW - 864e5), archived: false }, o)]; if (marks) s.marks = 1; return r; };
-    for (const [n, rows, want] of [['marked', beside({ work: true }, 1), 'Brochure, saved DAY. We can\'t read its price.'], ['before the marks', beside(), 'Brochure. We can\'t tell if it has the new price.'], ['a finished one', beside({}, 1), null]]) {
+    for (const [n, rows, want] of [['marked', beside({ work: true }, 1), 'Brochure, saved DAY. We can\'t read its price.Request a new one'], ['before the marks', beside(), 'Brochure. We can\'t tell if it has the new price.Request a new one'], ['a finished one', beside({}, 1), null]]) {
       x = await go(OPS, rows, { phone: true }); await x.page.click('#oldPrice .op-h');
       check('old price: last night\'s scan, a newer file beside the old brochure: ' + n, [(await lines(x.page)).find(l => /^Brochure/.test(l)) || null, x.errors], [want, []]); await x.ctx.close();
     }

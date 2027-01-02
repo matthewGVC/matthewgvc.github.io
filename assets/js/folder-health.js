@@ -106,16 +106,31 @@
     var name = path[path.length - 1];
     return at !== -1 && path.length - at >= 3 && /\.pdf$/i.test(name) && !/\(small\)/i.test(name);
   }
-  function topPieceKey(name) {
-    if (RULES.isPaperworkFolder(name) || RULES.hasPaperworkWord(name)) return null;
+  function topPieceKey(name, home) {
+    if (RULES.of(home).isPaperwork(name)) return null;
     for (var k in TOP_NAME) if (TOP_NAME[k].test(String(name || '').trim())) return k;
     var end = TOP_END.exec(String(name || '').trim());
     return end ? (/^b/i.test(end[1]) ? 'brochure' : 'showsheet') : null;
   }
 
+  /* files a person marked as one version (a PDF and its design file, a front and a back: output.files of an added piece, 0096)
+     count as one. together: [[name, …], …] */
+  function oneVersion(list, together) {
+    var seen = {};
+    return list.filter(function (f) {
+      for (var i = 0; i < (together || []).length; i++) if (together[i].indexOf(f.name) !== -1) { if (seen[i]) return false; seen[i] = true; }
+      return true;
+    });
+  }
+  /* those lists, from a listing's piece records */
+  function togetherOf(docs) {
+    return (docs || []).map(function (d) { var o = (d && d.output) || {}; return o.via === 'added' && Array.isArray(o.files) ? o.files.map(function (f) { return f && f.name; }).filter(Boolean) : []; })
+      .filter(function (x) { return x.length > 1; });
+  }
+
   function health(tree, opts) {
     opts = opts || {};
-    var out = {
+    var R = RULES.of(opts.home), out = {
       notes: [],
       counts: { photos: { edited: 0, staged: 0, print: 0, web: 0, raw: 0, finals: 0, selects: 0, ps: 0, usable: 0 }, looseTop: 0 },
       pieces: {},
@@ -141,7 +156,8 @@
         if (c.skipped) return;
         var path = segs.concat(c.name);
         if (isDir(c)) {
-          if (!segs.length && (RULES.isPaperworkFolder(c.name) || !RULES.allowedInJob(c.name))) return;
+          if (!segs.length && (RULES.isPaperworkFolder(c.name) || !R.allowedInJob(c.name))) return;
+          if (!R.folderShown(path.join('/'))) return;   // a private folder: nothing in it is a piece, and its name is never said
           var isArchive = low(c.name) === 'archive';
           var key = piece || (isArchive ? null : folderKey(c.name));
           if (!piece && key && !archived) (dirsByPiece[key] = dirsByPiece[key] || []).push(path.join('\\'));
@@ -160,6 +176,7 @@
           if (!piece && !archived && segs.length === 1 && PHOTOS_TOP.test(low(segs[0])) && IMAGE.test(c.name)) {
             loosePhotos.push(withUrl({ path: path.join('/'), name: c.name, modified: c.modified || null, archived: false }, c));
           }
+          if (R.privateName(path.join('/'))) return;   // a net sheet saved in Showsheet is never the showsheet
           if (piece === 'photos') photoSets[set].push(withUrl({ path: path.join('/'), name: c.name, modified: c.modified || null, archived: archived }, c));
           else if (piece && (piece !== 'openhouse' || openHousePiece(path))) out.pieces[piece].push(withUrl({ path: path.join('/'), name: c.name, modified: c.modified || null, archived: archived }, c));
         }
@@ -169,12 +186,12 @@
     /* top-level files: details doc, a piece loose at the top, or just loose */
     (tree.children || []).forEach(function (c) {
       if (c.skipped || isDir(c)) return;
-      if (RULES.allowedInJob(c.name)) {
+      if (R.allowedInJob(c.name)) {
         var cur = out.detailsDoc;
         if (!cur || ms(c.modified) > ms(cur.modified)) out.detailsDoc = { name: c.name, size: c.size == null ? null : c.size, modified: c.modified || null };
         return;
       }
-      var key = topPieceKey(c.name);
+      var key = R.privateName(c.name) ? null : topPieceKey(c.name, opts.home);
       if (key) {
         out.pieces[key].push(withUrl({ path: c.name, name: c.name, modified: c.modified || null, archived: false }, c));
         note('pieceAtTop', 'A ' + LABEL[key] + ' file sits loose at the top of the folder. The standard keeps it in its own folder.');
@@ -222,7 +239,7 @@
         (byDir[d] = byDir[d] || []).push(f);
       });
       Object.keys(byDir).forEach(function (d) {
-        var list = byDir[d];
+        var list = oneVersion(byDir[d], opts.together);
         if (list.length < 2) return;
         var days = list.map(function (f) { return ms(f.modified); }).filter(Boolean).sort(function (a, b) { return a - b; })
           .map(fmt).filter(function (v, i, a) { return a.indexOf(v) === i; });
@@ -240,5 +257,5 @@
     return out;
   }
 
-  return { health: health, KEYS: KEYS, LABEL: LABEL, FOLDER: FOLDER, topPieceKey: topPieceKey };
+  return { health: health, oneVersion: oneVersion, togetherOf: togetherOf, KEYS: KEYS, LABEL: LABEL, FOLDER: FOLDER, topPieceKey: topPieceKey };
 });

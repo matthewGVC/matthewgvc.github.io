@@ -90,7 +90,7 @@ async function open(browser, opts) {
   for (const code of opts.init || []) await page.addInitScript(code);   // a script run before the page's own, to break one of its parts on purpose
   const T = opts.rows || rowsFor();
   await page.route('**/rest/v1/**', async r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), m = r.request().method();
     if (opts.slow && table === opts.slow && m === 'GET') await new Promise(res => setTimeout(res, 1500));   // a slow read, so a test can look at the page while it waits
     reads.push(m + ' ' + table);
     urls.push(m + ' ' + decodeURIComponent(u.pathname + u.search));
@@ -125,6 +125,8 @@ async function open(browser, opts) {
     }
     if (m !== 'GET') { writes.push(m + ' ' + table + ' ' + (r.request().postData() || '').replace(/,"id":"[0-9a-f-]{36}"(?=}$)/, '')); return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); }
     if (opts.missing && opts.missing.indexOf(table) !== -1) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'relation "public.' + table + '" does not exist' }) });
+    const sts = table === 'piece_asks' && /^in\.\((.*)\)$/.exec(u.searchParams.get('status') || '');   // the open ones and the ended ones are read apart
+    if (sts) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((T[table] || []).filter(x => hit(x) && sts[1].split(',').includes(x.status))) });
     if (eqs.length) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((T[table] || []).filter(hit)) });
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T[table] || []) });
   });
@@ -154,7 +156,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3, 3, 1, 3, 1];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3, 3, 1, 3, 1, 1];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -453,7 +455,7 @@ function part(n) {
   await pp.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await pp.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them
   const T0 = rowsFor({ members: [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] });
-  await pp.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T0[new URL(r.request().url()).pathname.split('/').pop()] || []) }));
+  await pp.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T0[new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '')] || []) }));
   await pp.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u1","email":"m@x"}' }));
   await pp.goto(BASE + '/workspace/', { waitUntil: 'networkidle' });
   check('phone: no sideways scroll', await pp.evaluate(() => document.documentElement.scrollWidth <= 376), true);
@@ -883,7 +885,7 @@ function part(n) {
   await spp.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await spp.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));   // every card open: these tests read inside them
   const T1 = rowsFor({ members: [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] });
-  await spp.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T1[new URL(r.request().url()).pathname.split('/').pop()] || []) }));
+  await spp.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T1[new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '')] || []) }));
   await spp.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u1","email":"m@x"}' }));
   await spp.goto(BASE + '/workspace/jobs/', { waitUntil: 'networkidle' });
   {
@@ -1440,7 +1442,7 @@ function part(n) {
     await ctx.route(/mammoth\.browser\.min\.js/, r => r.abort());
     await pg.addInitScript(() => { localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })); delete window.showDirectoryPicker; });
     const T = rowsFor();
-    await pg.route('**/rest/v1/**', r => { const tb = new URL(r.request().url()).pathname.split('/').pop();
+    await pg.route('**/rest/v1/**', r => { const tb = new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '');
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tb === 'members' ? [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }] : T[tb] || []) }); });
     await pg.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
     await pg.route('http://localhost:47610/**', r => r.abort());
@@ -2215,13 +2217,21 @@ function part(n) {
       const NYD = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(+NOW + n * 864e5));
       const RD = Object.assign({}, RA, { calendar_events: [{ id: 'ev1', kind: 'open_house', starts_at: NYT(dayAt(2), 17), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] },
         { id: 'ev2', kind: 'listing_showing', starts_at: NYT(dayAt(3), 12), all_day: true, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] },
-        { id: 'ev3', kind: 'open_house', starts_at: NYT(NYD(-1), 9), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }, { id: 'ev4', kind: 'buyer_showing', starts_at: NYT(NYD(0), 0), all_day: true, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }] });
+        { id: 'ev3', kind: 'open_house', starts_at: NYT(NYD(-1), 9), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }, { id: 'ev4', kind: 'buyer_showing', starts_at: NYT(NYD(0), 0), all_day: true, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] },
+        { id: 'ev5', kind: 'buyer_showing', starts_at: NYT(NYD(14), 20), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }, { id: 'ev6', kind: 'buyer_showing', starts_at: NYT(NYD(15), 8), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }] });
       tk = await open(browser, { rows: RD, members: [KATIE], timezone: 'America/Denver' });
       const at = (await upLines(tk.page)).map(x => x[1]).filter(x => /Open house|Showing/.test(x));
       check('Next two weeks, on a Denver device: a showing at its New York time, and an all-day one with no time', [at.length, /, 5:30 PM ET$/.test(at[0] || ''), /\d:\d\d|ET/.test(at[1] || 'none: 1:00'), tk.errors], [2, true, false, []]);
       const cu = decodeURIComponent(tk.urls.filter(u => /calendar_events/.test(u) && /agent_ids=cs/.test(u))[0] || ''), all = (await tk.page.$$eval('#up .ln-b', els => els.map(x => x.textContent)));
       check('and an all-day one today is there, saying today; yesterday\'s is not; the read starts early enough to have it', [all.filter(x => /^Buyer showing today$/.test(x.trim())).length, all.filter(x => /9:30/.test(x)).length, Date.parse((/starts_at=gte\.([^&]+)/.exec(cu) || [])[1]) <= Date.parse(NYT(NYD(0), 0)) - 18e5], [1, 0, true]);
+      check('the two weeks end with the fourteenth day, its evening in them, the morning after not', [all.filter(x => /, 8:30 PM ET$/.test(x)).length, all.filter(x => /, 8:30 AM ET$/.test(x)).length, Date.parse((/starts_at=lt\.([^&]+)/.exec(cu) || [])[1]) > Date.parse(NYT(NYD(14), 23))], [1, 0, true]);
       await tk.ctx.close();
+      // 12:30 AM in New York is still the evening before in Denver: the day at the top is New York's, and so is what the page calls late
+      for (const [iso, says] of [['2026-12-16T04:30:00Z', 'Tuesday, December 15'], ['2026-12-16T05:30:00Z', 'Wednesday, December 16']]) {
+        tk = await open(browser, { rows: RA, members: [KATIE], timezone: 'America/Denver', init: ['(() => { const R = Date, at = Date.parse("' + iso + '"); window.Date = class extends R { constructor(...a) { super(...(a.length ? a : [at])); } static now() { return at; } }; })()'] });
+        check('the day at the top of the Overview is New York\'s, on a Denver device at ' + iso, [await text(tk.page, '#today'), tk.errors], [says, []]);
+        await tk.ctx.close();
+      }
     }
     tk = await open(browser, { rows: RA, members: [KATIE], missing: ['calendar_events'] });
     check('Coming up, agent: the showings could not be read: a link to the Calendar, never a silent gap', [await tk.page.$$eval('#up > a.ln[href="calendar/"]', e => e.length), (await text(tk.page, '#up > a.ln[href="calendar/"]')).includes('Open the Calendar'), tk.errors], [1, true, []]);
@@ -2636,7 +2646,7 @@ function part(n) {
       const ctx = await browser.newContext(); await ctx.addInitScript(() => { try { localStorage.removeItem('gvc.words.raw'); } catch (e) { /* about:blank */ } });
       const pg = await ctx.newPage();
       await pg.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
-      await pg.route('**/rest/v1/**', r => { const table = new URL(r.request().url()).pathname.split('/').pop(); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'members' ? [{ name: 'Owen Ownerson', initials: 'OO', role: 'owner' }] : R[table] || []) }); });
+      await pg.route('**/rest/v1/**', r => { const table = new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'members' ? [{ name: 'Owen Ownerson', initials: 'OO', role: 'owner' }] : R[table] || []) }); });
       await pg.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
       await pg.route('http://localhost:47610/**', r => r.abort());
       await pg.goto(BASE + '/workspace/', { waitUntil: 'networkidle' }); await pg.waitForTimeout(400);
@@ -3380,6 +3390,34 @@ function part(n) {
     check('View as an agent: only that agent\'s', await t.page.$$eval('#clients b', e => e.map(x => x.textContent)), ['1 Buyer Example St']); await t.ctx.close();
   }
 
+  /* what was asked of marketing (asks-card.js): all of it for those who do the work, a person's own for everyone else */
+  if (part(22)) {
+    const KATIE = [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }], MKT = [{ name: 'Sydney Manno', initials: 'SM', role: 'marketing' }];
+    const ask = (id, o) => Object.assign({ id, property_id: null, pitch_id: null, dev_project_id: null, job_name: '1 Sample Ask St', what: 'photos', change: false, note: 'Front of the house', need_by: null, status: 'open', asked_name: 'Katie Cook', asked_at: new Date().toISOString(), taken_name: null, taken_at: null, ended_name: null, ended_at: null, properties: null, pitches: null }, o);
+    const ROWS = () => Object.assign(rowsFor(), { piece_asks: [ask('q1', { properties: { slug: 'one' } }), ask('q2', { job_name: 'Sample <i>Development</i>', dev_project_id: 'dv9' })], asks_tasks: {} });
+    const asks = t => t.urls.filter(u => /piece_asks/.test(u));
+    for (const [say, members, head, viewport] of [['marketing', MKT, 'Requests', { width: 1280, height: 900 }], ['marketing on a phone', MKT, 'Requests', { width: 375, height: 812 }], ['an agent', KATIE, 'Your requests', { width: 1280, height: 900 }], ['an agent on a phone', KATIE, 'Your requests', { width: 375, height: 812 }]]) {
+      const t = await open(browser, { members, rows: ROWS(), viewport }), p = t.page;
+      await p.waitForSelector('#askedCard');
+      check('asks, ' + say + ': the card, its jobs as text, one open link, no page errors', [await text(p, '#askedCard h2'), await p.$$eval('#askedCard b', e => e.map(x => x.textContent)), await p.$$eval('#askedCard i', e => e.length), await p.$$eval('#askedCard a.ask-j', e => e.map(x => x.getAttribute('href'))), t.errors],
+        [head, ['1 Sample Ask St', 'Sample <i>Development</i>'], 0, ['job/?listing=one'], []]);
+      check('...only their own asked for, unless they do the work; no sideways scroll', [asks(t).every(u => /asked_name=eq\.Katie Cook/.test(u)), await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)], [members === KATIE, false]);
+      if (viewport.width < 720) check('...a thumb can press each job', await p.$$eval('#askedCard a', e => e.filter(a => a.getBoundingClientRect().height < 40).map(a => a.textContent)), []);
+      if (process.env.SHOTS) { await p.$$eval('#askedCard b', e => e.forEach(x => { x.textContent = x.textContent.replace(/<\/?i>/g, ''); })); await p.screenshot({ path: require('path').join(process.env.SHOTS, 'asks-overview-' + say.replace(/\W+/g, '-') + '.png') }); }
+      await t.ctx.close();
+    }
+    for (const side of ['asks_tasks', 'dev_projects']) {
+      const t = await open(browser, { members: MKT, rows: ROWS() }), p = t.page;
+      await p.route('**/' + side + '?*', r => r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' })); await p.route('**/' + side, r => r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' }));
+      await p.evaluate(async () => { const me = await GVC_PROPS.whoAmI(); await GVC_ASKS_CARD.mount(document.getElementById('asked'), { me, see: GVC_SEES.of(me) }); });
+      check('asks: ' + side + ' not read: the asks are still there', await p.$$eval('#askedCard .ask', e => e.length), 2); await t.ctx.close();
+    }
+    let t = await open(browser, { members: KATIE, rows: Object.assign(rowsFor(), { piece_asks: [] }) });
+    check('asks: nothing asked, no card', [await t.page.$eval('#asked', e => e.innerHTML + (e.hidden ? '' : 'shown')), await visible(t.page, '#board'), t.errors], ['', true, []]); await t.ctx.close();
+    t = await open(browser, { members: KATIE, missing: ['piece_asks'] }); await t.page.waitForSelector('#askedCard');
+    check('asks: a list that can\'t be read says so, and the Overview is whole', [/couldn't be read/.test(await text(t.page, '#askedCard')), await visible(t.page, '#board')], [true, true]); await t.ctx.close();
+  }
+
   if (part(21)) {
   /* ---------- a buyer's or a tenant's task on Errors and in Link Asana (0091) ---------- */
   const WHO = 'Sample Client', buyRows = o => handRows(Object.assign({
@@ -3409,6 +3447,15 @@ function part(n) {
     check('Undo takes it back', t.writes.filter(w => /answer_buy_side/.test(w)), ['POST answer_buy_side {"p_gid":"2100","p_ours":null}']);
     await t.ctx.close();
   }
+  // a finished purchase makes no listing, so one press says it
+  { const fin = o => { const r = held(buyRows(o)); Object.assign(r.sync_runs[0].totals.unlinked[0], { done: true, at: null }); return r; };
+    t = await open(browser, { path: '/workspace/match/', rows: fin(), members: [{ name: 'Someone', initials: 'S', role: 'ops', market: 'NYC' }] });
+    check('a finished purchase is asked about without a street', /A finished purchase[\s\S]*was once in TJ New Dev/.test(await text(t.page, '.mline[data-key="own:2100"]')), true);
+    check('...with its task in Asana beside the two answers', await t.page.$eval('.mline[data-key="own:2100"] .act > a', a => a.getAttribute('href')), 'https://app.asana.com/0/0/2100');
+    await t.page.click('.mline[data-key="own:2100"] button[data-own="1"]'); await t.page.waitForTimeout(400);
+    check('...and one press says it is ours', t.writes.filter(w => /answer_buy_side/.test(w)), ['POST answer_buy_side {"p_gid":"2100","p_ours":true}']); await t.ctx.close();
+    t = await open(browser, { path: '/workspace/match/', rows: fin({ buy_side_answers: [{ task_gid: '2100', ours: true }] }), members: [{ name: 'Someone', initials: 'S', role: 'ops', market: 'NYC' }] });
+    check('...answered, it promises no listing', await text(t.page, '.mline[data-key="own:2100"] .claim'), 'Ours. This line goes at the next sync'); await t.ctx.close(); }
   t = await open(browser, { path: '/workspace/match/', rows: held(buyRows()), missing: ['buy_side_answers'] });
   check('the answers can\'t be read: the page opens, and asks nothing that may be answered already', [await t.page.$$eval('.mline[data-key="own:2100"]', l => l.length), t.errors], [0, []]);
   await t.ctx.close();

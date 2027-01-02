@@ -252,7 +252,8 @@ function createDevMaker(o) {
   }
   async function checkProject(req) {
     const dev = await devRow(req.dev_project_id);
-    if (!dev || dev.market !== req.market) throw stop(F.SAY.deleted);
+    if (!dev) throw stop(F.SAY.deleted);
+    if (dev.market !== req.market) throw stop(F.SAY.movedState);
     if (dev.archived_at || (dev.status && dev.status !== 'active')) throw stop(F.SAY.notLive);
     const maker = (await db.select(T, { id: dev.id }, 'id,ask,status', { limit: 1 }))[0];
     if (maker && maker.status !== 'done' && maker.status !== 'cleared') throw stop(F.SAY.other);
@@ -267,6 +268,9 @@ function createDevMaker(o) {
     if (req.town) f.town = req.town;
     if (req.units) f.units = req.units;
     if (req.homes) f.homes = req.homes;
+    // who typed them, as a fact typed on the page says it
+    const on = DP.nyDay(Date.parse(req.asked_at) || ms()), s = { from: 'Matt', by: req.asked_name || 'the start form', on };
+    f.sources = {}; ['kind', 'address', 'town', 'units'].forEach(k => { if (f[k]) f.sources[k] = s; });
     if ((req.pipeline || []).length) f.pipeline = req.pipeline;
     return f;
   }

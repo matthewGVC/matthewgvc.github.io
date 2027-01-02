@@ -15,10 +15,14 @@
      GVC_MARKETS.deck(code)       → the Seller Package wording: 'nyc' or 'nj'
      GVC_MARKETS.timeZone(code)   → the market's time zone: the Calendar shows each event in its own market's ('America/New_York' for all three today)
      GVC_MARKETS.zoneLabel(code)  → how the page writes that zone: 'ET'
+     GVC_MARKETS.nyDay(at)        → the team's day, 'YYYY-MM-DD': New York's, whatever clock the device or the desktop app's PC is on. at is a Date, a
+                                    time in ms or a time as the database writes it; nothing means now, and what isn't a time gives ''
      GVC_MARKETS.folders(code)    → the market's Drive roots { resale, rental, newdev } (newdev null in NYC), or null
      GVC_MARKETS.get(code).needsTownFolder → a resale is filed under its town's folder (NJ; placeFolder applies it to resale only)
      GVC_MARKETS.get(code).buildingFolders → a building folder holds each unit's folder (NYC)
      GVC_MARKETS.PITCHES          → the Drive folder pitches live in
+     GVC_MARKETS.driveAccess(drive) → what a page says to a person who isn't on that shared drive, and who can add them (a manager
+                                    of it, read in Drive 2027-01-01; change addsPeople when that changes)
      GVC_MARKETS.get(code).guideCard → the "How we name and file" card a resale or unit there links to
      GVC_MARKETS.hasStreetEasy(code) → do jobs here carry a StreetEasy link (New York City only)
      GVC_MARKETS.DEFAULT          → 'NYC': the market a job with no market is treated as (every page and helper agrees on one)
@@ -83,7 +87,7 @@
   'use strict';
 
   var LIST = [
-    { code: 'NYC', state: 'NY', name: 'New York', drive: 'GVC - New York',
+    { code: 'NYC', state: 'NY', name: 'New York', drive: 'GVC - New York', addsPeople: 'Ayuen Gai',
       // listings are co-op and condo units; no yard signs
       signage: false, houses: false, deck: 'nyc', streeteasy: true, cheatSheet: true, comingUp: false, usualDev: null, guideCard: 'nyc-unit',
       // the folder rule: a building folder holds each unit's folder; no town folder
@@ -96,7 +100,7 @@
       // a rental lives in its building like a sale; no New York development folder exists on the drive (2026-12-11)
       folders: { resale: 'GVC - New York/Building Information', rental: 'GVC - New York/Building Information', newdev: null },
       mls: ['REBNY RLS'], timeZone: 'America/New_York', zoneLabel: 'ET' },
-    { code: 'NJ', state: 'NJ', name: 'New Jersey', drive: 'GVC - New Jersey',
+    { code: 'NJ', state: 'NJ', name: 'New Jersey', drive: 'GVC - New Jersey', addsPeople: 'James Huber',
       signage: true, houses: true, deck: 'nj', streeteasy: false, cheatSheet: false, comingUp: true, usualDev: 'house', guideCard: 'nj-resale',
       // a resale is filed under its town's folder (a rental goes under Rentals with no town)
       needsTownFolder: true, buildingFolders: false,
@@ -105,7 +109,7 @@
         priceSteps: 2, priceState: 'New Jersey', priceWords: 'Asana may add two steps: the price change email, for James, and the change in Results, for Jonathan.', listedSteps: 2, listedWords: 'Asana may add 2 Just Listed steps. The people on them and anyone following the task may get an email.' },   // its checklist is for the list side; listedSteps: looked at 2027-01-01 (the postcard and the email)
       folders: { resale: 'GVC - New Jersey/1. Residential Sales/1. Resale', rental: 'GVC - New Jersey/Rentals', newdev: 'GVC - New Jersey/New Development' },
       mls: [], timeZone: 'America/New_York', zoneLabel: 'ET' },   // which NJ boards, and what data they give: waiting on James (overhaul plan, Held)
-    { code: 'FL', state: 'FL', name: 'Florida', drive: 'GVC - Florida',
+    { code: 'FL', state: 'FL', name: 'Florida', drive: 'GVC - Florida', addsPeople: 'James Huber',
       // Florida decks take New Jersey's wording (D100)
       signage: true, houses: true, deck: 'nj', streeteasy: false, cheatSheet: false, comingUp: true, usualDev: 'building', guideCard: 'fl-resale',
       needsTownFolder: false, buildingFolders: false,
@@ -188,6 +192,14 @@
   }
   function flag(k) { return function (code) { var m = get(code); return !!(m && m[k]); }; }
 
+  var NY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });   // made once: making one costs far more than using it
+  function nyDay(at) {
+    var d = at === undefined || at === null ? new Date() : new Date(at), p = {};
+    if (isNaN(d)) return '';
+    NY.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+    return p.year + '-' + p.month + '-' + p.day;
+  }
+
   return {
     LIST: LIST, CODES: LIST.map(function (m) { return m.code; }),
     get: get, byState: byState, usualDev: function (code) { var m = get(code); return (m && m.usualDev) || null; },
@@ -202,7 +214,12 @@
     deck: function (code) { var m = get(code); return m ? m.deck : null; },
     folders: function (code) { var m = get(code); return m ? { resale: m.folders.resale, rental: m.folders.rental, newdev: m.folders.newdev } : null; },
     PITCHES: 'GVC - Marketing/02 - Assets/Pitches',
+    driveAccess: function (drive) {
+      var m = LIST.filter(function (x) { return x.drive === drive; })[0], who = m ? m.addsPeople : drive === 'GVC - Marketing' ? 'Sydney Manno' : '';
+      return 'You don\'t have access to the shared drive this folder is in (' + (m ? m.name : String(drive).replace(/^GVC - /, '')) + '). ' + (who ? who + ' can add you.' : 'Ask Matt who can add you.');
+    },
     timeZone: function (code) { var m = get(code); return m ? m.timeZone : 'America/New_York'; },
-    zoneLabel: function (code) { var m = get(code); return m ? m.zoneLabel : 'ET'; }
+    zoneLabel: function (code) { var m = get(code); return m ? m.zoneLabel : 'ET'; },
+    nyDay: nyDay
   };
 });

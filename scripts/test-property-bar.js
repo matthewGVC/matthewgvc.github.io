@@ -46,7 +46,7 @@ async function open(browser, o) {
   const row = o.row || stored();
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'x@example.com' }) }));
   await page.route('**/rest/v1/**', r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method(), q = u.search;
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), m = r.request().method(), q = u.search;
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (table === 'members') return o.membersFail ? json(400, { message: 'members unavailable' }) : json(200, [{ name: 'X', initials: 'X', role: o.role || 'owner' }]);
     if (table === 'documents') { const b = JSON.parse(r.request().postData() || '{}'); if (m === 'POST') log.docs.push(b); return json(m === 'POST' ? 201 : 200, m === 'POST' ? [Object.assign({ saved_at: '2026-12-11T10:00:00Z' }, b)] : []); }

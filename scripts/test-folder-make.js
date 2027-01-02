@@ -507,6 +507,9 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       check('refused: a listing that is gone, or a request that names none', [gone.req.message, gone.made, none.req.message, none.made], ['The listing isn\'t there any more.', [], 'The listing isn\'t there any more.', []]);
       const PIECE = 'A piece is being made for this listing. Nothing was changed. Try again when it is done.';
       for (const st of ['waiting', 'working']) { const r = await fresh(OLD, world([lst()], { piece_requests: [{ id: 'q', property_id: 'pA', status: st }] })); check('refused while a piece is ' + st, [nothing(r), r.req.message], [['failed', [], HOME, 0], PIECE]); }
+      const FILES = 'Files are being sorted into this listing\'s folder. Nothing was changed. Try again in a few minutes.';
+      for (const st of ['waiting', 'working']) { const r = await fresh(OLD, world([lst()], { file_marks: [{ id: 'm', property_id: 'pA', status: st }] })); check('refused while added files are ' + st, [nothing(r), r.req.message], [['failed', [], HOME, 0], FILES]); }
+      check('added files already sorted stop nothing', (await fresh(OLD, world([lst()], { file_marks: [{ id: 'm', property_id: 'pA', status: 'done' }, { id: 'n', property_id: 'pA', status: 'failed' }] }))).req.status, 'done');
       check('a finished piece stops nothing', (await fresh(OLD, world([lst()], { piece_requests: [{ id: 'q', property_id: 'pA', status: 'done' }] }))).req.status, 'done');
       const Tq = world([lst()]), late = await fresh(OLD, Tq, null, { db: { onUpdate: (t, m, patch, T) => { if (t === 'folder_requests' && patch.result && patch.result.partial) T.piece_requests.push({ id: 'q', property_id: 'pA', status: 'waiting' }); } } });
       check('a piece asked for just before the link: refused, still on the old folder, and the empty folder is adopted the next time', [late.req.status, late.req.message, late.p.drive_folder, (Tq.piece_requests.length = 0, (await run(late.root, Tq, ask(), NOW)).req.status), Tq.properties[0].drive_folder, fs.readdirSync(path.join(late.root, ...HOME.split('/'))).filter(n => /^2026/.test(n))], ['failed', PIECE, HOME, 'done', FRESH, ['2026 listing']]);
@@ -1039,7 +1042,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     // ---- older records at the address: each of the sync's answers, in its own words, refused before the folder is made
     {
       const row = (id, x) => Object.assign({ id, market: 'NYC', place_id: 'pl-old', side: 'list', stage: 'Sold', kind: 'sale', asana_gid: 'gold-' + id, address: '1 Test St', unit: '4A', city: null, drive_folder: null, driveLink: null }, x || {});
-      const cases = [['a live listing at that address (taken)', [row('a', { stage: 'Live' })], S.taken], ['two free old records (a tie)', [row('a', { asana_gid: null, stage: 'Prep' }), row('b', { asana_gid: null, stage: 'Prep' })], S.tie],
+      const cases = [['a live listing at that address (taken)', [row('a', { stage: 'Live' })], S.taken], ['a rental held here whose task is for the sale as well (one task for both)', [row('a', { stage: 'Accepted offer', kind: 'rental', asana: { fields: { 'Sale/Rent': 'For Sale' } } })], S.taken], ['the same as a pitch', [row('a', { stage: 'Pitch', kind: 'rental', asana: { fields: { 'Sale/Rent': 'For Sale' } } })], S.pitch], ['two free old records (a tie)', [row('a', { asana_gid: null, stage: 'Prep' }), row('b', { asana_gid: null, stage: 'Prep' })], S.tie],
         ['one free old record with no task (the sync would attach the new task to it)', [row('a', { asana_gid: null, stage: 'Off market' })], S.old]];
       for (const [what, props, say] of cases) {
         const T = tables(), fake = asanaFake(); props.forEach(p => T.properties.push(p));
@@ -1056,16 +1059,17 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     // ---- the cache of Asana's tasks: a live task adopted, a closed one stops nothing
     {
       const ct = x => Object.assign({ gid: 'ct1', name: '1 Test St - 4A', section: 'Active', fields: { 'Deal Side': 'List Side', 'Listing Status': 'Active', 'Sale/Rent': 'For Sale' }, modified_at: '2026-12-19T10:00:00Z', property_id: null, ignored: false, kind: 'listing', project_gid: 'PRJ-NYC' }, x || {});
-      const T = tables(), fake = asanaFake(); T.asana_tasks.push(ct());
+      const held = (gid, x) => ({ tasks: { [gid]: Object.assign({ gid, name: '1 Test St - 4A', completed: false }, x) } }), T = tables(), fake = asanaFake(held('ct1')); T.asana_tasks.push(ct());
       const r = await go(REQ(), T, fake);
-      check('cache: a live task at this address and unit that is no listing yet is adopted (not read again from Asana, not made again)', [r.req.status, r.req.task_gid, fake.posts().length, fake.taskReads().length, r.req.result.usedTask], ['done', 'ct1', 0, 0, true]);
+      check('cache: a live task at this address and unit that is no listing yet is adopted (looked at in Asana first, not made again)', [r.req.status, r.req.task_gid, fake.posts().length, r.req.result.usedTask], ['done', 'ct1', 0, true]);
+      for (const [what, x] of [['finished', { completed: true }], ['marked [Duplicate]', { name: '1 Test St - 4A [Duplicate]' }]]) { const T4 = tables(), f4 = asanaFake(held('ct1', x)); T4.asana_tasks.push(ct()); const r4 = await go(REQ(), T4, f4); check('cache: one ' + what + ' in Asana since we last read it is not adopted: a new task is made', [r4.req.status, r4.req.task_gid, f4.posts().length], ['done', 'g-new', 1]); }
       for (const [what, x] of [['a closed-stage task', { fields: { 'Deal Side': 'List Side', 'Listing Status': 'Sold', 'Sale/Rent': 'For Sale' }, section: 'Sold' }], ['a buy-side task', { fields: { 'Deal Side': 'Buy Side', 'Listing Status': 'Active', 'Sale/Rent': 'For Sale' } }],
         ['a rental task for a sale', { name: '1 Test St - 4A (Rental)' }], ['a task another listing already holds', { property_id: 'p9' }], ['a task of another unit', { name: '1 Test St - 9Z' }], ['a task with no sale or rent', { fields: { 'Deal Side': 'List Side', 'Listing Status': 'Active' } }], ['a task in another project', { project_gid: 'PRJ-NJ' }], ['a task marked as a duplicate', { name: '1 Test St - 4A, [Duplicate]' }]]) {
         const T2 = tables(), f2 = asanaFake(); T2.asana_tasks.push(ct(x));
         const r2 = await go(REQ(), T2, f2);
         check('cache: ' + what + ' stops nothing and is not adopted: a new task is made', [r2.req.status, r2.req.task_gid, f2.posts().length], ['done', 'g-new', 1]);
       }
-      const T3 = tables(), f3 = asanaFake(); T3.asana_tasks.push(ct({ gid: 'early', modified_at: '2026-12-18T12:00:00Z' }), ct({ gid: 'late', modified_at: '2026-12-19T12:00:00Z' }));
+      const T3 = tables(), f3 = asanaFake(held('late')); T3.asana_tasks.push(ct({ gid: 'early', modified_at: '2026-12-18T12:00:00Z' }), ct({ gid: 'late', modified_at: '2026-12-19T12:00:00Z' }));
       check('cache: several at the same stage: the newest', (await go(REQ(), T3, f3)).req.task_gid, 'late');
     }
     // ---- the folder: a home that comes back gets a clean year folder inside its old one (R7, D166)

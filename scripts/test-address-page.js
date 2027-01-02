@@ -44,7 +44,7 @@ async function open(browser, opts) {
   if (opts.poll) await page.addInitScript(ms => { window.__addressPollMs = ms; }, opts.poll);
   if (opts.as) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.as);
   await page.route('**/rest/v1/**', async r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), m = r.request().method();
     const answer = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (table === 'members') return answer(200, opts.members || [{ name: 'Owner Sample', initials: 'OS', role: 'owner' }]);
     if (table === 'ask_name') {
@@ -139,7 +139,7 @@ const asleep = (p, sel) => p.evaluate(s => {
     await p.keyboard.press('Tab'); const at1 = await focusId(p); await p.keyboard.press('Tab');
     check(W + 'Tab goes Street, Unit', [at1, await focusId(p)], ['ad-street', 'ad-unit']);
     await type(p, '97 Made Up Rd', '2');
-    check(W + 'what the press does', await p.$$eval('#addrSay p', l => l.map(e => e.textContent)), ['Asana\'s name changes from ' + NAME + ' to 97 Made Up Rd - 2.', F.FOLDER.stays, 'Asana may tell the people who follow this task.', 'Its pieces keep the old address until they are made again.']);
+    check(W + 'what the press does', await p.$$eval('#addrSay p', l => l.map(e => e.textContent)), ['Asana\'s name changes from ' + NAME + ' to 97 Made Up Rd - 2.', F.FOLDER.stays, 'Asana may tell the people who follow this task. If we already have a home at that address, nothing is changed and this page says so.', 'Its pieces keep the old address until they are made again.']);
     check(W + '44px targets in the form, no sideways scroll', [(await heights(p, '#ad-street, #ad-unit, #addrSave, #addrCancel')).every(h => h >= 44), await noSideways(p)], [true, true]);
     await shot(p, 'address-open-' + width);
     await type(p, '97 Made Up Rd', 'Rear');

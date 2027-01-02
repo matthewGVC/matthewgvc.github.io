@@ -54,8 +54,13 @@ const NJ = 'GVC - New Jersey/1. Residential Sales/1. Resale';
   try { await writePiece(Object.assign({}, base, { row: { drive_folder: row.drive_folder, core: { address: 'Signed Contract' } } })); } catch (e) { refused = e.status; }
   check('a label that is paperwork is still refused', refused, 403);
   refused = null;
-  try { await writePiece(Object.assign({}, base, { row: { drive_folder: NJ + '/Fair Haven/12 Main Street', core: { address: '510 Deal Lake Drive' } } })); } catch (e) { refused = e.status; }
-  check('the word Deal in a label needs the job\'s own folder to carry it', refused, 403);
+  try { await writePiece(Object.assign({}, base, { row: { drive_folder: NJ + '/Fair Haven/12 Main Street', core: { address: '12 Deal' } } })); } catch (e) { refused = e.status; }
+  check('a listed word with no street type isn\'t an address', refused, 403);
+  const lease = NJ + '/Fair Haven/12 Lease St'; mk(lease);
+  const atLease = { drive_folder: lease, label: '12 Lease St', core: { address: '12 Lease St' } };
+  const wl = await writePiece(Object.assign({}, base, { jobAbs: jobFolderOf(atLease, root, 'job'), row: atLease }));
+  check('a piece for a home on Lease St can be made', wl.name, 'Showsheet - 12 Lease St - 2026-12-13.pdf');
+  check('"12 Lease" with no street type is still paperwork', status(() => { mk(NJ + '/Fair Haven/12 Lease'); jobFolderOf({ drive_folder: NJ + '/Fair Haven/12 Lease' }, root, 'job'); }), 403);
 
   /* the sweep leaves the other piece sharing the folder alone */
   const sweepOf = (dirRel, files, keepName, spec) => {
@@ -64,7 +69,7 @@ const NJ = 'GVC - New Jersey/1. Residential Sales/1. Resale';
     files.forEach((f, i) => { const a = path.join(dir, f); fs.writeFileSync(a, 'x'); fs.utimesSync(a, new Date(t0 + i), new Date(t0 + i)); });
     const keep = path.join(dir, keepName);
     fs.writeFileSync(keep, 'x');
-    archiveOld({ jobAbs: path.dirname(dir), dir, keep, spec });
+    archiveOld({ jobAbs: path.dirname(dir), dir, keep, spec, tool: Object.keys(PIECES).find(k => PIECES[k] === spec) });
     return { top: fs.readdirSync(dir).filter(n => n !== 'Archive').sort(), archived: fs.existsSync(path.join(dir, 'Archive')) ? fs.readdirSync(path.join(dir, 'Archive')).sort() : [] };
   };
   let r = sweepOf('J1/Postcard', ['Just Listed Postcard - 5 A St - 2026-12-01.pdf', 'Just Sold Postcard - 5 A St - 2026-11-01.pdf', 'Old hand made card.pdf'],
@@ -79,6 +84,10 @@ const NJ = 'GVC - New Jersey/1. Residential Sales/1. Resale';
     'Seller Package - 5 A St - 2026-12-13.pdf', PIECES.seller);
   check('seller package made: the map stays, the older package goes', [r.top, r.archived],
     [['Map - 5 A St - 2026-12-01.png', 'Seller Package - 5 A St - 2026-12-13.pdf'], ['Seller Package - 5 A St - 2026-11-01.pdf']]);
+  r = sweepOf('J4b/Pitch', ['5 A St Seller Package v2.ai', 'Seller net sheet.pdf', 'Seller Package passport.jpg'], 'Seller Package - 5 A St - 2026-12-13.pdf', PIECES.seller);
+  check('a piece\'s own name never hides a private word', [sweepOf('J4c/Signage', ['For Sale Sign in sheet.pdf', 'For Sale Sign ins.xlsx', 'For Sale Sign old.ai'], 'For Sale Sign - 5 A St - 2026-12-13.pdf', PIECES.signage).archived,
+    sweepOf('J4d/Pitch', ['Seller Package letter.pdf', 'Seller Package old.pdf'], 'Seller Package - 5 A St - 2026-12-13.pdf', PIECES.seller).archived], [['For Sale Sign old.ai'], ['Seller Package old.pdf']]);
+  check('seller package made: one made by hand goes too; what is private stays', r.archived, ['5 A St Seller Package v2.ai']);
   r = sweepOf('J4/Pitch', ['Map - 5 A St - 2026-11-01.png', 'Seller Package - 5 A St - 2026-12-01.pdf'],
     'Map - 5 A St - 2026-12-13.png', PIECES['pitch-map']);
   check('map made: the package stays, the older map goes', [r.top, r.archived],

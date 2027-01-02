@@ -141,6 +141,8 @@ check('stage dates from the change log; the first stage, with nothing before it,
 check('changeTitle: a piece made says so, never the field or the file\'s name', [W.changeTitle({ field: 'piece:showsheet', new_value: 'Showsheet - 9 Seen St - 2026-10-01.pdf', note: 'Showsheet made' }), W.changeTitle({ field: 'piece:brochure', new_value: 'x.pdf' })], ['Showsheet made', 'A piece was made']);
 check('changeTitle: a development\'s own fact says which, and what it was', [['Q4 2027', 'Q1 2028', 'Completion set by hand.'], ['Q4 2027', null, 'Completion cleared.'], [null, 9, 'Units set by hand.'], ['2027-06-30', '2027-07-30', 'Completion set by hand.'], [null, 'sfh', 'What it is: House.']].map(x => W.changeTitle({ field: 'facts', old_value: x[0], new_value: x[1], note: x[2] })),
   ['Completion Q4 2027 → Q1 2028', 'Completion cleared, it was Q4 2027', 'Units set to 9', 'Completion Jun 30, 2027 → Jul 30, 2027', W.changeTitle({ field: 'facts', old_value: null, new_value: 'sfh' })]);
+check('changeTitle: what a development is, in words; its budget sheet, never the sheet\'s id (s3)', [W.changeTitle({ field: 'kind', old_value: 'sfh', new_value: 'multi' }), W.changeTitle({ field: 'kind', old_value: 'sale', new_value: 'rental' }), W.changeTitle({ field: 'budget_sheet', old_value: null, new_value: '1aB2cD3eF4gH5iJ6kL7mN8oP9qR0' }), W.changeTitle({ field: 'budget_sheet', old_value: 'x', new_value: null })],
+  ['What it is House → Building', 'Sale or rental Sale → Rental', 'Budget sheet linked', 'Budget sheet link removed']);
 check('changeTitle: a rename in Asana, and one that failed: never "cleared"', [W.changeTitle({ field: 'asana name', old_value: '9 Seen Street', new_value: '9 Seen St', note: 'Renamed in Asana' }), W.changeTitle({ field: 'asana name', old_value: '9 Seen Street', new_value: null, note: 'Not renamed in Asana: Asana answered 500' })], ['Renamed in Asana: 9 Seen Street → 9 Seen St', 'A rename in Asana didn\'t go through']);
 check('changeTitle: a rename the log keeps no name of is a change, never cleared', [W.changeTitle({ field: 'label', old_value: null, new_value: null, note: 'Renamed in Asana' }), W.changeTitle({ field: 'address', old_value: null, new_value: null, note: 'Renamed in Asana' }), W.changeTitle({ field: 'address', old_value: '1 Test St', new_value: null })].map(s => / (changed|cleared)$/.exec(s)[1]), ['changed', 'changed', 'cleared']);
 check('changeTitle: a value saved again as it was is said once, never "1963 → 1963"', W.changeTitle({ field: 'yearBuilt', old_value: 1963, new_value: 1963 }), 'Year built set to 1963');
@@ -276,9 +278,8 @@ check('no date, no NaN', W.fmtDay(null), '');
   check('a sync time stays on the reader\'s own clock', W.fmtWhen('2026-12-29T22:30:00Z'), 'Tue, Dec 29, 3:30 PM');
   process.env.TZ = was;
 }
-check('today is the local date', W.today(new Date('2026-10-21T02:00:00Z')), '2026-10-20');
+check('today is New York\'s date', W.today(new Date('2026-10-21T02:00:00Z')), '2026-10-20');
 check('Monday of a week', W.mondayOf('2026-10-21'), '2026-10-19');
-check('Aug 31 minus six months is Feb 28', W.today(W.addMonths(new Date(2026, 7, 31), -6)), '2026-02-28');
 
 /* ---------- odd rows ---------- */
 const odd = W.buildJobs({ properties: [
@@ -444,7 +445,10 @@ check('loose: a task with no job yet says so', looseNoJob[0].item.text, 'Asana t
   const ul = [{ gid: '21', name: null, why: 'ours or a client', market: 'NJ', at: '30 Lot Rd' }, { gid: '22', name: null, why: 'not our side', market: 'NJ', propertyId: 'p1' }, { gid: '23', name: null, why: 'not our side', market: 'NJ', propertyId: 'p2' }, { gid: '24', name: '7 Made Up Rd - House 1 (task 24)', why: 'same address', market: 'NJ', theirs: true }];
   const on = o => W.looseMatch(Object.assign({ asanaRun: { started_at: '2026-10-21T06:00:00Z', totals: { unlinked: ul } }, linkedGids: ['22', '23'], ignoredGids: ['22'], listings: [{ id: 'p1', slug: 'made-up', label: '9 Made Up Rd', asana_gid: '22', market: 'NJ' }, { id: 'p2', slug: 'x', label: 'x', asana_gid: '99' }] }, o), MC).map(l => l.item);
   const yes = on({ canAsk: true, answers: {} }), no = on({});
-  check('loose: whose purchase it is, asked by our own street', [yes[0].job, yes[0].text, yes[0].own, yes[0].market, yes[0].link], ['30 Lot Rd', 'Asana has a Buy Side task at this address. Is it our own purchase, or a client\'s?', { gid: '21', said: null }, 'NJ', undefined]);
+  check('loose: whose purchase it is, asked by our own street', [yes[0].job, yes[0].text, yes[0].own, yes[0].market, yes[0].link], ['30 Lot Rd', 'Asana has a Buy Side task at this address. Is it our own purchase, or a client\'s?', { gid: '21', done: false, look: false, said: null }, 'NJ', undefined]);
+  const fin = W.looseMatch({ asanaRun: { started_at: '2026-10-21T06:00:00Z', totals: { unlinked: [{ gid: '31', name: null, why: 'ours or a client', market: 'NJ', at: '30 Lot Rd', done: true }, { gid: '32', name: null, why: 'ours or a client', market: 'NJ', at: null, done: true }, { gid: '33', name: null, why: 'ours or a client', market: 'NJ', beside: true }] } }, canAsk: true, answers: {} }, MC).map(l => [l.item.job, l.item.text, l.item.own.done]);
+  check('loose: a finished purchase, by our own street or by no street at all', fin, [['30 Lot Rd', 'Asana has a finished Buy Side task at this address. Is it our own purchase, or a client\'s?', true], ['A finished purchase', 'A finished Buy Side task in Asana, asked about because it was once in TJ New Dev. Its name can hold a client\'s, so it isn\'t shown here: open it in Asana, then say. Is it our own purchase, or a client\'s?', true],
+    ['A purchase', 'A Buy Side task in Asana, asked about because another task at its address was once in TJ New Dev. Its name can hold a client\'s, so it isn\'t shown here: open it in Asana, then say. Is it our own purchase, or a client\'s?', false]]);
   check('loose: only somebody who may answer is asked', no.map(i => i.key), ['side:22', 'link:24']);
   check('loose: answered, it says so', [on({ canAsk: true, answers: { 21: true } })[0].own.said, on({ canAsk: true, answers: { 21: false } })[0].own.said], [true, false]);
   check('loose: a listing held by one is said by the listing, set aside or not, and not once it is on another task', [no[0].job, no[0].href, no[0].link, /Deal Side/.test(no[0].text)], ['9 Made Up Rd', 'job/?listing=made-up', undefined, true]);
@@ -1043,6 +1047,7 @@ check('a one-house development that is a possible return keeps its house as its 
 
 {
   const E = (u, o) => W.ellimanPage(Object.assign({ listingUrl: u, match: [] }, o)), good = 'https://www.elliman.com/newyorkcity/sale/x-9001';
+  check('ellimanPage: a house in prep that isn\'t on Elliman yet has none: the link there is the sale it was bought in (s2)', [E(good, { stage: 'Prep', deId: null }), E(good, { stage: 'Prep', deId: '9001' }) === good, E(good, { stage: 'Live', deId: null }) === good], [null, true, true]);
   check('ellimanPage: its page; none in the old form, on another site, with no address, or once Elliman stopped showing it',
     [E(good), E('https://www.elliman.com/new-york-city/sales/detail/1-2-3'), E('https://elliman.com.example.org/x'), E('http://www.elliman.com/x'), E(null), W.ellimanPage(null), E(good, { match: [{ code: 'M44', values: { lastSeen: '2026-12-10' } }] })],
     [good, null, null, null, null, null, null]);

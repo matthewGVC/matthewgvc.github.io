@@ -24,6 +24,7 @@
                                 through GVC_WORDS.title(t) first: as typed, but for DE, which reads Elliman.
                                 data-words="raw" (stage 10's first spelling) means the same and is still honoured
      GVC_WORDS.BANNED         → what must never show (scripts/test-workspace.js)
+     GVC_WORDS.ranOut('Not saved') → "Not saved: your sign-in had run out…", for an answer of 401, never "JWT expired"
      GVC_WORDS.REFUSED        → the one plain sentence for a change the database refused for the person's
                                 role (stage 5, decision 43): "Only the owner, admins and ops managers can change this."
      GVC_WORDS.leadReason(code) → why the last read of the lead counts failed, in words: 'busy' → 'Follow Up Boss was too busy.'
@@ -133,11 +134,13 @@
     M1: 'Which stage is right?', M3: 'Which price is right?', M22: 'Which first price is right?', M28: 'Is the deal finished?', M21: 'Where does the deal stand?', M44: 'Should it be back on Elliman?',
     M2: 'Where did it go?', M10: 'What is missing in Asana?', M8: 'Is the piece done?', M15: 'When will it be listed?', M16: 'Who is the new Point Person?', M11: 'Who are the agents?',
     M4: 'Which size is right?', M17: 'Which value is right?', M45: 'Is Asana right?', M46: 'May agents see these steps?', M48: 'What is the section called?', M31: 'What type of property is it?', M14: 'Which Asana section is right?', M13: 'Are the steps done?', M12: 'Is this step done?', M47: 'Where is its Asana project?',
-    M6: 'Where is its folder?', M18: 'Is this the right folder?', M32: 'Is the folder name right?', M30: 'Is the name right?', M19: 'Is it the same listing?', M29: 'Is it one home or two?', M20: 'Is this an old record?'
+    M6: 'Where is its folder?', M18: 'Is this the right folder?', M32: 'Is the folder name right?', M30: 'Is the name right?', M19: 'Is it the same listing?', M29: 'Is it the same home?', M20: 'Is this an old record?'
   };
   function ask(code) { return ASK[code] || check(code); }
 
   var REFUSED = 'Only the owner, admins and ops managers can change this.';
+  /* the sign-in ran out and the server turned the change down: what didn't happen, then the way on. One sentence for every save and ask */
+  function ranOut(what) { return what + ': your sign-in had run out. Sign out, sign in again, then try once more.'; }
   function refused(msg) {
     if (msg && typeof msg === 'object' && (msg.status === 403 || msg.code === '42501')) return true;
     var m = msg && msg.message !== undefined ? String(msg.message) : String(msg == null ? '' : msg);
@@ -188,5 +191,5 @@
     }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'] });
   }
 
-  return { date: date, MONTHS: MONTHS, plain: plain, title: title, check: check, ask: ask, ASK: ASK, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
+  return { date: date, MONTHS: MONTHS, plain: plain, title: title, check: check, ask: ask, ASK: ASK, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused, ranOut: ranOut };
 });

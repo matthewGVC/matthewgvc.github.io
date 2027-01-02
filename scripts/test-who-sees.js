@@ -134,6 +134,8 @@ check('steps: an agent sees no step about buying the land or setting up the comp
 check('steps: everyone else sees every step', ['matt', 'jonathan', 'sydney', 'james', 'tj'].map(n => P[n].steps(STEPS).length), [10, 10, 10, 10, 10]);
 { // a section renamed in Asana must never bring the land steps back: one the rule doesn't know stays hidden (2027-01-01)
   const S = (gid, name, section, parentGid) => ({ gid, name, section: section || null, parentGid: parentGid || null }), see = (who, l) => P[who].steps(l).map(t => t.gid).join('');
+  const DEEP = [S('g', 'Top', 'Construction'), S('p', 'Paperwork', null, 'g'), S('x', 'LLC', null, 'p')];
+  check('a step is hidden when nothing under it is left, whatever the order they come in', [see('marli', DEEP), see('marli', DEEP.slice().reverse())], ['', '']);
   check('steps: the land section renamed stays hidden from an agent and the shared view, its parts too; ops see it', [1, 2, 3, 4, 5, 6].map(i => ['', '1. Land', 'Pre-Development', 'Closing', 'Construction Loan', 'Purchasing', 'Phase One'][i]).map(s => ['marli', 'shared', 'james'].map(w => see(w, [S('a', 'Close on the lot', s), S('b', 'Boundary survey', null, 'a'), S('c', 'Framing', '3. Construction')]))), Array(6).fill(['c', 'c', 'abc']));
   check('steps: every section the schedules use today still shows', ['2. Planning / Zoning / Design', '3. Construction', 'Construction', 'Post-Construction', '4. Post Construction', 'Advisory', 'Asset Generation', 'Ongoing', 'planning/zoning/design'].map(s => see('marli', [S('a', 'Framing', s), S('b', 'East wall', null, 'a')])), Array(9).fill('ab'));
   check('steps: one in no section, or under something the schedule doesn\'t have, is hidden', see('marli', [S('a', 'Framing'), S('b', 'Roof', null, 'zz'), S('c', 'Walls', '3. Construction')]), 'c');
@@ -144,6 +146,9 @@ check('steps: no schedule is no schedule', [P.marli.steps(null), P.matt.steps(nu
 check('seesStep: by name, or by its section', [P.marli.seesStep('Order checks'), P.marli.seesStep('Finish readiness check'), P.marli.seesStep('Close', 'Acquisition'), P.james.seesStep('Order checks')], [false, true, false, true]);
 check('devRows: an open land purchase is never an agent\'s next milestone; a closed one, and everyone else\'s, stay', (() => { const at = d => [d.next_milestone && d.next_milestone.key, Object.keys(d.milestones)];
   const open = { next_milestone: { key: 'landClosed' }, milestones: { agreement: { done: true }, landClosed: { on: '2027-01-05' } } }, shut = { next_milestone: { key: 'permits' }, milestones: { landClosed: { done: true } } };
+  const bought = { id: 'b', slug: 'b', name: '5 Made Up Lot', market: 'NJ', stage: 'Live', side: 'buy', devId: 'd' };
+  check('our own purchase: no page and no list for an agent, both for ops', ['marli', 'james'].map(w => [P[w].seesDeal(bought), P[w].inScope(bought), P[w].inList(bought)]), [[false, false, false], [true, true, true]]);
+  check('...and the same home for sale stays', P.marli.inScope(Object.assign({}, bought, { side: 'list' })), true);
   check('the land purchase is never named to an agent, and is to ops', [P.marli.seesMilestone('landClosed'), P.marli.seesMilestone('permits'), P.james.seesMilestone('landClosed')], [false, true, true]);
   return [at(P.marli.devRows([open])[0]), at(P.marli.devRows([shut])[0]), at(P.james.devRows([open])[0])]; })(), [[null, ['agreement']], ['permits', ['landClosed']], ['landClosed', ['agreement', 'landClosed']]]);
 check('devRows: how many steps are done is never on an agent\'s row (land steps are in it); it stays for everyone else', [P.marli, P.james].map(w => !!w.devRows([{ id: 'd', overview: { steps: { done: 1, total: 2 } } }])[0].overview.steps), [false, true]);
@@ -257,7 +262,7 @@ const CAP_ROLES = {
   addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner'],
   leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'], openLeads: ['owner', 'admin', 'ops'],
   markStage: ['owner', 'admin', 'ops'], fixOwnErrors: ['ops'],
-  fixInAsana: ['owner', 'admin', 'ops'], startDev: ['owner', 'admin', 'ops'], noteVideo: ['owner', 'admin', 'marketing', 'ops', 'team'], tickSteps: ['owner', 'admin', 'ops'], editDevFacts: ['owner', 'admin', 'ops'],
+  fixInAsana: ['owner', 'admin', 'ops'], startDev: ['owner', 'admin', 'ops'], noteVideo: ['owner', 'admin', 'marketing', 'ops', 'team'], markFiles: ['owner', 'admin', 'marketing', 'ops'], makeShowsheet: ['ops'], askPiece: ['owner', 'admin', 'marketing', 'ops', 'team'], workAsks: ['owner', 'admin', 'marketing'], tickSteps: ['owner', 'admin', 'ops'], editDevFacts: ['owner', 'admin', 'ops'],
   readClientDeals: ['team'], readDeals: ['owner', 'admin', 'ops'], readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'], marketingHome: ['marketing']
 };
 const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'site', 'nonsense', null, undefined, ''];

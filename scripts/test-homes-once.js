@@ -51,7 +51,7 @@ async function open(browser, who, path, o) {
   page.on('pageerror', e => errs.push(String(e)));
   await page.addInitScript(() => { localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })); localStorage.setItem('gvc.tour.off', '1'); });
   await page.route('**/rest/v1/**', r => {
-    const u = new URL(r.request().url()), t = u.pathname.split('/').pop();
+    const u = new URL(r.request().url()), t = u.pathname.split('/').pop().replace(/_seen$/, '');
     const body = (x, s) => r.fulfill({ status: s || 200, contentType: 'application/json', body: JSON.stringify(x) });
     if (t === 'members' || t === 'my_member') return body([Object.assign({ user_id: 'u1', email: 'x@example.com' }, WHO[who])]);
     if (o.fail && o.fail(t, u)) return body({ message: 'down' }, 500);

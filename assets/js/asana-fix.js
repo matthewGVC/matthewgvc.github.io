@@ -126,7 +126,7 @@
   /* the same without its year, when that is this year */
   function day(d, today) { return WORDS.date(d, { year: !today || String(d).slice(0, 4) !== String(today).slice(0, 4) }); }
   /* New York's day, whatever clock the page runs on */
-  function nyDay(ms) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)); }
+  function nyDay(ms) { return (typeof module === 'object' && module.exports ? require('./markets.js') : GVC_MARKETS).nyDay(ms); }   // the one calculation
   /* the one question before a date is cleared */
   function clearAsk(keys, kind) {
     var n = keys.map(function (k) { return label(k, kind).toLowerCase(); });

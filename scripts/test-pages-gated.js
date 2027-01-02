@@ -64,7 +64,7 @@ async function openPage(browser, who, p) {
   await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await page.addInitScript(() => { delete window.showDirectoryPicker; });
   await page.route('**/rest/v1/**', r => {
-    const table = new URL(r.request().url()).pathname.split('/').pop();
+    const table = new URL(r.request().url()).pathname.split('/').pop().replace(/_seen$/, '');
     const w = WHO[who], mine = w && w.site;
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'members' ? (mine ? [] : [w]) : table === 'my_member' ? (mine ? [w] : []) : table === 'claim_member' ? (mine ? { role: 'site' } : null) : []) });
   });

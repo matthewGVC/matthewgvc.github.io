@@ -221,7 +221,7 @@
   function madeHere() { return ST.counts(M.doc, M.row) ? M.doc.output : null; }
   function fileLinks() {
     var out = madeHere();
-    if (!out || out.via !== 'helper' || !/^https:\/\/drive\.google\.com\//.test(String(out.url || ''))) return '';
+    if (!out || (out.via !== 'helper' && out.via !== 'added') || !/^https:\/\/drive\.google\.com\//.test(String(out.url || ''))) return '';
     return ' · <a data-open href="' + esc(out.url) + '" target="_blank" rel="noopener">Open</a>' +
       ' · <button type="button" class="linkbtn" data-copy>Copy Drive link</button>';
   }
@@ -231,6 +231,7 @@
     if (s.state === 'none') return 'Not made yet';
     if (s.state === 'untracked') return ST.UNSURE;
     var when = (out && out.madeAt) || M.doc.built_at;
+    if (s.state === 'added') return 'Added ' + day(when) + (out.by ? ' by ' + out.by : '') + ', not made here';
     var made = (new Date(when).toDateString() === new Date().toDateString() ? 'Made today' : 'Made ' + day(when)) +
       (out && out.paper ? ' · ' + String(out.paper).toUpperCase() : '') + (out && out.via === 'print' ? ' · printed by hand, file not tracked' : '');
     return s.state === 'stale' ? 'Stale: ' + ST.words(s.changes) + ' · ' + made : made;
@@ -425,7 +426,8 @@
     return Object.assign({}, row, { core: Object.assign({}, c, { address: G.out(c.address, GVC_MARKETS.orDefault(row.market)) }) });
   }
   function lay() {
-    var saved = M.doc && M.doc.state && typeof M.doc.state === 'object' ? JSON.parse(JSON.stringify(M.doc.state)) : null;
+    // a record made for a file somebody added (0096) holds no wording: a fresh start, not saved work that is empty
+    var saved = M.doc && M.doc.state && typeof M.doc.state === 'object' && Object.keys(M.doc.state).length ? JSON.parse(JSON.stringify(M.doc.state)) : null;
     var lists = saved && saved.listsFrom && typeof saved.listsFrom === 'object' ? saved.listsFrom : null;
     if (saved) delete saved.listsFrom;
     var names = RU.FIELDS(M.row, A.state()).filter(function (n) { return /features$/i.test(n); });
@@ -525,11 +527,11 @@
         return;
       }
       setPhotoHtml('Reading the folder…');
-      return timed(D.tree(row.drive_folder, { timeoutMs: ms() })).then(function (tree) {
-        var ok = function (f) { return !f.archived && R.allowedInJob(f.path) && !R.isJunk(f.name) && !R.isPaperwork(f.name); };
+      return timed(D.tree(row.drive_folder, { timeoutMs: ms(), home: row })).then(function (tree) {
+        var mine = R.of(row), ok = function (f) { return !f.archived && mine.allowedInJob(f.path) && !R.isJunk(f.name) && !mine.privateName(f.path); };
         var photos, plans = [];
         if (kind === 'listing') {
-          var h = global.GVC_HEALTH.health(tree, { market: row.market, driveRoot: String(row.drive_folder).split('/')[0], isNew: false });
+          var h = global.GVC_HEALTH.health(tree, { market: row.market, driveRoot: String(row.drive_folder).split('/')[0], isNew: false, home: row });
           photos = (h.pieces.photos || []).filter(ok).filter(function (f) { return IMG.test(f.name); });
           plans = (h.pieces.floorplan || []).filter(ok);
           M.fileFound = (h.pieces[A.kitKey] || []).length > 0;
@@ -561,7 +563,7 @@
       setPhotoHtml(esc((e && e.message) || 'Drive could not be read.'));
     });
   }
-  function readFile(path) { return timed(M.api.readJobFile(M.row.drive_folder, path, { timeoutMs: ms() })); }
+  function readFile(path) { return timed(M.api.readJobFile(M.row.drive_folder, path, { timeoutMs: ms(), home: M.row })); }
   function pool(tasks, n) {
     var out = new Array(tasks.length), next = 0;
     function worker() {
@@ -760,7 +762,7 @@
     if (M.driveFailed) return 'Matt\'s computer couldn\'t read the ' + NOUN + '\'s folder.';
     if (M.loading || M.reading) return 'The ' + NOUN + '\'s folder was still being read.';
     var miss = A.missing ? A.missing(M.failed || []) : (M.failed || [])[0];
-    if (miss) return 'Drive hasn\'t downloaded ' + miss.split('/').pop() + ' on Matt\'s desktop yet. Open the folder in File Explorer once, then ask again.';
+    if (miss) return 'Drive hasn\'t downloaded ' + miss.split('/').pop() + ' on Matt\'s desktop yet. Once its folder has been opened in File Explorer there, it can be made again.';
     return A.notReady ? A.notReady() : null;
   }
   M.buildPayload = function () {

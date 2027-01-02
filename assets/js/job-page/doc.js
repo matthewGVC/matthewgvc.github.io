@@ -40,16 +40,16 @@
     });
   }
 
-  function fileOf(tree) {
+  function fileOf(ctx, tree) {
     var tops = (tree.children || []).filter(function (c) { return c.kind === 'file'; });
-    return global.GVC_DOC.pick(tops);
+    return global.GVC_DOC.pick(tops, ctx.row);
   }
 
   /* read the doc and save what it says; resolves to a plain sentence */
   function read(ctx, file) {
     var r = ctx.row, F = global.GVC_FACTS;
     var own = { 'Co-op': 'co-op', Condo: 'condo' }[F.typeOf(r)] || '';
-    return JP.drive.timed(global.GVC_DRIVE.readJobFile(r.drive_folder, file.name, { timeoutMs: JP.drive.ms() }).then(function (f) { return f.arrayBuffer(); }))
+    return JP.drive.timed(global.GVC_DRIVE.readJobFile(r.drive_folder, file.name, { timeoutMs: JP.drive.ms(), home: r }).then(function (f) { return f.arrayBuffer(); }))
       .then(function (buf) {
         return mammoth().then(function (m) { return m.convertToHtml({ arrayBuffer: buf }); });
       }).then(function (out) {
@@ -133,7 +133,7 @@
     // Drive has answered: the loading bar becomes the line of words
     var tell = function (t) { if (now) { now.classList.remove('skel-wait'); now.removeAttribute('data-reading'); now.textContent = t; } };
     JP.drive.folder(ctx).then(function (x) {
-      var file = fileOf(x.tree);
+      var file = fileOf(ctx, x.tree);
       if (!file) { tell('There is no details doc at the top of the folder.'); return; }
       var prev = r.details_doc ? { name: r.details_doc.file, size: r.details_doc.size, modified: r.details_doc.modified } : null;
       var isNew = global.GVC_DOC.changed(prev, file);

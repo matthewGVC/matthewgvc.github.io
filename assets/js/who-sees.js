@@ -37,6 +37,7 @@
                left out too, until it has one of the usual names (2027-01-01); Errors says so (M46). Everyone else gets the list as it is.
      devRows(rows) the developments' rows for a list (Overview, New Dev, Resell): the steps this person doesn't see left out of overview.open, and no count of them (overview.steps)
      seesMilestone(key)      false for the land purchase, for the same people
+     seesDeal(row)           false for our own purchase (side 'buy'), for the same people: no page, list or search has it (the database refuses it too, 0100)
      seesStep(name, section) the same rule for one step, by its name and its section when known
      mayEdit(job) the edit buttons of a listing's own facts: editFacts, and for an ops manager a listing in their own markets (save_job, 0051)
      can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
@@ -52,11 +53,17 @@
      readSellers  owner, admin, marketing, ops, team   see those lines on screen: the seller-lines read policy (0031); never the shared sign-in
      editJob      owner                          stage, photos, a sheet's saved wording: save_job's owner-only branch (0028). The job page also keeps its
                                                  Drive folder link to the owner (the database's own rule, may_link_folder in 0013, is wider: the Errors page uses fixErrors)
-     makePieces   owner                          ask the helper to make a piece: may_ask_piece() (0034)
+     makePieces   owner                          ask the helper to make any piece: may_make_piece() (0097)
+     makeShowsheet ops                           the same for a showsheet alone, on a live listing in their own markets with a Drive folder (Matt, 2026-12-31): the
+                                                 page asks mayMakeSheet(row); they see what moves to Archive first (job-page/make-sheet.js)
+     askPiece     owner, admin, marketing, ops, team   ask a person for a piece or a change: ask_piece() (0097). The page asks mayAsk(kind, row), the same rule
+     workAsks     owner, admin, marketing        take an ask, give it back, say it's done or can't be: work_piece_ask() and press_ask() (0098); whoever asked cancels their own
      noteVideo    owner, admin, marketing, ops, team   where a listing's footage is and who OK'd its video: set_job_video() (0087), an ops manager in their own markets
                                                  and an agent on their own listings. The page asks mayNoteVideo(row), the same rule
      folders      owner, admin, ops              ask the helper for a Drive folder or a new listing, an ops manager in their own markets only: may_ask_folder_for()
                                                  (0055; it also lets the helper in)
+     markFiles    owner, admin, marketing, ops   say which files in a piece's folder are current (Add files on a listing's page), an ops manager in their own
+                                                 markets only: may_mark_files() (0096)
      fixErrors    owner, admin, marketing        claim and fix ANY Errors line: can_fix_errors() (0011). Dismiss is not this: whoever sees a line may dismiss it
      linkErrors   owner, admin, ops              link an Errors line to a job by hand: writes a job's links, so editFacts' rule (0028)
      addNote      owner, admin, marketing, ops, team   add a note to a job's log: "members add changes" policy (0034, not the shared sign-in)
@@ -108,6 +115,8 @@
     readSellers: ['owner', 'admin', 'marketing', 'ops', 'team'],
     editJob: ['owner'], makePieces: ['owner'],
     folders: EDITORS,
+    makeShowsheet: ['ops'], askPiece: ['owner', 'admin', 'marketing', 'ops', 'team'], workAsks: ['owner', 'admin', 'marketing'],
+    markFiles: ['owner', 'admin', 'marketing', 'ops'],
     noteVideo: ['owner', 'admin', 'marketing', 'ops', 'team'],
     fixErrors: ['owner', 'admin', 'marketing'], linkErrors: EDITORS,
     addNote: ['owner', 'admin', 'marketing', 'ops', 'team'],
@@ -154,10 +163,10 @@
     return !job.closed && !job.archived && !has(NOT_LIVE, job.stage);
   }
 
-  /* `market` is for folders (R11), startDev (R12), the steps, a development's facts and feedback (guard_ops_market, 0059) alone: the owner and an admin in every market, an ops manager in their own; with none given it means "in any market" */
+  /* `market` is for folders (R11), startDev (R12), the steps, markFiles, makeShowsheet, a development's facts and feedback (guard_ops_market, 0059) alone: the owner and an admin in every market, an ops manager in their own; with none given it means "in any market" */
   function can(who, cap, market) {
     if (!who || !Object.prototype.hasOwnProperty.call(CAPS, cap) || !has(CAPS[cap], who.role)) return false;
-    if ((cap !== 'folders' && cap !== 'startDev' && cap !== 'tickSteps' && cap !== 'editDevFacts' && cap !== 'addFeedback') || who.role !== 'ops') return true;
+    if ((cap !== 'folders' && cap !== 'startDev' && cap !== 'tickSteps' && cap !== 'markFiles' && cap !== 'editDevFacts' && cap !== 'addFeedback' && cap !== 'makeShowsheet') || who.role !== 'ops') return true;
     var own = marketsOf(who, 'ops');
     return market === undefined ? !!own.length : has(own, market);
   }
@@ -199,7 +208,10 @@
     };
     (tasks || []).forEach(function (t) { if (land(t)) gone[t.gid] = true; });
     // a step whose every part is hidden goes with them: with none left it would read as work of its own
-    (tasks || []).forEach(function (t) { if (kids[t.gid] && kids[t.gid].every(function (k) { return gone[k.gid]; })) gone[t.gid] = true; });
+    for (var more = true; more;) {   // again while one goes: the step above it may have nothing left either
+      more = false;
+      (tasks || []).forEach(function (t) { if (!gone[t.gid] && kids[t.gid] && kids[t.gid].every(function (k) { return gone[k.gid]; })) more = gone[t.gid] = true; });
+    }
     return (tasks || []).filter(function (t) { return !gone[t.gid]; });
   }
 
@@ -268,6 +280,9 @@
     function steps(tasks) { return narrow ? withoutLand(tasks) : tasks; }
     function seesStep(name, section) { return !narrow || !(LAND_NAME.test(name || '') || section && !usual(section)); }
 
+    /* our own purchase of a development's land is not for agents either (0100): a listing row, or a job made from one */
+    function seesDeal(row) { return !narrow || !row || row.side !== 'buy'; }
+
     /* a milestone by its key: a done land purchase stays on the row for its phase, but it is never named to them */
     function seesMilestone(key) { return !narrow || key !== 'landClosed'; }
 
@@ -285,17 +300,31 @@
 
     function mayEdit(job) { return can(who, 'editFacts') && !!job && marketOk(job.market); }
 
+    /* a showsheet made by someone other than the owner: may_make_piece() (0097). A folder another listing shares is found when it is read */
+    function mayMakeSheet(row) {
+      return !!row && can(who, 'makeShowsheet', row.market || null) && row.side !== 'buy' && !has(['Archived', 'Sold', 'Rented', 'Off market'], row.stage || 'Archived') && !!String(row.drive_folder || '').trim();
+    }
+    /* may this person ask for a piece here, and so read the job's asks: may_ask_on() (0097), on the page's own row. kind: listing, pitch or dev;
+       house: the listing is the home of a one-house development */
+    function mayAsk(kind, row, house) {
+      if (!row || !can(who, 'askPiece') || !seesDeal(row)) return false;
+      if (everyState) return true;
+      if (kind === 'dev') return view === 'ops' ? marketOk(row.market) : row.status === 'active' && !row.archived_at;
+      if (view === 'ops') return marketOk(row.market);
+      if (kind === 'pitch') return marketOk(row.market) && row.outcome === 'open';
+      return !!row.dev_project_id || !!house || (marketOk(row.market) && !has(NOT_LIVE, row.stage || 'Archived'));
+    }
     /* may this person write a listing's footage and OK: may_note_video() (0087). A suggested agent isn't on the listing yet.
        house: the listing is the home of a one-house development */
     function mayNoteVideo(row, house) {
-      if (!row || !can(who, 'noteVideo')) return false;
+      if (!row || !can(who, 'noteVideo') || !seesDeal(row)) return false;
       if (everyState) return true;
       if (view === 'ops') return marketOk(row.market);
       return !!myId && has((row.core || {}).agentIds, myId) && (!!row.dev_project_id || !!house || (marketOk(row.market) && !has(NOT_LIVE, row.stage || 'Archived')));
     }
 
     function inScope(job) {
-      if (closed || !job) return false;
+      if (closed || !job || !seesDeal(job)) return false;
       if (!marketOk(job.market) && !exception(job)) return false;
       if (narrow && !isLive(job) && !job.devProjectId) return false;
       return true;
@@ -305,7 +334,7 @@
     function inState(job) { return !closed && !!job && marketOk(job.market); }
 
     function inList(job) {
-      if (closed || !job) return false;
+      if (closed || !job || !seesDeal(job)) return false;
       if (view !== 'owner' && isTest(job)) return false;
       // another state's unit shows on its development's own page; a home that is a listing of its own (D169) stays with an ops manager, who listed it as a development
       if (job.devProjectId && !marketOk(job.market) && !(view === 'ops' && job.ownListing)) return false;
@@ -353,7 +382,7 @@
       errors: errors, leads: leads, devStates: devStates,
       budgets: view === 'owner' || who.role === 'admin' || view === 'ops',
       can: function (cap, market) { return can(who, cap, market); },
-      isMine: isMine, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, errorToFix: errorToFix, mayEdit: mayEdit, mayNoteVideo: mayNoteVideo,
+      isMine: isMine, seesDeal: seesDeal, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, errorToFix: errorToFix, mayEdit: mayEdit, mayNoteVideo: mayNoteVideo, mayMakeSheet: mayMakeSheet, mayAsk: mayAsk,
       steps: steps, seesStep: seesStep, seesMilestone: seesMilestone, devRows: devRows
     };
   }

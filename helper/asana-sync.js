@@ -54,9 +54,11 @@ const { applyRun } = require('./asana/apply.js');
 const { readPosts, applyPosts } = require('./asana/posts.js');
 const { replayFetch } = require('./asana/replay.js');
 
+const { nyDay } = require('../assets/js/markets.js');
+
 const REPO = path.join(__dirname, '..');
 
-function today() { return new Date().toISOString().slice(0, 10); }
+function today() { return nyDay(); }   // New York's, as the pages have it
 
 /* [{ label, kind, gid }] for every project the config names */
 function projectsOf(asanaCfg) {
@@ -167,10 +169,11 @@ const MAX_RELINKED = 20;
 async function relinked(client, warnings) {
   const rows = await client.select('properties', null, 'asana_gid,was:asana->>gid', { order: 'updated_at.desc' });   // the newest first: one that can't be read never holds up the rest
   const has = new Set(rows.map(r => String(r.asana_gid || '')));
-  // and a Buy Side task somebody has just said is our own purchase (0091): it has no listing until it is read again
-  const ours = (await client.select('buy_side_answers', { ours: true }, 'task_gid', { order: 'answered_at.desc', limit: MAX_RELINKED }).catch(e => {
+  // and a Buy Side task somebody has just said is our own purchase (0091): it has no listing until it is read again.
+  // Two days, no longer: a finished purchase never gets one, and the night's full read takes any other
+  const ours = (await client.select('buy_side_answers', { ours: true }, 'task_gid,answered_at', { order: 'answered_at.desc', limit: MAX_RELINKED }).catch(e => {
     const say = 'Buy Side tasks just answered couldn\'t be looked up, so they wait for the next read'; console.log('asana: ' + say + ' (' + e.message + ')'); if (warnings) warnings.push(say + '.'); return [];
-  }) || []).map(a => String(a.task_gid)).filter(g => !has.has(g));
+  }) || []).filter(a => !a.answered_at || Date.now() - Date.parse(a.answered_at) < 2 * 864e5).map(a => String(a.task_gid)).filter(g => !has.has(g));
   return rows.filter(r => /^\d+$/.test(String(r.asana_gid || '')) && String(r.asana_gid) !== String((r.asana ? r.asana.gid : r.was) || '')).map(r => String(r.asana_gid)).concat(ours).slice(0, MAX_RELINKED);
 }
 
@@ -203,8 +206,9 @@ async function syncOnce(o) {
     const live = linked.length ? await client.select('dev_projects', null, 'asana_project_gid,status,archived_at') : [];
     const full = !!(o.full || o.plan || !last);
     // since is only for the modified_since query; a full read asks for (and details) every task
+    const notLoose = linked.length ? await require('./ask-tasks.js').known(client, o.home || cfg.home || require('./config.js').home()) : null;
     const unsaid = [];
-    run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked), devProjects: devProjectsOf(live), also: full ? [] : await relinked(client, unsaid) });
+    run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked), notLoose, devProjects: devProjectsOf(live), also: full ? [] : await relinked(client, unsaid) });
     if (unsaid.length) run.warnings = (run.warnings || []).concat(unsaid);
   }
   const res = await applyRun({ client, run, now, asana, home: o.home || cfg.home, plan: o.plan, asanaListings: cfg.asana && cfg.asana.listings, helperVersion: require('./package.json').version });

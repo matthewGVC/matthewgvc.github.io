@@ -24,7 +24,7 @@
                                     line, paperwork files and unreadable folders only counted
                                     (GVC_DRIVE_RULES.jobTree). A folder that is gone → { broken: true }.
      await GVC_DRIVE.listJob(jobFolder, 'Photos/Edited', { timeoutMs })
-                                  → [{ name, kind, size, modified }] of one readable folder, by name;
+                                  → [{ name, kind, size, modified, url, thumb }] of one readable folder, by name (a folder in it: more, not read);
                                     anything GVC_DRIVE_RULES.allowedInJob refuses is left out.
 
      await GVC_DRIVE.listFinishes(devFolder, '0 - Approved Assets/Finishes', { timeoutMs })
@@ -102,7 +102,8 @@
   /* Returns the File once its first byte arrives: proof Drive is serving it,
      without pulling a whole film into memory. The caller reads the rest. */
   function readJobFile(jobFolder, inside, opts) {
-    if (!RULES.allowedInJob(inside)) return Promise.reject(new Error('Not allowed: the workspace only reads Floorplan, Photos and Marketing folders and the details doc.'));
+    var R = RULES.of((opts && opts.home) || jobFolder);
+    if (!R.allowedInJob(inside)) return Promise.reject(new Error('Not allowed: the workspace only reads Floorplan, Photos and Marketing folders and the details doc.'));
     if (RULES.rel(jobFolder) === null) return Promise.reject(new Error('That path isn\'t allowed.'));
     var ms = (opts && opts.timeoutMs) || 20000;
     var parts = RULES.rel(inside).split('/'), file = parts.pop();
@@ -133,7 +134,7 @@
     // Drive through Google already knows size and date: no download for them. Its date is
     // Google's modifiedTime, another clock than G:'s file date (clock: 'google', see GVC_STALE)
     if (h.meta) return Promise.resolve(Object.assign(h.meta.modified ? { name: h.name, kind: 'file', size: h.meta.size, modified: new Date(h.meta.modified).toISOString(), clock: 'google' } : { name: h.name, kind: 'file' },
-      h.url ? { url: h.url } : {}));   // and its real Drive link
+      h.url ? { url: h.url } : {}, h.meta.thumb ? { thumb: h.meta.thumb } : {}));   // its real Drive link, and Google's small copy (shown only where GVC_DRIVE_RULES.showable says)
     return withTimeout(h.getFile(), ms, SLOW).then(function (f) {
       return { name: h.name, kind: 'file', size: f.size, modified: new Date(f.lastModified).toISOString() };
     }, function () { return { name: h.name, kind: 'file' }; });
@@ -143,10 +144,14 @@
      (like the helper's scan) */
   function noRead(g) { return RULES.photoSet(g) === 'raw'; }
 
+  /* what the rules refuse below the top is counted on its folder, and no more */
+  function count(node, h) { var k = h.kind === 'directory' ? 'heldDirs' : 'held'; node[k] = (node[k] || 0) + 1; }
+
   /* the walk under a job folder's handle; every name passes the rules before
      its handle is opened, and a paperwork folder at any depth is never listed
      (exposed as _treeOf for tests) */
   function treeOf(root, opts) {
+    var R = RULES.of(opts && opts.home);
     var depth = (opts && opts.depth) || 3, ms = (opts && opts.timeoutMs) || 20000;
     var top = { name: root.name, kind: 'directory', children: [], looseCount: 0, otherCount: 0 };
     if (root.url) top.url = root.url;
@@ -156,20 +161,19 @@
           var path = segs.concat(h.name);
           if (h.kind !== 'directory' && RULES.isJunk(h.name)) return null;   // sidecars, Thumbs.db: never opened
           if (!segs.length) {
-            var paper = RULES.isPaperworkFolder(h.name) || RULES.hasPaperworkWord(h.name);
+            var paper = R.isPaperwork(h.name);
             if (h.kind === 'directory') {
               if (paper) return { name: h.name, kind: 'directory', skipped: true };
-              if (!RULES.allowedInJob(h.name)) { top.otherCount++; return null; }
+              if (!R.allowedInJob(h.name)) { top.otherCount++; return null; }
             } else {
               if (paper) { top.looseCount++; return null; }
-              if (!RULES.allowedInJob(h.name)) return { name: h.name, kind: 'file' };   // loose: named, never opened
+              if (!R.allowedInJob(h.name)) return { name: h.name, kind: 'file' };   // loose: named, never opened
             }
-          } else if (!RULES.allowedInJob(path.join('/'))) return null;
+          } else if (!R.allowedInJob(path.join('/')) || (h.kind === 'directory' && R.isPaperwork(h.name))) { count(node, h); return null; }   // "Marketing/Docs": never listed, never opened
           if (h.kind !== 'directory') {
             if (segs.some(noRead)) return { name: h.name, kind: 'file' };
             return fileNode(h, ms);
           }
-          if (RULES.isPaperwork(h.name)) return null;            // "Marketing/Docs": never listed, never opened
           var d = { name: h.name, kind: 'directory', children: [] };
           if (h.url) d.url = h.url;
           if (left <= 1) { d.more = true; return d; }
@@ -180,14 +184,14 @@
         });
       });
     }
-    return walkDir(root, [], depth, top).then(RULES.jobTree);
+    return walkDir(root, [], depth, top).then(R.jobTree);
   }
 
   function tree(jobFolder, opts) {
     if (RULES.rel(jobFolder) === null) return Promise.reject(new Error("That path isn't allowed."));
     var parts = RULES.rel(jobFolder).split('/');
     return locate(jobFolder).then(function (x) { return walk(x[0], x[1]); }).then(function (d) {
-      return treeOf(d, opts);
+      return treeOf(d, Object.assign({}, opts, { home: (opts && opts.home) || jobFolder }));
     }, function (e) {
       if (e && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError')) return { name: parts[parts.length - 1], kind: 'directory', broken: true };
       throw e;
@@ -196,22 +200,65 @@
 
   /* one readable folder's entries (exposed as _listOf for tests) */
   function listOf(root, sub, opts) {
-    var ms = (opts && opts.timeoutMs) || 20000, r = RULES.rel(sub);
-    if (!r || !RULES.allowedInJob(r) || r.split('/').some(RULES.isPaperwork)) return Promise.reject(new Error('Not allowed: the workspace only reads Floorplan, Photos and Marketing folders and the details doc.'));
+    var ms = (opts && opts.timeoutMs) || 20000, r = RULES.rel(sub), R = RULES.of(opts && opts.home), held = {};
+    if (!r || !R.allowedInJob(r) || r.split('/').some(R.isPaperwork)) return Promise.reject(new Error('Not allowed: the workspace only reads Floorplan, Photos and Marketing folders and the details doc.'));
     return walk(root, r.split('/')).then(function (d) { return entries(d, ms); }).then(function (hs) {
       return Promise.all(hs.map(function (h) {
         if (h.kind !== 'directory' && RULES.isJunk(h.name)) return null;
-        if (!RULES.allowedInJob(r + '/' + h.name)) return null;
-        if (h.kind === 'directory' && RULES.isPaperwork(h.name)) return null;
-        return h.kind === 'directory' ? { name: h.name, kind: 'directory' } : fileNode(h, ms);
+        if (!R.allowedInJob(r + '/' + h.name) || (h.kind === 'directory' && R.isPaperwork(h.name))) { count(held, h); return null; }
+        return h.kind === 'directory' ? Object.assign({ name: h.name, kind: 'directory', more: true }, h.url ? { url: h.url } : {}) : fileNode(h, ms);
       }));
-    }).then(function (xs) { return xs.filter(Boolean).sort(byName); });
+    }).then(function (xs) { return Object.assign(xs.filter(Boolean).sort(byName), held); });   // the list carries its own counts: held, heldDirs
   }
 
   function listJob(jobFolder, sub, opts) {
     if (RULES.rel(jobFolder) === null) return Promise.reject(new Error("That path isn't allowed."));
-    if (!RULES.allowedInJob(sub)) return Promise.reject(new Error('Not allowed: the workspace only reads Floorplan, Photos and Marketing folders and the details doc.'));
+    opts = Object.assign({}, opts, { home: (opts && opts.home) || jobFolder });
+    if (!RULES.of(opts.home).allowedInJob(sub)) return Promise.reject(new Error('Not allowed: the workspace only reads Floorplan, Photos and Marketing folders and the details doc.'));
     return locate(jobFolder).then(function (x) { return walk(x[0], x[1]); }).then(function (d) { return listOf(d, sub, opts); });
+  }
+
+  /* one piece's own folder exactly as it is in Drive, for the person who says which files there are current (job-page/add-files.js).
+     spec: { folder: a test for its name, held: (name) → null | why it is left alone }. Found where the desktop app finds it
+     (helper/pdf/piece-folder.js): the job's top, then its old Marketing. A file that is held is only counted: its name never leaves here.
+     → { state: 'one', id, name, url, jobUrl, files: [{ id, name, url, thumb, created, modified }], held: { private, other }, loose, also }
+                                                     also: the old Marketing folder's name when it has one too; the top one is used, as the app does
+       { state: 'none', jobUrl }                     no such folder
+       { state: 'inside', names, jobUrl }            only inside a year's folder, where nothing is filed
+       { state: 'several', names, jobUrl }           two side by side that could be it, or two whose names differ only by a space at the end
+     (exposed as _pieceOf for tests) */
+  function pieceOf(job, spec, opts) {
+    var ms = (opts && opts.timeoutMs) || 20000, isDir = function (h) { return h.kind === 'directory'; };
+    var fits = function (h) { return isDir(h) && spec.folder.test(h.name.trim()); };
+    return entries(job, ms).then(function (top) {
+      var out = function (o) { o.jobUrl = job.url || null; return o; };
+      var old = top.filter(function (h) { return isDir(h) && /^marketing$/i.test(h.name.trim()); });
+      var years = top.filter(function (h) { return isDir(h) && /^20\d\d\b/.test(h.name); });
+      var look = function (hs) { return Promise.all(hs.map(function (d) { return entries(d, ms).then(function (xs) { return xs.filter(fits).map(function (h) { return { h: h, name: d.name + ', ' + h.name }; }); }); })).then(function (x) { return [].concat.apply([], x); }); };
+      return look(old).then(function (inOld) {
+        var all = top.filter(fits).map(function (h) { return { h: h, name: h.name }; }), also = all.length && inOld.length ? inOld[0].name.replace(/, [^,]*$/, '') : null;
+        if (!all.length) all = inOld;
+        var names = all.map(function (x) { return x.name; });
+        if (!all.length) return look(years).then(function (ys) { return out(ys.length ? { state: 'inside', names: ys.map(function (x) { return x.name; }) } : { state: 'none' }); });
+        if (all.length > 1 || all[0].h.joined || (all === inOld && old.some(function (d) { return d.joined; })) || job.joined) return out({ state: 'several', names: names });
+        var dir = all[0].h;
+        return entries(dir, ms).then(function (hs) {
+          var held = { private: 0, other: 0 }, files = [];
+          hs.forEach(function (h) {
+            if (isDir(h)) return;
+            var why = spec.held(h.name), m = h.meta || {};
+            if (why) { if (why in held) held[why]++; return; }
+            files.push({ id: h.id, name: h.name, url: h.url || null, thumb: m.thumb && RULES.thumbOk(m.thumb) ? m.thumb : null, created: m.created || null, modified: m.modified || null });
+          });
+          var loose = top.filter(function (h) { return !isDir(h) && spec.loose && !spec.held(h.name) && spec.loose(h.name); }).length;
+          return out({ state: 'one', id: dir.id, name: all[0].name, url: dir.url || null, files: files, held: held, loose: loose, also: also });
+        });
+      });
+    });
+  }
+  function pieceFolder(jobFolder, spec, opts) {
+    if (RULES.rel(jobFolder) === null) return Promise.reject(new Error("That path isn't allowed."));
+    return locate(jobFolder).then(function (x) { return walk(x[0], x[1]); }).then(function (d) { return pieceOf(d, spec, opts); });
   }
 
   function listFinishes(devFolder, sub, opts) {
@@ -244,7 +291,7 @@
 
   global.GVC_DRIVE = {
     state: state, connect: connect, reconnect: reconnect,
-    list: list, readJobFile: readJobFile, pathOfLink: pathOfLink, tree: tree, listJob: listJob, listFinishes: listFinishes,
-    _withTimeout: withTimeout, _treeOf: treeOf, _listOf: listOf   // for tests
+    list: list, readJobFile: readJobFile, pathOfLink: pathOfLink, tree: tree, listJob: listJob, listFinishes: listFinishes, pieceFolder: pieceFolder,
+    _withTimeout: withTimeout, _treeOf: treeOf, _listOf: listOf, _pieceOf: pieceOf   // for tests
   };
 })(window);

@@ -14,17 +14,14 @@
   var JP = global.GVC_JP = global.GVC_JP || {}, last = null, FOLD = 'kit-oldprice';
   var ROW = { 'postcard-listed': 'postcard' };
 
-  function day(ctx, v) {   // on the reader's own clock, as the change is
-    var d = new Date(v), two = function (n) { return (n < 10 ? '0' : '') + n; };
-    return ctx.W.fmtDay(d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()));
-  }
+  function day(ctx, v) { return ctx.W.fmtDay(new Date(v).toISOString()); }   // New York's day, as the history's
   function makes(ctx, tool) { return ctx.mayMake ? ctx.mayMake(tool) : ctx.canAsk; }
   function asks(ctx) { return !!(JP.asks && JP.asks.may(ctx)); }   // Ask for a piece, where the page has it
   /* check: made by hand, so its row has no Update. Whoever makes the pieces is taken there to look; the others ask */
   function go(ctx, p, check) {
     if (check && ctx.canAsk) return '<button class="b sm ghost" type="button" data-oldprice-row="' + ctx.esc(p.tool) + '" aria-label="Look at the ' + ctx.esc(p.label) + '">Look at it</button>';
     if (!check && makes(ctx, p.tool)) return '<button class="b sm ghost" type="button" data-oldprice-row="' + ctx.esc(p.tool) + '" aria-label="Update the ' + ctx.esc(p.label) + '">Update</button>';
-    return asks(ctx) ? '<button class="b sm ghost" type="button" data-oldprice-ask="' + ctx.esc(p.tool) + '" aria-label="Ask for a new ' + ctx.esc(p.label) + '">Ask for a new one</button>' : '';
+    return asks(ctx) ? '<button class="b sm ghost" type="button" data-oldprice-ask="' + ctx.esc(p.tool) + '" aria-label="Request a new ' + ctx.esc(p.label) + '">Request a new one</button>' : '';
   }
   function html(ctx, x, failed) {
     last = null;

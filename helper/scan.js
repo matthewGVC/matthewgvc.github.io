@@ -122,6 +122,7 @@ function mondayOf(d) {
 
 function scanFolder(abs, opts) {
   if (!fs.existsSync(abs)) return { weeks: {}, found: {}, missing: true };
+  const R = RULES.of((opts && opts.home) || abs);
   const since = opts && opts.since ? new Date(opts.since + 'T00:00:00Z') : null;
   const weeks = {}, first = {};
   let loosePhoto = null;   // finished photos loose in Photos\ (no Edited / Finals folder): Matt, 10-30
@@ -143,7 +144,9 @@ function scanFolder(abs, opts) {
       const day = t.toISOString().slice(0, 10);
       const reference = RULES.planPlace(trail.concat(e.name).join('/')) === 'design';   // Floorplan/Design holds what a plan is drawn from
       const working = RULES.inWorkFolder(trail.concat(e.name).join('/'));
+      const hidden = R.privateName(trail.concat(e.name).join('/'));   // a net sheet saved in Showsheet is no showsheet
       PIECES.forEach(([k, re]) => {
+        if (hidden) return;
         if ((k === 'floorplan' && reference) || working) return;
         if (trail.some(seg => re.test(seg)) && (!first[k] || day < first[k])) first[k] = day;
       });
@@ -164,7 +167,8 @@ function scanFolder(abs, opts) {
    top) is passed by name so the health check can flag it. A paperwork folder deeper down ("Marketing/Docs")
    is dropped before it is read. Stats only; no file is ever opened. */
 const NO_STAT = ['raw', 'staged', 'ps', 'print', 'web'];   // photo sets (drive-rules.js photoSet, old or new name: "1 Raw", "Raws"): counted by name
-function treeOf(abs, depth) {
+function treeOf(abs, depth, home) {
+  const R = RULES.of(home || abs);
   const top = { name: path.basename(abs), kind: 'directory', children: [], looseCount: 0, otherCount: 0 };
   const read = dir => { try { return fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return []; } };
   const skip = (n, e) => n.startsWith('.') || (!e.isDirectory() && RULES.isJunk(n));   // sidecars and system files (drive-rules.js)
@@ -179,20 +183,19 @@ function treeOf(abs, depth) {
       if (skip(e.name, e) || !(e.isDirectory() || e.isFile())) return;
       const p = path.join(dir, e.name), at = segs.concat(e.name);
       if (!segs.length) {
-        const paper = RULES.isPaperworkFolder(e.name) || RULES.hasPaperworkWord(e.name);
+        const paper = R.isPaperwork(e.name);
         if (e.isDirectory()) {
           if (paper) { node.children.push({ name: e.name, kind: 'directory', skipped: true }); return; }
-          if (!RULES.allowedInJob(e.name)) { top.otherCount++; return; }
+          if (!R.allowedInJob(e.name)) { top.otherCount++; return; }
         } else {
           if (paper) { top.looseCount++; return; }
-          if (!RULES.allowedInJob(e.name)) {
-            if (HEALTH.topPieceKey(e.name)) node.children.push(fileNode(p, e.name, segs)); else top.looseCount++;
+          if (!R.allowedInJob(e.name)) {
+            if (HEALTH.topPieceKey(e.name, home || abs)) node.children.push(fileNode(p, e.name, segs)); else top.looseCount++;
             return;
           }
         }
-      } else if (!RULES.allowedInJob(at.join('/'))) return;
+      } else if (!R.allowedInJob(at.join('/')) || (e.isDirectory() && R.isPaperwork(e.name))) { const k = e.isDirectory() ? 'heldDirs' : 'held'; node[k] = (node[k] || 0) + 1; return; }   // "Marketing/Docs": never listed, never opened, only counted
       if (!e.isDirectory()) { node.children.push(fileNode(p, e.name, segs)); return; }
-      if (RULES.isPaperwork(e.name)) return;                     // "Marketing/Docs": never listed, never opened
       const d = { name: e.name, kind: 'directory', children: [] };
       node.children.push(d);
       if (left <= 1) d.more = true; else walk(p, at, left - 1, d);
@@ -200,15 +203,15 @@ function treeOf(abs, depth) {
     node.children.sort((a, b) => a.name.localeCompare(b.name));
   }
   walk(abs, [], depth || 4, top);
-  return RULES.jobTree(top);
+  return R.jobTree(top);
 }
 
 /* what the job page and the phone show without Drive: the folder's link, the newest 5 files of each kit
    piece with their links, the health notes and counts, the details doc. Names of allowed files only. */
 /* the printed pieces, by the name of the folder a finished one sits in. marks: 1 says this scan tells a finished piece from what it was made with (old-price.js) */
 const PRINTED = { showsheet: /showsheet/i, brochure: /brochure/i, postcard: /postcard/i, signage: /sign/i };
-function richScan(abs, tree, r) {
-  const h = HEALTH.health(tree, { market: r.market, driveRoot: String(r.drive_folder || '').split('/')[0], isNew: false });
+function richScan(abs, tree, r, together) {
+  const h = HEALTH.health(tree, { market: r.market, driveRoot: String(r.drive_folder || '').split('/')[0], isNew: false, home: r, together });
   const pieces = {};
   HEALTH.KEYS.forEach(k => {
     const loose = f => f.path.indexOf('/') === -1 ? 1 : 0;   // a file loose at the top ranks after one in the piece's own folder
@@ -412,13 +415,16 @@ async function scanAll(o) {
   const log = (owner, id, field, oldV, newV) => Object.assign({ [owner]: id, at: now.toISOString(), field,
     old_value: oldV, new_value: newV, source: 'folder', run_id: run.id });
 
+  // files a person marked as one version (0096): together they are one current file, not two. Unreadable: each is judged by itself
+  let addedDocs = [];
+  try { addedDocs = (await client.select('documents', { 'output->>via': 'added' }, 'property_id,output')) || []; } catch (e) { /* as before */ }
   let devRows = null;
   try { devRows = await client.select('dev_projects'); } catch (e) { devRows = null; say('Folder rules not stored tonight: development rows unreadable (' + e.message + ').'); }
   for (const [table, owner] of [['properties', 'property_id'], ['pitches', 'pitch_id']]) {
     let rows = [];
     try { rows = await client.select(table); } catch (e) { if (e.status !== 404) throw e; }
     for (const r of rows.filter(x => x.drive_folder && x.folder_state !== 'unlinked')) {
-      const s = scanFolder(path.join(o.driveRoot, ...r.drive_folder.split('/')), { since });
+      const s = scanFolder(path.join(o.driveRoot, ...r.drive_folder.split('/')), { since, home: r });
       out.scanned++;
       const patch = {}, changes = [];
       if (s.missing) {
@@ -428,7 +434,7 @@ async function scanAll(o) {
         const keep = {};
         CAND_KEYS.forEach(k => { if (r.scan && r.scan[k] !== undefined) keep[k] = r.scan[k]; });
         if (RULES.freshOf(r)) keep.fresh = r.scan.fresh;
-        patch.scan = Object.assign({ weeks: s.weeks, found: s.found, scannedAt: now.toISOString() }, richScan(abs, treeOf(abs, 4), r), keep);
+        patch.scan = Object.assign({ weeks: s.weeks, found: s.found, scannedAt: now.toISOString() }, richScan(abs, treeOf(abs, 4, r), r, HEALTH.togetherOf(addedDocs.filter(d => d.property_id === r.id))), keep);
         if (table === 'properties' && devRows && r.stage && r.asana_gid) {
           try { patch.scan.folderRule = folderRuleOf(r, devRows, o.driveRoot); } catch (e) { /* no rule this night */ }
         }

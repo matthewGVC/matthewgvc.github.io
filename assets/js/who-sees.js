@@ -209,7 +209,10 @@
     };
     (tasks || []).forEach(function (t) { if (land(t)) gone[t.gid] = true; });
     // a step whose every part is hidden goes with them: with none left it would read as work of its own
-    (tasks || []).forEach(function (t) { if (kids[t.gid] && kids[t.gid].every(function (k) { return gone[k.gid]; })) gone[t.gid] = true; });
+    for (var more = true; more;) {   // again while one goes: the step above it may have nothing left either
+      more = false;
+      (tasks || []).forEach(function (t) { if (!gone[t.gid] && kids[t.gid] && kids[t.gid].every(function (k) { return gone[k.gid]; })) more = gone[t.gid] = true; });
+    }
     return (tasks || []).filter(function (t) { return !gone[t.gid]; });
   }
 

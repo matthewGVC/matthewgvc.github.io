@@ -35,12 +35,20 @@
   function isPiece(f, key) {
     return candidate(f) && (/\.pdf$/i.test(f.name) || !below(f, key));
   }
+  /* the Postcard folder holds other cards too: a Just Sold, Coming Soon or open house card never stands for the Just Listed one, whoever made it */
+  var OTHER_CARD = /\b(just )?(sold|leased|rented)\b|\bcoming ?soon\b|\bopen ?house\b|\b(in|under) ?contract\b/i, THIS_CARD = /\b(just ?)?(listed|reduced)\b|\bnew ?price\b/i;
+  function cardName(f) { return String(f.name || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_.\s]+/g, ' '); }
+  function otherCard(f) { var n = cardName(f); return OTHER_CARD.test(n) && !THIS_CARD.test(n); }
   function candidate(f) { var R = rules(); return FILE.test(f.name || '') && !f.work && !(R && R.inWorkFolder && R.inWorkFolder(f.path)); }
   function below(f, key) {
     var up = String(f.path || '').split('/').slice(-2, -1)[0];
     return !!f.under || (!!up && up.toLowerCase().replace(/[^a-z]/g, '').indexOf(key) === -1);
   }
-  function dayEnd(t) { var d = new Date(t); d.setHours(23, 59, 59, 999); return d.getTime(); }
+  /* the last moment of that day in New York: 04:59:59.999 UTC the next morning in winter, an hour earlier in summer */
+  function dayEnd(t) {
+    var M = typeof module === 'object' && module.exports ? require('./markets.js') : globalThis.GVC_MARKETS, d = M.nyDay(t), end = Date.parse(d + 'T00:00:00Z') + 29 * 3600 * 1000 - 1;
+    return M.nyDay(end) === d ? end : end - 3600 * 1000;
+  }
 
   function change(changes, row) {
     var now = today(row), all = (changes || []).filter(function (c) { return c && c.property_id === row.id && (c.field === 'price' || c.field === 'rent'); })
@@ -58,6 +66,12 @@
       if (c.no_rebuild) { if (last) last.to = to; return; }   // "Only a typo" puts the row before it right, and is no change of its own
       run.push({ at: c.at, was: was === null && i === 0 ? first : was, to: to });
     });
+    // emptied and typed again is one change, from the price before it was emptied
+    run = run.reduce(function (out, c) {
+      var last = out[out.length - 1];
+      if (last && last.to === null && c.was === null) { out.pop(); c = { at: c.at, was: last.was, to: c.to }; }
+      out.push(c); return out;
+    }, []);
     run = run.filter(function (c) { return c.was !== c.to; });
     var i = run.length - 1;
     if (now === null || i < 0 || run[i].to !== now || run[i].was === null) return null;
@@ -86,7 +100,7 @@
       if (!prints(tool, row) || (key === 'postcard' && rental(row))) return;
       var s = o.judge(tool), doc = o.docOf(tool), out = (doc && doc.output) || {}, rec = !!s && (s.state === 'fresh' || s.state === 'stale'), made = rec ? ms(out.madeAt || doc.built_at) : 0;
       var sold = key === 'postcard' ? ((o.docOf('postcard-sold') || {}).output || {}).name : null;
-      var there = ((o.pieces || {})[key] || []).filter(function (f) { return f && !f.archived && candidate(f) && f.name !== sold; }).sort(function (a, b) { return ms(b.modified) - ms(a.modified); });
+      var there = ((o.pieces || {})[key] || []).filter(function (f) { return f && !f.archived && candidate(f) && f.name !== sold && !(key === 'postcard' && otherCard(f)); }).sort(function (a, b) { return ms(b.modified) - ms(a.modified); });
       var files = there.filter(function (f) { return isPiece(f, key); });
       var f = files[0], other = !!s && (s.changes || []).some(function (x) { return (x.field === 'price' || x.field === 'rent') && num(x.was) !== null; });
       if (s && s.state === 'added') f = files.filter(function (x) { return x.name === out.name; })[0] || f;   // a file somebody added and marked current (0096) is the current one, whatever lies beside it
@@ -102,6 +116,8 @@
       if (!f) { if (blind && ((o.pieces || {})[key] || []).filter(function (x) { return x && !x.archived; }).length >= 5) check.push({ tool: tool, label: p[2], at: null }); return; }
       var d = handDate(f, end, ((scan && scan[key]) || []).filter(function (x) { return x && isPiece(x, key); }));
       if (d === undefined && blind && !f.top && !(rec && !other)) d = null;   // newer than the change, but it may only be a part of the old one
+      // a newer card whose name doesn't say which it is, beside our own card with the old price: ours may still be the one in use
+      if (d === undefined && key === 'postcard' && rec && !gone && other && !THIS_CARD.test(cardName(f))) d = null;
       if (d !== undefined) check.push({ tool: tool, label: p[2], at: d });
     });
     var differ = W.activeMatch(row.match).some(function (x) { return x.code === 'M3'; });
@@ -113,5 +129,5 @@
       posts: at && from ? (o.posts || []).filter(function (x) { var t = ms(x.completed_at); return t && x.property_id === row.id && (x.fields || {}).stage !== 'Did Not Post' && t >= ms(from) && t < ms(at); }).length : 0 };
   }
 
-  return { change: change, list: list };
+  return { change: change, list: list, dayEnd: dayEnd };
 });

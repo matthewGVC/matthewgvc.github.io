@@ -55,7 +55,7 @@
   function clean(s) { return tidy(s).replace(/[.,\s]+$/, ''); }
   /* a name with its emoji, punctuation, accents and capitals off, so "🏗️ Le Rêve" and "le reve" are one */
   function plain(s) { return tidy(String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')); }
-  function bare(name) { return tidy(name).replace(/^[^A-Za-z0-9]+/, ''); }
+  function bare(name) { return tidy(name).replace(/^[^A-Za-z0-9\[(]+/, ''); }   // "[Duplicate] 12 Oak St" keeps its bracket
   function hasNumber(s) { return /^\d/.test(tidy(s)); }
   function number(s) { return (/^\d+/.exec(tidy(s)) || [''])[0]; }
   function marketName(code) { var m = MK().get(code); return m ? m.name : 'that market'; }
@@ -209,6 +209,7 @@
     unwarned: 'Nothing was started. This page has to say first how many Asana notices it could send. Reload it, then try again.',
     notStartedHere: 'Projects can’t be made yet for developments that were here before.',
     deleted: 'This development was deleted after it was started. Start it again from the form.',
+    movedState: 'This development is in another state now. Open its page and make its project from there.',
     notLive: 'This development isn’t active any more. Ask Matt.',
     noKind: 'Nothing here says whether this is a house or a building. Ask Matt to set it on the development’s page, then press Try again.',
     startRange: 'Pick a start day no more than two years back or five years ahead.',
@@ -264,7 +265,8 @@
   function putAway(req) { return req.status === 'cleared' && req.step !== 'sending' && req.step !== 'making'; }
   var AT = { check: 0, development: 0, folder: 1, ready: 2, sending: 2, making: 2 };
   function steps(req) {
-    var n = AT[req.step] || 0, halted = req.status === 'failed' || putAway(req), over = req.status === 'done' || (req.status === 'cleared' && !halted), only = req.ask === 'project';
+    // tried again, the step goes back to the checks: what an earlier try made (GVC_DEV_ASK.get reads it) is still there, so never "Next" or "Not made"
+    var n = Math.max(AT[req.step] || 0, req.ask !== 'new' ? 0 : req.made != null ? req.made : req.dev_project_id ? 1 : 0), halted = req.status === 'failed' || putAway(req), over = req.status === 'done' || (req.status === 'cleared' && !halted), only = req.ask === 'project';
     return STEPS.map(function (name, i) {
       if (only && i < 2) return null;
       var s = i === 2 && !req.start_on && (i > n || over) ? 'later' : over && req.status === 'cleared' && i === 2 ? 'stop' : over || i < n ? 'done' : halted && i > n ? 'not' : i > n || req.status === 'waiting' ? 'wait' : halted ? (mayExist(req) ? 'maybe' : 'stop') : i === 2 && !req.start_on ? 'later' : 'doing';

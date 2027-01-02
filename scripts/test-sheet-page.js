@@ -105,7 +105,7 @@ async function open(browser, opts) {
   const T = opts.rows || rowsFor(opts);
   T.piece_requests = T.piece_requests || [];
   await page.route('**/rest/v1/**', r => {
-    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), m = r.request().method();
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (table === 'members') return json(200, opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]);
     if (table === 'piece_requests' && m === 'POST') {

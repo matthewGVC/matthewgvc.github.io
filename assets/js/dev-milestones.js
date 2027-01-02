@@ -23,6 +23,7 @@
      GVC_DEVMS.batchPassed(early, proof)             → { entries, passedGids }
      GVC_DEVMS.asanaEntries(hints, early, proof)     → { entries, passedGids }: both, the better per key
      GVC_DEVMS.fromElliman(units)                    → listedUnits / contractsSales entries
+     GVC_DEVMS.canBeLate(row)                        → may a step here be called late? Not on one that isn't active, nor on one whose Asana project was deleted
      GVC_DEVMS.unitsNow(row)                         → overview.units as its facts say now: the count is made each morning, so a number typed since
                                                        is the total at once, and one cleared since leaves no count (null) until the next morning
      GVC_DEVMS.phases(row)                           → [{ key, name, state: 'done'|'progress'|'not', keys }]
@@ -149,12 +150,20 @@
     return out;
   }
 
+  /* the one answer to "can anything here be late?": only on a development that is active, and not one whose Asana project was deleted (M47: its dates are old).
+     Every screen and email asks it before it calls a step late */
+  function canBeLate(row) {
+    if (!row || row.archived_at || (row.status || 'active') !== 'active') return false;
+    return !(row.gone === true || ((row.match || {}).list || []).some(function (m) { return m && m.code === 'M47' && m.values && m.values.lost === 'deleted'; }));   // gone: as TJ's page is told it (site_board)
+  }
+
   function kindOf(row) { var k = row && row.facts && row.facts.kind; return k === 'sfh' ? 'sfh' : 'multi'; }
   var isDone = function (e) { return !!(e && e.done && !e.off); };
   var started = function (e) { return !!(e && !e.off && (e.done || e.inProgress)); };
 
   function unitsNow(row) {
     var u = (row && row.overview && row.overview.units) || null, f = (row && row.facts) || {}, n = Number(f.units), own = u && u.own;
+    if (!u && f.kind === 'sfh' && (f.homes === 1 || f.homes === 2)) return { total: f.homes, seen: 0, listed: 0, contract: 0, sold: 0, offElliman: f.homes, left: f.homes };   // started from the form since the morning's count
     if (!u) return null;
     if (own) {   // new houses Elliman doesn't show, by their own stage
       u = Object.assign({}, u, { listed: (+u.listed || 0) + (+own.listed || 0), contract: (+u.contract || 0) + (+own.contract || 0), sold: (+u.sold || 0) + (+own.sold || 0) });
@@ -171,11 +180,13 @@
     var ms = (row && row.milestones) || {}, opt = OPTIONAL[kindOf(row)];
     var u = unitsNow(row) || {};
     var total = +u.total || 0, gone = (+u.contract || 0) + (+u.sold || 0);
+    if (row && row.status === 'finished') return PHASES.map(function (p) { return { key: p.key, name: p.name, state: 'done', keys: p.keys.slice() }; });   // finished is finished, whatever was never ticked on the way
     return PHASES.map(function (p) {
       var req = p.keys.filter(function (k) { return opt.indexOf(k) === -1; });
       var done, prog = p.keys.some(function (k) { return started(ms[k]); });
       if (p.key === 'selling') {
-        done = total > 0 ? total - gone <= 0 : isDone(ms.contractsSales);
+        // with no total, Elliman's own word only says that selling has begun
+        done = total > 0 ? total - gone <= 0 : isDone(ms.contractsSales) && ms.contractsSales.source !== 'Elliman';
         prog = prog || gone > 0;
       } else {
         done = req.length ? req.every(function (k) { return isDone(ms[k]); }) : p.keys.some(function (k) { return isDone(ms[k]); });
@@ -227,6 +238,6 @@
   }
 
   return { PHASES: PHASES, OPTIONAL: OPTIONAL, PROOF_KEYS: PROOF_KEYS, merge: merge, fromHints: fromHints, batchPassed: batchPassed,
-    asanaEntries: asanaEntries, fromElliman: fromElliman, unitsNow: unitsNow, phases: phases, currentPhase: currentPhase, stageWord: stageWord,
+    asanaEntries: asanaEntries, fromElliman: fromElliman, unitsNow: unitsNow, canBeLate: canBeLate, phases: phases, currentPhase: currentPhase, stageWord: stageWord,
     openIn: openIn, nextOf: nextOf, kindOf: kindOf };
 });

@@ -115,7 +115,7 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   t = await open(async page => {
     await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'a@example.com' }) }));
     await page.route('**/rest/v1/**', r => {
-      const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+      const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, '');
       const json = b => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
       flows.push(table);
       if (table === 'properties' && u.searchParams.get('slug')) return json([listing]);
@@ -140,7 +140,7 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   t = await open(async page => {
     await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'a@example.com' }) }));
     await page.route('**/rest/v1/**', r => {
-      const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+      const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, '');
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'properties' && u.searchParams.get('slug') ? [noPlace] : []) });
     });
   });
@@ -154,7 +154,7 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   t = await open(async page => {
     await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'a@example.com' }) }));
     await page.route('**/rest/v1/**', r => {
-      const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+      const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, '');
       if (table === 'places') return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'boom' }) });
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'properties' && u.searchParams.get('slug') ? [failing] : []) });
     });
@@ -210,7 +210,7 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   t = await open(async page => {
     await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'a@example.com' }) }));
     await page.route('**/rest/v1/**', r => {
-      const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+      const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, '');
       asked.push(table);
       const json = b => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
       if (table === 'deal_sellers') return json([{ property_id: 'p1', sellers: 'Pat Example', attorney_name: 'Alex Lawyer', attorney_phone: '212-555-0100', attorney_email: 'alex@example.com' }]);
@@ -234,7 +234,7 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   t = await open(async page => {
     await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'a@example.com' }) }));
     await page.route('**/rest/v1/**', r => {
-      const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+      const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, '');
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(table === 'properties' && u.searchParams.get('slug') ? [unit({ market: 'NJ', slug: 'nj-house', place_id: null })] : []) });
     });
   });
@@ -249,7 +249,7 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
     const x = await open(async page => {
       await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'a@example.com' }) }));
       await page.route('**/rest/v1/**', r => {
-        const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
+        const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, '');
         seen.push(table);
         const json = b => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
         if (table === 'properties' && u.searchParams.get('slug')) { const hit = PICK_ROWS.concat([listingRow]).filter(Boolean).filter(r2 => 'eq.' + r2.slug === u.searchParams.get('slug')); return json(hit); }

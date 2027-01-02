@@ -115,7 +115,7 @@ async function open(browser, opts) {
   await page.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));
   await page.addInitScript(() => { try { localStorage.setItem('gvc.helper.pair', 'abc'); } catch (e) { /* nothing */ } });
   await page.route('**/rest/v1/**', async r => {
-    const req = r.request(), u = new URL(req.url()), table = u.pathname.split('/').pop(), m = req.method();
+    const req = r.request(), u = new URL(req.url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), m = req.method();
     const json = (body, status) => r.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(body) });
     if (table === 'members') return json(opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: 'NYC' }]);
     if (table === 'my_roster_id') return json(opts.rosterId === undefined ? null : opts.rosterId);

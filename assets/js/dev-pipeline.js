@@ -121,9 +121,9 @@
   }
 
   function sectionKind(section) {
-    var s = String(section || '').trim().toLowerCase();
-    if (s === 'pause') return 'paused';
-    if (s === 'closed' || s === 'graveyard') return 'archived';
+    var s = String(section || '').toLowerCase().replace(/[^a-z ]/g, ' ').trim();   // "✅ Closed", "Paused", "Closed 2027": a small rename in Asana is still the same section
+    if (/^(?:on )?paused?\b/.test(s)) return 'paused';
+    if (/^(?:closed|graveyard)\b/.test(s)) return 'archived';
     return 'pipeline';
   }
 

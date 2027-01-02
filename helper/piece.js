@@ -74,9 +74,8 @@ function capped(p, ms, msg) {
 }
 
 function fail(status, msg) { return Object.assign(new Error(msg), { status, plain: true }); }   // plain: words written for a person
-function localDay(d) {
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
+/* the day a piece is made, for its file's name: the team's day, New York's, wherever this PC is */
+function localDay(d) { return require('../assets/js/markets.js').nyDay(d); }
 /* a ready-made map: a PNG data URL, checked by its first bytes */
 function pngOf(image) {
   const m = /^data:image\/png;base64,([A-Za-z0-9+/=\s]+)$/.exec(typeof image === 'string' ? image : '');

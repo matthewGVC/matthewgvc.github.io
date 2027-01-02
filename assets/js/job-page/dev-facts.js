@@ -56,7 +56,7 @@
   var MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   function noSuchDay(s) {
     var m, y, mo, d;
-    if ((m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s))) { y = m[1]; mo = m[2]; d = m[3]; }
+    if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s))) { y = m[1]; mo = m[2]; d = m[3]; }
     else if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s))) { y = m[3]; mo = m[1]; d = m[2]; }
     else if ((m = /^(?:([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?|(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?),?\s+(\d{4})$/i.exec(s))) { y = m[5]; mo = MONTHS.indexOf((m[1] || m[4]).slice(0, 3).toLowerCase()) + 1; d = m[2] || m[3]; if (!mo) return false; }
     else return false;
@@ -191,7 +191,7 @@
         }, function (e) {
           var hit = Object.keys(SAID).filter(function (x) { return String((e && e.message) || '').indexOf(x) !== -1; })[0];
           if (hit !== 'changed') return fail(hit ? new Error(SAID[hit]) : e && (e.signIn || e.unsent && e.reach) ? e
-            : new Error(e && e.status === 401 ? 'Not saved: your sign-in had run out. Sign out, sign in again, then save once more.' : e && (e.unsent || e.status && e.status < 500) ? 'That couldn’t be saved. Try again in a minute.' : UNHEARD));   // never the database's own words
+            : new Error(e && e.status === 401 ? global.GVC_WORDS.ranOut('Not saved') : e && (e.unsent || e.status && e.status < 500) ? 'That couldn’t be saved. Try again in a minute.' : UNHEARD));   // never the database's own words
           // somebody was there first: what they put is shown, what was typed stays, and saving again is the person's own choice
           return Promise.resolve(JP.reload ? JP.reload() : null).catch(function () {}).then(function () {
             var now = (((ctx.currentRow && ctx.currentRow()) || ctx.row).facts || {})[k];
@@ -243,6 +243,7 @@
           var m = String((e && e.message) || ''), t = /taken: (.+)/.exec(m);
           if (/conflict/.test(m) && !tries) return Promise.resolve(JP.reload ? JP.reload() : null).then(function () { return go(1); });
           if (e && (e.signIn || e.unsent && e.reach || /^Couldn't reach sign-in/.test(m))) throw e;   // stopped before anything was sent: signed out, offline
+          if (e && e.status === 401) throw new Error(global.GVC_WORDS.ranOut('Not linked'));
           throw new Error(t ? 'That project already belongs to ' + t[1] + '.' : /team list/.test(m) ? LINK.ours : /not allowed/.test(m) ? 'Only the owner can link a project.' : /conflict/.test(m) ? 'This development changed a moment ago. Try again.' : e && (e.unsent || e.status && e.status < 500) ? 'It couldn’t be linked. Try again in a minute.' : 'No answer came back, so it may have been linked. Load the page again to see.');
         });
       })(0).then(done, fail);
@@ -265,7 +266,8 @@
   function card(ctx, who) {
     var f = ctx.row.facts || {}, W = ctx.W, X = JP.facts, job = W.devJob(ctx.row, W.today()), u = (global.GVC_DEVMS.unitsNow(ctx.row) || {}).total || f.units;
     var rows = function (list) { return list.filter(function (x) { return x[1]; }).slice(0, 4).map(function (x) { return X.line(x[0], x[1]); }); };
-    var sum = X.columns(rows([['Address', [who.street, who.town].filter(Boolean).join(', ')], ['Units', u ? String(u) : ''], ['Completion', job.completion ? String(job.completion) : '']]),
+    var street = who.street || (/^\s*\d/.test(ctx.row.label || '') ? ctx.row.label : '');   // a house is named by its street; with no street known, its town is called its town
+    var sum = X.columns(rows([[street ? 'Address' : 'Town', [street, who.town].filter(Boolean).join(', ')], ['Units', u ? String(u) : ''], ['Completion', job.completion ? String(job.completion) : '']]),
       rows((ctx.shared ? [] : [['Developer', f.developer], ['Architect', f.architect]]).filter(function (x) { return x[1]; }).slice(0, 1).concat(who.days)));
     var all = inner(ctx);
     return '<div class="card" id="devCard" data-open><div class="card-h"><div><h2>Facts</h2></div></div>' + sum + X.ways({ want: !!editing, all: 'All facts and milestones', missing: X.blanksIn(all) }) + X.panel(all, !!editing, editing ? 'both' : '') + '</div>';

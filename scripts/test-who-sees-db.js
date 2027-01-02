@@ -296,7 +296,8 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('shared delete of documents, asana_tasks, sync_runs, asana_people, photos files: refused', [await refused('team', 'delete from public.documents'), await refused('team', 'delete from public.asana_tasks'), await refused('team', 'delete from public.sync_runs'),
     await refused('team', 'delete from public.asana_people'), await refused('team', "delete from storage.objects where bucket_id = 'property-photos'"), await refused('team', "insert into storage.objects (bucket_id, name) values ('property-photos', 'x')")], Array(6).fill(true));
   check('the owner adds and removes a photo file', [await fails('matt', "insert into storage.objects (bucket_id, name) values ('property-photos', 'y')"), await refused('matt', "delete from storage.objects where name = 'y'")], [false, false]);
-  check('shared reads the photo files', await n('team', 'storage.objects') > 0, true);
+  await sup("insert into public.photos (property_id, hash, path) select id, 'ab', 'a/b.jpg' from public.properties where side is distinct from 'buy' limit 1");   // a photo's own listing says who sees its file
+  check('shared reads the photo files', await n('team', 'storage.objects') > 0, true); await sup("delete from public.photos where hash = 'ab'");
   // a shared change row (as the database owner, so the policy is not in the way) queues no Asana write
   const queued = async (field, uid) => {
     await sup(`delete from public.asana_writes`);

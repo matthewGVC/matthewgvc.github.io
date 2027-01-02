@@ -69,6 +69,11 @@ check('notes under What changed; pieces made under Marketing', [/What changed th
   const step = done => ({ sections: [], tasks: [{ gid: '1', name: 'Certificate of occupancy', dueOn: '2026-09-01', completed: done }] });
   const house = (stage, done) => R.build({ properties: [prop({ id: 'b1', slug: 'b1', label: '12 Sample Ct', stage, dev_project_id: 'dB', core: { address: '12 Sample Ct' }, milestones: {}, asana: { section: 'Active' } })],
     devProjects: [d({ label: '12 Sample Ct', market: 'NJ', house_listing_id: 'b1', facts: { homes: 1 }, schedule: step(done) })] }, { today: '2026-11-02' }).html;
+  // P2-9: a development whose linked Asana project was deleted: its dates are old, so nothing on it is late or due
+  const two = { sections: [], tasks: [{ gid: '1', name: 'Framing', dueOn: '2026-09-01', completed: false }, { gid: '2', name: 'Roof', dueOn: '2026-11-08', completed: false }] };
+  const lost = why => R.build({ devProjects: [d({ schedule: two, match: { list: why ? [{ code: 'M47', key: 'M47', text: 'x', values: { lost: why } }] : [] } })] }, { today: '2026-11-02' }).html, reads = h => [/1 past target/.test(h), /1 due in the next two weeks/.test(h), /nothing due/.test(h), /its Asana project was deleted, so its dates may be old/.test(h), /0 of 2 done/.test(h)];
+  check('a deleted Asana project: nothing late, nothing due, and the line says why', reads(lost('deleted')), [false, false, false, true, true]);
+  check('with its project there, or only closed to us, late and due are said as before', [reads(lost('')), reads(lost('moved'))], [[true, true, false, false, true], [true, true, false, false, true]]);
   check('the heading reads month first', />?The week to November&nbsp;2|The week to November 2/.test(house('Live', true)), true);
   check('a finished house on the market leaves New developments; one with a step open stays', [/1 of 1 done/.test(house('Live', true)), /0 of 1 done/.test(house('Live', false))], [false, true]);
   check('one with a step open is a listing in the totals, not a development in work too', [/0 of 1 done, counted in the listings/.test(house('Live', false)), /0 in work/.test(house('Live', false)), /1 in work/.test(house('Live', false))], [true, true, false]);

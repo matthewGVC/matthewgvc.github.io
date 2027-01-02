@@ -96,6 +96,10 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   check('New York\'s ops manager has no other state\'s listing or development', /Dune|Palm House/.test(olga.html), false);
   check('an ops manager for two states has both, and not New York', [sec(jim, 'devs').rows.map(r => r.items.map(i => i.name)), /40 Dune Rd/.test(jim.html), /Apple|Berry|Cedar/.test(jim.html)], [[['Palm House']], true, false]);
   check('a building step past its date, with the day it was due', groups(jim).filter(g => g[0] === 'steps'), [['steps', [['Palm House', 'was due Dec 10']]]]);
+  // P2-9: the group reads the job's next step, which workspace-data.js empties by GVC_DEVMS.canBeLate
+  const palm = why => make(JIM, { devProjects: rows().devProjects.map(d => Object.assign({}, d, { schedule: { sections: [], tasks: [{ gid: '1', name: 'Permit issued', dueOn: '2026-12-10', completed: false }] }, match: { list: [{ code: 'M47', key: 'M47', text: 'x', values: { lost: why } }] } })) });
+  const gone = await palm('deleted'), shut = await palm('moved'), stepsOf = m => groups(m).filter(g => g[0] === 'steps').length;
+  check('a deleted Asana project: its old steps are never asked about; one only closed to us still is', [stepsOf(gone), /was due Dec/.test(gone.html), stepsOf(shut)], [0, false, 1]);
   const unit = await make(JIM, { properties: [prop({ id: 'u1', slug: 'u1', label: 'Palm House - 2', market: 'FL', dev_project_id: 'd1', stage: 'Off market' })], changes: [{ property_id: 'u1', field: 'stage', old_value: 'Live', new_value: 'Off market', at: '2026-12-24T15:00:00Z', source: 'DE' }] });
   check('a unit that came off the market is its ops manager\'s news', sec(unit, 'since').rows.map(r => [r.name, r.text]), [['Palm House - 2', 'Moved to Off market']]);
 

@@ -35,7 +35,8 @@ const STUBS = `
   const db = new PGlite(), id = {};
   await db.exec(STUBS);
   for (const k of ['matthew', 'helper', 'team', 'stranger']) id[k] = (await db.query('insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id', [k + '@gvcrealestateteam.com'])).rows[0].id;
-  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort(), NUM = files.find(f => f.endsWith('_showings_for_suggested.sql')).slice(0, 4);
+  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && !/_development_steps_seen\.sql$/.test(f)).sort(),   // its rules are test-dev-seen-db.js's: here the rules before and after this file are compared
+    NUM = files.find(f => f.endsWith('_showings_for_suggested.sql')).slice(0, 4);
   let polBefore = null;
   for (const f of files) { if (f.endsWith('_showings_for_suggested.sql')) polBefore = (await db.query(`select tablename, policyname, cmd, qual, with_check from pg_policies order by 1, 2`)).rows; await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8')); }
   /* run as someone, and keep what it did */

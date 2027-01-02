@@ -205,8 +205,9 @@ async function syncOnce(o) {
     const live = linked.length ? await client.select('dev_projects', null, 'asana_project_gid,status,archived_at') : [];
     const full = !!(o.full || o.plan || !last);
     // since is only for the modified_since query; a full read asks for (and details) every task
+    const notLoose = linked.length ? await require('./ask-tasks.js').known(client, o.home || cfg.home || require('./config.js').home()) : null;
     const unsaid = [];
-    run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked), devProjects: devProjectsOf(live), also: full ? [] : await relinked(client, unsaid) });
+    run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked), notLoose, devProjects: devProjectsOf(live), also: full ? [] : await relinked(client, unsaid) });
     if (unsaid.length) run.warnings = (run.warnings || []).concat(unsaid);
   }
   const res = await applyRun({ client, run, now, asana, home: o.home || cfg.home, plan: o.plan, asanaListings: cfg.asana && cfg.asana.listings, helperVersion: require('./package.json').version });

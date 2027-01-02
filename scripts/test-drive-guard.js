@@ -83,7 +83,7 @@ const tried = (folder, noun) => { try { jobFolderOf({ drive_folder: folder }, ro
   unswap();
   const said = [], asked = { id: 'q1', property_id: 'p3', tool: 'showsheet', status: 'waiting', asked_at: '2026-11-02T11:00:00Z' };
   await require('../helper/piece-build.js').createBuilder({ driveRoot: root, siteBase: 'x', treeOf: () => ({}), layPiece: async () => ({ state: {}, builtFrom: {} }), render: async () => swap(), driveLink: () => null,
-    db: { select: async t => (t === 'piece_requests' ? (asked.status === 'waiting' ? [asked] : []) : db3.select(t)), rpc: async () => ({}), insert: async () => [],
+    db: { select: async t => (t === 'piece_requests' ? (asked.status === 'waiting' ? [asked] : []) : db3.select(t)), rpc: async n => (n === 'may_make_piece_for' ? true : {}), insert: async () => [],
       update: async (t, m, patch) => { said.push(patch); Object.assign(asked, patch); return [asked]; } } }).runAll();
   check('the queue: the same', [JSON.stringify(said).indexOf(SSDG_SAY) !== -1, fs.readdirSync(abs(there))], [true, []]);
   unswap();
@@ -95,7 +95,7 @@ const tried = (folder, noun) => { try { jobFolderOf({ drive_folder: folder }, ro
   const deal = (label, folder) => { const gid = 'g' + (++seq); return { id: 'r' + seq, asana_gid: gid, dev_project_id: null, market: 'FL', kind: 'sale', side: 'list', stage: 'Active', label, drive_folder: folder, asana: { gid, name: label, fields: {} } }; };
   const follow = async p => {
     const T = { properties: [p], changes: [{ property_id: p.id, field: 'label', at: '2026-11-02T11:00:00Z' }], dev_projects: [], pitches: [] };
-    const db = { select: async t => T[t], insert: async () => [], update: async (t, m, patch) => Object.assign(p, patch) };
+    const db = { select: async t => T[t] || [], insert: async () => [], update: async (t, m, patch) => Object.assign(p, patch) };
     return F.followFolders({ db, driveRoot: root, now: '2026-11-02T12:00:00Z', since: '2026-11-01T00:00:00Z' });
   };
   let n = 20;
@@ -113,7 +113,7 @@ const tried = (folder, noun) => { try { jobFolderOf({ drive_folder: folder }, ro
   fs.symlinkSync(path.join(root2, 'South Street Development Docs', 'x'), path.join(root2, 'GVC - Florida', 'Resale'), 'junction');
   const q = deal('41 New Way', 'GVC - Florida/Resale/40 Old Way');
   const T = { properties: [q], changes: [{ property_id: q.id, field: 'label', at: '2026-11-02T11:00:00Z' }], dev_projects: [], pitches: [] };
-  const r2 = await F.followFolders({ db: { select: async t => T[t], insert: async () => [], update: async () => [] }, driveRoot: root2, now: '2026-11-02T12:00:00Z', since: '2026-11-01T00:00:00Z' });
+  const r2 = await F.followFolders({ db: { select: async t => T[t] || [], insert: async () => [], update: async () => [] }, driveRoot: root2, now: '2026-11-02T12:00:00Z', since: '2026-11-01T00:00:00Z' });
   check('a junction into South Street: nothing renamed', [fs.readdirSync(path.join(root2, 'South Street Development Docs', 'x')), r2.renamed.length, r2.flagged.map(x => x.why)],
     [['40 Old Way'], 0, ['South Street Development Docs is never touched']]);
 
@@ -121,7 +121,7 @@ const tried = (folder, noun) => { try { jobFolderOf({ drive_folder: folder }, ro
   fs.rmSync(path.join(root2, 'South Street Development Docs', 'x', '40 Old Way'), { recursive: true });
   fs.mkdirSync(path.join(root2, 'GVC - Florida', 'Real'));
   fs.symlinkSync(path.join(root2, 'GVC - Florida', 'Real'), path.join(root2, 'South Street Development Docs', 'x', '40 Old Way'), 'junction');
-  const r4 = await F.followFolders({ db: { select: async t => T[t], insert: async () => [], update: async () => [] }, driveRoot: root2, now: '2026-11-02T12:00:00Z', since: '2026-11-01T00:00:00Z' });
+  const r4 = await F.followFolders({ db: { select: async t => T[t] || [], insert: async () => [], update: async () => [] }, driveRoot: root2, now: '2026-11-02T12:00:00Z', since: '2026-11-01T00:00:00Z' });
   check('a junction in and back out: nothing renamed', [fs.readdirSync(path.join(root2, 'South Street Development Docs', 'x')), r4.renamed.length, r4.flagged.map(x => x.why)],
     [['40 Old Way'], 0, ['South Street Development Docs is never touched']]);
 

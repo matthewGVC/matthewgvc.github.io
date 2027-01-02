@@ -30,9 +30,11 @@
    card shows Earlier files and the place's past listings.
    Under the owner's View as both are drawn and neither can be sent: the buttons are greyed and say Preview only.
 
-   The tree shows readable folders only (two levels open), each with its
-   file count and newest date, never a file's name (Matt, 11-03); loose top files as a count; paperwork as one
-   greyed "Docs\ · never read" line. No paperwork name is ever shown.
+   Add files, and the line that says where the last ones asked for stand, are add-files.js.
+
+   The folders and the files in them are files.js: readable folders only, shut to begin with. Loose top files are a count;
+   paperwork is one greyed "Paperwork, open it in Drive" line. No paperwork name is ever shown. A file's name is never on a button
+   (Matt, 11-03): it is plain text, inside a folder someone opened.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -72,11 +74,19 @@
       cache[key] = timed(global.GVC_DRIVE.tree(key, { depth: 4, timeoutMs: ms() })).then(function (raw) {
         var tree = global.GVC_DRIVE_RULES.jobTree(raw);   // again here: whatever GVC_DRIVE returns, only the allowed shape is used
         var root = String(key).split('/')[0];
-        return { tree: tree, health: global.GVC_HEALTH.health(tree, { market: r.market, driveRoot: root, isNew: false }) };
+        return { tree: tree, health: global.GVC_HEALTH.health(tree, { market: r.market, driveRoot: root, isNew: false, together: global.GVC_HEALTH.togetherOf(ctx.docs) }) };
       });
       cache[key].catch(function () { /* each card shows the failure itself */ });
     }
     return cache[key];
+  }
+  /* read it again, keeping what is here if that fails: for pictures whose links ran out, never a reason to lose a card that was drawn */
+  function again(ctx) {
+    var key = ctx.row.drive_folder, had = cache[key];
+    delete cache[key];
+    var now = folder(ctx);
+    now.catch(function () { if (cache[key] === now && had) cache[key] = had; });
+    return now;
   }
   function forget(ctx) { delete cache[ctx.row.drive_folder]; }
 
@@ -155,30 +165,9 @@
     }).catch(function (e) { if (tab) tab.close(); say(e.message); });
   }
   JP.drive = { FAIL: FAIL, ms: ms, timed: timed, mode: mode, folder: folder, forget: forget, link: link, gPath: gPath,
-    copy: copy, copyLink: copyLink, openWeb: openWeb, day: day, msgs: msgs, justMade: justMade };
+    copy: copy, copyLink: copyLink, openWeb: openWeb, day: day, again: again, msgs: msgs, justMade: justMade };
 
   /* ---------- the card ---------- */
-  function stat(node) {
-    var n = 0, newest = 0;
-    (function go(x) {
-      (x.children || []).forEach(function (c) {
-        if (c.kind === 'directory') go(c);
-        else { n++; var t = Date.parse(c.modified); if (!isNaN(t) && t > newest) newest = t; }
-      });
-    })(node);
-    return { n: n, newest: newest };
-  }
-  function treeHtml(node, level, esc) {
-    var dirs = (node.children || []).filter(function (c) { return c.kind === 'directory' && !c.skipped; });
-    var out = dirs.map(function (d) {
-      var s = stat(d);
-      var k = s.n + ' file' + (s.n === 1 ? '' : 's') + (s.newest ? ' · newest ' + day(s.newest) : '');
-      return '<details class="trd"' + (level < 2 ? ' open' : '') + '><summary><span class="x">' + esc(d.name) + '\\</span><span class="k">' + esc(k) + '</span></summary>' +
-        '<div class="tri">' + treeHtml(d, level + 1, esc) + '</div></details>';
-    }).join('');
-    return out;
-  }
-
   function mismatchLines(ctx) {
     var esc = ctx.esc;
     return ((ctx.job && ctx.job.match) || []).filter(function (m) { return m.code === 'M6' || m.code === 'M7'; }).map(function (m) {
@@ -186,37 +175,38 @@
         (m.key === 'M7:drive' ? '<button class="b sm" type="button" data-copy-folder>' + ctx.I('copy') + 'Copy</button>' : '') + '</div>';
     }).join('');
   }
+  /* a note's folders as people say them: "Photos, Finals holds two", with no slashes (last night's saved notes too) */
+  function plainNote(s) { return String(s || '').replace(/Archive\\\./g, 'the Archive folder.').replace(/\\(?=\s)/g, '').replace(/\\/g, ', '); }
   function notesHtml(notes, ctx) {
     return (notes || []).map(function (n) {
-      return '<div class="hl warn" data-note="' + ctx.esc(n.code) + '"><span class="x">' + ctx.I('alert') + '<span>' + ctx.esc(n.text) + '</span></span></div>';
+      return '<div class="hl warn" data-note="' + ctx.esc(n.code) + '"><span class="x">' + ctx.I('alert') + '<span>' + ctx.esc(plainNote(n.text)) + '</span></span></div>';
     }).join('');
   }
 
   function liveBody(x, ctx) {
-    var esc = ctx.esc, t = x.tree, h = x.health;
+    var t = x.tree, h = x.health;
     // a folder made a moment ago isn't on this computer's Drive yet: it is not missing, and must not be linked again
     if (t.broken && justMade(ctx)) return notesHtml([{ code: 'settling', text: 'Drive hasn\'t brought the new folder to this computer yet. Reload the page in a minute.' }], ctx);
     var out = notesHtml(h.notes, ctx);
     if (t.broken) return out;
-    out += '<div class="tree">' + treeHtml(t, 0, esc) + '</div>';
+    out += JP.files.html(t, ctx);
     var doc = (t.children || []).filter(function (c) { return c.kind === 'file' && global.GVC_DRIVE_RULES.allowedInJob(c.name); });
     if (doc.length) out += '<div class="hl"><span class="x">' + ctx.I('file') + 'Details doc</span><span class="k">' + doc.length + ' found</span></div>';
     var loose = h.counts.looseTop;
-    if (loose) out += '<div class="hl"><span class="x">Loose files at the top</span><span class="k">' + loose + ', not read</span></div>';
+    if (loose) out += '<div class="hl"><span class="x">Files outside the folders</span><span class="k">' + loose + ', open in Drive</span></div>';
     var skipped = (t.children || []).filter(function (c) { return c.skipped; });
     var docs = skipped.filter(function (c) { return c.name === 'Docs'; }).length, other = skipped.length - docs;
-    if (docs) out += '<div class="troff">Docs\\ · never read</div>';
-    if (other) out += '<div class="troff">' + other + ' paperwork folder' + (other === 1 ? '' : 's') + ' · never read</div>';
-    if (t.otherCount) out += '<div class="troff">' + t.otherCount + ' other folder' + (t.otherCount === 1 ? '' : 's') + ' · not read</div>';
+    if (docs + other) out += '<div class="troff">Paperwork' + (docs + other > 1 ? ' (' + (docs + other) + ' folders)' : '') + ', open it in Drive</div>';
+    if (t.otherCount) out += '<div class="troff">' + t.otherCount + ' other folder' + (t.otherCount === 1 ? '' : 's') + ', open in Drive</div>';
     return out;
   }
   function scanBody(ctx) {
     var r = ctx.row, s = r.scan || {}, h = s.health || {}, c = h.counts || {}, ph = c.photos || {}, out = '';
     out += notesHtml(h.notes, ctx);
     if (s.scannedAt) {
-      out += '<div class="hl"><span class="x">' + ctx.I('photo') + 'Photos\\</span><span class="k">edited ' + (ph.usable != null ? +ph.usable || 0 : +ph.edited || 0) + (ph.raw ? ' · raws ' + ph.raw : '') + '</span></div>';
+      out += '<div class="hl"><span class="x">' + ctx.I('photo') + 'Photos</span><span class="k">' + (ph.usable != null ? +ph.usable || 0 : +ph.edited || 0) + ' finished' + (ph.raw ? ' · ' + ph.raw + ' raw' : '') + '</span></div>';
       if (s.detailsDoc) out += '<div class="hl"><span class="x">' + ctx.I('file') + 'Details doc</span><span class="k">found</span></div>';
-      if (c.looseTop) out += '<div class="hl"><span class="x">Loose files at the top</span><span class="k">' + c.looseTop + ', not read</span></div>';
+      if (c.looseTop) out += '<div class="hl"><span class="x">Files outside the folders</span><span class="k">' + c.looseTop + ', open in Drive</span></div>';
     }
     return out;
   }
@@ -435,17 +425,18 @@
     var r = ctx.row, m = mode(ctx), esc = ctx.esc;
     var body;
     if (ctx.canFolder && ctx.kind === 'listing') seed(ctx);
-    if (m === 'none') body = '<p class="soft">' + (r.drive_folder ? 'The folder link is broken.' + (ctx.canEdit ? ' Relink it from the top of the page.' : '') : 'No Drive folder linked yet.') + '</p>';
+    if (m === 'none') body = '<p class="soft">' + (r.drive_folder ? 'The folder link is broken.' + (ctx.canEdit ? ' Relink it from the top of the page.' : '') : 'No Drive folder linked yet.' + (!ctx.canFolder && JP.addFiles.may(ctx) ? ' Ops can make it.' : '')) + '</p>';
     else if (m === 'scan') body = scanBody(ctx);
     else body = '<p class="soft skel-wait" data-reading>' + (m === 'checking' ? 'Checking Drive…' : 'Reading the folder…') + '</p>';
-    return '<div class="card" id="folderCard"><div class="card-h"><div><h2>Folder</h2></div>' + (r.drive_folder && r.folder_state !== 'broken' ? '' : '<span class="card-n' + (r.drive_folder ? ' soon' : '') + '">' + (r.drive_folder ? 'Moved or renamed' : 'None yet') + '</span>') + '</div>' +
-      (r.drive_folder ? '<p class="soft" data-folder-name>' + esc(nameOf(r)) + '</p><div class="fbtn"><button class="b sm" type="button" data-copy-folder>' + ctx.I('link') + 'Copy Drive link</button></div>' : '') + earlierHtml(ctx) + (JP.stepAsk && ctx.kind === 'listing' ? '<div id="folderStep">' + JP.stepAsk.folder(ctx) + '</div>' : '') + mismatchLines(ctx) +
+    return '<div class="card" id="folderCard"' + (JP.addFiles.telling(ctx) ? ' data-open' : '') + '><div class="card-h"><div><h2>Folder</h2></div>' + (r.drive_folder && r.folder_state !== 'broken' ? '' : '<span class="card-n' + (r.drive_folder ? ' soon' : '') + '">' + (r.drive_folder ? 'Moved or renamed' : 'None yet') + '</span>') + '</div>' +
+      (r.drive_folder ? '<p class="soft" data-folder-name>' + esc(nameOf(r)) + '</p><div class="fbtn"><button class="b sm" type="button" data-copy-folder>' + ctx.I('link') + 'Copy Drive link</button>' + JP.addFiles.button(ctx) + '</div>' + JP.addFiles.html(ctx) : '') + earlierHtml(ctx) + (JP.stepAsk && ctx.kind === 'listing' ? '<div id="folderStep">' + JP.stepAsk.folder(ctx) + '</div>' : '') + mismatchLines(ctx) +
       '<div id="folderBody">' + body + '</div>' + (ctx.canFolder && ctx.kind === 'listing' ? '<div class="fmk" id="folderMake">' + makeHtml(ctx) + '</div>' : '') + '<p class="soft" id="folderMsg" role="status" style="font-size:13px;margin-top:8px">' + esc(msgs.folder || '') + '</p></div>';
   }
 
   function wire(host, ctx) {
     var msg = host.querySelector('#folderMsg');
     if (ctx.canFolder && ctx.kind === 'listing') wireMake(host, ctx);
+    JP.addFiles.wire(host, ctx);
     if (JP.stepAsk) JP.stepAsk.wireFolder(host, ctx);
     host.querySelectorAll('[data-copy-folder]').forEach(function (b) {
       b.addEventListener('click', function () { copyLink(ctx.row, null, null, msg, b).then(function () { msgs.folder = msg.textContent; }); });
@@ -453,7 +444,7 @@
     if (mode(ctx) !== 'live') return;
     folder(ctx).then(function (x) {
       var b = host.querySelector('#folderBody');
-      if (b) b.innerHTML = liveBody(x, ctx);
+      if (b) { b.innerHTML = liveBody(x, ctx); if (!x.tree.broken) JP.files.wire(b, ctx, x.tree); }
     }, function (e) {
       var b = host.querySelector('#folderBody');
       if (b) b.innerHTML = '<p class="fmsg" role="alert">' + ctx.esc(e.timeout ? FAIL : e.message) + '</p><button class="b sm" type="button" data-again>Try again</button>';

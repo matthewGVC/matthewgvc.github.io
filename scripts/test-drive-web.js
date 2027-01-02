@@ -22,9 +22,9 @@ const FILES = {   // folder id → its children
     { id: 'e7', name: 'Sheet', mimeType: 'application/pdf', size: '3' }, { id: 'e8', name: 'Notes', mimeType: 'application/vnd.google-apps.document' },
     { id: 'e10', name: 'Bath 2', mimeType: 'image/jpeg', size: '3' }, { id: 'e11', name: 'Bath 2.JPG', mimeType: 'image/jpeg', size: '3' }, { id: 'e12', name: 'Porch', mimeType: 'image/jpeg', size: '3' }, { id: 'e13', name: 'Porch', mimeType: 'image/jpeg', size: '3' }],
   f9: [{ id: 'g9', name: 'Floorplan', mimeType: F }],
-  g9: [{ id: 'g8', name: 'plan.png', mimeType: 'image/png', size: '3' }],
+  g9: [{ id: 'g8', name: 'plan.png', mimeType: 'image/png', size: '3', createdTime: '2026-12-30T10:00:00.000Z' }],
   f2: [{ id: 'f3', name: 'Photos', mimeType: F }, { id: 'f4', name: 'Contracts', mimeType: F }, { id: 'f6', name: 'Floorplan ', mimeType: F }, { id: 'f7', name: 'Offers ', mimeType: F }, { id: 'f8', name: 'Photos ', mimeType: F }, { id: 'x1', name: 'Listing Agreement.pdf', mimeType: 'application/pdf', size: '9' }],
-  f3: [{ id: 'r1', name: '1 Raw', mimeType: F }, { id: 'j1', name: '.DS_Store', mimeType: 'x', size: '1' }, { id: 'p1', name: 'a.jpg', mimeType: 'image/jpeg', size: '3', modifiedTime: '2026-11-01T10:00:00.000Z' }],
+  f3: [{ id: 'r1', name: '1 Raw', mimeType: F }, { id: 'j1', name: '.DS_Store', mimeType: 'x', size: '1' }, { id: 'p1', name: 'a.jpg', mimeType: 'image/jpeg', size: '3', modifiedTime: '2026-11-01T10:00:00.000Z', thumbnailLink: 'https://lh3.googleusercontent.com/p1=s220' }],
   f6: [{ id: 'g1', name: 'plan.png', mimeType: 'image/png', size: '3', modifiedTime: '2026-11-02T10:00:00.000Z' }],
   r1: [{ id: 'w1', name: 'one.jpg', mimeType: 'image/jpeg', size: '3' }],
   r2: [{ id: 'w2', name: 'two.jpg', mimeType: 'image/jpeg', size: '3' }],
@@ -44,7 +44,7 @@ async function page(browser, who, token, server) {
   const p = await ctx.newPage();
   const asked = [];
   await p.route('https://www.googleapis.com/drive/v3/**', r => {
-    const u = new URL(r.request().url()); asked.push(u.pathname + (u.searchParams.get('q') ? ' ' + u.searchParams.get('q') : '') + (u.searchParams.get('alt') ? ' media' : ''));
+    const u = new URL(r.request().url()); asked.push(u.pathname + (/thumbnailLink/.test(u.searchParams.get('fields') || '') ? ' +pic' : '') + (/createdTime/.test(u.searchParams.get('fields') || '') ? ' +made' : '') + (u.searchParams.get('q') ? ' ' + u.searchParams.get('q') : '') + (u.searchParams.get('alt') ? ' media' : ''));
     if (r.request().headers().authorization !== 'Bearer tok') return r.fulfill({ status: 401, body: '{}' });
     if (u.pathname.endsWith('/drives')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ drives: [{ id: 'd1', name: 'GVC - New York' }] }) });
     const one = u.pathname.match(/\/drives\/([^/]+)$/);
@@ -64,7 +64,7 @@ async function page(browser, who, token, server) {
       googleSignIn: o => window.__signIns.push(o) };
     if (t) sessionStorage.setItem('gvc.drive.web.token', JSON.stringify({ value: t, until: Date.now() + 3600e3 }));
   }, [who, token, server]);
-  for (const f of ['drive-rules.js', 'drive-web.js', 'drive.js']) await p.addScriptTag({ url: BASE + '/assets/js/' + f });
+  for (const f of ['markets.js', 'drive-rules.js', 'drive-web.js', 'drive.js']) await p.addScriptTag({ url: BASE + '/assets/js/' + f });
   return { p, ctx, asked };
 }
 
@@ -79,6 +79,16 @@ async function page(browser, who, token, server) {
   const tree = await p.evaluate(() => GVC_DRIVE.tree('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St'));
   check('the job tree: photos with size and date, paperwork never opened', [JSON.stringify(tree).includes('"a.jpg"'), JSON.stringify(tree).includes('2026-11-01'),
     JSON.stringify(tree).includes('contract.pdf'), t.asked.some(a => a.includes("'f4' in parents")), t.asked.some(a => / media$/.test(a))], [true, true, false, false, false]);
+  const picOf = t => (t.children.filter(c => c.name === 'Photos')[0].children.filter(c => c.name === 'a.jpg')[0] || {}).thumb;
+  check('Google is asked for its small picture, and a photo carries it', [t.asked.some(a => / \+pic /.test(a)), picOf(tree)], [true, 'https://lh3.googleusercontent.com/p1=s220']);
+  {
+    const reads = () => t.asked.filter(a => a.includes("'f3' in parents")).length, JOB = 'GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', was = reads();
+    FILES.f3[2].thumbnailLink = 'https://lh3.googleusercontent.com/p1new=s220';
+    const again = await p.evaluate(j => GVC_DRIVE.tree(j), JOB), kept = reads() - was;
+    const next = await p.evaluate(j => { GVC_DRIVE_WEB.fresh(); return GVC_DRIVE.tree(j); }, JOB);
+    check('a folder is read once and kept; fresh() makes the next read ask Google again', [kept, picOf(again), reads() - was, picOf(next)], [0, 'https://lh3.googleusercontent.com/p1=s220', 1, 'https://lh3.googleusercontent.com/p1new=s220']);
+    check('a folder listed on its own: its files with link and picture, a folder in it marked as not read', await p.evaluate(j => GVC_DRIVE.listJob(j, 'Photos').then(x => x.filter(f => /^(a\.jpg|1 Raw)$/.test(f.name)).map(f => [f.name, !!f.url, !!f.thumb, !!f.more])), JOB), [['1 Raw', true, false, true], ['a.jpg', true, true, false]]);
+  }
   const bare = await p.evaluate(() => GVC_DRIVE.tree('GVC - New York/ACTIVE LISTINGS & DEALS/3 Test Rd', { depth: 2 }).then(t => t.children[0].children.map(c => c.name).sort()));
   check('a photo or a PDF saved with no ending has its own, as on a PC; one whose name is taken, in capitals too, or is there twice, is told apart; a Google Doc is left alone', bare,
     ['Bath 2 (2).jpg', 'Bath 2.JPG', 'Bathroom 1 .jpg', 'Den.JPG', 'Hall (2).jpg', 'Hall.jpg', 'Notes', 'Porch (2).jpg', 'Porch.jpg', 'Sheet.pdf']);
@@ -99,8 +109,20 @@ async function page(browser, who, token, server) {
   check('a folder inside both is one too, junk stays out, and a path saved with the space still opens', [
     await p.evaluate(() => GVC_DRIVE.listJob('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', 'Photos/1 Raw').then(x => x.map(f => f.name), e => e.message)), JSON.stringify(tree).includes('DS_Store'),
     await p.evaluate(() => GVC_DRIVE_WEB.root().then(r => r.getDirectoryHandle('GVC - New York')).then(d => d.getDirectoryHandle('ACTIVE LISTINGS & DEALS ')).then(d => d.name, e => e.message))], [['one.jpg', 'two.jpg'], false, 'ACTIVE LISTINGS & DEALS']);
+  // Add files (add-files.js): one piece's folder, each file by its Drive id
+  const pieceOf = (job, re) => p.evaluate(([j, re]) => GVC_DRIVE.pieceFolder(j, { folder: new RegExp(re, 'i'), held: n => /^\./.test(n) ? 'junk' : null, loose: () => true }).then(r => [r.state, r.id, (r.files || []).map(f => [f.id, f.name, f.url, f.created]), r.names, r.loose], e => e.message), ['GVC - New York/ACTIVE LISTINGS & DEALS/' + job, re]);
+  check('one folder of a job: its id, and its files with id, link and the day each came to Drive', await pieceOf('2 Test Ln', '^floorplan$'), ['one', 'g9', [['g8', 'plan.png', 'https://drive.google.com/file/d/g8/view', '2026-12-30T10:00:00.000Z']], null, 0]);
+  check('two folders that differ by a space at the end are never taken for one', (await pieceOf('1 Test St', '^photos$')).slice(0, 2), ['several', null]);
+  check('Google is asked when each file came to Drive', t.asked.some(a => / \+made/.test(a)), true);
   check('a paperwork file is refused before Google is asked', await p.evaluate(() => GVC_DRIVE.readJobFile('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', 'Contracts/contract.pdf').then(() => 'read', e => 'refused')), 'refused');
   check('a missing job folder is "broken", as with the local folder', await p.evaluate(() => GVC_DRIVE.tree('GVC - New York/ACTIVE LISTINGS & DEALS/Gone St').then(t => t.broken)), true);
+  { const no = (path, how) => p.evaluate(([j, h]) => (h === 'tree' ? GVC_DRIVE.tree(j) : h === 'job' ? GVC_DRIVE.listJob(j, 'Photos') : GVC_DRIVE.listFinishes(j, 'Finishes')).then(() => 'read', e => [e.name, e.message]), [path, how]);
+    const says = (where, who) => ['NoDriveError', `You don't have access to the shared drive this folder is in (${where}). ${who}`];
+    check('a shared drive the person isn\'t on: said so with who can add them, never "moved" or empty, each way a page reads a folder',
+      [await no('GVC - New Jersey/Rentals/1 Test St', 'tree'), await no('GVC - Florida/Resale/1 Test St', 'job'), await no('GVC - New Jersey/New Development/1 Test St', 'finishes'), await no('GVC - Marketing/02 - Assets/Pitches/1 Test St', 'tree'), await no('South Street Development Docs/1. Projects/1 Test St', 'tree')],
+      [says('New Jersey', 'James Huber can add you.'), says('Florida', 'James Huber can add you.'), says('New Jersey', 'James Huber can add you.'), says('Marketing', 'Sydney Manno can add you.'), says('South Street Development Docs', 'Ask Matt who can add you.')]);
+    const before = t.asked.filter(a => /\/drives/.test(a)).length; await no('GVC - New Jersey/Rentals/1 Test St', 'tree'); await p.evaluate(() => GVC_DRIVE.list('GVC - New York'));
+    check('the drives are asked for again after that, since somebody may have added them, and one they are on still reads', [t.asked.filter(a => /\/drives/.test(a)).length > before, await p.evaluate(() => GVC_DRIVE.list('GVC - New York').then(x => x.length > 0))], [true, true]); }
   check('Google is only ever asked to read', t.asked.every(a => !/POST|PATCH|DELETE/.test(a)), true);
   await t.ctx.close();
 

@@ -119,6 +119,51 @@
     return f && LISTING_FOLDER.test(s[s.length - 1] || '') ? f : null;
   }
 
+  /* showable('Photos/5 Finals/01.jpg') → may the page name this file, find it and show its picture (files.js). A list of what may
+     be, not of what may not: a picture, a video, a PDF or a design file, inside one of the piece folders, on a path with no raw
+     set, no archive, no paperwork and no private word. A PDF is what paperwork comes as, so its name must also say it is a piece
+     ("Floorplan v2") or give the address ("77W55 4C"): "Jane Doe.pdf" is only counted. Everything else is only counted too.
+     Tried on the team's folders by name, 2026-12-31; a private picture saved in Photos under a plain name can't be told apart */
+  var SHOW_TYPES = /\.(jpe?g|png|webp|gif|heic|heif|tiff?|dng|psd|psb|ai|eps|svg|indd|pdf|mp4|mov|m4v|dwg|dxf)$/i;
+  var SHOW_TOPS = /^(photos?|pictures|floor ?plans?|show ?sheets?|brochures?|postcards?|signage|signs|videos?|film)$/i;
+  var SHOW_OFF = /\b(archives?|archived|old|previous|raws?)\b|\b(docs?|documents?)$/i;
+  var PIECE_WORD = /\b(floor ?plans?|fps?|plans?|layouts?|show ?sheets?|ss|brochures?|post ?cards?|signs?|signage|maps?|flyers?|just (listed|sold)|open house|(feature|home) sheets?|elevations?|renderings?|floors?|(un)?branded|trifold|booklet|front|back)\b/i;
+  var ADDRESS = /^(?!(19|20)\d{2}\b(?! (e|w|n|s|east|west|north|south|broadway)\b))\d+[a-z]?( \d+)? ?[a-z]/i;   // "77 W 55 4 C", "1 3 Minetta Street"; not "2024 …", a year
+  /* in the Floorplan folder a plan is often named by its home alone: "Unit 4C", "PH A", "Residence 301", "A1" */
+  var HOME = /^((unit|apt|apartment|residence|res|penthouse|ph|th|town ?(home|house)|model|lot|building|bldg|level|house|type|plan) ?)?(\d{1,4} ?[a-z]?|[a-z] ?\d{0,3})( ?(alt|v ?\d+))?$|^(penthouse|basement|cellar|roof|(lower|main|upper|ground|first|second|third) (level|fl))$/i;
+  // every one is read off plainName, so a space here is any space, dash, dot, underscore or join in the name
+  var PRIVATE = new RegExp('\\b(' + ['invoices?', 'inv \\d+', 'budgets?', 'cmas?', '(market|cost) analysis', 'valuations?', 'price (opinion|reduction|change)', 'bpo', 'comparables', 'comps?', 'net ?sheets?', 'net (proceeds|to sellers?)', '(owner)s? (net|reports?|list|docs?|documents?|info|details|contacts?)',
+    'buyers?', 'sellers?', 'clients?', 'tenants?', 'landlords?', 'for (the )?owners?', 'best (and|&) final', 'highest (and|&) best', 'term ?sheets?', 'agrmts?', 'agmts?', 'agts?', 'addend(um|a)', 'listing extension',
+    'pre ?approv\\w*', 'approval letters?', 'pre ?qual\\w*', 'w ?9s?', 'w ?2s?', '1099s?', 'passports?', 'licen[cs]es?', 'ids?', 'ssn', 'social security', 'proof ?of ?funds', 'pof', 'loi', 'emd', 'earnest',
+    '(guest|client|price|contact|mailing|email|lead) ?lists?', 'leads', 'contacts', 'attendees?', 'sign ?ins?', 'call ?notes?', 'feedback', 'wires?', 'wiring', 'escrows?', 'deposits?', 'pay ?stubs?', 'settlement', 'mortgages?', 'appraisals?',
+    'credit ?(reports?|scores?)', 'power of attorney', 'poa', 'deeds?', 'surveys?', 'alta', 'hud(?= ?1\\b|$)', 'pcds', 'terminations?', 'amendments?', '(offering|estate|business|marketing|listing) plans?', 'trust', 'board (minutes|app\\w*)', 'listing auth\\w*', 'erts', 'coi', 'insurance', 'decree', 'certificates?', 'questionnaires?', 'pay ?offs?', 'estoppel', 'ledgers?', 'arrears', 'lien', 'nda', '(traffic|sales|engineers?) reports?', '(showing|visitor) logs?', 'visitors', 'resumes?', '\\w+ letter', 'text messages?', 'phone numbers?', 'emails?(?! ?(header|banner|blast|graphic|version|size))', 'passwords?', 'keys and codes', '(green card|dl) (front|back)', '(tax|mls input|agency|consent|status change) (records?|forms?)', 'taxes', '(inspection|title) (reports?|search)', 'inspections?', 'bank ?(statements?|details|letters?)', 'stmts?', 'tax (returns?|bills?|forms?)', 'financ(e|es|ing|ials?)(?! district)', 'loans?', 'rent ?rolls?', 'pricing',
+    'expenses?', 'estimates?', 'quotes?', 'bills?', 'applications?', 'payments?', 'proposals?', 'receipts?', 'referral', 'comm splits?', 'counter ?offers?', '(alarm|door|lock ?box|access|gate) ?codes?', 'lock ?box', 'pro ?formas?',
+    'confidential', 'internal(?! (stair|courtyard|way))', 'private(?! (terrace|garden|patio|roof|deck|balcony|elevator|entrance|entry|entryway|dining|outdoor|beach|dock|pool|yard|backyard|courtyard|landing|foyer|study|office|garage|street|lane|road|cabanas?|lanai|club|spa|gym|porch|screened|storage|lobby|theat(er|re)|wine|cellar|marina|lake|fitness|bath|bathroom|bedroom|suite|hall|hallway|golf|park|pier|slip|sauna|drive|driveway|way))', 'checks?', 'cheques?'].join('|') + ')\\b|\\bstatements?( \\d+)?$|contract(?!or)|agreement|disclosure|commission|invoice|counteroffer', 'i');
+  /* a name as its words: no ending, no apostrophes, every dash, dot and underscore a space, joined words and digits parted ("OfferLetter",
+     "CMA2024"); "69 W9" and "20 W2" are streets, not tax forms */
+  function plainName(n) {
+    return String(n).replace(/\.[a-z0-9]{2,4}$/i, '').replace(/['’‘`]/g, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Za-z]{3,})(\d)/g, '$1 $2').replace(/[-–—_.+,()\s]+/g, ' ').trim()
+      .replace(/\b\d{2,3} (w|west) ?[29]\b/ig, '0 street');
+  }
+  /* a private or paperwork word in a file's name or a folder's: such a picture is never drawn, in any photo set (photos.js, kit.js) */
+  function privateName(path) {
+    return (rel(path) || '').split('/').some(function (x, i, all) { var p = plainName(i < all.length - 1 ? x + '.dir' : x); return PRIVATE.test(p) || hasPaperworkWord(p); });
+  }
+  function showable(path) {
+    if (!allowedInJob(path)) return false;
+    var s = rel(path).split('/'), name = s[s.length - 1], dirs = s.slice(0, -1).map(function (x) { return plainName(x + '.dir'); });
+    if (isJunk(name) || !SHOW_TYPES.test(name)) return false;
+    if (isDealFolder(s[0])) { s.shift(); dirs.shift(); }
+    if (/^marketing$/i.test(s[0])) { s.shift(); dirs.shift(); }
+    if (s.length < 2 || !SHOW_TOPS.test(s[0].trim())) return false;
+    if (dirs.some(function (x, i) { return SHOW_OFF.test(x) || photoSet(s[i]) === 'raw'; })) return false;
+    var plain = plainName(name);
+    if (privateName(s.join('/'))) return false;
+    return !/\.pdf$/i.test(name) || PIECE_WORD.test(plain) || ADDRESS.test(plain) || (/^floor ?plans?$/i.test(s[0].trim()) && HOME.test(plain));
+  }
+  /* Google's small copy of a file: only from the one host it serves them on */
+  function thumbOk(u) { return /^https:\/\/lh3\.googleusercontent\.com\//.test(u || ''); }
+
   function allowedInJob(path) {
     var r = rel(path);
     if (!r) return false;
@@ -212,12 +257,13 @@
     if (!raw || raw.kind !== 'directory' || raw.broken) return raw;
     var out = { name: raw.name, kind: 'directory', children: [], looseCount: +raw.looseCount || 0, otherCount: +raw.otherCount || 0 };
     if (DRIVE_URL.test(raw.url || '')) out.url = raw.url;
-    function file(c) {
+    function file(c, path) {
       var f = { name: c.name, kind: 'file' };
       if (c.size != null) f.size = c.size;
       if (c.modified != null) f.modified = c.modified;
       if (c.clock === 'google') f.clock = 'google';   // the date is Google's, not G:'s
       if (DRIVE_URL.test(c.url || '')) f.url = c.url;   // Drive through Google: the file's real link
+      if (path && thumbOk(c.thumb) && showable(path)) f.thumb = c.thumb;
       return f;
     }
     function inside(node, segs) {
@@ -228,7 +274,7 @@
         if (!c || c.skipped || (c.kind !== 'directory' && isJunk(c.name))) return;
         var path = segs.concat(String(c.name));
         if (!allowedInJob(path.join('/'))) return;
-        d.children.push(c.kind === 'directory' ? inside(c, path) : file(c));
+        d.children.push(c.kind === 'directory' ? inside(c, path) : file(c, path.join('/')));
       });
       return d;
     }
@@ -382,7 +428,7 @@
     return { missing: [], renames: renames };
   }
 
-  return { rel: rel, allowedInJob: allowedInJob, finishFile: finishFile, isPaperworkFolder: isPaperworkFolder, hasPaperworkWord: hasPaperworkWord,
+  return { rel: rel, allowedInJob: allowedInJob, showable: showable, privateName: privateName, thumbOk: thumbOk, finishFile: finishFile, isPaperworkFolder: isPaperworkFolder, hasPaperworkWord: hasPaperworkWord,
     isPaperwork: isPaperwork, isJunk: isJunk, jobTree: jobTree, planPlace: planPlace, inWorkFolder: inWorkFolder, isAlternate: isAlternate,
     layout: layout, missingFolders: missingFolders, TYPES: Object.keys(TYPES),
     standardName: standardName, ownChange: ownChange, photoSet: photoSet, usablePhotos: usablePhotos,

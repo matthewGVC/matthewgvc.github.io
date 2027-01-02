@@ -171,7 +171,7 @@ async function applyRun(o) {
   const warned = (run.warnings || []).filter(w => !run.partial || w !== run.partialWhy).map(w => ({ what: 'warning', detail: w }));
   // the stored list leaves out tasks cached as ignored (decided by Matt or first met closed)
   const listed = () => out.unlinked.filter(u => u.why === NOT_OUR_SIDE || !(out.ignored && out.ignored.has(u.gid))).map(u => Object.assign({ gid: u.gid, name: u.name || null, why: u.why, market: u.market || null },
-    u.theirs ? { theirs: true } : {}, u.at ? { at: u.at } : {}, u.why === NOT_OUR_SIDE ? { propertyId: u.propertyId } : {}));
+    u.theirs ? { theirs: true } : {}, u.at ? { at: u.at } : {}, u.done ? { done: true } : {}, u.beside ? { beside: true } : {}, u.why === NOT_OUR_SIDE ? { propertyId: u.propertyId } : {}));
   const finish = (ok, errs) => { out.ok = ok; return client.update('sync_runs', { id: sr.id }, {
     finished_at: new Date().toISOString(), ok, changes: out.changes, errors: errs.concat(warned).length ? errs.concat(warned) : null,
     totals: Object.assign({}, run.totals || {}, kind === 'asana' && ok && run.ok && !out.stopped ? { unlinked: listed() } : {}, out.asked ? { asked: out.asked } : {}) }); };
@@ -429,7 +429,7 @@ async function writeRun(o, sr, out, now) {
   /* ---------- developments first: they say which house rows belong where ---------- */
   const devOfListing = {}, devOfLoose = {};
   const allListing = new Map(cacheRows.filter(c => c.kind === 'listing')   // a deleted task's line too: what it filled on its development stays
-    .map(c => [c.gid, { gid: c.gid, name: c.name, section: c.section, fields: c.fields || {}, history: c.history || [] }]));
+    .map(c => [c.gid, { gid: c.gid, name: c.name, section: c.section, project_gid: c.project_gid, fields: c.fields || {}, history: c.history || [] }]));
   fresh.forEach((t, g) => allListing.set(g, Object.assign({}, t, { history: t.history || (allListing.get(g) || {}).history || [] })));
 
   // a duplicate no listing holds is no house or land task of a development
@@ -567,6 +567,10 @@ async function writeRun(o, sr, out, now) {
     if (!c || ((c.kind === 'dev' || c.kind === 'loose') && c.name !== nameless(l.gid))) entries.push(cacheEntry(Object.assign({}, l, { name: nameless(l.gid), fields: {} }), 'loose', { dev_project_id: null }));
   });
   const listingTasks = siteTasks;   // MAP.maybeOurs's TJ New Dev listings
+  // a deleted task or a duplicate says nothing about who sold a home. Deleted: not in this full read, or not seen since the last one (the deal records' rule, closings.js)
+  const lastFull = run.full ? null : ((await client.select('sync_runs', { kind: 'asana', ok: true, 'totals->>full': 'true' }, 'started_at', { order: 'started_at.desc', limit: 1 }).catch(() => [])) || [])[0];   // not known: every line counts
+  const inAsana = t => fresh.has(t.gid) || (!run.full && !(lastFull && Date.parse((cache.get(t.gid) || {}).last_seen) < Date.parse(lastFull.started_at)));
+  const sellers = siteTasks.filter(t => inAsana(t) && t.section !== GONE_SECTION && !L.isDuplicate(t.name));
 
   /* ---------- listings ---------- */
   const factsOf = t => { const f = MAP.factsOf(t); delete f.kind; return f; };
@@ -902,7 +906,7 @@ async function writeRun(o, sr, out, now) {
       return linkOrCreate(t, st.stage, 'listing', pr.kind === 'listing' ? pr.match : null, entry);
     }
     // our own purchase, once ops or an admin has said so: a buy deal. The street alone never makes one: a client can be the buyer there
-    if (!(c && c.ignored) && answers.get(String(t.gid)) === true && MAP.maybeOurs(t, { places: places.places, tasks: listingTasks, deals: props })) return createListing(t, st.stage, null, entry, { side: 'buy' });
+    if (!(c && c.ignored) && answers.get(String(t.gid)) === true && MAP.maybeOurs(t, { places: places.places, tasks: listingTasks, sellers, deals: props })) return createListing(t, st.stage, null, entry, { side: 'buy' });
     if (!MAP.isGvcListing(t)) return;                   // not GVC-listed
     const off = st.stage === 'Off market' ? L.offMarketOf(t, now) : null;
     if (c && c.ignored) {                               // decided (by Matt, or as closed by the old rule)
@@ -956,8 +960,8 @@ async function writeRun(o, sr, out, now) {
     if (e.ignored || holds.has(e.gid) || L.isDuplicate(t.name) || out.unlinked.some(u => u.gid === e.gid)) return;
     const stage = MAP.stageOf(t).stage, home = homes.of(e.gid);
     // could be our own purchase, and nobody has said: asked by our own street there, never by the task's name
-    const own = home || noAnswers || answers.has(String(e.gid)) ? null : MAP.maybeOurs(t, { places: places.places, tasks: listingTasks, deals: props });
-    if (own) { out.unlinked.push({ gid: e.gid, name: null, why: OURS_OR_CLIENT, at: own.at, market: t.market || marketOf.get(t.projectGid || t.project_gid) || null }); return; }
+    const own = home || noAnswers || answers.has(String(e.gid)) ? null : MAP.maybeOurs(t, { places: places.places, tasks: listingTasks, sellers, deals: props, done: true });   // a finished one too: the track record waits for the answer
+    if (own) { out.unlinked.push({ gid: e.gid, name: null, why: OURS_OR_CLIENT, at: own.at, done: stage === 'Sold', beside: !!own.beside, market: t.market || marketOf.get(t.projectGid || t.project_gid) || null }); return; }
     if (home) {                                         // a known home's spare task, whatever its Deal Side: for a person to relink, or ignore
       const row = homes.rowOf(home, props);
       // a buyer's or tenant's task here is said by our own home and its number, never by its own name; nor by the listing's label, which is a task's name too

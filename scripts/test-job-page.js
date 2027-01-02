@@ -188,7 +188,8 @@ const FAKE_DRIVE = `(function () {
       if (cfg.noDoc) t.children = t.children.filter(function (c) { return !/docx$/.test(c.name); });
       if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
       if (window.__papers) t.papers = window.__papers;   // part 43
-      if (window.__sheets) t.children = t.children.filter(function (c) { return c.name !== 'Marketing'; }).concat(d('Showsheet', [])), t.children[t.children.length - 1].children = window.__sheets.map(function (n, i) { return f(n, String(10 + i)); });   // part 38: Drive a moment behind
+      if (window.__sheets) t.children = t.children.filter(function (c) { return c.name !== 'Marketing'; }).concat(d('Showsheet', [])), t.children[t.children.length - 1].children = window.__sheets.map(function (n, i) { return f(n, String(10 + i)); });   // part 38
+      if (window.__brochures) t.children = t.children.concat(d('Brochure', window.__brochures.map(function (n, i) { return f(n, String(10 + i)); })));   // part 38: Drive a moment behind
       if (window.__noPaper) t.children = t.children.filter(function (c) { return c.name !== 'Offers' && c.name !== 'Docs'; });
       if (!cfg.treeHold) return Promise.resolve(t);
       return new Promise(function (res) {
@@ -5685,11 +5686,25 @@ function part(n) {
     check('add: ' + (moved.length ? 'Drive a moment behind: no false warning, and one more read' : 'two files that were never moved are still warned about'), [first, await reads() - base, await two()], moved.length ? [0, 2, 0] : [1, 1, 1]);
     await x.ctx.close();
   }
+  // ...only that piece's warning waits, and a new file with the old one's name is no sign of a wait
+  for (const [why, sheets, result, want] of [
+    ['another piece\'s two files are still warned about', ['Showsheet - 100 Example St 4A - 2026-12-01.pdf', 'old sheet.pdf'], { moved: ['old brochure.pdf'] }, 1],
+    ['the old file was numbered in Archive', ['Showsheet - 100 Example St 4A - 2026-12-01.pdf', 'old sheet.pdf'], { moved: ['old sheet (2).pdf'] }, 0],
+    ['the new one has the old one\'s name, and a third is there', ['same.pdf', 'third.pdf'], { moved: ['same.pdf'], main: { id: 'x', name: 'same.pdf', path: '' } }, 1]]) {
+    x = await go(); q = x.page; const other = /brochure/.test(result.moved[0]);
+    await q.evaluate(s => { window.__sheets = s; window.__brochures = ['Brochure - 100 Example St 4A - 2026-12-01.pdf', 'old brochure.pdf']; }, sheets);
+    x.T.file_marks = [{ id: 'mk-x', property_id: 'p1', tool: other ? 'brochure' : 'showsheet', folder_id: id('FOLDER'), status: 'done', asked_name: 'Avery Sample', asked_at: new Date().toISOString(), done_at: new Date().toISOString(), result: Object.assign({ left: [], unnamed: [], gone: 0, newcomers: 0 }, result) }];
+    await q.evaluate(f => { GVC_JP.drive.forget({ row: { drive_folder: f } }); return GVC_JP.reload(); }, x.T.properties[0].drive_folder); await settle(q);
+    const said = await q.$$eval('#folderBody [data-note="twoCurrent"]', e => e.map(n => n.textContent));
+    check('add: ' + why, [said.filter(t => /showsheet files/.test(t)).length, said.filter(t => /brochure files/.test(t)).length], [want, other ? 0 : 1]);
+    await x.ctx.close();
+  }
 
   for (const side of ['buy', 'list']) {
     x = await go(); q = x.page; x.T.properties[0].side = side;
     await q.evaluate(() => GVC_JP.reload()); await settle(q);
     check('the top says it is our own purchase, and only then: ' + side, (await q.$$eval('.sub span', e => e.map(s => s.textContent))).filter(t => t === 'Our own purchase').length, side === 'buy' ? 1 : 0);
+    if (process.env.SHOTS && side === 'buy') await q.screenshot({ path: process.env.SHOTS + '/own-purchase.png' });
     await x.ctx.close();
   }
 

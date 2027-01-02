@@ -89,11 +89,11 @@ gone from there); that page only shows the listing, so its link says "See it on 
 On a listing linked to Elliman its price, beds, baths and size follow Elliman (`GVC_FACTS.homeOf`), so the row and the Errors line (M3, M4) give the same instruction: change Asana to match,
 and if Elliman is the wrong one, change it there first. Those two lines carry both links.
 
+A home for sale and for rent at once has one task in Asana: when its Sale/Rent is the other deal, its Current Price is said as that deal's ("Asana has the rent, $29,995 a month") and is never counted or offered to be changed (`otherDeal`, as the Errors page's price line has it).
+
 ### Opening deal paperwork (Matt, 2026-12-31)
 The folder card links to the paperwork folders at the top of the job's folder, and straight inside a deal's year folder ("2026 Sale"), on Google Drive for Matt and the ops manager of the listing's market (`mayOpenPaperwork`); everybody else keeps the grey line. The link is labelled by kind
 (`GVC_DRIVE_RULES.paperKind`), never by the folder's name, which can hold a client's. The folder is not opened or listed by the page. Google Drive's own sharing is what lets anybody in. Loose paperwork files stay a count, and a paperwork folder inside Marketing or Photos gets no link.
-
-A home for sale and for rent at once has one task in Asana: when its Sale/Rent is the other deal, its Current Price is said as that deal's ("Asana has the rent, $29,995 a month") and is never counted or offered to be changed (`otherDeal`, as the Errors page's price line has it).
 
 ## After a price change
 At the top of a listing's Marketing card, one line says which pieces still show the old price or may (`old-price.js`, drawn by `job-page/old-price.js`). The owner, admin, ops and marketing see it; an agent doesn't. In Prep or Active only. Where the home's sale and rental share the folder (`shares`), a file that says it is the other deal's is left out, and a newer one that doesn't say whose it is never hides an old one.

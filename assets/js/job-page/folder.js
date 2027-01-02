@@ -194,18 +194,22 @@
     }).join('') + '</span></div>';
   }
 
-  /* files were sorted by Add files a moment ago and Drive still lists one that went to Archive: its "2 current files" isn't so, and it is read once more */
+  /* files were sorted by Add files a moment ago and Drive still lists one that went to Archive: that piece's "2 current files" isn't so, and the
+     folder is read once more. Archive can add "(2)" to a name */
   function catchingUp(x, ctx) {
     var m = (ctx.marks || [])[0], at = m && m.status === 'done' ? Date.parse(m.done_at) : NaN, went = (m && m.result && m.result.moved) || [];
-    if (isNaN(at) || Date.now() - at > 2 * 60e3 || !x.health.pieces) return '';
-    return (x.health.pieces[String(m.tool).replace(/-.*/, '')] || []).some(function (f) { return !f.archived && went.indexOf(f.name) >= 0; }) ? m.id : '';
+    if (isNaN(at) || Date.now() - at > 2 * 60e3 || !x.health.pieces) return null;
+    went = went.concat(went.map(function (n) { return String(n).replace(/ \(\d+\)(?=\.[^.]*$|$)/, ''); }));
+    var piece = String(m.tool).replace(/-.*/, ''), now = m.result.main && m.result.main.name, here = (x.health.pieces[piece] || []).filter(function (f) { return !f.archived && went.indexOf(f.name) >= 0; });
+    // the new one can have the very name of the one it replaced: on its own it is no sign of a wait
+    return here.length > (here.some(function (f) { return f.name === now; }) ? 1 : 0) ? { id: m.id, says: ' current ' + piece + ' files ' } : null;
   }
   var lookedAgain = {};   // a sort's id → the folder was read once more after it
   function liveBody(x, ctx) {
     var t = x.tree, h = x.health, late = catchingUp(x, ctx);
     // a folder made a moment ago isn't on this computer's Drive yet: it is not missing, and must not be linked again
     if (t.broken && justMade(ctx)) return notesHtml([{ code: 'settling', text: 'Drive hasn\'t brought the new folder to this computer yet. Reload the page in a minute.' }], ctx);
-    var out = notesHtml(late ? h.notes.filter(function (n) { return n.code !== 'twoCurrent'; }) : h.notes, ctx);
+    var out = notesHtml(late ? h.notes.filter(function (n) { return n.code !== 'twoCurrent' || n.text.indexOf(late.says) < 0; }) : h.notes, ctx);
     if (t.broken) return out;
     out += JP.files.html(t, ctx);
     var doc = (t.children || []).filter(function (c) { return c.kind === 'file' && global.GVC_DRIVE_RULES.of(ctx.row).allowedInJob(c.name); });
@@ -466,14 +470,14 @@
       var b = host.querySelector('#folderBody');
       if (b) { b.innerHTML = liveBody(x, ctx); if (!x.tree.broken) JP.files.wire(b, ctx, x.tree); }
       var late = catchingUp(x, ctx);
-      if (!late || lookedAgain[late]) return;
-      lookedAgain[late] = true;
+      if (!late || lookedAgain[late.id]) return;
+      lookedAgain[late.id] = true;
       global.setTimeout(function () {
         var body = function () { return global.document.getElementById('folderBody'); };   // the card may have been drawn again since
         if (!body()) return;
         again(ctx).then(function (y) {
           var n = body();
-          if (n) { n.innerHTML = liveBody(y, ctx); if (!y.tree.broken) JP.files.wire(n, ctx, y.tree); }
+          if (n && !n.contains(global.document.activeElement)) { n.innerHTML = liveBody(y, ctx); if (!y.tree.broken) JP.files.wire(n, ctx, y.tree); }
         }, function () { /* what is drawn stays */ });
       }, global.__jobPollMs ? global.__jobPollMs * 4 : 15000);
     }, function (e) {

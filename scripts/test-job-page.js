@@ -188,8 +188,8 @@ const FAKE_DRIVE = `(function () {
       if (cfg.noDoc) t.children = t.children.filter(function (c) { return !/docx$/.test(c.name); });
       if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
       if (window.__papers) t.papers = window.__papers;   // part 43
-      if (window.__sheets) t.children.filter(function (c) { return c.name === 'Showsheet'; })[0].children = window.__sheets.map(function (n, i) { return f(n, String(10 + i)); });   // part 38: Drive a moment behind
-      if (window.__noPaper) t.children = t.children.filter(function (c) { return !c.skipped; });
+      if (window.__sheets) t.children = t.children.filter(function (c) { return c.name !== 'Marketing'; }).concat(d('Showsheet', [])), t.children[t.children.length - 1].children = window.__sheets.map(function (n, i) { return f(n, String(10 + i)); });   // part 38: Drive a moment behind
+      if (window.__noPaper) t.children = t.children.filter(function (c) { return c.name !== 'Offers' && c.name !== 'Docs'; });
       if (!cfg.treeHold) return Promise.resolve(t);
       return new Promise(function (res) {
         var held = window.__treeHeld = window.__treeHeld || [];

@@ -469,9 +469,10 @@
       if (!late || lookedAgain[late]) return;
       lookedAgain[late] = true;
       global.setTimeout(function () {
-        if (!host.isConnected) return;
+        var body = function () { return global.document.getElementById('folderBody'); };   // the card may have been drawn again since
+        if (!body()) return;
         again(ctx).then(function (y) {
-          var n = host.querySelector('#folderBody');
+          var n = body();
           if (n) { n.innerHTML = liveBody(y, ctx); if (!y.tree.broken) JP.files.wire(n, ctx, y.tree); }
         }, function () { /* what is drawn stays */ });
       }, global.__jobPollMs ? global.__jobPollMs * 4 : 15000);

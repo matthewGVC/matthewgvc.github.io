@@ -10,7 +10,7 @@
 
    Showings come from the calendar and from what people write down here (typed_showings, 0047); assets/js/showings.js
    joins the two and says which wait for feedback. The coming ones come first, then the past ones. Feedback on an event
-   that has left the calendar sits under "Removed from the calendar".
+   that is no longer shown (left the calendar, or is no showing any more) sits under "Dates no longer shown".
    Who may add feedback (GVC_CAL.canAdd) may also write a showing down, so for them the card is there on an empty listing
    too. An archived listing takes no new showing. A development's unit takes them like any listing,
    without the update for the owner: its owner is the developer.
@@ -114,7 +114,7 @@
         (!list.length && !lost && !gone.length ? '<p class="soft" id="showingsNone">No showings recorded yet.</p>' : '') +
         (next.length ? '<h3 class="cal-sub">Coming up</h3>' + ul(next) : '') +
         (past.length ? '<h3 class="cal-sub">Past</h3>' + ul(past) : '') +
-        (gone.length ? '<h3 class="cal-sub">Removed from the calendar</h3><ul class="cal-fl" id="showingsGone">' + CAL.removedHtml(gone) + '</ul>' : '') + '</div>';
+        (gone.length ? '<h3 class="cal-sub">Dates no longer shown</h3><ul class="cal-fl" id="showingsGone">' + CAL.removedHtml(gone) + '</ul>' : '') + '</div>';
       if (kept && el('#shwForm')) { openForm(kept); msg(why); lock(half.busy); }
       [].slice.call(host.querySelectorAll('.cal-detail')).forEach(function (d) {
         var box = d.querySelector('[data-fbtext]'), was = half.boxes[d.getAttribute('data-ev')];
@@ -236,7 +236,7 @@
     function read() {
       var typedRead = P.call('/rest/v1/typed_showings?select=' + TYPED_COLS + '&property_id=eq.' + id + '&order=shown_on.desc&limit=500').catch(function () { return null; });
       return Promise.all([
-        P.call('/rest/v1/calendar_events?select=' + COLS + '&property_id=eq.' + id + '&order=starts_at.asc&limit=500'),
+        P.call('/rest/v1/calendar_events?select=' + COLS + '&property_id=eq.' + id + '&kind=in.(' + CAL.SHOWN + ')&order=starts_at.asc&limit=500'),
         // read here and not through GVC_CAL.loadFeedback, which turns a failed read into an empty list
         P.call('/rest/v1/showing_feedback?select=' + FB_COLS + '&property_id=eq.' + id + '&order=created_at.desc&limit=2000').catch(function () { return null; }),
         typedRead

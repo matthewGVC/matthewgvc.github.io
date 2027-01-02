@@ -18,7 +18,7 @@
 
    PEOPLE was completed from the dry read of 2026-12-11 (helper/calendar/dry-read.js lists
    every calendar name info@ has). A calendar named in neither PEOPLE nor SKIP is not
-   read; its name goes to Matt's review list.
+   read; its name waits on the Calendar page for Matt's Read or Skip.
    Only roster ids go in; the tests check each against the roster.
    ============================================================ */
 'use strict';

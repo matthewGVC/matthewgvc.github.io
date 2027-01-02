@@ -10,14 +10,18 @@ paths:
 ## The calendar (stage 10, read-only)
 The helper reads the info@ Google calendars with `calendar.readonly` only (`helper/calendar/`; nothing is ever written to
 Google, and `scripts/test-calendar-google.js` fails on any write). `job.js` runs inside the helper's tick once an hour, stops new work after
-60 seconds, stores only events from 3 months back to 60 days ahead, and keeps its queue in the helper's home (`calendar-pending.json`); only work events reach `calendar_events`. Events
-Claude isn't sure about wait on Matt's own review list (`calendar-review.json`, owner-only routes in `helper/routes.js`).
+60 seconds, stores only events from 3 months back to 60 days ahead, and keeps its queue in the helper's home (`calendar-pending.json`); only work events reach `calendar_events`.
 `node scripts/test-calendar-job.js` checks it.
 
-Two readings (2026-12-29): an event is stored only when Sonnet 5.5 and then Opus 5.6 both call it work (`readTwice` in `job.js`). The second reader is never shown the first's answer. If they differ, the event goes to Matt's list; if the Matt's "work" holds for the title and place he saw, and never for another event at the same time. If the second model is refused, only the second reading stops until the next day: its events wait, hidden, while everything else goes on, and moves and cancellations still show.
-second is slow, down or out of the day's questions, it stays off the page and only the second is asked again next run (three slow ones: Matt's list). Both count in the calendar's one daily limit.
+**The pages show showings and open houses, nothing else** (Matt, 2027-01-02, 05:45 UTC: "We just want showings, nothing else, work v. personal is the wrong question here"). The kinds are `GVC_CAL.SHOWN`
+(`calendar-page.js`), and the Calendar page and a listing's Showings card ask the database for those alone. Other work at one of our places (a closing, an inspection, a shoot) is stored as
+`other_work` and drawn on neither: `shoots.js` reads it for a listing's shoot dates. Other work anywhere else isn't stored, and costs no second question (`neverSeen` in `job.js`); rows from before stay until they leave the window or change in Google. Nobody is ever asked whether an event is work or personal: one Claude isn't sure about is left out. The button above the list is only for a calendar
+the desktop app doesn't know yet, which Matt reads or skips (`calendar-review.json`, `helper/calendar/review.js`, owner-only routes in `helper/routes.js`).
 
-An event already on the page that the second reader doesn't call work is hidden, never deleted (`hidden_at`, migration 0071; `scripts/calendar-second-look.js`): only the desktop app reads a hidden row, and while its row is stored only Matt's "work" on his review list shows it again. If the row goes (the event moved out of the window, or was edited and the readers differed), it is a new event like any other when it comes back: both readers must call it work.
+Two readings (2026-12-29): an event is stored only when Sonnet 5.5 and then Opus 5.6 both call it work (`readTwice` in `job.js`). The second reader is never shown the first's answer. If they differ, the event is left out, except that one whose title says showing (or open house, tour or the like, at one of our places) needs only the first reader's yes unless the second says no. If the second model is refused, only the second reading stops until the next day: its events wait, hidden, while everything else goes on, and moves and cancellations still show.
+If the second is slow, down or out of the day's questions, the event stays off the page and only the second is asked again next run (three slow ones and it is left out). Both count in the calendar's one daily limit.
+
+An event can be hidden without deleting it (`hidden_at`, migration 0071): only the desktop app reads a hidden row, and nothing the app does shows it again while its row is stored. None is hidden as of 2027-01-02.
 Anything that reads `calendar_events` as the desktop app, or in a security definer function, leaves hidden rows out itself.
 
 What the code settles, so Claude isn't asked or can't get it wrong (2026-12-27):

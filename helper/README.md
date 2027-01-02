@@ -543,13 +543,13 @@ exit ends it). Run it from the main repo folder.
   `calendar-pending.json` (references only) for the next run, so a first full read takes many runs. Without `anthropicKey` it aborts ("No Anthropic key in the helper config"; /health
   shows it). It logs counts only, never titles. Files in the helper's home: `calendar-sync.json` (sync tokens, and
   the read and skip lists), `calendar-pending.json` (the queue), `calendar-seen.json` (Claude's verdicts, no titles)
-  and `calendar-review.json` (the events Claude wasn't sure about, with titles; Matt's PC only). Matt's review list is
+  and `calendar-review.json` (new calendars waiting for Matt's Read or Skip). That list is
   read through `POST /calendar/review` and answered through `POST /calendar/review/answer`; both need the page's
   Supabase token in the body and answer only the active owner (403 otherwise). **Only the window is worked or stored:
   3 months back to 60 days ahead** (Matt, 2026-12-14). Rows outside it are deleted when the helper starts and once a day.
   A repeating meeting comes from Google as one event per date for decades: later dates wait in the queue (the log says
   "held for later") until they are within 60 days, and Claude is asked about a repeating meeting once, not once per date.
-  An answer Claude can't give (declined, cut off) files the event on Matt's review list instead of being asked again.
+  An answer Claude can't give (declined, cut off) leaves the event out as unsure instead of being asked again.
   Every question to Claude goes through the helper's guard (`helper/usage.js`, below).
   To keep database traffic down, the stored rows are read when the helper starts, once a day and after a failed run,
   not on every run, and the places at most once an hour; Google is asked only for what changed (sync tokens). `node scripts/test-calendar-job.js`

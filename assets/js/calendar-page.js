@@ -1,5 +1,5 @@
 /* ============================================================
-   CALENDAR PAGE — our showings, open houses and other work dates (stage 10, Task 7).
+   CALENDAR PAGE — our showings and open houses, and nothing else (stage 10, Task 7; Matt, 2027-01-02).
 
    Two halves in one file:
 
@@ -189,7 +189,10 @@
     return { href: u.href, label: label };
   }
 
-  global.GVC_CAL = { joinLabel: joinLabel, when: when, dayKey: dayKey, dayKeyAt: dayKeyAt, dayWords: dayWords, zoneOf: zoneOf, identity: identity, loadFeedback: loadFeedback,
+  /* what a calendar of ours shows: showings and open houses, nothing else (Matt, 2027-01-02). Meetings, closings, shoots and the rest stay in the database, for the shoot dates on a listing's page */
+  var SHOWN = 'listing_showing,buyer_showing,open_house';
+
+  global.GVC_CAL = { SHOWN: SHOWN, joinLabel: joinLabel, when: when, dayKey: dayKey, dayKeyAt: dayKeyAt, dayWords: dayWords, zoneOf: zoneOf, identity: identity, loadFeedback: loadFeedback,
     canAdd: canAdd, canRemove: canRemove, detailHtml: detailHtml, wire: wire, forget: forget, removedHtml: removedHtml, shortDay: shortDay };
 
   /* ============================================================
@@ -204,7 +207,6 @@
 
   var $ = function (id) { return doc.getElementById(id); };
   var EV_COLS = 'id,event_key,title,location,starts_at,ends_at,all_day,kind,cancelled,market,agent_ids,place_id,property_id,notes_feedback';
-  var KIND_GROUP = { listing_showing: 'showing', buyer_showing: 'showing', open_house: 'open', other_work: 'other' };
   var EV_PAGE = 1000, KEY_CHUNK = 20;   // 20 keys a request: a key can run past 100 characters, and a request line has a limit
   var AHEAD_DAYS = 61;                         // how far ahead the first read goes; the calendar stores 60 days, so nothing later exists
   var MORE_DAYS = 14;                          // the page opens on today to the end of next week; "Show two more weeks" adds from the rows already read
@@ -249,7 +251,7 @@
   function startOf(days) { return new Date(anchor - 36 * 3600e3 - days * 864e5).toISOString(); }
   function readEvents(from, to) {
     var base = '/rest/v1/calendar_events?select=' + EV_COLS + '&starts_at=gte.' + encodeURIComponent(from) + '&starts_at=lt.' + encodeURIComponent(to) +
-      '&order=starts_at.asc,id.asc&limit=' + EV_PAGE;
+      '&kind=in.(' + GVC_CAL.SHOWN + ')&order=starts_at.asc,id.asc&limit=' + EV_PAGE;
     var rows = [];
     function next(offset) {
       return P.call(base + '&offset=' + offset).then(function (r) {
@@ -390,7 +392,7 @@
     if (!ownFirst && who && S && S.view === 'agent') {
       ownFirst = true;
       var id = who.rosterId;
-      if (id && events.some(function (e) { return !e.cancelled && !isMeeting(e) && (e.agent_ids || []).indexOf(id) !== -1; })) f.agent = id;
+      if (id && events.some(function (e) { return !e.cancelled && (e.agent_ids || []).indexOf(id) !== -1; })) f.agent = id;
     }
     if (!seen[f.agent]) f.agent = '';
     sel.value = f.agent;
@@ -403,7 +405,6 @@
       return !e.cancelled && (!f.market || e.market === f.market) && (!f.agent || (e.agent_ids || []).indexOf(f.agent) !== -1);
     });
   }
-  function isMeeting(e) { return KIND_GROUP[e.kind] === 'other'; }
 
   function locHtml(e) {
     if (!e.location) return '';
@@ -413,11 +414,10 @@
   }
   /* ---------- a phone ---------- */
   function phoneRow(e) {
-    var d = e.property_id && deals[e.property_id], mine = fbBy[e.event_key] || [], n = mine.length + (e.notes_feedback || []).length, on = !!open[e.event_key], meet = isMeeting(e);
-    var kind = meet ? '' : GVC_WORDS.kind(e.kind), at = when(e);
-    return '<li class="cal-row' + (meet ? ' mt' : '') + '" data-key="' + esc(e.event_key) + '"><button class="cp" type="button" data-tog aria-expanded="' + on + '">' +
-      (d ? global.GVC_PHOTO.html({ name: d.label, cover: d.cover }, { w: 240 }) : '<span class="cp-i"><i class="ph ph-' + (meet ? 'users-three' : 'eye') + '" aria-hidden="true"></i></span>') +
-      '<span><b data-words="raw">' + esc(d ? d.label : GVC_WORDS.title(e.title)) + '</b><small>' + esc([kind, kind ? at.replace('All day', 'all day') : at].filter(Boolean).join(', ')) + (n ? ', ' + n + ' feedback' : '') + '</small></span>' +
+    var d = e.property_id && deals[e.property_id], mine = fbBy[e.event_key] || [], n = mine.length + (e.notes_feedback || []).length, on = !!open[e.event_key];
+    return '<li class="cal-row" data-key="' + esc(e.event_key) + '"><button class="cp" type="button" data-tog aria-expanded="' + on + '">' +
+      (d ? global.GVC_PHOTO.html({ name: d.label, cover: d.cover }, { w: 240 }) : '<span class="cp-i"><i class="ph ph-eye" aria-hidden="true"></i></span>') +
+      '<span><b data-words="raw">' + esc(d ? d.label : GVC_WORDS.title(e.title)) + '</b><small>' + esc(GVC_WORDS.kind(e.kind) + ', ' + when(e).replace('All day', 'all day')) + (n ? ', ' + n + ' feedback' : '') + '</small></span>' +
       ((e.agent_ids || []).length ? GVC_FACES(e.agent_ids) : '') + '</button><div class="cal-more"' + (on ? '' : ' hidden') + '>' + (on ? phoneMore(e, mine, d) : '') + '</div></li>';
   }
   // under a row: what the calendar calls it, the ways out, then its feedback
@@ -475,7 +475,7 @@
     return '<li class="cal-row' + (e.cancelled ? ' cancelled' : '') + '" data-key="' + esc(e.event_key) + '">' +
       '<div class="cal-main"><div class="cal-time">' + esc(when(e)) + '</div>' +
       '<div class="cal-what"><button class="cal-t" type="button" data-tog aria-expanded="' + on + '"><span class="cal-ttl" data-words="raw">' + esc(GVC_WORDS.title(e.title)) + '</span></button>' +
-      '<div class="cal-meta">' + (e.cancelled ? '<span class="chip stale">Canceled</span>' : '') + (isMeeting(e) ? '' : '<span class="chip made">' + esc(GVC_WORDS.kind(e.kind)) + '</span>') + where +
+      '<div class="cal-meta">' + (e.cancelled ? '<span class="chip stale">Canceled</span>' : '') + '<span class="chip made">' + esc(GVC_WORDS.kind(e.kind)) + '</span>' + where +
       (d && !GVC_CAL.joinLabel(e.location) ? '' : locHtml(e)) + '</div></div>' +   // a linked listing already says where; only a meeting link adds to it
       '<div class="cal-side">' + agents + '<button class="cal-n' + (count ? '' : ' zero') + '" type="button" data-tog aria-expanded="' + on + '" aria-label="Feedback: ' + count + '"><i class="ph ph-chat-text" aria-hidden="true"></i>' + (count || '') + '</button></div></div>' +
       '<div class="cal-more"' + (on ? '' : ' hidden') + '>' + (on ? GVC_CAL.detailHtml(who, e, mine, d) : '') + '</div></li>';
@@ -512,15 +512,10 @@
     var isUp = function (e) { var z = zoneOf(e); today[z] = today[z] || dayKeyAt(Date.now(), z); return e._day >= today[z]; };
     var inWindow = function (e) { var z = zoneOf(e); last[z] = last[z] || horizon(z); return e._day <= last[z]; };
     var ahead = list.filter(isUp), past = list.filter(function (e) { return !isUp(e); });
-    var up = ahead.filter(inWindow), later = ahead.length - up.length;
-    // two parts: who is showing what comes first; meetings and other dates are one tap below
-    var shows = up.filter(function (e) { return !isMeeting(e); }), meets = up.filter(isMeeting);
+    var shows = ahead.filter(inWindow), later = ahead.length - shows.length;
     var through = f.more ? 'in the next ' + Math.round((14 + f.more) / 7) + ' weeks' : 'through next week';
     if (PHONE.matches) $('days').innerHTML = phoneDays(shows, listingDates(nyToday(), horizon()));
     else $('days').innerHTML = shows.length ? dayBlocks(shows, false) : '<div class="empty cal-empty"><b>No showings or open houses ' + through + '.</b></div>';
-    $('meetBox').hidden = !meets.length;
-    $('meetN').textContent = meets.length ? '(' + meets.length + ')' : '';
-    $('meetDays').innerHTML = meets.length ? dayBlocks(meets, false) : '';
     $('later').hidden = !later && !(PHONE.matches && listingDates(nyToday(), dayAt(nyToday(), AHEAD_DAYS)).some(function (x) { return x.on > horizon(); }));
     var more = $('earlier'), atEnd = earlierDays >= EARLIER_MAX;
     $('earlierBox').hidden = false;
@@ -593,14 +588,10 @@
   }
   GVC_CAL.wire($('board'), again);
 
-  /* ---------- Matt's list of events to check (owner only, through his computer) ---------- */
-  var review = { items: [], cals: [] };
-  function itemList(r) {
-    // the one shape helper/calendar/review.js list() sends: { ok, items: [{ key, title, start, location, ... }], calendars: [name, ...] }
-    review.items = (r && r.items) || [];
-    review.cals = ((r && r.calendars) || []).filter(Boolean);
-  }
-  function reviewCount() { return review.items.length + review.cals.length; }
+  /* ---------- a calendar the desktop app doesn't know yet: read it or skip it (owner only, through his computer) ---------- */
+  var review = { cals: [] };
+  // the one shape helper/calendar/review.js list() sends: { ok, calendars: [name, ...] }
+  function calList(r) { review.cals = ((r && r.calendars) || []).filter(Boolean); }
   function askReview(path, body) {
     return GVC_PROPS.accessToken().then(function (token) { return GVC_SHELL.helper('POST', path, Object.assign({ token: token }, body)); });
   }
@@ -615,35 +606,28 @@
       if (!h || !h.paired) return;
       return askReview('/calendar/review', {}).then(function (r) {
         if (!r || r.ok !== true) return;
-        itemList(r); paintReview();
+        calList(r); paintReview();
       });
     }).catch(function () { /* not on Matt's computer: no link */ });
   }
   function paintReview() {
-    var n = reviewCount(), btn = $('reviewBtn');
+    var n = review.cals.length, btn = $('reviewBtn');
     btn.hidden = !n && $('reviewCard').hidden;
-    btn.textContent = n + ' calendar event' + (n === 1 ? '' : 's') + ' to check';
-    var cards = review.items.map(function (it, i) {
-      var start = it.start || '';
-      return '<li><div class="cal-rv"><span class="cal-ttl" data-words="raw">' + esc(GVC_WORDS.title(it.title)) + '</span>' +
-        '<small data-words="raw">' + esc([start ? new Date(start).toLocaleString('en-US', Object.assign({ timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }, dayKeyAt(Date.parse(start), 'America/New_York').slice(0, 4) === dayKeyAt(Date.now(), 'America/New_York').slice(0, 4) ? {} : { year: 'numeric' })) : '', it.location].filter(Boolean).join(' · ')) + '</small></div>' +
-        '<div class="cal-rvb"><button class="b sm primary" type="button" data-rv="work" data-i="' + i + '">Work</button><button class="b sm" type="button" data-rv="personal" data-i="' + i + '">Personal</button></div></li>';
-    }).join('');
+    btn.textContent = n + ' new calendar' + (n === 1 ? '' : 's') + ' to check';
     var cals = review.cals.map(function (c, i) {
       return '<li><div class="cal-rv"><span>New calendar: read it or skip it?</span><small data-words="raw">' + esc(c) + '</small></div>' +
         '<div class="cal-rvb"><button class="b sm primary" type="button" data-rv="read" data-i="' + i + '">Read</button><button class="b sm" type="button" data-rv="skip" data-i="' + i + '">Skip</button></div></li>';
     }).join('');
-    $('reviewList').innerHTML = (cards + cals) || '<li class="soft">Nothing left to check.</li>';
+    $('reviewList').innerHTML = cals || '<li class="soft">Nothing left to check.</li>';
   }
   $('reviewBtn').addEventListener('click', function () { var c = $('reviewCard'); c.hidden = !c.hidden; this.setAttribute('aria-expanded', String(!c.hidden)); });
   $('reviewList').addEventListener('click', function (e) {
     var b = e.target.closest('[data-rv]'); if (!b) return;
-    var a = b.getAttribute('data-rv'), i = +b.getAttribute('data-i'), it = a === 'work' || a === 'personal' ? review.items[i] : null, cal = it ? null : review.cals[i];
-    var body = it ? { key: it.key, work: a === 'work' } : { calendar: cal, read: a === 'read' };
+    var i = +b.getAttribute('data-i'), body = { calendar: review.cals[i], read: b.getAttribute('data-rv') === 'read' };
     b.disabled = true; $('reviewMsg').textContent = '';
     askReview('/calendar/review/answer', body).then(function (r) {
       if (!r || r.ok !== true) throw new Error((r && r.error) || 'That answer wasn\'t saved.');
-      if (it) review.items.splice(i, 1); else review.cals.splice(i, 1);
+      review.cals.splice(i, 1);
       paintReview();
     }).catch(function (err) { b.disabled = false; $('reviewMsg').textContent = err.message || 'That answer wasn\'t saved.'; });
   });

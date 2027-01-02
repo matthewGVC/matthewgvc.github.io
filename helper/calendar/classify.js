@@ -48,11 +48,11 @@
    what it calls work is read again by SECOND_MODEL, given the event alone and never the first answer, and only an
    event both call work is stored (job.js readTwice). Of those 4, the two called work both have doubtful labels.
 
-   An unsure cached under an older PROMPT_VERSION is asked again (createSeen.staleUnsure; job.js re-queues it from Matt's review list).
+   An unsure cached under an older PROMPT_VERSION is asked again when its event is next read (createSeen.staleUnsure).
    ============================================================ */
 'use strict';
 
-const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const fs = require('fs'), path = require('path');
 
 const DEFAULT_MODEL = 'claude-sonnet-5-5';   // picked on real events, 2026-12-11 (see MODEL PICK in the header)
 const SECOND_MODEL = 'claude-opus-5-6', SECOND_TIMEOUT_MS = 20000;   // reads again what the first calls work (TWO READINGS in the header)
@@ -247,47 +247,31 @@ async function notesFeedback(o) {
 
 /* groups   key → { changedAt, work, at }          what Claude said, and when its copies last changed
    copies   '<calendar>/<eventId>' → { key, work }  so a changed copy finds its unchanged siblings
-   answers  key → 'work' | 'personal'               Matt's answers on the review list
-   answeredAs  key → a hash of the title and place he answered about: "work" is for that title only (answerFor)
    A group whose copies' `updated` are all at or before its stored changedAt isn't asked again. */
 function seenFile(cfg) { return cfg.calendarSeenFile || path.join(cfg.home || '', 'calendar-seen.json'); }
-
-/* the title and place Matt's review list shows for a group (review.js addUnsure), and their hash */
-function shownAs(group) {
-  const evs = (group.copies || []).map(eventOf);
-  return { title: String(group.title || (evs[0] || {}).summary || ''), location: String((evs.find(e => e.location) || {}).location || '') };
-}
-const asHash = (title, location) => crypto.createHash('sha1').update(JSON.stringify([String(title || ''), String(location || '')])).digest('hex').slice(0, 16);
 
 function createSeen(cfg, o) {
   const file = seenFile(cfg);
   const clock = (o && o.now) || (() => new Date().toISOString());
-  let data = { groups: {}, copies: {}, answers: {}, series: {}, seriesNotes: {}, half: {}, answeredAs: {} };
-  const mine = { answers: {}, answeredAs: {} };   // set through this object: these win over the file's when saving
+  let data = { groups: {}, copies: {}, series: {}, seriesNotes: {}, half: {} };
   try {
     const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (d && typeof d === 'object') data = { groups: d.groups || {}, copies: d.copies || {}, answers: d.answers || {}, series: d.series || {}, seriesNotes: d.seriesNotes || {}, half: d.half || {}, answeredAs: d.answeredAs || {} };
+    if (d && typeof d === 'object') data = { groups: d.groups || {}, copies: d.copies || {}, series: d.series || {}, seriesNotes: d.seriesNotes || {}, half: d.half || {} };
   } catch (e) { /* none yet, or unreadable: start again */ }
 
   const changedAtOf = group => (group.copies || []).map(updatedOf).filter(Boolean).sort().pop() || '';
   return {
     file,
-    /* the cache's entry, with Matt's answer applied to an unsure one */
-    get(key) {
-      const e = data.groups[key];
-      if (!e) return null;
-      const ans = data.answers[key];
-      return Object.assign({}, e, { work: e.work === 'unsure' && ans ? (ans === 'work' ? 'yes' : 'no') : e.work, answered: ans || null });
-    },
-    /* an unsure answer given under an older prompt, that Matt has not answered since */
+    get(key) { return data.groups[key] || null; },
+    /* an unsure answer given under an older prompt */
     staleUnsure(key) {
       const e = data.groups[key];
-      return !!e && e.work === 'unsure' && (e.v || 0) < PROMPT_VERSION && !data.answers[key];
+      return !!e && e.work === 'unsure' && (e.v || 0) < PROMPT_VERSION;
     },
     fresh(group) {
       const e = data.groups[group.key];
       if (!e) return false;
-      /* an unsure answer given under an older prompt is asked again, unless Matt has since answered it */
+      /* an unsure answer given under an older prompt is asked again */
       if (this.staleUnsure(group.key)) return false;
       return (group.copies || []).every(c => !updatedOf(c) || updatedOf(c) <= e.changedAt);
     },
@@ -300,20 +284,6 @@ function createSeen(cfg, o) {
       /* copies of the group that did not change (copies.js siblings) belong to it too */
       (group.siblings || []).forEach(s => { data.copies[s.calendar + '/' + s.eventId] = { key: group.key, work }; });
     },
-    /* as: { title, location } he was shown */
-    answer(key, ans, as) {
-      if (ans !== 'work' && ans !== 'personal') return;
-      data.answers[key] = mine.answers[key] = ans;
-      data.answeredAs[key] = mine.answeredAs[key] = as ? asHash(as.title, as.location) : null;
-    },
-    /* Matt's answer to this very event, or null. "Work" lets a title onto the page without two readings, so it holds only for the
-       title and place he saw; one from before those were kept holds while no copy has changed. "Personal" always holds */
-    answerFor(group) {
-      const ans = data.answers[group.key], as = data.answeredAs[group.key];
-      if (ans !== 'work') return ans || null;
-      const shown = shownAs(group);
-      return (as ? as === asHash(shown.title, shown.location) : !!data.groups[group.key] && this.fresh(group)) ? 'work' : null;
-    },
     forget(key) { delete data.groups[key]; },
     /* a copy was deleted in Google: its index entry goes, and the group with it when no copy is left */
     dropCopy(calendar, eventId) {
@@ -323,15 +293,11 @@ function createSeen(cfg, o) {
       if (!Object.keys(data.copies).some(r => data.copies[r].key === hit.key)) delete data.groups[hit.key];
       return hit.key;
     },
-    /* two stored rows became one (store.merge): the absorbed key's copies, answer and group now belong to the survivor.
+    /* two stored rows became one (store.merge): the absorbed key's copies and group now belong to the survivor.
        refs: every copy the survivor holds, so none is left pointing at a key that no longer exists */
     rekey(from, to, refs) {
       if (from !== to) {
         if (data.groups[from]) { if (!data.groups[to]) data.groups[to] = data.groups[from]; delete data.groups[from]; }
-        if (data.answers[from]) {
-          if (!data.answers[to]) { data.answers[to] = mine.answers[to] = data.answers[from]; data.answeredAs[to] = mine.answeredAs[to] = data.answeredAs[from] || null; }
-          delete data.answers[from]; delete data.answeredAs[from];
-        }
         Object.keys(data.copies).forEach(r => { if (data.copies[r].key === from) data.copies[r] = Object.assign({}, data.copies[r], { key: to }); });
       }
       (refs || []).forEach(r => { const e = data.copies[r]; data.copies[r] = { key: to, work: (e && e.work) || 'yes' }; });
@@ -352,14 +318,7 @@ function createSeen(cfg, o) {
     notesAsked(key, hash) { return (data.seriesNotes[key] || []).indexOf(hash) !== -1; },
     recordNotes(key, hash) { const l = (data.seriesNotes[key] || []).filter(h => h !== hash); l.push(hash); data.seriesNotes[key] = l.slice(-20); },
     copyIndex() { return data.copies; },
-    answers() { return data.answers; },
-    /* Matt's answers are written by the review routes while a run may hold this object: the file's
-       answers are kept (a newer one of his over the one read at the start), ours win only where we set one */
     save() {
-      try {
-        const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-        ['answers', 'answeredAs'].forEach(k => { if (d && d[k]) data[k] = Object.assign({}, data[k], d[k], mine[k]); });
-      } catch (e) { /* none yet */ }
       const old = Date.parse(clock()) - 7 * 24 * 3600 * 1000;
       Object.keys(data.half).forEach(id => { if (!(Date.parse(data.half[id].at) > old)) delete data.half[id]; });
       const tmp = file + '.tmp';
@@ -369,4 +328,4 @@ function createSeen(cfg, o) {
   };
 }
 
-module.exports = { CANCELLED, makeAsk, verdict, kindFor, notesFeedback, createSeen, shownAs, seenFile, promptFor, schemaFor, barred, view, DEFAULT_MODEL, SECOND_MODEL, SECOND_TIMEOUT_MS, PROMPT_VERSION, TIMEOUT_MS, KINDS };
+module.exports = { CANCELLED, makeAsk, verdict, kindFor, notesFeedback, createSeen, seenFile, promptFor, schemaFor, barred, view, DEFAULT_MODEL, SECOND_MODEL, SECOND_TIMEOUT_MS, PROMPT_VERSION, TIMEOUT_MS, KINDS };

@@ -1863,7 +1863,7 @@ function part(n) {
       check('tour wording: the shared sign-in gets a read-only calendar step; "the thin line" is gone; VERSION 8 (new developments)', await to.page.evaluate(() => {
         const st = GVC_WALK.STEPS.overview, one = id => st.filter(x => x.id === id)[0];
         return [one('calendarRead').text, one('calendarRead').views, /feedback/.test(one('calendar').text) && one('calendar').views.indexOf('shared') === -1, st.some(x => /thin line/.test(x.text)), GVC_WALK.VERSION];
-      }), ['Showings and open houses first, with meetings one tap below. Open a row to read it.', ['shared'], true, false, 8]);
+      }), ['Showings and open houses, day by day. Open a row to read it.', ['shared'], true, false, 8]);
       check('tour wording: the job tour opens on the Stages and dates card', await to.page.evaluate(() => { const j = GVC_WALK.STEPS.job[0]; return [j.id, j.target, j.text]; }), ['stages', '#stagesCard', 'The stage it is in, since when, and what is next. All dates opens every date the deal has, done or planned.']);
       await to.ctx.close();
       const tm = await open(browser, { members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });

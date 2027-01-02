@@ -14,7 +14,7 @@ Static site, no build step. GSAP via CDN on the tool pages that animate.
 
 `/` forwards to `workspace/`. Its menu: **Overview** (every job's stage and milestones), **Resell**
 (listings, rentals and pitches), **New Dev** (developments), **Calendar** (`workspace/calendar/`: showings,
-open houses and other work dates, read from the team's Google calendars, read-only), **Cheat Sheet**
+open houses, read from the team's Google calendars, read-only), **Cheat Sheet**
 (`workspace/cheat-sheet/`, NYC only: the read-only screen version of the printed sheet),
 **Errors** (where Drive, Asana and Elliman disagree, `workspace/match/`) and **Tools** (`workspace/tools/`,
 the list of the tools below, all but Map Studio, which opens from a job). Each person's menu shows only what they may

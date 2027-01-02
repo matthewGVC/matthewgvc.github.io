@@ -71,8 +71,10 @@
   }
   function folder(ctx) {
     var r = ctx.row, key = r.drive_folder;
+    var papers = ctx.kind === 'listing' && !!ctx.see && ctx.see.mayOpenPaperwork(r);   // where the paperwork is, for the people who get the links alone: nobody else's page holds it
     if (!cache[key]) {
-      cache[key] = timed(global.GVC_DRIVE.tree(key, { depth: 4, timeoutMs: ms(), home: r })).then(function (raw) {
+      cache[key] = timed(global.GVC_DRIVE.tree(key, { depth: 4, timeoutMs: ms(), home: r, papers: papers })).then(function (raw) {
+        if (!papers && raw) delete raw.papers;
         var tree = global.GVC_DRIVE_RULES.of(r).jobTree(raw);   // again here: whatever GVC_DRIVE returns, only the allowed shape is used
         var root = String(key).split('/')[0];
         return { tree: tree, health: global.GVC_HEALTH.health(tree, { market: r.market, driveRoot: root, isNew: false, home: r, together: global.GVC_HEALTH.togetherOf(ctx.docs) }) };

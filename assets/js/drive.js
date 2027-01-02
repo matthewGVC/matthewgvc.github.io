@@ -156,7 +156,7 @@
     var top = { name: root.name, kind: 'directory', children: [], looseCount: 0, otherCount: 0 };
     if (root.url) top.url = root.url;
     var papers = [];
-    function paperAt(h, dir, where) { var url = h.joined ? dir.url : h.url; if (url) papers.push({ kind: RULES.paperKind(h.name), url: url, in: where, name: h.name }); }   // two folders read as one: the link is the folder they are both in
+    function paperAt(h, dir, where) { if (!opts || !opts.papers) return; var url = h.joined ? dir.url : h.url; if (url) papers.push({ kind: RULES.paperKind(h.name), url: url, in: where, name: h.name }); }   // two folders read as one: the link is the folder they are both in
     function walkDir(dir, segs, left, node) {
       return entries(dir, ms).then(function (hs) {
         return Promise.all(hs.map(function (h) {

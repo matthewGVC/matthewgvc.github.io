@@ -6371,7 +6371,7 @@ function part(n) {
       const listed = [], file = name => ({ kind: 'file', name, getFile: async () => ({ size: 1, lastModified: 0 }) });
       const dir = (name, id, kids, joined) => ({ kind: 'directory', name, url: G + id, joined: !!joined, values: () => { listed.push(name); return (async function* () { yield* kids; })(); } });
       const tree = await GVC_DRIVE._treeOf(dir('4A', 'job', [dir('Offers - Jane Client', 'off', [file('Jane.pdf')]), dir('Docs', 'docs', [], true), dir('Signed Jane Client', 'sig', []), dir('Deals 2025 Jane', 'a-later', []), dir('Deals', 'z-first', []),
-        dir('2026 Sale', 'sale', [dir('Contract Jane Client', 'con', [file('x.pdf')]), dir('Photos', 'ph', [])]), dir('2026 listing', 'other', [dir('Docs', 'notmine', [])]), dir('Marketing', 'm', [dir('Docs', 'deep', [])])]), { depth: 4 });
+        dir('2026 Sale', 'sale', [dir('Contract Jane Client', 'con', [file('x.pdf')]), dir('Photos', 'ph', [])]), dir('2026 listing', 'other', [dir('Docs', 'notmine', [])]), dir('Marketing', 'm', [dir('Docs', 'deep', [])])]), { depth: 4, papers: true });
       return { papers: tree.papers, listed, name: /Jane/.test(JSON.stringify(tree)), again: JSON.stringify(GVC_DRIVE_RULES.jobTree(tree).papers) === JSON.stringify(tree.papers) };
     }, G);
     check('paperwork: each folder by kind; two read as one go to the folder they are in; a deal folder\'s too; another listing\'s never', w.papers,
@@ -6385,6 +6385,9 @@ function part(n) {
       const r = await x.page.evaluate(() => ({ links: [...document.querySelectorAll('[data-papers] a')].map(a => a.textContent + ' ' + a.href.split('?')[0] + ' ' + a.target), grey: /Paperwork[^.]*, open it in Drive/.test((document.getElementById('folderBody') || {}).textContent || ''),
         wide: document.documentElement.scrollWidth, low: [...document.querySelectorAll('[data-papers] a')].filter(a => a.getClientRects().length && (a.getBoundingClientRect().height < 40 || a.getBoundingClientRect().width < 40)).length,
         broken: [...document.querySelectorAll('[data-papers] > .x')].filter(a => a.getClientRects().length && (a.scrollWidth > a.clientWidth + 1 || a.getBoundingClientRect().height > 30)).length }));
+      // what the page holds, not only what it draws: the folder as it was read (the card's own copy), and every attribute
+      const row = (x.T.properties || [])[0] || {};
+      r.holds = await x.page.evaluate(([f, g]) => document.getElementById('folderCard') ? GVC_JP.drive.folder({ row: { drive_folder: f } }).then(y => JSON.stringify(y).includes(g) || document.documentElement.outerHTML.includes(g)) : document.documentElement.outerHTML.includes(g), [row.drive_folder, G]);
       r.errors = x.errors.length; r.writes = x.writes.length; if (process.env.SHOTS) await x.page.screenshot({ path: process.env.SHOTS + '/papers-' + (who ? who.role : 'owner') + (o && o.phone ? '-phone' : '') + '.png', fullPage: true });
       await x.ctx.close(); return r;
     };
@@ -6392,9 +6395,11 @@ function part(n) {
     const a = await see(OPS('NYC')), b = await see(null);
     check('paperwork: the market\'s ops manager, and Matt, get the links', [a.links, a.grey, a.errors, a.writes, b.links], [LINKS, false, 0, 0, LINKS]);
     const no = []; const unit = rowsFor(); unit.properties[0].dev_project_id = 'd1';   // New Jersey's ops can open this New York listing: it is on their development
-    for (const who of [OPS('NJ'), { name: 'Jonathan Conlon', initials: 'JC', role: 'admin' }, { name: 'Sydney Manno', initials: 'SM', role: 'marketing' }]) { const x = await see(who, who.market === 'NJ' ? { rows: unit } : {}); no.push([x.links.length, x.grey]); }
-    check('paperwork: another market\'s ops, an admin and marketing keep the grey line', no, [[0, true], [0, true], [0, true]]);
-    check('paperwork: an agent gets no link', (await see({ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] })).links, []);
+    for (const who of [OPS('NJ'), { name: 'Jonathan Conlon', initials: 'JC', role: 'admin' }, { name: 'Sydney Manno', initials: 'SM', role: 'marketing' }]) { const x = await see(who, who.market === 'NJ' ? { rows: unit } : {}); no.push([x.links.length, x.grey, x.holds]); }
+    check('paperwork: another market\'s ops, an admin and marketing keep the grey line, and their page holds no address', no, [[0, true, false], [0, true, false], [0, true, false]]);
+    check('paperwork: the people with the links do hold them', [a.holds, b.holds], [true, true]);
+    const kc = await see({ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] });
+    check('paperwork: an agent gets no link, and their page holds no address', [kc.links, kc.holds], [[], false]);
     const pi = await see(null, { path: '/workspace/job/?pitch=90-pitch-st-11b' });
     check('paperwork: a pitch keeps the grey line, even for Matt', [pi.links.length, pi.grey], [0, true]);
     check('paperwork: a development\'s own page has no link, even for Matt', (await see(null, { path: '/workspace/job/?dev=619-example-ave' })).links, []);

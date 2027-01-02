@@ -151,10 +151,10 @@ const FAKE_DRIVE = `(function () {
     top('Photos').children = [d('5 Finals', Array.from({ length: 30 }, function (x, i) { return pic('Room ' + (i + 1) + '.jpg', '08'); }).concat([pic('Newest <b>one</b>.jpg', '20'), pic('Invoice 4471.jpg', '21'), f('Price List.xlsx', '21')])),
       d('1 Raw', [f('IMG_1.CR3', '07')]), d('Deep', [d('Deeper', [])])];
     top('Photos').children[2].children[0].more = true;
-    tree.children.push(d('Brochure', [pic('Room 1 plan.pdf', '09'), f('Smith POF.pdf', '10')]), d('Pitch', [f('Jane Client deck.pdf', '10')]));
+    tree.children.push(d('Brochure', [pic('Room 1 plan.pdf', '09'), f('Smith POF.pdf', '10'), f('Seller Net Sheet.pdf', '13'), d('Smith CMA', [pic('Room 1.jpg', '14')])]), d('Pitch', [f('Jane Client deck.pdf', '10')]));
     if (cfg.odd) {   // names Drive allows: a slash, a quote, HTML, two folders of one name, and folders whose files are all held
       top('Photos').children.push(d('10/12 shoot', [pic('Slash.jpg', '11')]), d('Final', [pic('First.jpg', '11')]), d('Final', [pic('Second.jpg', '12')]), d('"<i>Ω</i>\\'s', [pic('Marks.jpg', '12')]), Object.assign(d('Twin', []), { more: true }), Object.assign(d('Twin', []), { more: true }));
-      tree.children.push(d('Signage', [f('For Lease Sign.pdf', '10')]));
+      tree.children.push(d('Signage', [f('Signed permit.pdf', '10')]));
       top('Photos').children[0].children.push(pic('A very long photo name from the photographer that goes on 100 Example Street Apartment 4A final v2.jpg', '22'));
     }
     window.__deep = [pic('Terrace.jpg', '11'), f('Seller Report.pdf', '11')];
@@ -325,7 +325,7 @@ async function open(browser, opts) {
       const body = JSON.parse(r.request().postData() || '{}'), all = T.file_marks = T.file_marks || [];
       writes.push('POST ' + table + ' ' + JSON.stringify(body));
       if (opts.markFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.markFail }) });
-      if (table === 'cancel_file_mark') { all.find(x => x.id === body.p_id).status = 'cancelled'; return r.fulfill({ status: 200, contentType: 'application/json', body: 'true' }); }
+      if (table === 'cancel_file_mark') { const c = all.find(x => x.id === body.p_id); if (c.status === 'working') Object.assign(c, { status: 'failed', done_at: new Date().toISOString(), error: 'Stopped partway. Some files may have moved: look in the folder and its Archive.' }); else c.status = 'cancelled'; return r.fulfill({ status: 200, contentType: 'application/json', body: 'true' }); }
       const row = { id: 'fm' + (all.length + 1), property_id: body.p_property, tool: body.p_tool, status: 'waiting', result: null, error: null, asked_name: 'Matt Bloomfield', asked_at: new Date().toISOString(), done_at: null };
       all.unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
@@ -334,6 +334,8 @@ async function open(browser, opts) {
       const b = JSON.parse(r.request().postData() || '{}'), me = T.properties.find(x => x.id === b.p_property) || {}, o = T.properties.find(x => x.id !== me.id && x.drive_folder === me.drive_folder && x.side !== 'buy' && ['Archived', 'Sold', 'Rented'].indexOf(x.stage) === -1 && !(x.stage === 'Off market' && x.kind === me.kind));
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(me.drive_folder && o ? o.label : null) });
     }
+    if (table === 'asks_of' && opts.asksWait) await opts.asksWait;
+    if (table === 'asks_of' && opts.asksDown && opts.asksDown()) return r.abort('failed');
     if (table === 'asks_of') return r.fulfill({ status: opts.asksFail ? 500 : 200, contentType: 'application/json', body: JSON.stringify(opts.asksFail ? { message: 'down' } : T.piece_asks || []) });   // 0097: a POST that is no write
     if (table === 'asks_word') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.askWord || 'off') });   // 0098: a POST that is no write
     if (table === 'press_ask' || table === 'want_ask') {
@@ -347,6 +349,7 @@ async function open(browser, opts) {
       const b = JSON.parse(r.request().postData() || '{}'), all = T.piece_asks = T.piece_asks || [], at = new Date().toISOString(), me = ((opts.members || [])[0] || {}).name || 'Matt Bloomfield';
       const out = x => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
       writes.push('POST ' + table + ' ' + JSON.stringify(b));
+      if (opts.askHold) { const h = opts.askHold; await h(table); }
       if (opts.askDrop && !opts.askDropped) { opts.askDropped = true; return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"The line dropped."}' }); }
       if (table === 'ask_piece') {
         const was = all.find(x => x.what === b.p_what && x.change === b.p_change && x.asked_name === me && /open|taken/.test(x.status));
@@ -3562,6 +3565,10 @@ function part(n) {
           const f = n => ({ name: n, kind: 'file' }), d = (n, c) => ({ name: n, kind: 'directory', children: c }), t = d('', [d('Photos', [d('Archive', [d('Selects', [f('1.jpg')])])])]), scan = { pieces: { photos: [] }, health: { counts: { photos: { selects: 1 }, selectsNow: 0 } } };
           return [GVC_JP.photos.selectsOnly({ row: { scan } }, null), GVC_JP.photos.selectsOnly({ row: { scan } }, t)];
         }), [false, false]);
+        check('photos in Selects alone: the finals are in an Archive, and last night\'s read lists no photo at all', await p.evaluate(() => {
+          const say = (pieces, counts) => GVC_JP.photos.selectsOnly({ row: { scan: { pieces, health: { counts } } } }, null), c = { selects: 1, finals: 1 };
+          return [say({}, { photos: c, selectsNow: 1 }), say({ photos: [{ name: 'a.jpg', archived: true }] }, { photos: c, selectsNow: 1 }), say({ photos: [{ name: 'a.jpg' }] }, { photos: c, selectsNow: 1 }), say({}, { photos: c, selectsNow: 0 })];
+        }), [true, true, false, false]);
         check('photos in Selects alone: read live, the same; Finals, Edits or a loose photo beside them is not it', await p.evaluate(() => {
           const f = n => ({ name: n, kind: 'file' }), d = (n, c) => ({ name: n, kind: 'directory', children: c }), only = (...c) => GVC_JP.photos.selectsOnly({ row: {} }, d('', [d('Photos', c)])), S = d('6 Selects', [f('1.jpg')]);
           return [only(S), only(S, d('5 Finals', [f('1.jpg')])), only(S, d('2 Edits', [f('1.jpg')])), only(S, f('2.jpg')), only(d('5 Finals', [f('1.jpg')])), only()];
@@ -5609,7 +5616,7 @@ function part(n) {
   check('add: newest arrival first, by when it came to Drive; a private name is only counted', [await x.rows(), await text(q, '[data-af-aside]'), (await q.content()).includes('Jane Client.pdf')], [['scan <b>1</b>.pdf', 'scan.ai', 'Old sheet.pdf'], '1 other file here is left alone, as a word in the name reads as private or paperwork. If it\'s the one you added, rename it in Drive and look again.', false]);
   check('add: nothing is ticked for them, and Make current waits', [await q.$$eval('[data-af-tick]:checked', e => e.length), await q.$eval('[data-af-go]', b => b.disabled), await q.$$eval('#addFiles .ff-n b', e => e.length)], [0, true, 0]);
   await x.tick('NEW');
-  check('add: the words before the press: the new name, and each file that moves', await x.before(), 'This becomes' + B + '.pdfThese 2 move to Archivescan.aiOld sheet.pdf');
+  check('add: the words before the press: the new name, and each file that moves', await x.before(), 'This becomes' + B + '.pdfThese 2 move to Archivescan.aiOld sheet.pdfIf Archive already has a file of that name, (2) is added to this one\'s.');
   check('add: the keyboard stays on the box just ticked', await q.evaluate(() => document.activeElement.getAttribute('data-af-tick')), id('NEW'));
   await x.tick('ART');
   check('add: a design file goes with it', await q.$$eval('[data-af-before] li', e => e.map(l => l.textContent)), [B + '.pdf', B + '.ai', 'Old sheet.pdf']);
@@ -5626,7 +5633,7 @@ function part(n) {
   await q.evaluate(() => { window.Date = window.__D; GVC_JP.redraw(); }); await settle(q);
   await q.click('[data-af-go]'); await q.waitForFunction(() => document.querySelector('[data-af-state="waiting"]'));
   const sent = x.writes.filter(w => /mark_files/.test(w));
-  check('add: one ask, with the folder and every file by its Drive id', sent, ['POST mark_files ' + JSON.stringify({ p_property: 'p1', p_tool: 'showsheet', p_folder: id('FOLDER'), p_keep: [{ id: id('NEW'), name: 'scan <b>1</b>.pdf' }], p_move: [{ id: id('TWO'), name: 'late.pdf' }] })]);
+  check('add: one ask, with the folder and every file by its Drive id', sent, ['POST mark_files ' + JSON.stringify({ p_property: 'p1', p_tool: 'showsheet', p_folder: id('FOLDER'), p_keep: [{ id: id('NEW'), name: 'scan <b>1</b>.pdf' }], p_move: [{ id: id('TWO'), name: 'late.pdf' }], p_label: '100 Example St 4A' })]);
   check('add: then it waits, says so, and can be taken back', [await text(q, '[data-af-state]'), !!(await q.$('[data-af-panel]')), await text(q, '[data-af-cancel]')], ['Waiting for the office computer. The Showsheet is next. You can leave this page. If the computer stays off for an hour, nothing moves.', false, 'Cancel']);
   x.T.file_marks[0].status = 'working'; await q.waitForFunction(() => document.querySelector('[data-af-state="working"]'));
   check('add: being worked on: no Cancel', !!(await q.$('[data-af-cancel]')), false);
@@ -5683,6 +5690,20 @@ function part(n) {
       ['The Showsheet\'s files weren\'t sorted. ' + say, 'The Showsheet\'s files weren\'t sorted. ' + say, 'showsheet', false]);
     await x.ctx.close();
   }
+  // the office computer went off half way: said, and whoever asked can stop waiting; two files of one name and day are told apart
+  for (const [by, can] of [['Somebody Else', true], ['Matt Bloomfield', true]]) {
+    x = await go({ rows: marked({ status: 'working', tries: 1, asked_at: iso(Date.now() - 900e3), beat_at: iso(Date.now() - 600e3), asked_name: by }) }); q = x.page; await x.set(ONE(BASEF));
+    const line = await text(q, '[data-af-state="halted"]');
+    check('add: off half way, asked by ' + by, [line, !!(await q.$('[data-af-cancel]'))], ['The office computer stopped partway. Some of the Showsheet\'s files may have moved.' + (by === 'Somebody Else' ? ' Somebody Else asked.' : '') + ' It goes on by itself when it\'s back. Cancel to sort the files yourself.', can]);
+    if (process.env.SHOTS && by === 'Somebody Else') await q.screenshot({ path: process.env.SHOTS + '/add-halted.png', fullPage: true });
+    await q.click('[data-af-cancel]'); await q.waitForSelector('[data-af-state="failed"]');
+    check('add: ...and cancelled, it says what to look at', [await text(q, '[data-af-state="failed"]'), x.errors], ['The Showsheet\'s files weren\'t sorted. Stopped partway. Some files may have moved: look in the folder and its Archive.', []]);
+    await x.ctx.close();
+  }
+  x = await go({ rows: marked({ status: 'waiting', asked_at: iso(Date.now()) }) }); check('add: waiting, it says who asked', /is next\. Somebody Else asked\. You can leave/.test(await text(x.page, '[data-af-state="waiting"]')), true); await x.ctx.close();
+  x = await go(); q = x.page; await x.set(ONE([F('TWA', 'Sheet.pdf', '30', { size: 2.4 * 1048576 }), F('TWB', 'Sheet.pdf', '30', { created: '2026-12-30T15:30:00Z', size: 900 * 1024 }), F('ONE', 'Other.pdf', '30', { size: 5000 })])); await x.pick('showsheet');
+  const kinds = await q.$$eval('#addFiles .af .ff-k', e => e.map(n => n.textContent.replace(/\u202f/g, ' ')));
+  check('add: two of one name and day have their time and size, the others don\'t', [kinds.filter(k => /^Added to Drive Dec 30( at|, \d{4} at) \d+:\d\d [AP]M, (2\.4 MB|900 KB)$/.test(k)).length, new Set(kinds).size, kinds.filter(k => !/ at /.test(k)).length], [2, 3, 1]); await x.ctx.close();
   // it fails while the page is open: the same piece, the ticks and the reason are there
   x = await go(); q = x.page; await x.set(ONE(BASEF)); await x.pick('showsheet'); await x.tick('NEW'); await q.click('[data-af-go]'); await q.waitForSelector('[data-af-state="waiting"]');
   Object.assign(x.T.file_marks[0], { status: 'failed', done_at: new Date().toISOString(), error: 'The folder changed.' });
@@ -5753,7 +5774,7 @@ function part(n) {
   const dir = path => '#folderBody [data-ff-dir="' + path + '"]';
   const press = async (page, path) => { await page.click(dir(path) + ' > summary'); await page.waitForTimeout(60); };
   const names = (page, sel) => page.$$eval((sel || '#folderBody') + ' .ff-n', e => e.map(x => x.textContent));
-  const SECRET = /Invoice 4471|Price List|Smith POF|Jane Client|Seller Report|IMG_1/;
+  const SECRET = /Smith CMA|Net Sheet|Invoice 4471|Price List|Smith POF|Jane Client|Seller Report|IMG_1/;
   const x = await shown(), q = x.page;
   check('files: nothing is named or pictured until a folder is opened', [await names(q), x.pics.length], [[], 0]);
   await press(q, 'Photos'); await press(q, 'Photos/5 Finals');
@@ -5775,6 +5796,8 @@ function part(n) {
   await q.waitForFunction(() => /Terrace/.test(document.querySelector('#folderBody').textContent));
   check('files: a folder read only in part is read when it is opened', [await names(q, dir('Photos/Deep/Deeper')), await q.evaluate(() => window.__driveLog.list.filter(l => /Deeper/.test(l)))], [['Terrace.jpg'], ['Photos/Deep/Deeper']]);
   check('files: no private file is named, found or pictured with every folder open', [SECRET.test(await q.$eval('#folderCard', e => e.outerHTML)), x.pics.some(u => SECRET.test(u))], [false, false]);
+  check('files: a folder with a private name is only counted, beside the files', await text(q, dir('Brochure') + ' > .tri > .troff'), '2 more and 1 folder here, not shown. Open in Drive');
+  check('files: a newer private file is never the brochure', await q.$$eval('#kitCard .kt-row', e => e.map(x => x.textContent).filter(t => /^\s*Brochure/.test(t)).map(t => [/Oct 9/.test(t), /Oct 13/.test(t)])), [[true, false]]);
   check('files: a pitch folder and a raw set are only counts', [await text(q, dir('Pitch') + ' .troff'), await text(q, dir('Photos/1 Raw') + ' .troff')], ['1 file here, not shown. Open in Drive', '1 file here, not shown. Open in Drive']);
   check('files: no file name is written on a button; a screen reader hears which file', [await q.$$eval('#folderBody .ff-b > *', e => [...new Set(e.map(b => b.textContent))]), await q.$eval(dir('Brochure') + ' .ff-b', e => [...e.children].map(b => b.getAttribute('aria-label')))], [['Open', 'Copy link'], ['Open Room 1 plan.pdf', 'Copy link to Room 1 plan.pdf']]);
   await q.click(dir('Brochure') + ' [data-ff-copy]'); await settle(q);
@@ -5802,7 +5825,7 @@ function part(n) {
   const y = await shown(), r = y.page;
   await r.evaluate(() => { window.__fresh = 0; window.GVC_DRIVE_WEB = Object.assign({}, window.GVC_DRIVE_WEB, { fresh: () => window.__fresh++ }); window.__deepFail = true; });
   await r.fill('#folderBody .ff-q', 'terrace'); await r.waitForTimeout(60);
-  check('files: find says when a folder hasn\'t been read', await text(r, '[data-ff-said]'), 'No file found. 1 folder hasn\'t been searched yet. Open it to include it.');
+  check('files: find says when a folder hasn\'t been read', await text(r, '[data-ff-said]'), 'No file found. 1 folder hasn\'t been searched yet. To include it, clear the box and open it, then search again.');
   await r.fill('#folderBody .ff-q', ''); await r.waitForTimeout(60);
   await press(r, 'Photos'); await press(r, 'Photos/Deep'); await press(r, 'Photos/Deep/Deeper');
   await r.waitForSelector('#folderBody [data-ff-again]');
@@ -5854,7 +5877,11 @@ function part(n) {
   check('files: an agent has no list of the folder, and no private name on the page', [await g.page.$$eval('#folderCard, .ff, [data-ff-dir]', e => e.length), (SECRET.exec(await g.page.evaluate(() => document.body.outerHTML.replace(/<script[\s\S]*?<\/script>/g, '').replace(/([\s\S]{0,160})(Invoice 4471|Price List|Smith POF|Jane Client|Seller Report|IMG_1)/, (m, b, c) => { window.__near = b + c; return m; }))) ? await g.page.evaluate(() => window.__near) : false), g.errors], [0, false, []]);
   const sets = await g.page.$$eval('#photosCard .phs > *', e => e.map(x => x.textContent.replace(/\d+/, '')));
   check('photos: an agent is offered finished photos only, never raw, PS or staged', [sets.length > 0, sets.filter(x => !/^(Selects|Finals|Edits)$/.test(x))], [true, []]);
-  const opened = await g.page.evaluate(() => { const u = []; window.open = x => { u.push(String(x)); return null; }; const b = document.querySelector('[data-open-dir]'); if (b) b.click(); return new Promise(ok => setTimeout(() => ok([!!b].concat(u.map(decodeURIComponent))), 300)); });
+  const opened = await g.page.evaluate(async () => {   // pressed until Drive has been read, however busy this computer is
+    const u = []; window.open = x => { u.push(decodeURIComponent(String(x))); return null; };
+    for (let i = 0; i < 50 && !/5 Finals/.test(u[u.length - 1] || ''); i++) { const b = document.querySelector('[data-open-dir]'); if (b) b.click(); await new Promise(ok => setTimeout(ok, 300)); }
+    return [!!document.querySelector('[data-open-dir]'), u[u.length - 1]];
+  });
   check('photos: an agent\'s Open folder goes to the finished set, not to the folder with the raw photos in it', [opened[0], /5 Finals/.test(opened[1] || '')], [true, true]);
   await g.ctx.close();
   const held = await shown();
@@ -6140,11 +6167,11 @@ function part(n) {
     check('ops: one press reads Drive afresh, once, with the keyboard in the confirm', [await x.page.evaluate(() => [window.__fresh, window.__driveLog.piece, !!document.activeElement.closest('#makeSheet')])], [[1, 1, true]]); await x.ctx.close();
     { const r = none(); r.properties[0].folder_state = 'broken'; x = await go(OPS, { rows: r }); await x.press(); check('ops: a broken folder link says so, with no Connect Drive', [/link to this listing's Drive folder is broken/.test(await x.sheet()), !!(await x.page.$('#makeSheet [data-connect-drive]'))], [true, false]); await x.ctx.close(); }
     // one of ours at an address with a paperwork word in it: the app knows it by its size and date, the page only by its name
-    { const r = rowsFor(), SH = 'Showsheet - 510 Deal Lake Drive - 2026-10-01.pdf', d = recorded(r);
-      r.properties[0].core = Object.assign({}, r.properties[0].core, { address: '510 Deal Lake Drive', unit: null });
+    for (const [ADDR, want] of [['12 Exclusive', /This moves to ArchiveFlyer\.pdfThis moves too, unless it was changed by hand since it was madeShowsheet - 12 Exclusive - 2026-10-01\.pdf/], ['510 Deal Lake Drive', /These 2 move to Archive(?=.*Flyer\.pdf)(?=.*Showsheet - 510 Deal Lake Drive - 2026-10-01\.pdf)(?!.*unless it was changed)/]]) { const r = rowsFor(), SH = 'Showsheet - ' + ADDR + ' - 2026-10-01.pdf', d = recorded(r);
+      r.properties[0].core = Object.assign({}, r.properties[0].core, { address: ADDR, unit: null });
       d.built_from = null; d.output = { via: 'added', name: 'Flyer.pdf', files: [{ id: 'FLY' + LOW, name: 'Flyer.pdf' }] }; d.outputs = [{ via: 'helper', name: SH, path: 'Showsheet/' + SH }, d.output];
       x = await go(OPS, { rows: r }, ONE([F('FLY', 'Flyer.pdf'), F('OURS', SH)])); await x.press();
-      check('ops: one that moves unless somebody changed it is said apart', /This moves to ArchiveFlyer\.pdfThis moves too, unless it was changed by hand since it was madeShowsheet - 510 Deal Lake Drive - 2026-10-01\.pdf/.test(await x.sheet()), true); await x.ctx.close(); }
+      check('ops: one that moves unless somebody changed it is said apart, and a street\'s own name is no reason to: ' + ADDR, want.test((await x.sheet()).replace(/\n/g, '')), true); await x.ctx.close(); }
     x = await go(OPS, { rows: none(), sheet: true });
     check('ops: one made by hand, never marked: no Make, and a way to ask', [await x.page.$$eval('[data-build]', e => e.length), await x.page.$$eval('#kitCard [data-kit="showsheet"] [data-ask-for]', e => e.map(b => b.textContent))], [0, ['Request a change']]); await x.ctx.close();
     const seen = [];
@@ -6183,6 +6210,43 @@ function part(n) {
     const ids = x.writes.filter(w => /ask_piece /.test(w)).map(w => JSON.parse(w.replace('POST ask_piece ', '')).p_id);
     check('asks: pressed again after a dropped line, it is the same ask', [ids.length, ids[0] === ids[1], x.T.piece_asks.length], [2, true, 1]); await x.ctx.close();
 
+    // a slow line: it says so, nothing can be changed under it, and no answer is said as just that
+    { let let0 = null, hold = true; const opt = { askHold: () => (hold ? new Promise(ok => { let0 = ok; }) : null) }; x = await go(AGENT, opt); q = x.page; await q.evaluate(() => { GVC_JP.asks.times.slow = 300; GVC_JP.asks.times.wait = 1200; });
+      await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'other'); await q.fill('#askNote', 'Lobby card'); await q.click('#askSend'); await q.waitForSelector('[data-ask-sending]');
+      const s1 = await text(q, '[data-ask-sending]'), shut = await q.$$eval('#askForm select, #askForm textarea, #askForm input, #askForm button', e => e.every(b => b.disabled)); await q.waitForFunction(() => /Still sending/.test((document.querySelector('[data-ask-sending]') || {}).textContent || '')); await shot(x, 'ask-slow');
+      check('asks: a slow line: said at once, then that it is slow; the boxes and Cancel wait', [s1, shut], ['Sending.', true]);
+      await q.waitForFunction(() => /No answer yet/.test(document.querySelector('#askForm').textContent));
+      check('asks: no answer: said, the words kept, the keyboard on Send', [/Press Send again\. It won't be sent twice\./.test(await text(q, '#askForm')), await q.$eval('#askNote', n => n.value), await q.evaluate(() => document.activeElement.id)], [true, 'Lobby card', 'askSend']);
+      await q.click('[data-ask-new="0"]'); hold = false; await q.click('#askSend'); await settle(q);
+      let ids2 = x.writes.filter(w => /ask_piece /.test(w)).map(w => JSON.parse(w.replace('POST ask_piece ', '')).p_id); check('asks: A new one pressed again changes nothing: the same request', [ids2.length, ids2[0] === ids2[1]], [2, true]);
+      await x.ctx.close();
+      // the first arrived after all, and the words were changed meanwhile
+      hold = true; x = await go(AGENT, { askHold: opt.askHold }); q = x.page; await q.evaluate(() => { GVC_JP.asks.times.slow = 100; GVC_JP.asks.times.wait = 300; });
+      await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'other'); await q.fill('#askNote', 'Lobby card'); await q.click('#askSend'); await q.waitForFunction(() => /No answer yet/.test(document.querySelector('#askForm').textContent));
+      const gone = JSON.parse(x.writes.filter(w => /ask_piece /.test(w))[0].replace('POST ask_piece ', '')); (x.T.piece_asks = x.T.piece_asks || []).unshift({ id: gone.p_id, what: 'other', change: false, note: 'Lobby card', need_by: null, asked_name: 'Katie Cook', asked_at: new Date().toISOString(), status: 'open' });
+      hold = false; await q.fill('#askNote', 'Lobby card, in blue'); await q.click('#askSend'); await settle(q);
+      check('asks: changed after no answer: told that the first did arrive, before a second goes', [/did arrive/.test(await text(q, '#askForm')), x.writes.filter(w => /ask_piece /.test(w)).length, (await q.$$('.ask')).length, await q.$eval('#askNote', n => n.value)], [true, 1, 1, 'Lobby card, in blue']);
+      await q.click('#askSend'); await settle(q); check('asks: and Send again sends the second', [x.writes.filter(w => /ask_piece /.test(w)).length, !!(await q.$('#askForm'))], [2, false]); check('asks: slow: no page error', x.errors, []); await x.ctx.close(); }
+    // no answer, the words changed, and then the look for the first one fails too: still looked for the next time, never two
+    { let stall = true, down = false; const held = []; x = await go(AGENT, { askHold: () => (stall ? new Promise(ok => held.push(ok)) : null), asksDown: () => down }); q = x.page; await q.evaluate(() => { GVC_JP.asks.times.slow = 100; GVC_JP.asks.times.wait = 300; });
+      const sentN = () => x.writes.filter(w => /ask_piece /.test(w)).length, quiet = async () => { await q.waitForFunction(() => !document.querySelector('[data-ask-sending]')); };
+      await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'other'); await q.fill('#askNote', 'Lobby card'); await q.click('#askSend');
+      await q.evaluate(() => { const b = document.createElement('button'); b.setAttribute('data-ask-for', 'showsheet'); document.body.append(b); b.click(); }); const under = await q.$eval('#askWhat', s => s.value);
+      await quiet(); held.forEach(ok => ok()); await settle(q); stall = false; down = true;
+      await q.evaluate(() => { GVC_JP.asks.times.wait = 5000; }); await q.fill('#askNote', 'Lobby card, blue'); await q.click('#askSend'); await quiet(); const n1 = sentN();
+      down = false; await q.click('#askSend'); await quiet(); const said1 = /did arrive/.test(await text(q, '#askForm'));
+      check('asks: the look for the first one fails: nothing is sent, and it is looked for again', [under, n1, sentN(), said1], ['other', 1, 1, true]); await x.ctx.close(); }
+    // "already requested" is about one piece
+    x = await go(AGENT); q = x.page; for (const note of ['One', 'Two']) { await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'brochure'); await q.fill('#askNote', note); await q.click('#askSend'); await settle(q); }
+    const told = async () => !!(await q.$('[data-ask-already]')), t0 = await told(); await q.selectOption('#askWhat', 'video'); const t1 = await told(); await q.selectOption('#askWhat', 'brochure'); await q.click('#askSend'); await settle(q); const t2 = await told(); await q.click('[data-ask-new="1"]'); const t3 = await told();
+    await q.click('[data-ask-new="0"]'); await q.click('#askSend'); await settle(q); const t4 = await told(); await q.evaluate(() => GVC_JP.redraw()); await settle(q); await q.evaluate(() => { const b = document.createElement('button'); b.setAttribute('data-ask-for', 'photos'); document.body.append(b); b.click(); }); await settle(q);
+    check('asks: "already requested" goes with the piece it was about', [t0, t1, t2, t3, t4, await told(), await q.$eval('#askWhat', s => s.value)], [true, false, true, false, true, false, 'photos']);
+    // a day typed half way
+    await q.focus('#askNeed'); await q.keyboard.type('12'); const half = await q.$eval('#askNeed', n => n.validity.badInput); await q.fill('#askNote', 'z'); await q.click('#askSend'); await settle(q);
+    check('asks: a day typed half way is never dropped without a word', [half, /The day isn't finished/.test(await text(q, '#askForm')), await q.$eval('#askNeed', n => n.validity.badInput), x.writes.filter(w => /ask_piece .*photos/.test(w)).length], [true, true, true, 0]);
+    check('asks: no page error, again', x.errors, []); await x.ctx.close();
+    // while the requests are being read
+    { let go0; const wait = new Promise(ok => { go0 = ok; }); x = await go(AGENT, { asksWait: wait }); check('asks: a loading line while they are read, and it goes', [!!(await x.page.$('#asksCard .skel')), (go0(), await settle(x.page), !!(await x.page.$('#asksCard .skel')))], [true, false]); await x.ctx.close(); }
     const A = (o, days) => Object.assign({ id: 'a' + Math.random(), what: 'brochure', change: true, note: 'New price on the back.', need_by: null, asked_name: 'Katie Cook', asked_at: new Date(Date.now() - (days || 1) * 864e5).toISOString(), status: 'open' }, o);
     const asked = () => Object.assign(rowsFor(), { piece_asks: [A({ id: 'a1' }, 3), A({ id: 'a2', what: 'photos', change: false, note: 'Twilight shots', need_by: '2020-01-05' }, 2), A({ id: 'a3', what: 'video', status: 'done', ended_name: 'Sydney Manno', ended_at: new Date(Date.now() - 2 * 864e5).toISOString(), answer: 'In the Video folder.' }, 9), A({ id: 'a4', what: 'email', status: 'closed', ended_name: 'Sydney Manno', ended_at: new Date(Date.now() - 20 * 864e5).toISOString(), answer: 'No.' }, 30)] });
     x = await go(MKT, { rows: asked() }); q = x.page;
@@ -6196,6 +6260,7 @@ function part(n) {
     await q.fill('#askAnswer', 'No photos yet'); await q.click('[data-ask-end]'); await settle(q);
     check('asks: and then says it', /Can't be done, says Sydney Manno on \w+ \d+\. No photos yet$/.test(await text(q, '[data-ask-row="a1"] .ask-w')), true); check('asks: marketing: no page error', x.errors, []); await x.ctx.close();
     x = await go(MKT, { rows: asked(), askTaken: true }); await x.page.click('[data-ask-row="a1"] [data-ask-do="take"]'); await settle(x.page);
+    check('asks: a button says how the page showed the request', x.writes.filter(w => /work_piece_ask/.test(w)).map(w => { const b = JSON.parse(w.replace('POST work_piece_ask ', '')); return [b.p_status, b.p_taken]; }), [['open', null]]);
     check('asks: somebody got there first', [/Somebody got there first/.test(await text(x.page, '[data-ask-row="a1"]')), /Taken by Somebody Else/.test(await text(x.page, '[data-ask-row="a1"]'))], [true, true]); await x.ctx.close();
     { const r = asked(); r.documents = (r.documents || []).filter(d => d.tool !== 'brochure').concat({ property_id: 'p1', tool: 'brochure', version: 1, built_at: new Date().toISOString(), built_from: {}, output: { via: 'helper', name: 'b.pdf' } });
       x = await go(MKT, { rows: r }); check('asks: a new one made since is said, and the ask stays open', [/A new one was made on \w+ \d+\./.test(await text(x.page, '[data-ask-row="a1"]')), !!(await x.page.$('[data-ask-row="a1"] [data-ask-do="done"]'))], [true, true]); await x.ctx.close(); }
@@ -6204,7 +6269,7 @@ function part(n) {
       x = await go(MKT, { rows: r, askWord: 'on' }); q = x.page; await shot(x, 'asks-asana');
       check('asks in Asana: the link, and Take and Done', [await q.$eval('[data-ask-row="a1"] a', a => a.href), await q.$$eval('[data-ask-row="a1"] [data-ask-do]', e => e.map(b => b.dataset.askDo))], ['https://app.asana.com/0/0/55', ['press-take', 'press-done']]);
       await q.focus('[data-ask-row="a1"] [data-ask-do="press-done"]'); await q.keyboard.press('Enter'); await settle(q);
-      check('asks in Asana: pressed: said to be on its way, still open, and the keyboard keeps its place', [/Sydney Manno pressed Done\. Sent to Asana\./.test(await text(q, '[data-ask-row="a1"]')), /Done by/.test(await text(q, '[data-ask-row="a1"]')), await q.evaluate(() => document.activeElement.getAttribute('data-ask-row'))], [true, false, 'a1']);
+      check('asks in Asana: pressed: said to be on its way, still open, and the keyboard keeps its place', [/Sydney Manno pressed Done\. Sending it to Asana\./.test(await text(q, '[data-ask-row="a1"]')), /Done by/.test(await text(q, '[data-ask-row="a1"]')), await q.evaluate(() => document.activeElement.getAttribute('data-ask-row'))], [true, false, 'a1']);
       await shot(x, 'asks-asana-sent'); await q.click('#askOpenForm'); await q.fill('#askNote', 'Half typed');
       const live = x.T.piece_asks.find(a => a.id === 'a1'); Object.assign(live, { status: 'done', ended_name: 'Sydney Manno', ended_at: new Date().toISOString() }); live.task.press.state = 'done';
       await q.waitForFunction(() => /Done by Sydney Manno/.test(document.querySelector('[data-ask-row="a1"]').textContent), null, { timeout: 12000 });
@@ -6418,7 +6483,14 @@ function part(n) {
       const four = [said('Tour.mp4', before, 'google'), said('Tour.mp4', after, 'google'), said('Another.mp4', after, 'google'), said('Tour.mp4', before)], v = c.row.scan.pieces.video;
       v.push({ name: 'Tour.mp4', path: 'Video/Archive/Tour.mp4', archived: true, modified: before });
       return four.concat(said('Tour.mp4', after, 'google')); }, [iso(NOW - 864e5), iso(NOW - 9 * 864e5)]);
-    check('video line: changed after the OK only when more than Google\'s date says so', claims, [false, true, false, true, true]); await x.ctx.close();
+    check('video line: changed after the OK only when more than Google\'s date says so', claims, [false, true, false, true, true]);
+    // an old cut touched last, a new one beside it; two cuts of one name; one put in Drive since the OK; a picture beside the video
+    const cuts = await q.evaluate(([after, before]) => { let c; const V = GVC_JP.videoLine, t = V.tail; V.tail = (ctx, ...a) => { c = ctx; return t(ctx, ...a); }; GVC_JP.redraw(); V.tail = t;
+      const said = (scan, files) => { c.row.scan.pieces.video = scan; return /changed after that OK/.test(t(c, 'video', files[0], files).html); }, g = (name, created) => ({ name, modified: after, clock: 'google', created });
+      return [said([{ name: 'Old.mp4', modified: before }, { name: 'New.mp4', modified: after }], [g('Old.mp4'), g('New.mp4')]), said([{ name: 'Old.mp4', modified: before }, { name: 'Two.mp4', modified: before }], [g('Old.mp4'), g('Two.mp4')]),
+        said([{ name: 'A.mp4', path: 'Video/A.mp4', modified: before }, { name: 'A.mp4', path: 'Video/Final/A.mp4', modified: after }], [g('A.mp4'), g('A.mp4')]), said([], [g('Came.mp4', after)]), said([], [g('Renamed.mp4', before)]),
+        GVC_KIT.realFiles([{ name: 'Thumb.jpg', path: 'Video/Thumb.jpg' }, { name: 'Tour.MP4', path: 'Video/Tour.MP4' }], 'video').map(f => f.name)]; }, [iso(NOW - 864e5), iso(NOW - 9 * 864e5)]);
+    check('video line: every cut there is looked at, and a thumbnail is no video', cuts, [true, false, true, true, false, ['Tour.MP4']]); await x.ctx.close();
 
     // the line drops, then somebody else got there first
     x = await go(MKT, rows(), { videoDrop: true }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
@@ -6426,6 +6498,7 @@ function part(n) {
     await q.click('#vlSave'); await settle(q); check('video line: and the next try saves it', /Mine/.test(await say(q, 'video')), true); await x.ctx.close();
     x = await go(MKT, rows(), { videoTheirs: saved({ note: 'Theirs', footage: 'Their drive' }) }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
     check('video line: theirs is said, mine stays', [/It now says: footage, Their drive; note, Theirs; Jonathan Conlon OK'd it/.test(await text(q, '#vlForm [role="alert"]')), await q.$eval('#vlNote', e => e.value), await q.$eval('#vlFootage', e => e.value), await q.$eval('#vlWho', e => e.value)], [true, 'Mine', 'Their drive', 'jonathan-conlon']);
+    check('video line: and it says which words are still mine', /The boxes still hold your note\. Save again to put yours in place of theirs, or Cancel to keep theirs\.$/.test(await text(q, '#vlForm [role="alert"]')), true);
     await q.click('#vlShut'); check('video line: Cancel shows theirs', /Theirs/.test(await say(q, 'video')), true); await x.ctx.close();
 
     // saved, but the answer is lost: it asks again by itself, and says so only when that gets no answer either; a word of your own is never called somebody else's

@@ -43,7 +43,7 @@
     var group = function (title, items) { return items.length ? '<h3>' + title + '</h3><ul>' + items.join('') + '</ul>' : ''; };
     var said = [];
     if (r.unread && n) said.push('We couldn\'t check the ' + (ctx.docsUnread ? 'pieces\' records' : 'folder') + ', so there may be more.');
-    if (r.lastNight && !r.unread) said.push('As of last night.');
+    if (r.lastNight && !r.unread) { var read = Date.parse((ctx.row.scan || {}).scannedAt); said.push(read && Date.now() - read > 36 * 3600 * 1000 ? 'As of ' + day(ctx, new Date(read).toISOString()) + ', when the folder was last read.' : 'As of last night.'); }
     if (r.posts) said.push((r.posts === 1 ? '1 social post' : r.posts + ' social posts') + ' went out before ' + when + '.');
     if (r.differ) said.push('Elliman and Asana have different prices.' + (r.website ? ' The team\'s website uses Elliman\'s price, read each morning.' : ''));
     if (!asks(ctx) && !ctx.canAsk && n) said.push('If one is old, ask Matt for a new one.');   // who can put it right, for somebody with no button

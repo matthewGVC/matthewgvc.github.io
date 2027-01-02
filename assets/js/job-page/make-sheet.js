@@ -31,15 +31,15 @@
     (files || []).forEach(function (f) {
       var hidden = M.held(f.name, home, 'showsheet') === 'private';
       if (added[f.id]) { if (hidden) out.stays++; else out.moves.push(f); return; }
-      if (!hidden && !R.hasPaperworkWord(f.name)) out.moves.push(f);
+      if (!hidden && !R.of(home).hasPaperworkWord(f.name)) out.moves.push(f);
       else if (own[f.name.toLowerCase()] && /^showsheet - .*\.pdf$/i.test(f.name)) out.maybe.push(f);   // the app knows it by its size and date, which Google's aren't the same as
       else out.stays++;
     });
     return out;
   }
   function sorted(ctx) {
-    var c = ctx.row.core || {}, S = st(ctx), d = S.doc || {};
-    return sort((S.seen && S.seen.files) || [], [d.output].concat(d.outputs || []), { address: c.address, unit: c.unit, label: [c.address, c.unit].filter(Boolean).join(' ') || ctx.row.label || '' });
+    var S = st(ctx), d = S.doc || {};
+    return sort((S.seen && S.seen.files) || [], [d.output].concat(d.outputs || []), global.GVC_DRIVE_RULES.homeOf(ctx.row));
   }
 
   /* ---------- what it says ---------- */

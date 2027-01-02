@@ -25,7 +25,7 @@
    ============================================================ */
 'use strict';
 
-const path = require('path');
+const fs = require('fs'), path = require('path');
 const { PIECES } = require('./pieces.js');
 const { sharedFolder, jobFolderOf, wouldMove, writePiece, capped, fail, localDay, RENDER_MS } = require('./piece.js');
 
@@ -58,10 +58,22 @@ function createBuilder(o) {
     catch (e) { log('piece request ' + req.id + ' could not be marked failed: ' + e.message); }
   }
 
+  /* files in the folder the person wasn't shown: why that may be, and what to do */
+  function unseen(w, seen, spec, pressed) {
+    const own = (spec.prefix + ' - ').toLowerCase(), id = n => { try { return (o.idOf || require('./file-marks.js').idOf)(path.join(w.dir, n), false); } catch (e) { return null; } };
+    const news = w.left.filter(l => l.why === 'new');
+    // made and saved, then the office computer stopped before it could say so
+    const since = n => { try { return pressed !== null && fs.statSync(path.join(w.dir, n)).mtimeMs >= pressed; } catch (e) { return false; } };
+    if (news.every(l => l.name && l.name.toLowerCase().indexOf(own) === 0 && since(l.name))) return 'There\'s a ' + spec.words + ' in the folder you weren\'t shown. It may be the one you asked for, saved just before the office computer stopped. Look at it first, then press Make if you still need one.';
+    const ids = new Set(seen.map(f => f.id));
+    if (seen.length && !fs.readdirSync(w.dir).some(n => ids.has(id(n)))) return 'None of the files you were shown are in the ' + path.basename(w.dir) + ' folder now, so nothing was made. Look again, then press Make.';
+    return 'A file was added to the ' + path.basename(w.dir) + ' folder after you looked. Look again, then press Make.';
+  }
+
   async function build(req) {
     const spec = Object.prototype.hasOwnProperty.call(PIECES, req.tool) ? PIECES[req.tool] : null;
     if (!spec || !spec.page) throw fail(400, 'The helper can\'t make a ' + req.tool + ' from a job.');
-    if (await db.rpc('may_make_piece_for', { p_request: req.id }) !== true) throw fail(403, 'Whoever asked for this can\'t make it any more, so nothing was made.');
+    if (await db.rpc('may_make_piece_for', { p_request: req.id }) !== true) throw fail(403, 'This can\'t be made from here any more, so nothing was made. The job may have changed, or another one uses its folder now. Open the page again to see.');
     // when it was pressed, by this computer's clock: the database says how long ago that was, so the two clocks never have to agree
     const asked = Date.now(), age = await db.rpc('piece_request_age', { p_request: req.id }), pressed = typeof age === 'number' && age >= 0 ? asked - age * 1000 : null;
     const table = req.pitch_id ? 'pitches' : 'properties', col = req.pitch_id ? 'pitch_id' : 'property_id';
@@ -75,9 +87,9 @@ function createBuilder(o) {
     const seen = Array.isArray(req.seen) ? req.seen : null;
     if (seen) {
       const w = wouldMove({ jobAbs, spec, tool: req.tool, row, doc, shared: await sharedFolder(db, row, !!req.pitch_id), seen, pressed, idOf: o.idOf });
-      if (w.left.some(l => l.why === 'new')) throw fail(409, 'A file was added to the ' + path.basename(w.dir) + ' folder after you looked. Look again, then press Make.');
+      if (w.left.some(l => l.why === 'new')) throw fail(409, unseen(w, seen, spec, pressed));
     }
-    const tree = o.treeOf(jobAbs, 4);
+    const tree = o.treeOf(jobAbs, 4, row);
 
     const lay = await capped(o.layPiece({ tool: req.tool, kind: req.pitch_id ? 'pitch' : 'listing', row, docs, tree, jobAbs, siteBase: o.siteBase }),
       o.layMs || LAY_MS, 'The ' + spec.words + ' took too long to lay out. Nothing was saved; ask again.');
@@ -113,8 +125,9 @@ function createBuilder(o) {
       return { done: mine.id, name: out.name };
     } catch (e) {
       log('piece request ' + mine.id + ' (' + mine.tool + ') failed: ' + e.message);
-      await failed(mine, e.message);
-      return { failed: mine.id, message: e.message };
+      const say = e.plain ? e.message : 'The office computer couldn\'t finish the ' + ((PIECES[mine.tool] || {}).words || 'piece') + '. Press Make again in a few minutes.';   // the system's own words stay in the log
+      await failed(mine, say);
+      return { failed: mine.id, message: say };
     }
   }
 
@@ -180,7 +193,7 @@ function startBuilder(cfg, look) {
     layPiece: x => require('./pdf/lay.js').layPiece(x),
     render: x => require('./pdf/render.js').renderPiece(x),
     driveLink: (abs, isFolder) => require('./drive-link.js').driveLink(abs, isFolder),
-    treeOf: (abs, depth) => require('./scan.js').treeOf(abs, depth),
+    treeOf: (abs, depth, home) => require('./scan.js').treeOf(abs, depth, home),
     log: m => console.log(new Date().toISOString() + ' ' + m)
   });
   current.start(undefined, look);

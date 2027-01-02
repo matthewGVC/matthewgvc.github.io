@@ -41,6 +41,9 @@ Anyone who can open a job can ask for a piece or a change on it (`ask_piece`, `m
 
 - Written through those two functions, `press_ask` and `want_ask` alone. Nothing is emailed.
 - Twenty a day each. The same piece asked for twice while the first is open is told so. Pressing Send again after a dropped line is the same ask, by its id.
+- A pitch and the listing it became, or a house and its development, are one job for "already requested" (0100). The rental of a home that is for sale too is named "…, rental", on the cards and in Asana.
+- **Nothing is done over what the page hasn't shown**: every button sends how the request read there (`p_status`, `p_taken`), and one that has changed since is refused and drawn as it stands.
+- On a slow line the form says Sending, then that the line is slow, and nothing in it can be changed meanwhile. No answer in 20 seconds (`times` in `job-page/asks.js`) is said as just that; Send again is the same request, and one changed after no answer first looks whether the earlier one arrived.
 - An ask never closes by itself. A newer file made by the workspace is only said beside it.
 - The form says that people who can open the page can read the note: no client names or prices.
 - People read "request" everywhere (the cards, the log, the task in Asana); "ask" is only the code's word. `test-asks.js` checks.
@@ -51,7 +54,10 @@ Anyone who can open a job can ask for a piece or a change on it (`ask_piece`, `m
 **Asana holds where an ask stands.** The app makes one task for it in Creative Requests; from then on the workspace shows what it last read there, and a button sends one change to
 Asana (`press_ask`, then `helper/ask-tasks.js`). A button never changes the ask itself: only what Asana says back does (`copy_ask`). So there are never two records to keep equal.
 
+- A task marked [Duplicate] in Asana closes its request as a duplicate: it never reads Done. One moved out of Creative Requests is said, and still followed.
+- The two counts kept on the PC (`ask-tasks-made.json`, `ask-tasks-presses.json`) are taken from the database when they can't be read, so the limits hold and nothing waits for somebody to mend a file.
 - **Never twice.** An ask is claimed in the database before its one POST. No answer: the app looks for the ask's number in the project's tasks, for a day, and never sends it again. Then it is `lost`, and goes on here alone.
+- **No answer** to a request on a bad line: its id is kept (`S.maybe` in `job-page/asks.js`) and looked for before anything else is sent, until it's known to be in or not. So no request is ever made twice.
 - **Taken, finished or cancelled before it was sent:** it stays here and is never sent (`none`). While it is being made, no button works it.
 - **A press** is sent only if Asana still stands as the page showed it; otherwise it is refused and the newer state shown. One over ten minutes old is never sent. One left part way is settled by reading.
 - The app signs in to Asana as Matt, so a tick by that account shows the name of whoever pressed Done here. Take gives the task to the presser's own Asana account, found by their team email.

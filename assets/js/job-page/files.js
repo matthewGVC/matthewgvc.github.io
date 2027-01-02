@@ -5,7 +5,7 @@
      GVC_JP.files.wire(host, ctx, tree)   opening a folder, finding a file, Open, Copy link, the small pictures
 
    A folder opened lists its files newest first, 12 at a time. Only what GVC_DRIVE_RULES.showable allows is ever named, found or
-   pictured; the rest of a folder is a count and a way to it in Drive. A folder read only in part is read when it is opened.
+   pictured, by the rules for this home (GVC_DRIVE_RULES.of); a folder with a private word in its name is only counted too; the rest of a folder is a count and a way to it in Drive. A folder read only in part is read when it is opened.
    A folder is known here by its key: its path, with a "/" inside a name swapped for a look-alike and a second folder of the same
    name numbered, since Drive allows both. Those can't be read further by path, so their unread parts are a link to Drive.
    What is open, how far down, and what is typed are kept here, outside what is drawn, so a redraw of the page loses none of it.
@@ -15,25 +15,30 @@
 (function (global) {
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
-  var STEP = 12, AGAIN_MS = 10 * 60 * 1000;
+  var STEP = 12, AGAIN_MS = 10 * 60 * 1000, RECONNECT = /needs one click/;
   var kept = {};   // drive_folder → what this page remembers about its folder
   var RULES = function () { return global.GVC_DRIVE_RULES; };
 
   function st(ctx) {
     var k = ctx.row.drive_folder;
-    return kept[k] || (kept[k] = { q: '', shown: STEP, open: {}, n: {}, lists: {}, bad: {}, at: {}, asking: {}, noPic: {}, again: 0 });
+    return kept[k] || (kept[k] = { R: RULES().of(ctx.row), q: '', shown: STEP, open: {}, n: {}, lists: {}, bad: {}, at: {}, asking: {}, noPic: {}, again: 0 });
   }
   function kids(S, key, node) { return S.lists[key] || node.children || []; }
   function isDir(c) { return c.kind === 'directory'; }
   function unread(S, key, d) { return !!d.more && !S.lists[key]; }
   /* the folders in a folder: { d, path, key, odd }, odd = its path can't find it again */
   function dirs(S, node, path, key) {
-    var many = {}, seen = {}, up = S.at[key], list = kids(S, key, node).filter(function (c) { return isDir(c) && !c.skipped; });
+    var many = {}, seen = {}, up = S.at[key], list = kids(S, key, node).filter(function (c) { return isDir(c) && !c.skipped && S.R.folderShown((path ? path + '/' : '') + c.name); });
     list.forEach(function (d) { many[d.name] = (many[d.name] || 0) + 1; });
     return list.map(function (d) {
       var n = seen[d.name] = (seen[d.name] || 0) + 1, k = (key ? key + '/' : '') + d.name.replace(/\//g, '\u2215') + (n > 1 ? ' \u00d7' + n : '');
-      return (S.at[k] = { d: d, path: (path ? path + '/' : '') + d.name, key: k, odd: !!(up && up.odd) || many[d.name] > 1 || d.name.indexOf('/') !== -1 });
+      return (S.at[k] = { d: d, path: (path ? path + '/' : '') + d.name, key: k, nth: many[d.name] > 1 ? n + ' of ' + many[d.name] : '', odd: !!(up && up.odd) || many[d.name] > 1 || d.name.indexOf('/') !== -1 });
     });
+  }
+  /* what the rules kept back before it got here, and the private folders in this one: { files, dirs } */
+  function off(S, key, node, path) {
+    var l = S.lists[key] || node;
+    return { files: +l.held || 0, dirs: (+l.heldDirs || 0) + kids(S, key, node).filter(function (c) { return isDir(c) && !c.skipped && !S.R.folderShown((path ? path + '/' : '') + c.name); }).length };
   }
   function plural(n) { return n + ' file' + (n === 1 ? '' : 's'); }
   function newest(a, b) {
@@ -48,15 +53,15 @@
   function all(S, tree) {
     var files = [], shut = 0;
     walk(S, tree, '', '', function (c, p, x) {
-      if (x) { if (unread(S, x.key, c)) shut++; } else if (RULES().showable(p)) files.push({ f: c, p: p });
+      if (x) { if (unread(S, x.key, c)) shut++; } else if (S.R.showable(p)) files.push({ f: c, p: p });
     });
     return { files: files.sort(newest), unread: shut };
   }
   function count(S, at) {
-    var n = 0, held = 0, last = 0, part = unread(S, at.key, at.d);
+    var n = 0, held = off(S, at.key, at.d, at.path).files, last = 0, part = unread(S, at.key, at.d);
     walk(S, at.d, at.path, at.key, function (c, p, x) {
-      if (x) { part = part || unread(S, x.key, c); return; }
-      if (!RULES().showable(p)) { held++; return; }   // the line speaks of the files listed here, and no others
+      if (x) { part = part || unread(S, x.key, c); held += off(S, x.key, c, p).files; return; }
+      if (!S.R.showable(p)) { held++; return; }   // the line speaks of the files listed here, and no others
       n++; last = Math.max(last, Date.parse(c.modified) || 0);
     });
     if (!n) return part ? 'Open to see' : held ? plural(held) + ', only in Drive' : 'Nothing to show';
@@ -79,18 +84,21 @@
   function inside(at, ctx, S) {
     var esc = ctx.esc, d = at.d, path = at.path, key = at.key;
     var url = d.url ? ' <a class="link" href="' + esc(global.GVC_PROPS && global.GVC_PROPS.asMe ? global.GVC_PROPS.asMe(d.url) : d.url) + '" target="_blank" rel="noopener" aria-label="Open ' + esc(d.name) + ' in Drive">Open in Drive</a>' : '';
-    if (S.bad[key]) return '<p class="fmsg" role="alert">' + esc(S.bad[key]) + '</p><button class="b sm" type="button" data-ff-again="' + esc(key) + '">Try again</button>';
+    if (S.bad[key]) return '<p class="fmsg" role="alert">' + esc(S.bad[key]) + '</p>' + (RECONNECT.test(S.bad[key]) ? '<button class="b sm primary" type="button" data-connect-drive>Connect Drive</button> ' : '') + '<button class="b sm" type="button" data-ff-again="' + esc(key) + '">Try again</button>';
     if (unread(S, key, d)) return at.odd ? '<p class="troff">Not shown here.' + url + '</p>' : '<p class="soft" data-ff-reading>Reading the folder…</p>';
     var here = kids(S, key, d), named = [], held = 0;
-    here.forEach(function (c) { if (isDir(c)) return; var p = path + '/' + c.name; if (RULES().showable(p)) named.push({ f: c, p: p }); else held++; });
+    here.forEach(function (c) { if (isDir(c)) return; var p = path + '/' + c.name; if (S.R.showable(p)) named.push({ f: c, p: p }); else held++; });
+    var more = off(S, key, d, path);
+    held += more.files;
+    var what = [held ? held + (named.length ? ' more' : ' file' + (held === 1 ? '' : 's')) : '', more.dirs ? more.dirs + ' folder' + (more.dirs === 1 ? '' : 's') : ''].filter(Boolean).join(' and ');
     return folders(d, path, key, ctx, S) + rows(named.sort(newest), S.n[key] || STEP, ctx, S, 'data-ff-more="' + esc(key) + '"') +
-      (held ? '<p class="troff">' + held + (named.length ? ' more' : ' file' + (held === 1 ? '' : 's')) + ' here, not shown.' + url + '</p>' : '') +
-      (here.length ? '' : '<p class="troff">Nothing to show here.' + url + '</p>');
+      (what ? '<p class="troff">' + what + ' here, not shown.' + url + '</p>' : '') +
+      (here.length || what ? '' : '<p class="troff">Nothing to show here.' + url + '</p>');
   }
   function folders(node, path, key, ctx, S) {
     return dirs(S, node, path, key).map(function (x) {
       var k = ctx.esc(x.key), open = !!S.open[x.key];
-      return '<details class="trd" data-ff-dir="' + k + '"' + (open ? ' open' : '') + '><summary data-ff-sum="' + k + '"><i class="ph ph-caret-right" aria-hidden="true"></i><span class="x" data-raw>' + ctx.esc(x.d.name) + '</span><span class="k">' + ctx.esc(count(S, x)) + '</span></summary>' +
+      return '<details class="trd" data-ff-dir="' + k + '"' + (open ? ' open' : '') + '><summary data-ff-sum="' + k + '"><i class="ph ph-caret-right" aria-hidden="true"></i><span class="x" data-raw>' + ctx.esc(x.d.name) + (x.nth ? ' (' + x.nth + ')' : '') + '</span><span class="k">' + ctx.esc(count(S, x)) + '</span></summary>' +
         '<div class="tri">' + (open ? inside(x, ctx, S) : '') + '</div></details>';
     }).join('');
   }
@@ -108,7 +116,7 @@
     if (!words(S.q).length) return '';
     var a = found(S, tree), n = a.files.length;
     return (n ? n + ' file' + (n === 1 ? '' : 's') + ' found.' : 'No file found.') +
-      (a.unread ? ' ' + a.unread + ' folder' + (a.unread === 1 ? ' hasn\'t' : 's haven\'t') + ' been searched yet. Open ' + (a.unread === 1 ? 'it' : 'them') + ' to include ' + (a.unread === 1 ? 'it' : 'them') + '.' : '');
+      (a.unread ? ' ' + a.unread + ' folder' + (a.unread === 1 ? ' hasn\'t' : 's haven\'t') + ' been searched yet. To include ' + (a.unread === 1 ? 'it' : 'them') + ', clear the box and open ' + (a.unread === 1 ? 'it' : 'them') + ', then search again.' : '');
   }
   function html(tree, ctx) {
     var S = st(ctx), box = S.q || all(S, tree).files.length > STEP;
@@ -132,8 +140,8 @@
       var at = S.at[key], path = at && at.path;
       if (!at || at.odd || S.asking[key]) return;
       delete S.bad[key];
-      S.asking[key] = JP.drive.timed(global.GVC_DRIVE.listJob(ctx.row.drive_folder, path, { timeoutMs: JP.drive.ms() })).then(function (xs) {
-        S.lists[key] = xs.map(function (x) { return !isDir(x) && !(x.thumb && RULES().showable(path + '/' + x.name) && RULES().thumbOk(x.thumb)) ? Object.assign({}, x, { thumb: null }) : x; });
+      S.asking[key] = JP.drive.timed(global.GVC_DRIVE.listJob(ctx.row.drive_folder, path, { timeoutMs: JP.drive.ms(), home: ctx.row })).then(function (xs) {
+        S.lists[key] = Object.assign(xs.map(function (x) { return !isDir(x) && !(x.thumb && S.R.showable(path + '/' + x.name) && RULES().thumbOk(x.thumb)) ? Object.assign({}, x, { thumb: null }) : x; }), { held: xs.held, heldDirs: xs.heldDirs });
       }, function (e) { S.bad[key] = e.timeout ? JP.drive.FAIL : (e.message || 'Couldn\'t read it.'); }).then(function () {
         delete S.asking[key];
         // a redraw while it was read put a new card here: that one is drawn from the same memory
@@ -142,6 +150,8 @@
       });
     };
     area.__ff = fill;
+    // Drive is connected again: what couldn't be read for that reason is read now
+    if (JP.drive.mode(ctx) === 'live') Object.keys(S.bad).forEach(function (k) { if (RECONNECT.test(S.bad[k]) && S.open[k] && S.at[k]) { read(k); fill(k); } });
     // toggle doesn't bubble, so it is caught on the way down; setting innerHTML with an open folder fires it too, and then nothing is new
     area.addEventListener('toggle', function (e) {
       var d = e.target, key = d.getAttribute && d.getAttribute('data-ff-dir');

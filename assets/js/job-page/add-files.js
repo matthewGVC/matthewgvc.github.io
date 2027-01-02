@@ -52,13 +52,14 @@
     var age = function (t) { return Date.now() - (Date.parse(t) || 0); };
     if (m.status === 'waiting' && age(m.asked_at) > HOUR) return Object.assign({}, m, { status: 'failed', error: 'The office computer was off, so nothing was moved. Press again.' });
     if (m.status === 'working' && +m.tries >= 3 && age(m.beat_at || m.asked_at) > HOUR / 12) return Object.assign({}, m, { status: 'failed', error: 'The office computer stopped before this was finished. Look in the folder, then press again.' });
+    if (m.status === 'working' && age(m.beat_at || m.asked_at) > HOUR / 12) return Object.assign({}, m, { halted: true });   // off half way: it goes on by itself, or is cancelled (0101)
     return m;
   }
   function openMark(ctx) { return (ctx.marks || []).map(told).filter(function (m) { return m.status === 'waiting' || m.status === 'working'; })[0] || null; }
   function newestMark(ctx) { var m = (ctx.marks || [])[0]; return m ? told(m) : null; }
   function recent(m) { return !!m && Date.now() - (Date.parse(m.done_at || m.asked_at) || 0) < DAY; }
-  function sig(ctx) { return JSON.stringify((ctx.marks || []).map(told).map(function (m) { return [m.id, m.status]; })); }
-  function home(ctx) { var c = ctx.row.core || {}; return { address: c.address, unit: c.unit, city: c.city, label: labelOf(ctx) }; }
+  function sig(ctx) { return JSON.stringify((ctx.marks || []).map(told).map(function (m) { return [m.id, m.status, !!m.halted]; })); }
+  function home(ctx) { return global.GVC_DRIVE_RULES.homeOf(ctx.row); }
   function labelOf(ctx) { var c = ctx.row.core || {}; return M().label([c.address, c.unit].filter(Boolean).join(' ')) || M().label(ctx.row.label); }   // as helper/file-marks-run.js names them
   function today() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }   // New York's day, as the desktop app reads the moment it was asked
   function asMe(u) { return global.GVC_PROPS && global.GVC_PROPS.asMe ? global.GVC_PROPS.asMe(u) : u; }
@@ -88,6 +89,11 @@
 
   /* ---------- a piece's folder ---------- */
   function sortNew(files) { return files.slice().sort(function (a, b) { return (Date.parse(b.created) || 0) - (Date.parse(a.created) || 0) || a.name.localeCompare(b.name, undefined, { numeric: true }); }); }
+  /* two files of one name and one day: the time and the size tell them apart */
+  function more(x) {
+    var kb = x.size ? x.size / 1024 : 0;
+    return ' at ' + new Date(x.created).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + (kb ? ', ' + (kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(kb)) + ' KB') : '');
+  }
   function split(S) { var on = [], off = []; sortNew(S.seen.files).forEach(function (f) { (S.ticks[f.id] ? on : off).push(f); }); return { on: on, off: off }; }
   function wordsBefore(ctx, S) {
     var esc = ctx.esc, x = split(S);
@@ -96,7 +102,7 @@
     if (x.off.length > 200) return '<p class="fmk-state bad">There are too many older files here to move at once. Move some to Archive in Drive first.</p>';
     var P = M().PIECES[S.what], to = M().newNames(x.on, { prefix: P.prefix, label: labelOf(ctx), date: S.day = today(), taken: [] });
     return '<div class="fmk-state"><b>' + (to.length === 1 ? 'This becomes' : 'These become') + '</b><ul class="af-names">' + list(to.map(function (n) { return n.name; }), esc) + '</ul></div>' +
-      '<div class="fmk-state">' + (x.off.length ? '<b>' + (x.off.length === 1 ? 'This moves' : 'These ' + x.off.length + ' move') + ' to Archive</b><ul class="af-names">' + list(x.off.map(function (f) { return f.name; }), esc) + '</ul>' : 'Nothing moves to Archive.') + '</div>';
+      '<div class="fmk-state">' + (x.off.length ? '<b>' + (x.off.length === 1 ? 'This moves' : 'These ' + x.off.length + ' move') + ' to Archive</b><ul class="af-names">' + list(x.off.map(function (f) { return f.name; }), esc) + '</ul><p class="fmk-note">If Archive already has a file of that name, (2) is added to this one\'s.</p>' : 'Nothing moves to Archive.') + '</div>';
   }
   function pieceHtml(ctx, S) {
     var esc = ctx.esc, P = M().PIECES[S.what], f = S.seen, again = '<button class="b" type="button" data-af-look' + '>Look again</button>';
@@ -106,10 +112,12 @@
     if (f.state === 'none') return '<div class="fbtn">' + into(f.jobUrl, true) + again + '</div><p class="fmk-state">There\'s no ' + esc(P.make) + ' folder yet. Make one there named ' + esc(P.make) + ', put the file in it, then come back here.</p>';
     if (f.state === 'inside') return '<div class="fbtn">' + into(f.jobUrl, true) + again + '</div><p class="fmk-state">Its only ' + esc(P.make) + ' folder is inside a year\'s folder: ' + esc(f.names.join('; ')) + '. Make one named ' + esc(P.make) + ' at the top of the listing\'s folder, put the file in it, then come back here.</p>';
     if (f.state === 'several') return '<div class="fbtn">' + into(f.jobUrl, true) + again + '</div><p class="fmk-state">' + (f.names.length > 1 ? 'There are ' + f.names.length + ' folders for this: ' + esc(f.names.join('; ')) + '.' : 'There are two folders here with almost the same name: ' + esc(f.names[0]) + '.') + ' Put the files in one of them and give the other a different name, then look again.</p>';
+    var twin = {}, key = function (x) { return x.name.toLowerCase() + '|' + (x.created ? JP.drive.day(x.created) : ''); };
+    f.files.forEach(function (x) { twin[key(x)] = (twin[key(x)] || 0) + 1; });
     var rows = sortNew(f.files).map(function (x) {
       var pic = x.thumb ? '<img src="' + esc(x.thumb.replace(/=s\d+[^=]*$/, '') + '=s160') + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : ctx.I(/\.(jpe?g|png|webp|gif|hei[cf]|tiff?)$/i.test(x.name) ? 'photo' : 'file');
       return '<li class="ff af" data-raw><label><input type="checkbox" data-af-tick="' + esc(x.id) + '"' + (S.ticks[x.id] ? ' checked' : '') + '><span class="ff-pic">' + pic + '</span><span class="ff-t"><span class="ff-n">' + esc(x.name) + '</span>' +
-        (x.created ? '<span class="ff-k">Added to Drive ' + esc(JP.drive.day(x.created)) + '</span>' : '') + '</span></label>' + (x.url ? '<span class="ff-b"><a class="b sm" data-af-open="' + esc(x.id) + '" href="' + esc(asMe(x.url)) + '" target="_blank" rel="noopener" aria-label="Open ' + esc(x.name) + '">' + ctx.I('arrow') + 'Open</a></span>' : '') + '</li>';
+        (x.created ? '<span class="ff-k">Added to Drive ' + esc(JP.drive.day(x.created) + (twin[key(x)] > 1 ? more(x) : '')) + '</span>' : '') + '</span></label>' + (x.url ? '<span class="ff-b"><a class="b sm" data-af-open="' + esc(x.id) + '" href="' + esc(asMe(x.url)) + '" target="_blank" rel="noopener" aria-label="Open ' + esc(x.name) + '">' + ctx.I('arrow') + 'Open</a></span>' : '') + '</li>';
     }).join('');
     var aside = [f.held.private ? plural(f.held.private, 'other file') + ' here ' + (f.held.private === 1 ? 'is' : 'are') + ' left alone, as a word in the name reads as private or paperwork. If it\'s the one you added, rename it in Drive and look again.' : '',
       f.also ? 'There\'s another folder for this in ' + f.also + '. It isn\'t touched.' : '',
@@ -134,8 +142,11 @@
     if (!m || m.status === 'cancelled') return '';
     var name = PIECE[m.tool] || 'piece';
     if (!openMark(ctx) && (S.open || !recent(m))) return S.open && S.fresh === m.id ? ended(ctx, m, name) : '';
-    if (m.status === 'waiting') return say('waiting', '<b>Waiting for the office computer.</b> The ' + esc(name) + ' is next. You can leave this page. If the computer stays off for an hour, nothing moves.', mine(ctx, m) ? '<div><button class="b sm" type="button" data-af-cancel="' + esc(m.id) + '"' + (preview(ctx) ? ' disabled' : '') + '>Cancel</button></div>' : '');
-    if (m.status === 'working') return say('working', '<b>Sorting the ' + esc(name) + '\'s files.</b> You can leave this page.');
+    var own = mine(ctx, m), who = m.asked_name && !(ctx.me && ctx.me.name === m.asked_name) ? ' ' + esc(m.asked_name) + ' asked.' : '';
+    var stop = function (label) { return own ? '<div><button class="b sm" type="button" data-af-cancel="' + esc(m.id) + '"' + (preview(ctx) ? ' disabled' : '') + '>' + label + '</button></div>' : ''; };
+    if (m.status === 'waiting') return say('waiting', '<b>Waiting for the office computer.</b> The ' + esc(name) + ' is next.' + who + ' You can leave this page. If the computer stays off for an hour, nothing moves.', stop('Cancel'));
+    if (m.halted) return say('halted', '<b>The office computer stopped partway.</b> Some of the ' + esc(name) + '\'s files may have moved.' + who + ' It goes on by itself when it\'s back.' + (own ? ' Cancel to sort the files yourself.' : ''), stop('Cancel'));
+    if (m.status === 'working') return say('working', '<b>Sorting the ' + esc(name) + '\'s files.</b>' + who + ' You can leave this page.');
     return ended(ctx, m, name);
   }
   function mine(ctx, m) { return ctx.me && (ctx.me.role === 'owner' || (!!ctx.me.name && ctx.me.name === m.asked_name)); }
@@ -192,7 +203,7 @@
     if (global.GVC_DRIVE_WEB && global.GVC_DRIVE_WEB.fresh) global.GVC_DRIVE_WEB.fresh();   // what this page read before is not what is there now
     var fail = function (e) { if (!ours()) return; S.reading = false; S.bad = e.timeout ? JP.drive.FAIL : (e.message || 'Couldn\'t read the folder.'); paint(); };
     if (!spec) return JP.drive.again(ctx).then(function (x) { if (!ours()) return; S.reading = false; S.tree = x.tree; paint(); }, fail);
-    var h = home(ctx), loose = function (name) { return global.GVC_HEALTH.topPieceKey(name) === what.replace(/-.*/, ''); };
+    var h = home(ctx), loose = function (name) { return global.GVC_HEALTH.topPieceKey(name, h) === what.replace(/-.*/, ''); };
     return Promise.all([JP.drive.timed(global.GVC_DRIVE.pieceFolder(ctx.row.drive_folder, { folder: spec.folder, held: function (x) { return M().held(x, h, what); }, loose: loose }, { timeoutMs: JP.drive.ms() })), sharedWith(ctx)]).then(function (r) {
       if (!ours()) return;
       S.reading = false; S.seen = r[0]; S.shared = r[1];
@@ -223,7 +234,7 @@
     if (!x || !x.on.length || S.busy || preview(ctx)) return;
     if (S.day !== today()) { S.msg = 'It\'s a new day, so the names above have changed. Look at them, then press again.'; paint(); var at = document.querySelector('#addFiles [data-af-msg]'); if (at) at.focus(); return; }
     S.busy = true; S.msg = ''; paint();
-    global.GVC_PROPS.call('/rest/v1/rpc/mark_files', { method: 'POST', body: JSON.stringify({ p_property: ctx.row.id, p_tool: S.what, p_folder: S.seen.id, p_keep: x.on.map(bare), p_move: x.off.map(bare) }) }).then(function (m) {
+    global.GVC_PROPS.call('/rest/v1/rpc/mark_files', { method: 'POST', body: JSON.stringify({ p_property: ctx.row.id, p_tool: S.what, p_folder: S.seen.id, p_keep: x.on.map(bare), p_move: x.off.map(bare), p_label: labelOf(ctx) }) }).then(function (m) {
       S.busy = false; S.open = false; S.fresh = m && m.id; S.sent = m && m.id;   // the ticks stay, in case it has to be pressed again
       if (m && m.id && ctx.marks) ctx.marks.unshift(m);
       paint(); follow(ctx);

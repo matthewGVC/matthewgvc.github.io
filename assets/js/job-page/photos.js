@@ -85,8 +85,8 @@
   function listing(ctx, dir) {
     var key = ctx.row.drive_folder + '|' + dir;
     if (!lists[key]) {
-      lists[key] = JP.drive.timed(global.GVC_DRIVE.listJob(ctx.row.drive_folder, dir, { timeoutMs: JP.drive.ms() })).then(function (xs) {
-        return (xs || []).filter(function (e) { return global.GVC_DRIVE_RULES.allowedInJob(dir + '/' + e.name) && !(e.kind !== 'directory' && global.GVC_DRIVE_RULES.isJunk(e.name)); });
+      lists[key] = JP.drive.timed(global.GVC_DRIVE.listJob(ctx.row.drive_folder, dir, { timeoutMs: JP.drive.ms(), home: ctx.row })).then(function (xs) {
+        return (xs || []).filter(function (e) { return global.GVC_DRIVE_RULES.of(ctx.row).allowedInJob(dir + '/' + e.name) && !(e.kind !== 'directory' && global.GVC_DRIVE_RULES.isJunk(e.name)); });
       });
       lists[key].catch(function () {});
     }
@@ -135,7 +135,7 @@
     while (inflight < LIMIT && queue.length) {
       (function (path) {
         inflight++;
-        JP.drive.timed(global.GVC_DRIVE.readJobFile(ctxNow.row.drive_folder, path, { timeoutMs: JP.drive.ms() }).then(function (f) { return shrink(f, path); })).then(function (url) {
+        JP.drive.timed(global.GVC_DRIVE.readJobFile(ctxNow.row.drive_folder, path, { timeoutMs: JP.drive.ms(), home: ctxNow.row }).then(function (f) { return shrink(f, path); })).then(function (url) {
           thumbs[path] = { url: url };
         }, function (e) {
           thumbs[path] = { fail: e && e.timeout ? JP.drive.FAIL : 'Can\'t show this photo.' };
@@ -161,11 +161,11 @@
       var key = global.GVC_DRIVE_RULES.usablePhotos(counts).first, set = sets.filter(function (s) { return s.key === (key || 'loose') && s.count; })[0];
       return set ? listing(ctx, set.path).then(function (xs) {
         number(set.path, xs);
-        return xs.filter(function (e) { return e.kind === 'file' && IMG.test(e.name) && !/\b(storage|parking|floor ?plan)\b/i.test(e.name.replace(/_/g, ' ')) && !global.GVC_DRIVE_RULES.privateName(set.path + '/' + e.name); }).map(function (e) { return set.path + '/' + e.name; })
+        return xs.filter(function (e) { return e.kind === 'file' && IMG.test(e.name) && !/\b(storage|parking|floor ?plan)\b/i.test(e.name.replace(/_/g, ' ')) && !global.GVC_DRIVE_RULES.of(ctx.row).privateName(set.path + '/' + e.name); }).map(function (e) { return set.path + '/' + e.name; })
           .sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
       }).then(function (files) { files.total = set.count; return files; }) : [];
     }).then(function (files) {
-      var all = [ctx.row.photo_hero].concat(ctx.row.photo_order || [], files).filter(function (p, i, all) { return p && all.indexOf(p) === i && global.GVC_DRIVE_RULES.allowedInJob(p) && !global.GVC_DRIVE_RULES.privateName(p); });
+      var all = [ctx.row.photo_hero].concat(ctx.row.photo_order || [], files).filter(function (p, i, all) { return p && all.indexOf(p) === i && global.GVC_DRIVE_RULES.of(ctx.row).allowedInJob(p) && !global.GVC_DRIVE_RULES.of(ctx.row).privateName(p); });
       all.total = files.total || 0; return all;
     });
   }
@@ -230,8 +230,9 @@
   /* photos in Selects alone: no Finals, Edits or loose ones, so the scan lists none (folder-health.js), while its count has them */
   function selectsOnly(ctx, tree) {
     var n = ctx.row.scan || {}, c = (((n.health || {}).counts || {}).photos) || {};
-    // an archived Edits or Finals is in the scan's count, but the scan then lists no photo
-    if (!tree && n.pieces && n.pieces.photos) { var now = n.health.counts.selectsNow; return (now === undefined ? +c.selects : +now) > 0 && !n.pieces.photos.length; }
+    // an archived Edits or Finals is in the scan's count, but the scan then lists no current photo (and leaves photos out when it lists none)
+    var now = ((n.health || {}).counts || {}).selectsNow;
+    if (!tree && (now !== undefined || (n.pieces && n.pieces.photos))) return (now === undefined ? +c.selects : +now) > 0 && !((n.pieces || {}).photos || []).some(function (f) { return !f.archived; });
     if (tree) { c = {}; (setsOf(tree) || []).forEach(function (s) { c[s.key === 'edits' || s.key === 'loose' ? 'edited' : s.key] = s.count; }); }
     return +c.selects > 0 && !(+c.finals > 0) && !(+c.edited > 0);
   }
@@ -282,7 +283,7 @@
     var dirs = {};
     paths.forEach(function (path) {
       var d = String(path).split('/').slice(0, -1).join('/');
-      if (d && global.GVC_DRIVE_RULES.allowedInJob(path)) (dirs[d] = dirs[d] || []).push(path);
+      if (d && global.GVC_DRIVE_RULES.of(ctx.row).allowedInJob(path)) (dirs[d] = dirs[d] || []).push(path);
     });
     Object.keys(dirs).forEach(function (d) {
       listing(ctx, d).then(function (xs) {
@@ -378,7 +379,7 @@
       var p = picks(ctx.row);
       number(cur.path, xs[0]);
       if (edited && cur.key === 'staged') number(edited.path, xs[1]);
-      var shown = function (at) { return function (e) { return e.kind === 'file' && IMG.test(e.name) && !global.GVC_DRIVE_RULES.privateName(at + '/' + e.name); }; };
+      var shown = function (at) { return function (e) { return e.kind === 'file' && IMG.test(e.name) && !global.GVC_DRIVE_RULES.of(ctx.row).privateName(at + '/' + e.name); }; };
       var files = xs[0].filter(shown(cur.path)), held = xs[0].filter(function (e) { return e.kind === 'file' && IMG.test(e.name); }).length - files.length;
       if (held) body.querySelector('#phMore').insertAdjacentHTML('afterend', '<p class="soft" data-ph-held>' + held + ' more here, not shown: ' + (held === 1 ? 'its name looks' : 'their names look') + ' private.</p>');
       if (!files.length && held) { g.innerHTML = ''; return; }

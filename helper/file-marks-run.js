@@ -15,6 +15,7 @@
 
 const fs = require('fs'), path = require('path');
 const { PIECES } = require('./pieces.js');
+const { homeOf } = require('../assets/js/drive-rules.js');
 const { jobFolderOf, safeLabel, labelAllowed } = require('./piece.js');
 
 const QUIET_MS = 5 * 60 * 1000;
@@ -47,8 +48,13 @@ function createMarks(o) {
       try { jobAbs = jobFolderOf(row, root, 'listing'); } catch (e) { throw e.status === 404 || e.status === 409 ? e : new Error(e.code ? 'The office computer couldn\'t read that folder.' : 'The listing\'s Drive folder is one the workspace doesn\'t change.'); }
       const core = row.core || {};
       label = safeLabel([core.address, core.unit].filter(Boolean).join(' ')) || safeLabel(row.label);
-      if (!label || !labelAllowed(label, row.drive_folder)) throw new Error('The workspace doesn\'t write a file with that name.');
-      home = { address: core.address, unit: core.unit, label };
+      if (!label || !labelAllowed(label, row.drive_folder, row)) throw new Error('The workspace doesn\'t write a file with that name.');
+      if (m.label && m.label !== label) {
+        if (!m.plan) throw new Error('The listing\'s address changed after you pressed, so the files would get another name than the one you saw. Look again, then press again.');
+        label = safeLabel(m.label);   // part way through: it's finished with the names it began with
+        if (!label || !labelAllowed(label, row.drive_folder, row)) throw new Error('The workspace doesn\'t write a file with that name.');
+      }
+      home = homeOf(row);   // the same address the page left out, its town too
     } catch (e) { if (e.later) throw e; const say = e.message.replace('on this computer', 'on the office computer'); throw m.plan ? new Error(say) : before(say + ' Nothing was moved.'); }
     const note = async plan => { if (!(await ask('note_file_mark', { p_id: m.id, p_plan: plan }))) throw Object.assign(new Error('the ask was closed meanwhile'), { later: true }); };
     return work({ root, jobAbs, spec, tool: m.tool, home, label, date: nyDay(m.asked_at), folderId: m.folder_id, keep: m.keep, move: m.move, plan: m.plan, save: note, beat: () => note(null) });

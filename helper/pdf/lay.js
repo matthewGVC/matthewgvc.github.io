@@ -30,7 +30,7 @@ const MAX_FILE = 60 * 1024 * 1024;
 const TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml' };
 const FILE_PATH = '/__gvc_helper_file';
 
-function fail(status, msg) { return Object.assign(new Error(msg), { status }); }
+function fail(status, msg) { return Object.assign(new Error(msg), { status, plain: true }); }
 
 /* one picture inside the job folder, by its path relative to it ('Photos/Edited/01.jpg'):
    → { buf, type, name, modified }, or throws a plain sentence */
@@ -43,9 +43,10 @@ function readJobFile(jobAbs, rel) {
   // Marketing, or a flat piece folder (Pitch, Showsheet, Brochure, Postcard, Signage, Open House), any case,
   // or an old pitch folder pieceDir may write a map into (pieces.js: Pitches, Seller Pitch), after an optional
   // deal folder ("2026 Sale", drive-rules.js isDealFolder)
+  const R = RULES.of(jobAbs);
   const top = (inside.length > 1 && RULES.isDealFolder(inside[0]) ? inside[1] : inside[0]) || '';
   const pictureFolder = /^(floor ?plans?|photos|marketing|pitch|showsheet|brochure|postcard|signage|open house)$/i.test(top) || PIECES['pitch-map'].folder.test(top.trim());
-  if (!pictureFolder || !RULES.allowedInJob(inside.join('/')) || inside.some(s => RULES.isPaperwork(s)) || RULES.isJunk(name)) throw fail(403, 'The workspace doesn\'t read that file.');
+  if (!pictureFolder || !R.allowedInJob(inside.join('/')) || inside.some(s => R.isPaperwork(s)) || RULES.isJunk(name)) throw fail(403, 'The workspace doesn\'t read that file.');
   if (!ext || !TYPES[ext.toLowerCase()]) throw fail(403, 'The helper only reads pictures for a piece.');
   const abs = path.resolve(jobAbs, ...inside);
   if (abs.indexOf(jobAbs + path.sep) !== 0) throw fail(400, 'That isn\'t a path the helper reads.');

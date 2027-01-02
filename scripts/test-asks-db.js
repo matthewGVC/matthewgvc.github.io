@@ -158,7 +158,7 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
   check('twenty a day a person', [await ask('agent'), ok(await ask('agent2'))], ['too many', 'ok']);
 
   /* ---------- working one ---------- */
-  const fresh = async w => { await wipe(); return (await ask(w || 'agent')).ask.id; }, work = async (w, x, a, t) => { const r = await call(w, 'work_piece_ask', [x, a, t === undefined ? null : t]); return r && r.ask ? [r.ok, r.ask.status] : r; };
+  const fresh = async w => { await wipe(); return (await ask(w || 'agent')).ask.id; }, work = async (w, x, a, t, s) => { s = s || (await q('select status, taken_name from public.piece_asks where id = $1', [x]))[0] || {}; const r = await call(w, 'work_piece_ask', [x, a, t === undefined ? null : t, s.status || null, s.taken_name || null]); return r && r.ask ? [r.ok, r.ask.status] : r; };
   for (const a of ['take', 'done', 'close']) check(a + ': the owner, admins and marketing', await tally(async w => work(w, await fresh(), a, 'We have no photos yet')), only(['matt', 'admin', 'mktg'], [true, { take: 'taken', done: 'done', close: 'closed' }[a]], NO));
   check('cancel: the asker alone', [await work('matt', await fresh(), 'cancel'), await work('agent2', await fresh(), 'cancel'), await work('agent', await fresh(), 'cancel'), await work('opsnj', await fresh('opsnj'), 'cancel')], [NO, NO, [true, 'cancelled'], [true, 'cancelled']]);
   let x = await fresh();
@@ -188,13 +188,26 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
   await wipe();
   const won = await pitch({ outcome: 'won', won: nj }), old = await pitch({ outcome: 'won' }), one = await dev({}), two = await dev({});
   await db.query('update public.properties set from_pitch_id = $1 where id = $2', [old, nj]);
-  await ask('matt', { q: won }); await ask('matt', { q: old }); await ask('matt', { d: one }); await ask('matt', { d: two });
+  await ask('matt', { q: won }); await ask('matt', { q: old, what: 'photos' }); await ask('matt', { d: one }); await ask('matt', { d: two, what: 'photos' });
   const of = async (w, p, pi, d) => { const r = await call(w, 'asks_of', [p, pi, d]); return Array.isArray(r) ? r.length : r; };
   check('its pitch\'s asks, either way the two are linked; no development yet', [await of('agent', nj, null, null), await of('agent', null, won, null)], [2, 0]);
   await db.query('update public.dev_projects set house_listing_id = $1 where id = any($2)', [nj, [one, two]]); await mk({}); await db.query('update public.properties set dev_project_id = $1 where id = $2', [two, (await mk({}))]);
   check('linked after the ask: the development\'s too, with one home or two', await of('agent', nj, null, null), 4);
+  check('one job under two records: the same request is already there, whichever it was made on', [ok(await ask('matt')), ok(await ask('matt', { what: 'photos' })), ok(await ask('matt', { q: won, what: 'photos' })), ok(await ask('matt', { d: two })), ok(await ask('agent', { q: null, what: 'video' })), ok(await ask('matt', { p: ny }))], ['already', 'already', 'already', 'already', 'ok', 'ok']);
+  await db.exec("delete from public.piece_asks where what = 'video'");
   const last = (await ask('agent')).ask.id; await call('matt', 'work_piece_ask', [last, 'done', null]);
   check('open ones first, then the newest', (await call('agent', 'asks_of', [nj, null, null])).map(a => a.status), ['open', 'open', 'open', 'open', 'done']);
+  // a page left open: nothing is done over what it hasn't shown, and one from before this says nothing of it
+  const open0 = { status: 'open', taken_name: null };
+  x = await fresh(); await work('mktg', x, 'take'); const over = {}; for (const a of ['back', 'done', 'close', 'take']) over[a] = await work('matt', x, a, a === 'close' ? 'no' : null, open0); over.cancel = await work('agent', x, 'cancel', null, open0);
+  for (const a of ['back', 'done', 'close']) { const r = await call('matt', 'work_piece_ask', [x, a, a === 'close' ? 'no' : null]); over['old ' + a] = [r.ok, r.ask.status]; }
+  check('pressed on a page that still shows it open: refused, and it stays the teammate\'s', [over, (await q('select taken_name from public.piece_asks where id = $1', [x]))[0].taken_name], [{ back: [false, 'taken'], done: [false, 'taken'], close: [false, 'taken'], take: [false, 'taken'], cancel: [false, 'taken'], 'old back': [false, 'taken'], 'old done': [false, 'taken'], 'old close': [false, 'taken'] }, 'mktg']);
+  check('an old page on one of their own, or one nobody has', [(await call('mktg', 'work_piece_ask', [x, 'back', null])).ok, (await call('matt', 'work_piece_ask', [x, 'done', null])).ok], [true, true]);
+  // a sign, and a home that is for sale and for rent
+  check('no sign for a New York home, whatever the page', [await ask1('matt', { p: ny, what: 'signage' }), await ask1('matt', { q: jobs.pitchny.q, what: 'signage' }), await ask1('matt', { d: jobs.devny.d, what: 'signage' }), await ask1('matt', { what: 'signage' })], ['bad value', 'bad value', 'bad value', 'ok']);
+  await wipe(); const both = [await mk({}), await mk({})]; await db.query("update public.properties set label = '9 Both St', kind = case when id = $1 then 'rental' else 'sale' end where id = any($2)", [both[1], both]);
+  const names = []; for (const p of both) names.push((await ask('matt', { p })).ask.job_name); await db.query("update public.properties set label = '9 Alone St' where id = $1", [both[1]]); await wipe(); names.push((await ask('matt', { p: both[1] })).ask.job_name);
+  check('for sale and for rent: the rental says so; a rental alone is only its name', names, ['9 Both St', '9 Both St, rental', '9 Alone St']);
   check('the helper function is nobody\'s to call', /permission denied/.test(await call('matt', 'may_ask_on', [nj, null, null])), true);
 
   /* ---------- the undo ---------- */

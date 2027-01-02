@@ -26,7 +26,7 @@
 'use strict';
 
 const fs = require('fs'), path = require('path');
-const { isPaperworkFolder, hasPaperworkWord } = require('../assets/js/drive-rules.js');
+const { isPaperworkFolder, hasPaperworkWord, homeOf } = require('../assets/js/drive-rules.js');
 const { ROOTS, isDealPaperwork } = require('./backfill/snapshot.js');
 const { PIECES } = require('./pieces.js');
 const { pieceDir, findPieceDir } = require('./pdf/piece-folder.js');
@@ -50,8 +50,8 @@ const safeLabel = require('../assets/js/file-marks.js').label;   // the page pro
 /* A label may hold the word Deal or Deals only when the job's own place path (its drive_folder, which
    jobFolderOf has already passed) carries that word too ("Resale/Deal/510 Deal Lake Drive"): the address is
    then a place, not a deal. Any other paperwork word, or Deal on a job whose folder has none, is refused. */
-function labelAllowed(label, driveFolder) {
-  if (!hasPaperworkWord(label)) return true;
+function labelAllowed(label, driveFolder, row) {
+  if (!hasPaperworkWord(label) || (row && !hasPaperworkWord(label, row))) return true;   // the listing's own street ("12 Lease St") is no lease
   const rest = label.replace(/\bdeals?\b/gi, ' ');
   return !hasPaperworkWord(rest) && /\bdeals?\b/i.test(String(driveFolder || ''));
 }
@@ -73,7 +73,7 @@ function capped(p, ms, msg) {
   return Promise.race([p, new Promise((res, rej) => { t = setTimeout(() => rej(fail(504, msg)), ms); })]).finally(() => clearTimeout(t));
 }
 
-function fail(status, msg) { return Object.assign(new Error(msg), { status }); }
+function fail(status, msg) { return Object.assign(new Error(msg), { status, plain: true }); }   // plain: words written for a person
 function localDay(d) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
@@ -123,9 +123,9 @@ function labelOf(o) {
 }
 /* what archive.js is told, the same for the look beforehand and the move itself */
 function archiveArgs(o, dir) {
-  const core = o.row.core || {}, doc = o.doc || {};
-  return { jobAbs: o.jobAbs, dir, spec: o.spec, tool: o.tool, home: { address: core.address, unit: core.unit, label: labelOf(o) }, outputs: [doc.output].concat(doc.outputs || []),
-    allowed: n => labelAllowed(n, o.row.drive_folder), seen: o.seen || null, idOf: o.idOf, pressed: o.pressed || null, shared: !!o.shared };
+  const doc = o.doc || {};
+  return { jobAbs: o.jobAbs, dir, spec: o.spec, tool: o.tool, home: homeOf(o.row), outputs: [doc.output].concat(doc.outputs || []),
+    allowed: n => labelAllowed(n, o.row.drive_folder, o.row), seen: o.seen || null, idOf: o.idOf, pressed: o.pressed || null, shared: !!o.shared };
 }
 function wouldMove(o) {
   const dir = findPieceDir(o.jobAbs, o.spec);
@@ -157,7 +157,7 @@ async function writePiece(o) {
   const rel = abs => path.relative(jobAbs, abs).split(path.sep).join('/');
   if (rel(dir).split('/').some(s => isPaperworkFolder(s) || hasPaperworkWord(s))) throw fail(403, 'The workspace doesn\'t write into that folder.');
   const label = labelOf(o) + (o.shared && o.row.kind === 'rental' ? ' rental' : '');
-  if (!labelAllowed(label, o.row.drive_folder)) throw fail(403, 'The workspace doesn\'t write a file with that name.');
+  if (!labelAllowed(label, o.row.drive_folder, o.row)) throw fail(403, 'The workspace doesn\'t write a file with that name.');
   const file = await savePdf(o.file.pdf, dir, spec.prefix, label, o.today(), spec.ext);
   if (!insideJobPiece(file, jobAbs, dir)) throw fail(500, 'The helper wrote somewhere it shouldn\'t have: ' + file);
 
@@ -235,4 +235,4 @@ function pieceRoute(o) {
   };
 }
 
-module.exports = { sharedFolder, pieceRoute, labelAllowed, safeLabel, jobFolderOf, wouldMove, writePiece, capped, fail, localDay, RENDER_MS };
+module.exports = { placePaperwork, sharedFolder, pieceRoute, labelAllowed, safeLabel, jobFolderOf, wouldMove, writePiece, capped, fail, localDay, RENDER_MS };

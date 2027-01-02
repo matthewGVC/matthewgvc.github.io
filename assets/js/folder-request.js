@@ -219,15 +219,18 @@
 
   function rules() { return inNode ? require('./drive-rules.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_DRIVE_RULES; }
   function places() { return inNode ? require('./places.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_PLACES; }
+  /* is a part of a home's folder path named like paperwork? The home's own address is left out first ("12 Lease St"), and Deal is a town in New Jersey.
+     path: the whole path the part is in; town: this part is the town's folder */
+  function paperPart(part, path, town) { return !(town && /^deal$/i.test(tidy(part))) && rules().isPaperwork(part, rules().homeOf(path)); }
   function fits(o, folder) {
     var m = mk().get(o.market), R = rules(), p = R.freshBase(String(folder || '').replace(/[\\/]+/g, '/').replace(/^\/|\/$/g, ''));
     if (!m) return 'no';
     var below = function (root) { return root && p.toLowerCase().indexOf(root.toLowerCase() + '/') === 0 ? p.slice(root.length + 1).split('/') : null; };
     var rental = o.type === 'rental', mine = below(rental ? m.folders.rental : m.folders.resale);
     if (!mine) return m.folders.rental !== m.folders.resale && below(rental ? m.folders.resale : m.folders.rental) ? 'other' : 'no';
-    if (mine.some(R.isPaperwork)) return 'no';
     // exactly as deep as the home's own folder: a building's or a town's is not the home's, nor is one inside it (…/12 Elm St/Photos)
     var byTown = m.needsTownFolder && !rental;
+    if (mine.some(function (s, i) { return paperPart(s, p, byTown && i === 0 && mine.length > 1); })) return 'no';
     if (mine.length !== (byTown || (m.buildingFolders && tidy(o.unit)) ? 2 : 1)) return 'no';
     return byTown && o.town && !places().sameTown(mine[0], o.town) ? 'no' : 'ok';
   }
@@ -298,5 +301,5 @@
   var STILL_OFF = 'Matt\'s computer is still off, or only just back on. Try again in a few minutes.';   // the old ask holds this home's place until it is
   var ANOTHER = 'Another folder is being made for this address. Try again in a few minutes.';
   return { STILL_OFF: STILL_OFF, ANOTHER: ANOTHER, tidy: tidy, rowOf: rowOf, unsure: unsure, isHouse: isHouse, houseOf: houseOf, extraSay: extraSay, homeTyped: homeTyped, readsBack: readsBack, readings: readings, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
-    fits: fits, nyYear: nyYear, tooLate: tooLate, lapsed: lapsed, lapsedSay: lapsedSay, onThisYears: onThisYears, PITCH_KIND: PITCH_KIND, STEPS: STEPS, PITCH_STEPS: PITCH_STEPS, stepsOf: stepsOf, isPitch: isPitch, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
+    fits: fits, paperPart: paperPart, nyYear: nyYear, tooLate: tooLate, lapsed: lapsed, lapsedSay: lapsedSay, onThisYears: onThisYears, PITCH_KIND: PITCH_KIND, STEPS: STEPS, PITCH_STEPS: PITCH_STEPS, stepsOf: stepsOf, isPitch: isPitch, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
 });

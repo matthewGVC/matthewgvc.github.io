@@ -12,7 +12,7 @@
        dropped. ownership → propertyType ('Co-op', 'Condo'), residence.features
        → interiorFeatures, building.amenities → buildingFeatures,
        building.builtYear → yearBuilt.
-     GVC_DOC.pick(files)          → the newest top-level .docx with "details"
+     GVC_DOC.pick(files, row)     → the newest top-level .docx with "details"
                                     in its name, or null. Files are
                                     { name, size, modified }.
      GVC_DOC.changed(prev, file)  → true when name, size or modified differ
@@ -98,12 +98,12 @@
     return facts;
   }
 
-  function pick(files) {
+  function pick(files, home) {
     var best = null;
     (files || []).forEach(function (f) {
       if (!f || typeof f.name !== 'string') return;
       if (!/\.docx$/i.test(f.name) || !/details/i.test(f.name) || /^~\$/.test(f.name)) return;
-      if (rules && rules.hasPaperworkWord(f.name)) return;
+      if (rules && rules.of(home).hasPaperworkWord(f.name)) return;
       if (!best || new Date(f.modified) > new Date(best.modified)) best = f;
     });
     return best;

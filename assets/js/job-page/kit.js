@@ -104,7 +104,7 @@
     var opts = { fileFound: !!(newest(pieces.showsheet) || newest(scanned)) };
     if (live) {
       var R = global.GVC_DRIVE_RULES;
-      var ok = function (f) { return !f.archived && f.path && R.allowedInJob(f.path) && !R.isJunk(f.name); };
+      var ok = function (f) { return !f.archived && f.path && R.of(ctx.row).allowedInJob(f.path) && !R.isJunk(f.name); };
       var photos = (pieces.photos || []).filter(ok).filter(function (f) { return IMG.test(f.name); }), plans = (pieces.floorplan || []).filter(ok);
       opts.files = {};
       photos.concat(plans).forEach(function (f) { opts.files[f.path] = { modified: f.modified }; });
@@ -156,7 +156,7 @@
   }
   /* somebody who can't open the tool, after a showsheet that couldn't be made: who answers it, and the way to ask for it instead */
   function sheetAsk(ctx, why) {
-    return (/^Is "/.test(why) ? ' <span>Matt answers that.</span>' : '') + (JP.asks.may(ctx) ? ' <button class="linkb" type="button" data-ask-for="showsheet">Request a change</button>' : '');
+    return (/^Is "/.test(why) ? ' <span>Matt answers that.</span>' : /^Drive hasn't/.test(why) ? ' <span>Matt does that.</span>' : '') + (JP.asks.may(ctx) ? ' <button class="linkb" type="button" data-ask-for="showsheet">Request a change</button>' : '');
   }
   // a request's time of day (named apart from clockOf: a second declaration would replace it)
   function timeOf(v) {
@@ -224,7 +224,7 @@
     var opts = { fileFound: !!key && !!(newest(pieces[key]) || newest(scanned)) };
     if (live && ctx.kind === 'listing') {
       var R = global.GVC_DRIVE_RULES;
-      var ok = function (f) { return !f.archived && f.path && R.allowedInJob(f.path) && !R.isJunk(f.name); };
+      var ok = function (f) { return !f.archived && f.path && R.of(ctx.row).allowedInJob(f.path) && !R.isJunk(f.name); };
       var photos = (pieces.photos || []).filter(ok).filter(function (f) { return IMG.test(f.name); }), plans = (pieces.floorplan || []).filter(ok);
       opts.files = {};
       photos.concat(plans).forEach(function (f) { opts.files[f.path] = { modified: f.modified }; });
@@ -368,7 +368,7 @@
   function picOf(ctx, key, live) {
     var P = global.GVC_PHOTO, whole = (ctx.row.de || {}).cover, at = key === 'photos' && P ? P.src(whole, 480) : '', cur = current[key];
     if (at) return '<img src="' + ctx.esc(at) + '" alt="" data-whole="' + ctx.esc(whole) + '" loading="lazy" onerror="var w=this.dataset.whole;if(w){delete this.dataset.whole;this.src=w}else this.remove()">';   // no small copy yet: Elliman's own
-    if (!live || !cur || !cur.path || !/\.(jpe?g|png|webp|pdf)$/i.test(cur.name || '') || !JP.photos.small || (/(^|\/)(photos?|pictures)\//i.test(cur.path) && global.GVC_DRIVE_RULES.privateName(cur.path)) || global.matchMedia('(max-width:720px)').matches) return '';
+    if (!live || !cur || !cur.path || !/\.(jpe?g|png|webp|pdf)$/i.test(cur.name || '') || !JP.photos.small || (/(^|\/)(photos?|pictures)\//i.test(cur.path) && global.GVC_DRIVE_RULES.of(ctx.row).privateName(cur.path)) || global.matchMedia('(max-width:720px)').matches) return '';
     return JP.photos.small(ctx, cur.path);
   }
 
@@ -558,7 +558,8 @@
     }
     var acts = '';
     if (cur && x.key === 'photos' && ctx.row.drive_folder) {
-      acts += '<button class="b sm ghost" type="button" data-open-dir>' + I('folder') + 'Open folder</button>' +
+      acts += '<button class="b sm ghost" type="button" data-open-dir>' + I('folder') + 'Open photos</button>' +   // the header's Open folder is the listing's own
+        
         '<button class="b sm ghost" type="button" data-copy-dir aria-label="Copy the photos folder\'s Drive link">' + I('copy') + 'Copy link</button>';
     } else if (cur && !levels.length) acts += fileActs(ctx, x.key, cur, live);
     var has = !!(cur || x.file || x.older);
@@ -566,7 +567,7 @@
     var unfinished = x.key === 'photos' && !has && !ctx.slim && JP.photos.any(ctx, live ? lastTree : null);
     var into = !ctx.slim && (x.key === 'floorplan' ? ctx.canAsk || JP.floorplans.known(ctx.row) : unfinished || (x.key === 'photos' && !!(ctx.row.photo_hero || (ctx.row.photo_order || []).length)));
     return { title: x.label, done: x.state === 'done' && !side, has: has, html: function (slot) { return row(ctx, { key: x.key, pic: has ? picOf(ctx, x.key, live) : '', title: x.label, stale: (x.state === 'fileOpen' || x.state === 'tickedNoFile') && !ctx.slim, off: !has,
-      val: !has ? (x.key === 'photos' && JP.photos.selectsOnly(ctx, live ? lastTree : null) ? 'Selects only' : unfinished && !(!live && usableIn(ctx)) ? 'None finished' : moved(ctx, live) ? (ctx.row.folder_state === 'broken' ? 'Folder moved' : 'Can\'t be read') : 'None yet') : val || (cur || x.file ? dayWord(ctx, (cur || x.file).modified) : 'Older only'), acts: ctx.slim && !has ? '' : lv + acts, slot: slot, into: into, tail: JP.videoLine ? JP.videoLine.tail(ctx, x.key, x.file || cur) : null,   // the shoot, the footage and the OK: for an agent too, file or not
+      val: !has ? (x.key === 'photos' && JP.photos.selectsOnly(ctx, live ? lastTree : null) ? 'Selects only' : unfinished && !(!live && usableIn(ctx)) ? 'None finished' : moved(ctx, live) ? (ctx.row.folder_state === 'broken' ? 'Folder moved' : 'Can\'t be read') : 'None yet') : val || (cur || x.file ? dayWord(ctx, (cur || x.file).modified) : 'Older only'), acts: ctx.slim && !has ? '' : lv + acts, slot: slot, into: into, tail: JP.videoLine ? JP.videoLine.tail(ctx, x.key, x.file || cur, x.key === 'video' ? global.GVC_KIT.realFiles(pieces.video, 'video').filter(function (f) { return !f.archived; }) : null) : null,   // the shoot, the footage and the OK: for an agent too, file or not
       body: ctx.slim && !has ? '' : (x.state === 'notHere' ? '<div class="d kt-st">Not in this folder yet</div>' : '') + (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + asanaLines(ctx, x, has) }); } };
   }
 
@@ -683,7 +684,7 @@
       // a blob: URL runs with this site's origin, so only types that can't run script open inline
       if (!SAFE_EXT.test(cur.name)) { elsewhere(cur); return; }
       say('Opening the file…');
-      JP.drive.timed(global.GVC_DRIVE.readJobFile(r.drive_folder, cur.path, { timeoutMs: JP.drive.ms() })).then(function (f) {
+      JP.drive.timed(global.GVC_DRIVE.readJobFile(r.drive_folder, cur.path, { timeoutMs: JP.drive.ms(), home: r })).then(function (f) {
         if (f.type && !SAFE_TYPE.test(f.type)) { elsewhere(cur); return; }
         var typed = f.type ? f : new global.Blob([f], { type: TYPE_OF[(/\.([a-z0-9]+)$/i.exec(cur.name) || [])[1].toLowerCase()] });
         var u = global.URL.createObjectURL(typed);
@@ -751,7 +752,7 @@
 
   /* would the sheet have a photo on its front: the same picks the desktop app makes (sheet-job.js photosOf) */
   function hasFront(ctx, pieces) {
-    var R = global.GVC_DRIVE_RULES, p = global.GVC_SHEETJOB.photosOf(ctx.row, ((pieces || {}).photos || []).filter(function (f) { return !f.archived && f.path && R.allowedInJob(f.path) && !R.isJunk(f.name) && IMG.test(f.name); }).map(function (f) { return f.path; }));
+    var R = global.GVC_DRIVE_RULES, p = global.GVC_SHEETJOB.photosOf(ctx.row, ((pieces || {}).photos || []).filter(function (f) { return !f.archived && f.path && R.of(ctx.row).allowedInJob(f.path) && !R.isJunk(f.name) && IMG.test(f.name); }).map(function (f) { return f.path; }));
     return !!(p && p.front);
   }
   /* a piece's name in plain words, for the header's Update button */

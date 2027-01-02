@@ -133,16 +133,36 @@
   var ENDS = /^(HILLS?|GROVE|RIDGE|HOLLOW|CREST|BROOK|CREEK|WOODS?|MEADOWS?|MDWS?|VALLEY|MANOR|BEND|ESTATES?|GARDENS?|COMMONS?|CROSSING|XING|HEIGHTS|HTS|PLAZA|COVE|TRACE|LANDING|CHASE|HAMMOCK|POINTE|TREE|FIELDS?|VISTA|FARMS?|CLOSE)$/;
   var LAST = /^(GLEN|GREEN|POINT|PARK|SHORES?|HARBOU?R|ISLES?|ISLAND|LAKES?|FOREST|BAY|KEY|VIEW|PASS)$/;
   var WAYS = /^(WAY|RUN|KNOLL|LOOP|ROW|PATH|PIKE|TURNPIKE|TPKE|HIGHWAY|HWY|ROUTE|RTE|ALLEY|CRESCENT|CRES|WALK|MEWS|CAUSEWAY|EXTENSION|EXT)$/;
+  /* "12 - 14 Oak St", "12 & 14 Oak St", "12/14 Oak St" → "12-14 Oak St"; not "Lot 2 - 14 Oak St", which is a lot and a number */
+  function joined(s) {
+    return String(s || '').replace(/[\u2010-\u2015]/g, '-').replace(/(^|.)(\b\d+)\s*(?:-|&|\/|\band\b|\bto\b)\s*(\d+)(?=\s+[^\W\d_])/gi, function (m, b, lo, hi, at, all) {
+      return /(?:\b(?:lot|house|home|unit|phase|apt|suite)\s*|#\s*)$/i.test(all.slice(0, at + b.length)) ? m : b + lo + '-' + hi;
+    });
+  }
+  /* a house number as the numbers it covers: "12-14" is 12 to 14, "112-14" is 112 to 114; anything else ("12A", "37-12") is only itself */
+  function covers(n) {
+    var m = /^(\d+)(?:-(\d+))?$/.exec(n); if (!m) return null;
+    var lo = +m[1], hi = m[2] === undefined ? lo : +m[2]; if (hi < lo && m[2].length < m[1].length) hi = +(m[1].slice(0, -m[2].length) + m[2]);
+    return hi >= lo && hi - lo <= 30 ? [lo, hi] : null;
+  }
+  function sameNumber(a, b) { var x = covers(a), y = covers(b); return a === b || !!x && !!y && x[0] <= y[1] && y[0] <= x[1]; }
+  /* a word as it is compared here: a road's number is the same road as Route, Rte, Hwy or Highway */
+  function roads(list) { return list.map(function (w, i) { return /^(HIGHWAY|HWY|ROUTE|RTE|RT)$/.test(w) && /^\d/.test(list[i + 1] || '') ? 'ROUTE' : w; }); }
+  function alikeWord(a, b) { return a === b || a === 'SAINT' && b === 'STREET' || a === 'STREET' && b === 'SAINT'; }   // "St James Pl": parts() reads its St as Street
   function names(title, street, town) {
-    var want = parts(splitName(street).street), have = parts(String(title || '').replace(/[()\[\]:;|\/]|[^\x20-\x7e\u00c0-\u024f\u2019]/g, ' '));
-    if (want.core.length < 2 || !/^\d/.test(want.core[0])) return false;
+    var have = parts(joined(title).replace(/[()\[\]:;|\/]|[^\x20-\x7e\u00c0-\u024f\u2019]/g, ' ')), want = parts(splitName(joined(street)).street);
     var place = town ? parts(town) : null; place = place ? place.core.concat(place.type ? [place.type] : []) : [];
-    var all = have.core.concat(have.type ? [have.type] : []), isType = function (w) { return !!TYPES[w]; };
+    // the address itself may end in its town, with no comma: "12 Oak Street Rumson"
+    var own = want.core.concat(want.type ? [want.type] : []), cut = own.length - (/^(NJ|NY|FL)$/.test(own[own.length - 1]) ? 1 : 0) - place.length;
+    if (place.length && cut >= 2 && place.every(function (c, k) { return alikeWord(c, own[cut + k]); })) { own = own.slice(0, cut); want = { type: own.length > 2 && TYPES[own[cut - 1]] ? own.pop() : null, core: own }; }
+    if (want.core.length < 2 || !/^\d/.test(want.core[0])) return false;
+    want.core = roads(want.core);
+    var all = roads(have.core.concat(have.type ? [have.type] : [])), isType = function (w) { return !!TYPES[w]; };
     return all.some(function (w, i) {
-      if (want.core.some(function (c, k) { return all[i + k] !== c; })) return false;
+      if (want.core.some(function (c, k) { var x = all[i + k]; return !(k ? x && alikeWord(c, x) : sameNumber(c, x)); })) return false;
       var rest = all.slice(i + want.core.length), next = rest[0];
       if (next && isType(next)) return !want.type || next === want.type;
-      var townAt = function (i) { return !!place.length && place.every(function (c, k) { return rest[i + k] === c || c === 'SAINT' && rest[i + k] === 'STREET' || c === 'STREET' && rest[i + k] === 'SAINT'; }); };
+      var townAt = function (i) { return !!place.length && place.every(function (c, k) { return !!rest[i + k] && alikeWord(c, rest[i + k]); }); };
       if (!next || townAt(0)) return true;
       var alone = rest.length === 1 || townAt(1) || /^(-|\d.*|NJ|NY|FL|UNIT|APT|SUITE|LOT|HOUSE)$/.test(rest[1]);   // one word, then the town, a state or a unit
       return !ENDS.test(next) && !(alone && LAST.test(next)) && !rest.some(function (x) { return isType(x) || WAYS.test(x); });   // "12 Oak Hill Rd" is not 12 Oak St

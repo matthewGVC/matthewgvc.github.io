@@ -261,7 +261,7 @@
         var day = s.doneOn ? ctx.W.fmtDay(s.doneOn) : '';
         var t = { gid: String(s.gid || ''), name: s.name, completed: !!s.done, doneOn: s.doneOn, under: s.under, which: twice[s.name] > 1 ? ', ' + part + (day ? ', ' + day : '') : '' };   // the same name twice: which one
         var open = ok && s.gid && !s.fixed ? mark(ctx, t) : '', more = ok && s.gid && !s.fixed ? under(ctx, t) : '';
-        if (ok && s.fixed && !s.done && asana) more = line('<a class="link" href="' + esc(asana) + '" target="_blank" rel="noopener">Tick this one in Asana<span class="sr">: ' + esc(t.name + t.which) + '</span></a>');
+        if (ok && s.gid && s.fixed && !s.done && asana) more = line('<a class="link" href="' + esc(asana) + '" target="_blank" rel="noopener">Tick this one in Asana<span class="sr">: ' + esc(t.name + t.which) + '</span></a>');
         if (open || /data-step-undo/.test(more)) any = true;
         return '<li class="' + (s.done ? 'done' : '') + '"' + (ok && s.gid ? ' data-li="' + esc(t.gid) + '" tabindex="-1"' : '') + '>' + (open || '<span class="bx">' + (s.done ? ctx.I('check') : '') + '</span>') +
           '<span class="ck-t">' + esc(s.name) + '</span>' + (day ? '<span class="w">' + esc(day) + '</span>' : '') + more + '</li>';

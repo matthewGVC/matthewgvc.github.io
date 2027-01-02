@@ -152,6 +152,7 @@ const press = (p, k) => { const h = host(p.A, p.c); p.A.wire(h, p.c, p.draw); if
   const five = []; for (const o of [{ stage: 'Archived' }, { asana_gid: null }, { asana_gid: '8' }, { asana: Object.assign({}, LC().row.asana, { gone: '2027-01-01' }) }, { asana: Object.assign({}, LC().row.asana, { name: 'A Sample St [Duplicate]' }) }]) { const c = LC(); Object.assign(c.row, o); p = await listed({}, c); five.push(/data-step=|Tick this one/.test(p.html())); }
   check('archived, no task, another task\'s, gone, a duplicate: the list as it was', five, [false, false, false, false, false]);
   const was = LC(); was.row.asana.checklist[0].steps.forEach(s => { delete s.gid; }); was.row.asana.kept = { checklist: was.row.asana.checklist }; p = await listed({}, was);
+  check('an earlier task\'s steps: nothing to press, and no way to a task that hasn\'t got them', /data-step=|Tick this one/.test(p.html()), false);
   check('an earlier task\'s steps: said, and none can be ticked', [/These steps are from the earlier Asana task/.test(p.html()), circles(p.html())], [true, []]);
   { const said = []; for (const o of [{ stage: 'Archived' }, { asana: Object.assign({}, was.row.asana, { gone: '2027-01-01' }) }, { asana: Object.assign({}, was.row.asana, { name: 'A Sample St [Duplicate]' }) }]) { const c = LC(); Object.assign(c.row, { asana: was.row.asana }, o); p = await listed({}, c); said.push(/Tick the new ones/.test(p.html())); }
     check('...but never on an archived, gone or [Duplicate] listing, where nothing is to be ticked', said, [false, false, false]); }

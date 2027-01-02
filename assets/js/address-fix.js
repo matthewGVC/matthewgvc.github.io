@@ -117,6 +117,7 @@
   var SAY = Object.assign({}, lib('FX').SAY, {
     renamed: 'someone had renamed it in Asana first. Check the name in Asana, and try again if it is still wrong',
     taken: 'we already have that address (it may be an old deal or an open request). Ask Matt',
+    inAsana: 'another task in Asana has that address. Ask Matt',
     shared: 'another deal is on this home. Ask Matt',
     dev: 'that street is one of our developments. Ask Matt',
     unclear: 'Asana has a task that may be this same home. Ask Matt',

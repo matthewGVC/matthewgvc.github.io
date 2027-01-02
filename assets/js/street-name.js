@@ -49,7 +49,7 @@
       if (/^[nsew]$/i.test(bare) && /^avenue$/i.test(prev) && out.length === (house ? 2 : 1)) { out.push(w); return; }
       var full = A.full(bare).replace('central park avenue south', 'central park south');   // the list's "Park S" rule reaches CPS too
       // a word the list turns into a number ("Fifth") or doesn't know stays as typed
-      out.push(/^[a-z ]+$/.test(full) && full !== bare.toLowerCase() ? title(full) : w);
+      out.push(/^[a-z ]+$/.test(full) && full.length > bare.length ? title(full) : w);
     });
     var last = out[out.length - 1], before = out[out.length - 2] || '';
     if (DIR.test(before) && /^\d+(st|nd|rd|th)$/.test(last)) out.push('Street');

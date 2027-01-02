@@ -49,6 +49,7 @@ async function open(browser, opts) {
     if (table === 'places' && /select=address,town,market/.test(u.search)) return json(r, 200, opts.places || []);
     if (table === 'properties' && /asana_gid,core/.test(decodeURIComponent(u.search))) return json(r, 200, slugged(opts.props));
     if (table === 'properties' && /select=id,slug,label,drive_folder/.test(u.search)) return json(r, 200, slugged(opts.there));
+    if (opts.near && /^(properties|pitches|dev_pipeline|asana_tasks)$/.test(table)) return json(r, 200, (opts.near[table] || []).filter(x => !x.market || q0(u).indexOf('market=eq.' + x.market) !== -1));   // what near-ask.js reads
     if (table === 'members') return json(r, 200, [opts.member || { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null }]);
     if (table === 'folder_requests' && m === 'POST') {
       const body = JSON.parse(r.request().postData() || '{}'), sent = body.id; delete body.id;   // its own number, new each time
@@ -74,6 +75,7 @@ async function open(browser, opts) {
   await page.waitForTimeout(300);
   return { page, errors, writes, reads, ids, T, ctx };
 }
+const q0 = u => decodeURIComponent(u.search);
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
 const pressed = (page, sel) => page.$eval(sel, e => e.getAttribute('aria-pressed')).catch(() => null);
 const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRects().length > 0).catch(() => false);
@@ -81,7 +83,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
 /* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/4 ... 4/4), each running the sections PART_OF
    gives it; with no SHARD every section runs, in order. A new section takes the next number and a shard here. */
 const SHARDS = 4;
-const PART_OF = [1, 2, 3, 4, 1, 3];   // folder only · a listing ask, start to finish · the stops, the roles, narrow screens · a home that comes back · a unit typed in the address · a pitch
+const PART_OF = [1, 2, 3, 4, 1, 3, 2];   // folder only · a listing ask, start to finish · the stops, the roles, narrow screens · a home that comes back · a unit typed in the address · a pitch · what may be here already
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 function part(n) {
   if (PART_OF[n] === undefined) throw new Error('section ' + n + ' has no shard in PART_OF');
@@ -862,6 +864,47 @@ function part(n) {
   }
 
   /* ---------- a pitch (0072) ---------- */
+  if (part(6)) {
+  /* ---------- what may be here already, typed a way the exact check doesn't know (near-home.js) ---------- */
+  const row = (id, address, unit, market, more) => Object.assign({ id, slug: 'slug-' + id, label: address + (unit ? ' - ' + unit : ''), stage: 'Live', kind: 'sale', side: 'list', market, dev_project_id: null, address, unit, city: '' }, more);
+  const PROPS = [row('n1', '401 East 89th Street', '18/19E', 'NYC'), row('n2', '200 E Boca Raton Rd', 'E', 'FL', { city: 'Boca Raton' }), row('n3', '18 Clay Court', null, 'NJ', { city: 'Red Bank' })], TASKS = [{ gid: '900001', name: 'Smith - 565 WEA 3G', property_id: null, pitch_id: null, ignored: false, side: 'List Side', state: 'New York' }];
+  const near = { properties: PROPS, asana_tasks: TASKS }, sw = { detail: 'on:NYC,NJ,FL' };
+  const go = async (m, address, unit, town) => { await p.click('[data-mkt="' + m + '"]'); await p.fill('#apAddress', address); await p.fill('#apUnit', unit || ''); if (await p.$('#apTown')) await p.fill('#apTown', town || ''); if (await p.$('#apLead')) await p.selectOption('#apLead', { index: 1 }); await p.click('h1'); await p.waitForTimeout(250); if (await p.$('#apSureYes')) { await p.click('#apSureYes'); await p.waitForTimeout(50); } return [await p.$$eval('.near-ask li b', x => x.map(e => e.textContent)), await p.$eval('#apGo', b => b.disabled)]; };
+  t = await open(browser, { near, sw }); p = t.page;
+  for (const [what, a, want] of [['18E/19E', ['NYC', '401 E89', '18E/19E'], '401 East 89th Street - 18/19E'], ['18E & 19E', ['NYC', '401 E89', '18E & 19E'], '401 East 89th Street - 18/19E'], ['the unit run into a Florida street', ['FL', '200 E Boca Raton Rd E', '', 'Boca Raton'], '200 E Boca Raton Rd - E'],
+    ['a town after the street', ['NJ', '18 Clay Ct Red Bank', '', 'Red Bank'], '18 Clay Court'], ['a task with a name before the address', ['NYC', '565 WEA', '3G'], 'Smith - 565 WEA 3G']]) check('near: ' + what + ' finds it, and nothing starts', await go(...a), [[want], true]);
+  check('near: the page says why it waits', await text(p, '#apNeed'), 'Say if it\'s a different home first.');
+  check('near: a task opens in Asana, in a tab of its own', await p.$eval('.near-ask li a', a => [a.getAttribute('href'), a.target]), ['https://app.asana.com/0/0/900001', '_blank']);
+  check('near: an address with nothing near asks nothing', await go('NYC', '12 Nowhere St', '4B'), [[], false]);
+  check('near: the same building, a unit that is clearly another', await go('NYC', '401 E89', '7C'), [[], false]);
+  await go('NYC', '401 E89', '18E/19E');
+  check('near: the listing found opens its page', await p.$eval('.near-ask li a', a => a.getAttribute('href')), '../job/?listing=slug-n1');
+  await p.keyboard.press('Enter'); check('near: Enter starts nothing while it asks', t.writes.length, 0);
+  await p.click('#apNearNo');
+  check('near: a different one, and it can start; the focus stays on the page', [await p.$('.near-ask') === null, await p.$eval('#apGo', b => b.disabled), await p.evaluate(() => document.activeElement !== document.body)], [true, false, true]);
+  await p.fill('#apUnit', '18E'); await p.click('h1'); await p.waitForTimeout(150);
+  check('near: another unit typed asks again', [await p.$$eval('.near-ask li', x => x.length), await p.$eval('#apGo', b => b.disabled)], [1, true]);
+  await p.fill('#apUnit', '18E/19E'); await p.click('h1'); await p.waitForTimeout(100);
+  await p.click('#apGo'); await p.waitForSelector('#apSteps');
+  check('near: the answer goes with it', t.writes.map(w => [w.unit, w.different_from]), [['18E-19E', ['listing:n1']]]);
+  check('near: no page errors', t.errors, []);
+  // the app stopped at something only it can see
+  const F = [{ key: 'folder:GVC - New York/Building Information/401 E89/18E Test', sort: 'folder', label: 'GVC - New York/Building Information/401 E89/18E Test', same: true }, { key: 'task:77', sort: 'task', label: 'Test - 401 E89 18E' }];
+  const fail = async list => { Object.assign(t.T.folder_requests[0], { status: 'failed', step: null, message: 'This may be here already: it. Nothing was made.', result: { near: list } }); await p.waitForSelector('#apNearNo'); };
+  await fail(F);
+  check('near: the app\'s own stop is asked about, with both answers for a folder', [await p.$$eval('.near-ask li b', x => x.length), await text(p, '[data-near-same]'), await text(p, '#apNearNo')], [2, 'It’s this home’s: use it', 'No, it’s none of these: start it']);
+  await p.click('#apNearNo'); await p.waitForFunction(() => !document.querySelector('#apNearNo'));
+  check('near: none of them, and the same request goes again with every answer', [t.writes.length, t.writes[1].different_from, t.writes[1].start_listing, t.writes[1].point_person === t.writes[0].point_person, t.writes[1].same_folder || null], [2, ['listing:n1'].concat(F.map(x => x.key)), true, true, null]);
+  await fail(F.slice(0, 1)); await p.click('[data-near-same]'); await p.waitForFunction(() => !document.querySelector('#apNearNo'));
+  check('near: this home\'s folder is used, and is not called a different one', [t.writes[2].same_folder, t.writes[2].different_from.indexOf(F[0].key) === -1 || t.writes[2].different_from], [F[0].label, true]);
+  await t.ctx.close();
+  t = await open(browser, { near, sw, phone: true, touch: true }); p = t.page; await go('NYC', '401 E89', '18E/19E');
+  check('near: on a phone nothing is cut off and both can be tapped', await p.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('.near-ask a, .near-ask button')].every(e => e.getBoundingClientRect().height >= 43.5)]), [true, true]);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/near-phone.png', fullPage: true });
+  await t.ctx.close();
+  if (process.env.SHOTS) { t = await open(browser, { near, sw }); p = t.page; await go('NYC', '401 E89', '18E/19E'); await p.screenshot({ path: process.env.SHOTS + '/near-desk.png', fullPage: true }); await t.ctx.close(); }
+  }
+
   if (part(5)) {
     const PON = 'on:NYC,NJ,FL', go = async (o, form) => { t = await open(browser, Object.assign({ sw: ON_ALL, pitch: PON, places: PLACES, member: NYC }, o)); p = t.page; if ((o || {}).member) await p.click('[data-mkt="' + ((form || {}).market || 'NYC') + '"]'); if (await p.$('#apWhatPitch')) await p.click('#apWhatPitch'); };
     const what = pg => pg.$$eval('#apWhat button', b => b.map(x => x.textContent + ':' + x.getAttribute('aria-pressed')));

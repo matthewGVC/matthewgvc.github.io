@@ -160,7 +160,7 @@
     var btns = v.buttons.map(function (b) {
       if (b === 'open') return o.slug ? '<a class="b primary" href="../job/?dev=' + esc(encodeURIComponent(o.slug)) + '">' + LABEL.open + '</a>' : '';
       if (!o.may || (b === 'retry' && !o.retry)) return '';
-      var cls = first && b !== 'away' ? 'b primary' : 'b'; first = false;
+      var cls = first && b !== 'away' && !(b === 'retry' && (req.near_found || []).length) ? 'b primary' : 'b'; first = false;
       return '<button class="' + cls + '" type="button" data-press="' + b + '"' + dis + '>' + (b === 'retry' && (req.near_found || []).length ? 'It’s a different one: try again' : LABEL[b]) + '</button>';
     }).join('');
     put(at('acts'), btns + (o.preview && /data-press/.test(btns) ? '<span class="ds-pre">Preview only</span>' : ''));

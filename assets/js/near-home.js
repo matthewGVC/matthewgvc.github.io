@@ -48,12 +48,28 @@
   var HOUSE = set('HOUSE HOME LOT');
   var WORD_UNIT = /^(?:L?PH[A-Z]?\d{0,2}[A-Z]?|TH\d{0,2}[A-Z]?|GARDEN|MAISONETTE|DUPLEX|TRIPLEX|PARLOU?R|BASEMENT|CELLAR|GROUND|STUDIO|COTTAGE|REAR|FRONT)$/;
 
+  /* numbers in words: "Twelve Oak St", "Five Sixty Five West End", "Route Thirty Five"; one before an ordinal ("Twenty Third") is left for the street list */
+  var ONES = 'ZERO ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN FOURTEEN FIFTEEN SIXTEEN SEVENTEEN EIGHTEEN NINETEEN'.split(' '), TENS = '0 0 TWENTY THIRTY FORTY FIFTY SIXTY SEVENTY EIGHTY NINETY'.split(' ');
+  var ORD = '(?:FIRST|SECOND|THIRD|FOURTH|FIFTH|SIXTH|SEVENTH|EIGHTH|NINTH)', WORDS = ONES.concat(TENS.slice(2)).join('|');
+  var COUNT = new RegExp('\\b(?:' + WORDS + ')(?:[\\s-]+(?:AND[\\s-]+)?(?:HUNDRED|' + WORDS + '))*\\b(?![\\s-]+' + ORD + '\\b)', 'g');
+  function counted(s) {
+    var out = '', w = split(s).filter(function (x) { return x !== 'AND'; });
+    for (var i = 0; i < w.length; i++) {
+      var t = TENS.indexOf(w[i]), o = ONES.indexOf(w[i]), n = t > 1 ? t * 10 : o;
+      if (w[i] === 'HUNDRED') { if (i === w.length - 1) out += '00'; else if (TENS.indexOf(w[i + 1]) < 2 && ONES.indexOf(w[i + 1]) < 10) out += '0'; continue; }
+      if (t > 1 && ONES.indexOf(w[i + 1]) > 0 && ONES.indexOf(w[i + 1]) < 10) n += ONES.indexOf(w[++i]);
+      out += n;
+    }
+    return out;
+  }
+
   var NTH = ['FIRST', 'SECOND', 'THIRD', 'FOURTH', 'FIFTH', 'SIXTH', 'SEVENTH', 'EIGHTH', 'NINTH', 'TENTH'];
   function plain(s) {
     s = String(s == null ? '' : s);
     if (s.normalize) s = s.normalize('NFKD');
     s = s.replace(/[\u0300-\u036f\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFE0E\uFE0F\uFEFF]/g, '').toUpperCase().replace(/['\u2018\u2019\u02BC`\u00B4]/g, '')
-      .replace(/\bPENT\s*-?\s*HOUSE\b/g, 'PH').replace(/\bTOWN\s*-?\s*HOUSE\b/g, 'TH').replace(/\bN\.\s?J\b\.?/g, 'NJ').replace(/\bN\.\s?Y\b\.?/g, 'NY');
+      .replace(/\bPENT\s*-?\s*HOUSE\b/g, 'PH').replace(/\bTOWN\s*-?\s*HOUSE\b/g, 'TH').replace(/\bN\.\s?J\b\.?/g, 'NJ').replace(/\bN\.\s?Y\b\.?/g, 'NY')
+      .replace(/\bA\s*-?\s*1\s*-?\s*A\b/g, 'AONEA').replace(COUNT, counted);   // the road A1A is a name, not a unit
     // "Third Floor G", "3rd Fl G" and "3 Floor G" are 3G
     return s.replace(/\b(FIRST|SECOND|THIRD|FOURTH|FIFTH|SIXTH|SEVENTH|EIGHTH|NINTH|TENTH)(?=\s+FL)/g, function (w) { return String(NTH.indexOf(w) + 1); }).replace(/\b(\d{1,2})(?:ST|ND|RD|TH)?\s*(?:FLOOR|FLR|FL)\.?[\s,-]*([A-Z])\b/g, '$1$2');
   }
@@ -122,10 +138,11 @@
   }
   function street(rest) {
     // spelled out and shorthand alike, by the one list of them ("E71", "WEA", "Fifty-Seventh", "Rt. 35")
-    var w = split(A().full('1 ' + rest.replace(/[\u2010-\u2015\/&+:;|()\[\]_-]+/g, ' ')).toUpperCase()).slice(1), words = [], road = '', units = unitParts(rest, true), lone = '';
+    var w = split(A().full('1 ' + rest.replace(/[\u2010-\u2015\/&+:;|()\[\]_-]+/g, ' ')).toUpperCase()).slice(1), words = [], road = '', nums = {}, units = unitParts(rest, true), lone = '';
     w.forEach(function (x, i) {
       var prev = w[i - 1] || '', next = w[i + 1] || '';
       if (has(MARK, prev) && /^[A-Z]?\d*[A-Z]?$/.test(x)) return;
+      if (/^\d{2,}$/.test(x)) nums[+x] = 1;
       if (/^\d+$/.test(x)) { if (!road && (!words.length || prev === 'ROUTE')) { road = String(+x); if (next === '' || has(TYPES, next) || /\D/.test(next)) return; } return; }
       if (/\d/.test(x)) return;
       if (x.length === 1) { if (prev === 'AVENUE' && !words.length && !road) lone = x; return; }
@@ -136,7 +153,7 @@
     if (lone) words.push('AVENUE' + lone);
     if (!words.length && !road) return null;
     if (road) ['', 'E', 'W', 'N', 'S'].forEach(function (d) { delete units[road + d]; });   // "E57" is the street, never unit 57E
-    return { words: words, road: road, units: units, all: w.filter(function (x) { return !/\d/.test(x) && x.length > 1; }), run: words.join('') };
+    return { words: words, road: road, nums: nums, units: units, all: w.filter(function (x) { return !/\d/.test(x) && x.length > 1; }), run: words.join('') };
   }
 
   /* ---------- near ---------- */
@@ -164,6 +181,7 @@
   function first(all) { return all.map(function (w) { return w.charAt(0); }).join(''); }
   function streetNear(x, y) {
     if (x.road && y.road && x.road === y.road) return true;
+    if (Object.keys(x.nums).some(function (n) { return has(y.nums, n); })) return true;   // "Hiway 35" and "Route 35", whatever the road is called
     if (!x.words.length || !y.words.length) return false;
     if (x.words.some(function (a) { return y.words.some(function (b) { return alike(a, b); }); })) return true;
     // a space put in or left out: "Westend", "Sea Bright"

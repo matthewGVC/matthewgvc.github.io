@@ -70,7 +70,7 @@ async function open(browser, o) {
     }
     if (table === 'dev_requests') { const id = u.searchParams.get('id'), of = u.searchParams.get('dev_project_id'); if (of) return json(r, 200, t.asks.filter(a => 'eq.' + a.dev_project_id === of)); if (u.searchParams.get('status') === 'eq.done') return json(r, 200, t.asks.filter(a => a.status === 'done')); return json(r, 200, id ? t.asks.filter(a => 'eq.' + a.id === id) : t.asks.filter(a => /waiting|working|failed/.test(a.status))); }
     if (/_dev_request$/.test(table)) {
-      { const b = JSON.parse(r.request().postData()); t.calls.push([table, b.p_id].concat('p_notices_ok' in b ? [b.p_notices_ok] : [])); }
+      { const b = JSON.parse(r.request().postData()); t.calls.push([table, b.p_id].concat('p_notices_ok' in b ? [b.p_notices_ok] : [], 'p_different' in b ? [b.p_different] : [])); }
       const a = t.asks[0];
       if (table === 'check_dev_request') a.check_asked_at = new Date().toISOString();
       if (table === 'retry_dev_request') Object.assign(a, { status: 'waiting', step: null, message: null, sent_at: null });
@@ -107,6 +107,19 @@ const FINE = { wide: false, small: [], narrow: [] };
 (async () => {
   const browser = await chromium.launch();
   let t, p;
+
+  /* ---------- the app stopped at something only it could see (near_found, 0108) ---------- */
+  {
+    const found = [{ key: 'project:88001', sort: 'project', label: '12 Sampel St' }, { key: 'dev:d1', sort: 'dev', label: '315 Sampel Ave', slug: '315-sample-ave' }];
+    t = await open(browser, { asks: [ask({ status: 'failed', step: 'check', message: 'This may be here already: 12 Sampel St, a project in Asana. Nothing was made.', near_found: found })], q: '?ask=a1' });
+    await t.page.waitForSelector('.near-ask');
+    check('near: each one it stopped at is there to open', await t.page.$$eval('.near-ask li a', x => x.map(a => a.getAttribute('href'))), ['https://app.asana.com/0/88001', '../job/?dev=315-sample-ave']);
+    check('near: the button says what pressing it means', await text(t.page, '[data-press="retry"]'), 'It’s a different one: try again');
+    await shot(t, 'near-stopped');
+    await t.page.click('[data-press="retry"]'); await t.page.waitForTimeout(200);
+    check('near: and the answers go with it', t.calls, [['retry_dev_request', 'a1', found.map(x => x.key)]]);
+    await t.ctx.close();
+  }
 
   /* ---------- who ---------- */
   for (const [name, who] of [['an agent', AGENT], ['marketing', SYD]]) {

@@ -32,6 +32,10 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   check('ops, marketing, an admin, the owner and the desktop app read every one, as before', await each(REST), REST.map(() => ALL));
   check('TJ, somebody who left and a sign-in that is nobody\'s read none', await each(['tj', 'gone', 'lone']), ['', '', '']);
   check('asking for another state by name, or counting, gives an agent nothing', [await as('nyAgent', "select address from public.folder_requests where market = 'FL'"), await as('njAgent', "select count(*)::int n from public.folder_requests where market <> 'NJ'")], [[], [{ n: 0 }]]);
+  // what a home is not, and the folder that is its own, ride on the request (0108)
+  const put = (who, cols, vals) => as(who, `insert into public.folder_requests (market, type, address${cols}) values ('NYC', 'resale', '9 Test Way'${vals}) returning different_from, same_folder`);
+  check('a request says what it isn\'t, or nothing', [await put('opsNy', ', different_from, same_folder', ", array['listing:x','folder:GVC - New York/a'], 'GVC - New York/b'"), await put('opsNy', '', '')], [[{ different_from: ['listing:x', 'folder:GVC - New York/a'], same_folder: 'GVC - New York/b' }], [{ different_from: [], same_folder: null }]]);
+  check('more than it may hold is refused', [await put('opsNy', ', different_from', ", array(select 'listing:' || g from generate_series(1, 41) g)"), await put('opsNy', ', same_folder', ", repeat('a', 401)")], ['refused', 'refused']);
   await db.exec(read(undo));
   check('undone: as it was', await each(['nyAgent', 'mkt', 'tj']), [ALL, ALL, '']);
   await db.exec(read('migrations/' + mine)); await db.exec(read('migrations/' + mine));

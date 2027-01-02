@@ -154,10 +154,10 @@
   var ENDS = /^(HILLS?|GROVE|RIDGE|HOLLOW|CREST|BROOK|CREEK|WOODS?|MEADOWS?|MDWS?|VALLEY|MANOR|BEND|ESTATES?|GARDENS?|COMMONS?|CROSSING|XING|HEIGHTS|HTS|PLAZA|COVE|TRACE|LANDING|CHASE|HAMMOCK|POINTE|TREE|FIELDS?|VISTA|FARMS?|CLOSE)$/;
   var LAST = /^(GLEN|GREEN|POINT|PARK|SHORES?|HARBOU?R|ISLES?|ISLAND|LAKES?|FOREST|BAY|KEY|VIEW|PASS)$/;
   var WAYS = /^(WAY|RUN|KNOLL|LOOP|ROW|PATH|PIKE|TURNPIKE|TPKE|HIGHWAY|HWY|ROUTE|RTE|ALLEY|CRESCENT|CRES|WALK|MEWS|CAUSEWAY|EXTENSION|EXT)$/;
-  /* "12 - 14 Oak St", "12 & 14 Oak St", "12/14 Oak St" → "12-14 Oak St"; not "Lot 2 - 14 Oak St", which is a lot and a number */
+  /* "12 - 14 Oak St", "12 & 14 Oak St", "12/14 Oak St", "12, 14 Oak St", "12+14 Oak St", "12A-14 Oak St" → "12-14 Oak St"; not "Lot 2 - 14 Oak St", which is a lot and a number */
   function joined(s) {
-    return String(s || '').replace(/[\u2010-\u2015]/g, '-').replace(/(^|.)(\b\d+)\s*(?:-|&|\/|\band\b|\bto\b)\s*(\d+)(?=\s+[^\W\d_])/gi, function (m, b, lo, hi, at, all) {
-      return /(?:\b(?:lot|house|home|unit|phase|apt|suite)\s*|#\s*)$/i.test(all.slice(0, at + b.length)) ? m : b + lo + '-' + hi;
+    return String(s || '').replace(/[\u2010-\u2015]/g, '-').replace(/(^|.)(\b\d+)[A-Z]?\s*(-|&|\/|,|\+|\band\b|\bto\b)\s*(\d+)[A-Z]?(?=\s+[^\W\d_])/gi, function (m, b, lo, by, hi, at, all) {
+      return (/^(?:,|\+)$/.test(by) && !covers(lo + '-' + hi)) || /(?:\b(?:lot|house|home|unit|phase|apt|suite)\s*|#\s*)$/i.test(all.slice(0, at + b.length)) ? m : b + lo + '-' + hi;
     });
   }
   /* a house number as the numbers it covers: "12-14" is 12 to 14, "112-14" is 112 to 114; anything else ("12A", "37-12") is only itself */
@@ -171,8 +171,8 @@
   function names(title, street, town) {
     var have = parts(joined(title).replace(/[()\[\]:;|\/]|[^\x20-\x7e\u00c0-\u024f\u2019]/g, ' ')), want = parts(splitName(joined(street)).street);
     var place = town ? parts(town) : null; place = place ? place.core.concat(place.type ? [place.type] : []) : [];
-    // the address itself may end in its town, with no comma: "12 Oak Street Rumson"
-    var own = want.core.concat(want.type ? [want.type] : []), cut = own.length - (/^(NJ|NY|FL)$/.test(own[own.length - 1]) ? 1 : 0) - place.length;
+    // the address itself may end in its town, with no comma: "12 Oak Street Rumson", "12 Oak Street Rumson NJ 07760"
+    var own = want.core.concat(want.type ? [want.type] : []), end = own.length - (own.length > 3 && /^\d{5}$/.test(own[own.length - 1]) ? 1 : 0), cut = end - (/^(NJ|NY|FL)$/.test(own[end - 1]) ? 1 : 0) - place.length;
     if (place.length && cut >= 2 && place.every(function (c, k) { return alikeWord(c, own[cut + k]); })) { own = own.slice(0, cut); want = { type: own.length > 2 && TYPES[own[cut - 1]] ? own.pop() : null, core: own }; }
     if (want.core.length < 2 || !/^\d/.test(want.core[0])) return false;
     var all = have.core.concat(have.type ? [have.type] : []), isType = function (w) { return !!TYPES[w]; };

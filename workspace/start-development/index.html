@@ -287,10 +287,10 @@
     P.whoAmI().then(function (w) {
       me = w; S = w && !w.checkFailed ? GVC_SEES.of(w) : null;
       if (!mayStart()) return w && w.checkFailed ? gate('Couldn’t check your account', GVC_SHELL.CANT_CHECK) : gate('This page isn’t open to you', 'Starting a development is for the owner, admins and the ops managers in New Jersey and Florida.');
-      var q = new URLSearchParams(location.search), rest = function (path) { return P.call('/rest/v1' + path); };
+      var q = new URLSearchParams(location.search), rest = function (path, o) { return P.call('/rest/v1' + path, o); };
       return Promise.all([ASK.readSwitch(), ASK.unfinished(), q.get('ask') ? ASK.get(q.get('ask')) : null,
         rest('/dev_projects?select=id,slug,label,market,status,archived_at,facts,house_listing_id'),
-        rest('/dev_pipeline?select=asana_gid,name,section,town,state,units,dev_project_id,lot,gone_at&gone_at=is.null&dev_project_id=is.null&order=asana_gid&limit=300').then(null, function () { return null; })
+        rest('/dev_pipeline?select=asana_gid,name,section,town,state,units,dev_project_id,lot,gone_at&gone_at=is.null&dev_project_id=is.null&order=asana_gid&limit=300', { asStored: true }).then(null, function () { return null; })
       ]).then(function (r) {
         sw = r[0]; swAt = Date.now(); asks = r[1]; devs = r[3] || []; lines = r[4] || [];
         GVC_SKEL.done($('dsWait'));

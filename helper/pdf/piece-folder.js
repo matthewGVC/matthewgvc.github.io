@@ -30,7 +30,7 @@ function findPieceDir(jobAbs, spec) {
   // a Marketing junction or link must not carry a new folder outside the job
   const real = p => fs.realpathSync(p).toLowerCase();
   if (marketing && real(marketing).indexOf(real(jobAbs) + path.sep) !== 0) {
-    throw Object.assign(new Error('The job\'s ' + spec.words + ' folder points outside the job folder.'), { status: 403 });
+    throw Object.assign(new Error('The job\'s ' + spec.words + ' folder points outside the job folder. It has to be put right in Drive first.'), { status: 403, plain: true });
   }
   return childDir(jobAbs, spec.folder) || (marketing && childDir(marketing, spec.folder)) || null;
 }

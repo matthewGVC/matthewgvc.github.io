@@ -16,7 +16,8 @@
      keepScheduleTask(raw)       → { gid, name, section, parentGid, startOn, dueOn,
                                      completed, completedAt, milestone, deps, link }
                                    (a 🚧 task or work item on the schedule, D110)
-     keepStory(raw)              → { type, at, from, to } | null  (comments etc. → null)
+     keepStory(raw)              → { type, at, from, to } | null  (comments etc. → null); a deal date typed, changed or
+                                   cleared is { type: 'date', key, at, from, to }, key as in asana-map.js (DEAL_KEYS)
      keepPerson(raw)             → { gid, name, section, title, state, team,
                                      deBioUrl, deProfileUrl, past }
      keepLoose(raw, projectGid?) → { gid, name, projectGid, dueOn, completedAt, assignee, side? }
@@ -44,6 +45,8 @@
    doesn't have is absent. That difference is how a rename is noticed.
    ============================================================ */
 'use strict';
+
+const MAP = require('../../assets/js/asana-map.js');
 
 const KEPT_FIELDS = [
   'Listing Status', 'Sale/Rent', 'Deal Side',
@@ -75,7 +78,7 @@ const SUBTASK_SCHEDULE_FIELDS = 'name,completed,completed_at,due_on,parent.gid,p
 
 const STORY_FIELDS = [
   'resource_subtype', 'created_at', 'custom_field.name', 'old_enum_value.name', 'new_enum_value.name',
-  'old_dates', 'new_dates', 'old_section.name', 'new_section.name'
+  'old_dates', 'new_dates', 'old_date_value', 'new_date_value', 'old_section.name', 'new_section.name'
 ].join(',');
 
 /* the one custom-field finder: the field of `fields` (a task's custom_fields) called `name`, by its one name
@@ -190,6 +193,11 @@ function keepStory(raw) {
     case 'enum_custom_field_changed':
       return raw.custom_field && raw.custom_field.name === 'Listing Status'
         ? story('status', nm(raw.old_enum_value), nm(raw.new_enum_value)) : null;
+    case 'date_custom_field_changed': {
+      const name = spaced(raw.custom_field && raw.custom_field.name), one = MAP.DATE_FIELDS.find(d => d[1] === name && MAP.DEAL_KEYS.includes(d[0]));
+      const day = v => String((v && (v.due_on || v.due_at || v.date)) || '').slice(0, 10) || undefined;
+      return one ? Object.assign(story('date', day(raw.old_date_value), day(raw.new_date_value)), { key: one[0] }) : null;
+    }
     case 'section_changed': return story('section', nm(raw.old_section), nm(raw.new_section));
     case 'due_date_changed': return story('due', raw.old_dates && raw.old_dates.due_on, raw.new_dates && raw.new_dates.due_on);
     case 'marked_complete': return story('complete');

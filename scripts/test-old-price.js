@@ -18,6 +18,10 @@ check('two cuts: the last', day([ch(BEFORE, 1100, 1000), ch(AT, 1000, 900)]), AT
 check('a cut undone: the day it was put back', day([ch(BEFORE, 900, 800), ch(AT, 800, 900)]), AT);
 check('the newest row ends somewhere else: no day', day([ch(AT, 1000, 950)]), null);
 check('a first price is no change', day([ch(AT, null, 900)]), null);
+check('emptied and typed again at a new price: the day it was typed', day([ch(BEFORE, 1000, null), ch(AT, null, 900)]), AT);
+check('emptied twice on the way', day([ch('2026-08-01T12:00:00Z', 1000, null), ch(BEFORE, null, 950), ch(SAME, 950, null), ch(AFTER, null, 900)]), AFTER);
+check('emptied and typed again at the same price is no change', day([ch(BEFORE, 900, null), ch(AT, null, 900)]), null);
+check('a cut, then emptied and typed again the same: the cut\'s own day', day([ch(BEFORE, 1000, 900), ch(SAME, 900, null), ch(AFTER, null, 900)]), BEFORE);
 check('no rows, no price', [day([]), day(CUT, row({}, { price: null }))], [null, null]);
 check('another listing\'s row, another fact\'s', day([ch(AT, 1000, 900, { property_id: 'p2' }), ch(AT, 1000, 900, { field: 'originalPrice' }), ch(AT, 1000, 900, { property_id: undefined, dev_project_id: 'd1' })]), null);
 check('a typo after a cut keeps the cut\'s day', day([ch(AT, 1000, 90), ch(AFTER, 90, 900, { no_rebuild: true })]), AT);
@@ -55,6 +59,12 @@ check('a design file saved later doesn\'t take its place', said(run({ docs: [mad
 check('a picture in the piece\'s own folder can be the piece; one further down can\'t', ['Marketing/Brochure/p.jpg', 'Brochure/Links/p.jpg', 'Brochure/Design/p.png'].map(p => !!run({ docs: [made('brochure', was)], pieces: { brochure: [f('brochure.pdf', BEFORE), f(p.split('/').pop(), AFTER, { path: p })] } })), [false, true, true]);
 check('Archive never counts', run({ pieces: { brochure: [f('mine.pdf', BEFORE, { archived: true })] } }), null);
 check('one postcard line, never the sold card\'s file', [said(run({ pieces: { postcard: [f('card.pdf', BEFORE)] } })).check, run({ docs: [made('postcard-sold', row({}, { closePrice: 950 }))], pieces: { postcard: [f('postcard-sold.pdf', BEFORE)] } })], [['postcard-listed'], null]);
+const cards = (o, ...names) => said(run(Object.assign({ pieces: { postcard: [f('postcard-listed.pdf', BEFORE)].concat(names.map(n => f(n, AFTER))) } }, o))), ourCard = { docs: [made('postcard-listed', was)] };
+check('our old card is there by its own name', cards(ourCard).old, ['postcard-listed']);
+['Just Sold.pdf', '1 Test St JustSold front.jpg', 'coming-soon.pdf', 'Open House Card.pdf', 'In_Contract.pdf', 'Just Leased.pdf'].forEach(x => check('a newer "' + x + '" never stands for the Just Listed card: ours, and a hand-made one', [cards(ourCard, x).old, cards({}, x).check], [['postcard-listed'], ['postcard-listed']]));
+check('a newer card that doesn\'t say which it is: ours may still be in use', cards(ourCard, 'card v2.pdf'), { old: [], check: ['postcard-listed ?'], unread: false });
+check('a newer Just Listed, Just Reduced or New Price card takes its place', ['Just Listed v2.pdf', 'JustReduced.pdf', 'New Price.pdf', 'Just Listed - Open House Sunday.pdf'].map(x => cards(ourCard, x)), [null, null, null, null]);
+check('other cards alone are no Just Listed card', run({ pieces: { postcard: [f('Just Sold.pdf', BEFORE), f('Coming Soon.pdf', BEFORE)] } }), null);
 check('a rental has no postcard', run({ pieces: { postcard: [f('card.pdf', BEFORE)] } }, rent(), [ch(AT, 5000, 4500)]), null);
 check('a sign prints no price', run({ pieces: { signage: [f('sign.pdf', BEFORE)] } }), null);
 
@@ -76,6 +86,20 @@ check('a newer finished one in a marked scan: nothing to say', night([B, N('new.
 check('a scan from before the marks can\'t tell, and says so: ours, a hand-made one, and five files that hide it', [blind([B, N('logo.pdf')], ours), blind([B, N('logo.pdf')]), blind(['a', 'b', 'c', 'd', 'e'].map(n => N(n + '.ai')))].map(x => said(x).check), [['brochure ?'], ['brochure ?'], ['brochure ?']]);
 check('but not of one at the top of the folder, one made at today\'s price, four design files, or while Drive is being read', [blind([N('Brochure.pdf', { top: true })]), blind([B, N('logo.pdf')], { docs: [made('brochure', row())] }), blind(['a', 'b', 'c', 'd'].map(n => N(n + '.ai'))), blind([B, N('logo.pdf')], { pending: true })], [null, null, null, null]);
 check('Google\'s later date isn\'t backed by a file of that name in Links', said(run({ pieces: { brochure: [f('mine.pdf', AFTER, g)] } }, scanned([f('mine.pdf', AFTER, { work: true })]))).check, ['brochure ?']);
+
+/* ---------- a sale and a rental in one folder ---------- */
+{
+  const two = (o, r) => said(run(Object.assign({ shares: true }, o), r)), flat = row({ kind: 'rental' }, { price: 4500 }), FLAT = [ch(AT, 5000, 4500)], RENTAL = 'brochure 1A rental.pdf';
+  const flatWas = Object.assign({}, flat, { core: Object.assign({}, flat.core, { price: 5000 }) });
+  check('a newer rental\'s beside the sale\'s old one: the sale\'s is still said, ours or made by hand', [two({ docs: [made('brochure', was)], pieces: { brochure: [f('brochure.pdf', BEFORE), f(RENTAL, AFTER)] } }), two({ pieces: { brochure: [f('mine.pdf', BEFORE), f(RENTAL, AFTER)] } })],
+    [{ old: ['brochure'], check: [], unread: false }, { old: [], check: ['brochure'], unread: false }]);
+  check('and the other way round: the rental\'s old one is never hidden by the sale\'s', [said(P.list({ row: flat, changes: FLAT, now: NOW, live: true, shares: true, judge: t => (t === 'brochure' ? { state: 'stale', changes: [{ field: 'price', was: 5000 }] } : null), docOf: t => t === 'brochure' ? made('brochure', flatWas, { name: RENTAL }) : null, pieces: { brochure: [f(RENTAL, BEFORE), f('1A for sale.pdf', AFTER)] } })),
+    said(P.list({ row: flat, changes: FLAT, now: NOW, live: true, shares: true, judge: () => null, docOf: () => null, pieces: { brochure: [f(RENTAL, BEFORE), f('1A for sale.pdf', AFTER)] } }))], [{ old: ['brochure'], check: [], unread: false }, { old: [], check: ['brochure'], unread: false }]);
+  check('a newer one that doesn\'t say whose it is: to be checked, never silence', [two({ docs: [made('brochure', was)], pieces: { brochure: [f('brochure.pdf', BEFORE), f('new.pdf', AFTER)] } }), two({ pieces: { brochure: [f('mine.pdf', BEFORE), f('new.pdf', AFTER)] } })],
+    [{ old: [], check: ['brochure ?'], unread: false }, { old: [], check: ['brochure ?'], unread: false }]);
+  check('one newer file alone, or a newer one that says it is this deal\'s: nothing to say', [two({ pieces: { brochure: [f('new.pdf', AFTER)] } }), two({ pieces: { brochure: [f('mine.pdf', BEFORE), f('1A for sale.pdf', AFTER)] } })], [null, null]);
+  check('a folder of its own is judged as before, whatever a file is called', run({ pieces: { brochure: [f('mine.pdf', BEFORE), f(RENTAL, AFTER)] } }), null);
+}
 
 /* ---------- when it shows ---------- */
 const hand = { pieces: { brochure: [f('mine.pdf', BEFORE)] } };

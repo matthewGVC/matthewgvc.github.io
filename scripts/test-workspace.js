@@ -2316,7 +2316,7 @@ function part(n) {
     }
     const three = lead({ lead_door_names: [door('a'), door('b', { label: 'Facebook forms for Le Reve' }), door('c', { label: 'open-house sign-ins' }), door('p', { label: 'a paused one', paused: true }), UN] });
     w = await warnOf(ADMIN, three);
-    check('leads, Overview: several quiet places: a count, the names under it, a paused one left out', [w.v.text.startsWith('3 places where leads come from have gone quiet'), w.v.items], [true, ['Casa Avenida\'s website', 'Facebook forms for Le Reve', 'open-house sign-ins']]);
+    check('leads, Overview: several quiet places: a count, the names under it, a paused one left out', [w.v.text.startsWith('3 places where leads come from have gone quiet'), w.v.items], [true, ['Casa Avenida\'s website', 'Facebook forms for Le Rêve', 'open-house sign-ins']]);
     await w.ctx.close();
     w = await warnOf(ADMIN, lead({ lead_door_names: [door('a', { last_lead_day: LD.addDays(readDay, -2) }), UN] }));
     check('leads, Overview: when all is well nothing shows', w.v, null);
@@ -3318,7 +3318,7 @@ function part(n) {
     const GONE = () => { const T = HR('M44', { lastSeen: '2026-12-20' }); T.properties[0].de_status = 'Active'; T.properties[0].core = Object.assign({}, T.properties[0].core, { agentIds: ['jonathan-conlon'] }); return T; };
     for (const v of [PH, { width: 1280, height: 900 }]) {
       t = await open(browser, { path: '/workspace/jobs/', rows: GONE(), members: [OWN], viewport: v, folded: true }); p = t.page;
-      check('Resell at ' + v.width + ': Elliman stopped showing it', await p.$$eval(v === PH ? '#list .rs-el' : '#rows td .chip', e => e.map(x => x.textContent.trim()).filter(x => /gone/i.test(x))), [v === PH ? 'Elliman: gone since Dec 20' : 'Gone since Dec 20']);
+      check('Resell at ' + v.width + ': Elliman stopped showing it', await p.$$eval(v === PH ? '#list .rs-el' : '#rows td .chip', e => e.map(x => x.textContent.trim()).filter(x => /last seen/i.test(x))), [v === PH ? 'Elliman: last seen Dec 20' : 'Last seen Dec 20']);
       if (v === PH) {
         const who = await p.evaluate(() => (GVC_AGENT('jonathan-conlon') || {}).name || '');
         await p.click('#wsSearchBtn'); await p.fill('#wsSearchPop input[type="search"]', who.split(' ').pop()); await p.waitForTimeout(500);

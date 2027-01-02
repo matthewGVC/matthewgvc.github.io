@@ -30,7 +30,7 @@ const MAX_FILE = 60 * 1024 * 1024;
 const TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml' };
 const FILE_PATH = '/__gvc_helper_file';
 
-function fail(status, msg) { return Object.assign(new Error(msg), { status }); }
+function fail(status, msg) { return Object.assign(new Error(msg), { status, plain: true }); }
 
 /* one picture inside the job folder, by its path relative to it ('Photos/Edited/01.jpg'):
    → { buf, type, name, modified }, or throws a plain sentence */

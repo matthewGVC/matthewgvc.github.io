@@ -50,7 +50,7 @@
       'The Edge website and its inquiry form.', 'Karl and Nicole get the inquiries.',
       'Built in Framer. Its form sends people to Follow Up Boss on their own.'),
     p('leads', 'lereve-site', 'lerevebocaraton.com', 'https://lerevebocaraton.com/', 'lereve', true, 'yes',
-      'The Le Reve website and its inquiry form.', 'Matt builds it; Karl and Nicole get the inquiries.',
+      'The Le Rêve website and its inquiry form.', 'Matt builds it; Karl and Nicole get the inquiries.',
       'Reconnected to Follow Up Boss on 2026-12-15. The form also emails Matt a copy.'),
     p('leads', 'gvc-site', 'gvcrealestateteam.com', 'https://gvcrealestateteam.com/', 'gvcsite', true, '',
       'The team\'s own website, with a newsletter sign-up.', 'Matt keeps it up.',
@@ -74,7 +74,7 @@
     p('leads', 'apartments', 'Apartments.com', 'https://www.apartments.com/', 'apartments', true, 'past',
       'Rental listings and inquiries.', 'Agents with rentals.', 'Inquiries go to the listing agent directly.'),
     p('leads', 'paperless-post', 'Paperless Post', 'https://www.paperlesspost.com/', 'paperlesspost', true, '',
-      'Event invitations and RSVPs, such as Art Basel at Le Reve.', 'Matt co-hosts; the account is the event partner\'s.',
+      'Event invitations and RSVPs, such as Art Basel at Le Rêve.', 'Matt co-hosts; the account is the event partner\'s.',
       'Guest lists stay in Paperless Post.'),
 
     /* ---------- staying in touch ---------- */
@@ -137,7 +137,7 @@
     p('web', 'framer', 'Framer', 'https://www.framer.com/', 'framer', true, '',
       'Builds the team, Casa Avenida and Edge websites.', 'Matt.', 'See the SOP "Build A Framer Website".'),
     p('web', 'vercel', 'Vercel and Resend', 'https://vercel.com/', 'vercel', true, '',
-      'Host the Le Reve website and send its inquiry emails.', 'Matt.', ''),
+      'Host the Le Rêve website and send its inquiry emails.', 'Matt.', ''),
     p('web', 'godaddy', 'GoDaddy', 'https://www.godaddy.com/', 'godaddy', true, '',
       'Holds the team\'s web addresses (gvcrealestateteam.com and the others).', 'Marketing.',
       'See the SOP on updating web address records for the Framer sites.'),

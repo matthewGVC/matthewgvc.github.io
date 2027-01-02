@@ -211,8 +211,17 @@ function fakeDb(T, o) {
     check('but a person\'s file saved since is still "look again"', [g.r.status, g.laid, g.old], ['failed', 0, []]);
     g = await go(ALL8, { age: 60, during: () => { const t = new Date(); fs.utimesSync(path.join(dir8, '510 Deal Lake Drive flyer.pdf'), t, t); } });
     check('one marked current, then changed after the press: it stays, and is said', [g.r.status, g.out.left], ['done', [{ name: '510 Deal Lake Drive flyer.pdf', why: 'new' }]]);
+    // the office computer stopped just after it saved one; a folder that isn't the one they looked at; the system's own words
+    g = await go(ALL8, { before: () => file(PDFNAME, 'made-before') });
+    check('one named the workspace\'s way but older than the press: a file they weren\'t shown, no more', g.r.message, 'A file was added to the Showsheet folder after you looked. Look again, then press Make.');
+    g = await go(ALL8, { age: 60, before: () => fresh8(PDFNAME) });
+    check('made and saved before the computer stopped: says to look at it, and makes no second', [g.r.status, /^There's a \w+ in the folder you weren't shown\. It may be the one you asked for, saved just before the office computer stopped\./i.test(g.r.message), g.laid, g.old], ['failed', true, 0, []]);
+    g = await go([{ id: 'elsewhere-1', name: 'a.pdf' }, { id: 'elsewhere-2', name: 'b.pdf' }]);
+    check('not one of the files they saw is there: it says so, not "a file was added"', [g.r.status, g.r.message, g.laid], ['failed', 'None of the files you were shown are in the Showsheet folder now, so nothing was made. Look again, then press Make.', 0]);
+    g = await go(ALL8, { during: () => { throw Object.assign(new Error('EPERM: operation not permitted, scandir C:\\secret'), { code: 'EPERM' }); } });
+    check('the system\'s own words never reach the page', [g.r.status, /EPERM|scandir|secret/.test(g.r.message), /^The office computer couldn't finish the \w+\. Press Make again in a few minutes\.$/i.test(g.r.message)], ['failed', false, true]);
     g = await go(ALL8, { may: false });
-    check('whoever asked may not any more: nothing is made', [g.r.status, g.r.message, g.laid, g.old], ['failed', 'Whoever asked for this can\'t make it any more, so nothing was made.', 0, []]);
+    check('whoever asked may not any more: nothing is made', [g.r.status, g.r.message, g.laid, g.old], ['failed', 'This can\'t be made from here any more, so nothing was made. The job may have changed, or another one uses its folder now. Open the page again to see.', 0, []]);
     fs.rmSync(dir8, { recursive: true, force: true }); const T9 = { properties: [{ id: 'd1', label: 'x', market: 'NJ', core: { address: '510 Deal Lake Drive' }, drive_folder: JOB8 }], documents: [], piece_requests: [{ id: 's2', property_id: 'd1', tool: 'showsheet', status: 'waiting', asked_at: '2026-10-29T12:00:00Z', seen: [] }] };
     fs.mkdirSync(job8, { recursive: true });
     await createBuilder({ db: fakeDb(T9), driveRoot: root, siteBase: 'x', today: () => '2026-10-29', now: () => NOW, sleep: async () => {}, treeOf, layPiece: async () => ({ state: {}, storable: {}, builtFrom: { v: 1 }, paper: 'a5' }), render: async () => ({ pdf: Buffer.from('%PDF'), pages: 1 }), driveLink: () => null }).runOne();

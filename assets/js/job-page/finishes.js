@@ -50,7 +50,7 @@
     var t = Date.parse(v);
     if (isNaN(t)) return '';
     var d = new Date(t);
-    return global.GVC_WORDS.date(d, { year: d.getFullYear() !== new Date().getFullYear() });
+    return global.GVC_WORDS.date(d, { year: String(d.getFullYear()) !== global.GVC_MARKETS.nyDay().slice(0, 4) });
   }
   function asMe(u) { var P = global.GVC_PROPS; return P && P.asMe ? P.asMe(u) : u; }
   function preview(url) { return String(url || '').replace(/\/view(\?.*)?$/, '/preview'); }

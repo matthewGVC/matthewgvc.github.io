@@ -15,6 +15,9 @@
      groupLine(rows, kind)    "14 sales, $48.2 million"
      bys(markets)             the ways to group that make sense for the markets in view (a building only with New York)
      soft(row, fmt)           a row's second line: town · side · closing date (the year alone where that is all the reader is given)
+     addresses(rows, A, out)   the homes as a list to paste into an email or Map Studio, one a line, each once, in the order given:
+                              "10 Mitchell Place, 13A"; outside New York with its town and state, "12 Elm Street, 3, Red Bank, NJ".
+                              No price, date, agent or client. A = GVC_ADDR, out = GVC_STREET.out (a New York street written in full)
      team(rows)               what an agent or marketing is given, as rows the rest of this file takes: { rows, labels }. They hold no price,
                               so nothing here can total one
      unchecked(closed)        the line New Jersey and Florida sales carry until James and Karl have confirmed their lists
@@ -44,6 +47,20 @@
     if (n >= 1e9) return '$' + cut(1e9, 2) + ' billion';
     if (n >= 1e6) return '$' + cut(1e6, 1) + ' million';
     return '$' + Math.floor(n).toLocaleString('en-US');
+  }
+
+  function addresses(rows, A, out) {
+    var seen = {}, list = [];
+    (rows || []).forEach(function (r) {
+      var street = txt(r.address), unit = txt(r.unit), place = r.market === 'NYC' ? '' : town(r).replace(/[\s,]+(NJ|FL)\b.*$/i, '');
+      if (!street) return;
+      var key = A.normalize(street) + '|' + A.unitKey(unit) + '|' + townKey(place);
+      if (seen[key]) return;
+      seen[key] = true;
+      list.push([out(street, r.market), unit && r.market !== 'NYC' && !place ? 'Unit ' + unit : unit, place,   // with no town, "9 Palm Way, 3, FL" would read as the town of 3
+        r.market === 'NYC' ? '' : r.market].filter(Boolean).join(', '));
+    });
+    return list;
   }
 
   function filter(rows, f, labels, normalize) {
@@ -136,5 +153,5 @@
     return m.length ? m.map(function (k) { return MARKETS[k]; }).join(' and ') + ' sales are not checked with the agents yet.' : '';
   }
 
-  return { MARKETS: MARKETS, filter: filter, sentence: sentence, missing: missing, sum: sum, big: big, groups: groups, groupLine: groupLine, bys: bys, soft: soft, team: team, unchecked: unchecked };
+  return { MARKETS: MARKETS, addresses: addresses, filter: filter, sentence: sentence, missing: missing, sum: sum, big: big, groups: groups, groupLine: groupLine, bys: bys, soft: soft, team: team, unchecked: unchecked };
 });

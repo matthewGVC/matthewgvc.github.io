@@ -48,7 +48,7 @@ async function savePdf(buf, dir, piece, label, date, ext) {
       throw e;
     }
   }
-  throw new Error('Couldn\'t find a free file name in ' + dir + '.');
+  throw Object.assign(new Error('The ' + require('path').basename(dir) + ' folder has too many files with this name, so nothing was saved. Move the old ones to its Archive in Drive.'), { plain: true });
 }
 
 module.exports = { outputName, savePdf, clean };

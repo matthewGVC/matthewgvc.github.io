@@ -560,7 +560,8 @@
     }
     var acts = '';
     if (cur && x.key === 'photos' && ctx.row.drive_folder) {
-      acts += '<button class="b sm ghost" type="button" data-open-dir>' + I('folder') + 'Open folder</button>' +
+      acts += '<button class="b sm ghost" type="button" data-open-dir>' + I('folder') + 'Open photos</button>' +   // the header's Open folder is the listing's own
+        
         '<button class="b sm ghost" type="button" data-copy-dir aria-label="Copy the photos folder\'s Drive link">' + I('copy') + 'Copy link</button>';
     } else if (cur && !levels.length) acts += fileActs(ctx, x.key, cur, live);
     var has = !!(cur || x.file || x.older);
@@ -568,7 +569,7 @@
     var unfinished = x.key === 'photos' && !has && !ctx.slim && JP.photos.any(ctx, live ? lastTree : null);
     var into = !ctx.slim && (x.key === 'floorplan' ? ctx.canAsk || JP.floorplans.known(ctx.row) : unfinished || (x.key === 'photos' && !!(ctx.row.photo_hero || (ctx.row.photo_order || []).length)));
     return { title: x.label, done: x.state === 'done' && !side, has: has, html: function (slot) { return row(ctx, { key: x.key, pic: has ? picOf(ctx, x.key, live) : '', title: x.label, stale: (x.state === 'fileOpen' || x.state === 'tickedNoFile') && !ctx.slim, off: !has,
-      val: !has ? (x.key === 'photos' && JP.photos.selectsOnly(ctx, live ? lastTree : null) ? 'Selects only' : unfinished && !(!live && usableIn(ctx)) ? 'None finished' : moved(ctx, live) ? (ctx.row.folder_state === 'broken' ? 'Folder moved' : 'Can\'t be read') : 'None yet') : val || (cur || x.file ? dayWord(ctx, (cur || x.file).modified) : 'Older only'), acts: ctx.slim && !has ? '' : lv + acts, slot: slot, into: into, tail: JP.videoLine ? JP.videoLine.tail(ctx, x.key, x.file || cur) : null,   // the shoot, the footage and the OK: for an agent too, file or not
+      val: !has ? (x.key === 'photos' && JP.photos.selectsOnly(ctx, live ? lastTree : null) ? 'Selects only' : unfinished && !(!live && usableIn(ctx)) ? 'None finished' : moved(ctx, live) ? (ctx.row.folder_state === 'broken' ? 'Folder moved' : 'Can\'t be read') : 'None yet') : val || (cur || x.file ? dayWord(ctx, (cur || x.file).modified) : 'Older only'), acts: ctx.slim && !has ? '' : lv + acts, slot: slot, into: into, tail: JP.videoLine ? JP.videoLine.tail(ctx, x.key, x.file || cur, x.key === 'video' ? global.GVC_KIT.realFiles(pieces.video, 'video').filter(function (f) { return !f.archived; }) : null) : null,   // the shoot, the footage and the OK: for an agent too, file or not
       body: ctx.slim && !has ? '' : (x.state === 'notHere' ? '<div class="d kt-st">Not in this folder yet</div>' : '') + (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + asanaLines(ctx, x, has) }); } };
   }
 

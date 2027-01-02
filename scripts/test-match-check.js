@@ -132,7 +132,7 @@ check('M1: a first listing Elliman shows first', has(M.check(job({ stage: 'Prep'
   // the listing last seen on `d`; another row read today keeps the feed fresh unless `feed` says when it was last read
   const seen = (d, feed) => new Map([['900001', d], ['900009', feed || N]]);
   const run = (o, deSeen, now) => has(M.check(job(o), ctx({ now: now || N, deSeen })), 'M44').map(m => [m.text, m.fixAt, m.since, m.values]);
-  const LINE = [['Not on Elliman since Oct 15. Put it back on Elliman, or change its stage in Asana.', 'DE', '2026-10-15', { lastSeen: '2026-10-15' }]];
+  const LINE = [['Last seen on Elliman Oct 15. Put it back on Elliman, or change its stage in Asana.', 'DE', '2026-10-15', { lastSeen: '2026-10-15' }]];
   check('M44: gone more than 3 days: one plain line', run({}, seen(at('15'))), LINE);
   check('M44: 3 days is not yet, 4 is', [run({}, seen(at('17'))).length, run({}, seen(at('16'))).length], [0, 1]);
   check('M44: still there today: nothing', run({}, seen(N)), []);
@@ -141,8 +141,8 @@ check('M1: a first listing Elliman shows first', has(M.check(job({ stage: 'Prep'
   check('M44: never on Elliman (no number, or no row of it): nothing', [run({ de_listing_id: null }, seen(at('10'))), run({}, new Map([['900009', N]]))], [[], []]);
   check('M44: the whole feed stale (last read 40 hours ago): nothing', run({}, seen(at('10'), '2026-10-19T00:00:00Z')), []);
   check('M44: 14 days after "getting it ready to relist": nothing until day 15', [run({ asana: { relistAt: at('06') } }, seen(at('10'))).length, run({ asana: { relistAt: at('05') } }, seen(at('10'))).length], [0, 1]);
-  check('M44: a development\'s unit with no Asana task is checked too', has(M.check(job({ asana: null, asana_gid: null, dev_project_id: 'd1', stage_source: 'DE' }), ctx({ deSeen: seen(at('15')) })), 'M44').map(m => [m.text, m.who]), [['Not on Elliman since Oct 15. If it is still on the market, put it back on Elliman.', []]]);
-  check('M44: the year is said when it isn\'t this one', run({}, new Map([['900001', '2026-12-28T16:00:00Z'], ['900009', '2027-01-05T16:00:00Z']]), '2027-01-05T16:00:00Z').map(x => x[0]), ['Not on Elliman since Dec 28, 2026. Put it back on Elliman, or change its stage in Asana.']);
+  check('M44: a development\'s unit with no Asana task is checked too', has(M.check(job({ asana: null, asana_gid: null, dev_project_id: 'd1', stage_source: 'DE' }), ctx({ deSeen: seen(at('15')) })), 'M44').map(m => [m.text, m.who]), [['Last seen on Elliman Oct 15. If it is still on the market, put it back on Elliman.', []]]);
+  check('M44: the year is said when it isn\'t this one', run({}, new Map([['900001', '2026-12-28T16:00:00Z'], ['900009', '2027-01-05T16:00:00Z']]), '2027-01-05T16:00:00Z').map(x => x[0]), ['Last seen on Elliman Dec 28, 2026. Put it back on Elliman, or change its stage in Asana.']);
   const kept = { list: [{ code: 'M44', key: 'M44', text: LINE[0][0], values: LINE[0][3], fixAt: 'DE', who: [], since: '2026-10-15' }], dismissed: {} };
   { const u = over => job(Object.assign({ asana: null, asana_gid: null, dev_project_id: 'd1', stage_source: 'DE', match: kept }, over)), stale = seen(at('15'), '2026-10-18T00:00:00Z');
     check('M44: the feed not read for days: a unit keeps its stored line, makes no new one, and a listing\'s goes as before', [u(), u({ match: null }), job({ match: kept })].map(j => has(M.check(j, ctx({ now: N, deSeen: stale, unitSeen: j.dev_project_id ? at('15') : undefined })), 'M44').length), [1, 0, 0]); }
@@ -153,6 +153,7 @@ check('M1: a first listing Elliman shows first', has(M.check(job({ stage: 'Prep'
 /* ---------- M2: Asana task gone (Matt's pick B, 2026-12-11: no "not on Elliman" line) ---------- */
 let m2 = has(M.check(job({ asana: { gone: '2026-10-19T07:00:00Z' } }), ctx()), 'M2');
 check('M2: gone', m2.map(m => [m.text, m.fixAt, m.since]), [['Its Asana task is gone. Link the task that took its place, or if there is none, ask Matt to archive the listing.', 'Asana', '2026-10-19']]);
+check('M2: a task marked [Duplicate] is not said to be gone', has(M.check(job({ asana: { gone: '2026-10-19T07:00:00Z', goneWhy: 'duplicate' } }), ctx()), 'M2').map(x => x.text), ['Its Asana task is marked [Duplicate]. Link the one it is a copy of, or take the mark off its name in Asana.']);
 m2 = has(M.check(job({ de_listing_id: null, de: null, de_stage: null, asana: { statusSince: '2026-09-01' } }), ctx()), 'M2');
 check('M2: Live in Asana for weeks, not on DE: no line (deals are often kept off Elliman on purpose)', m2.length, 0);
 check('M2: Live 60 days, not on DE: still no line', has(M.check(job({ de_listing_id: null, de: null, de_stage: null, asana: { statusSince: '2026-08-21' } }), ctx()), 'M2').length, 0);
@@ -289,9 +290,11 @@ check('M8: old scan (list of pieces) never checks the postcard', has(M.check(job
   const ended = { milestones: { listedOn: { on: '2026-09-01', planned: false }, exclusiveExpiresOn: { on: '2026-10-14', planned: false } } };
   const both = M.check(job(ended), ctx({ now: N, deSeen: seen(at('15')) }));
   check('M9 and M44: an ended exclusive that left Elliman is one line, which says both', [has(both, 'M44').length, has(both, 'M9').map(m => [m.text, m.values])],
-    [0, [['Asana\'s exclusive expired on Oct 14 while the listing is Live, and it has not been on Elliman since Oct 15. Extend it in Asana or confirm it ended.', { exclusiveExpiresOn: '2026-10-14', lastSeen: '2026-10-15' }]]]);
+    [0, [['Asana\'s exclusive expired on Oct 14 while the listing is Live, and it was last seen on Elliman Oct 15. Extend it in Asana or confirm it ended.', { exclusiveExpiresOn: '2026-10-14', lastSeen: '2026-10-15' }]]]);
   { const kept = has(both, 'M9').map(m => Object.assign({}, m)), again = has(M.check(job(Object.assign({ match: { list: kept, dismissed: {} } }, ended)), ctx({ now: N, deSeen: null })), 'M9');
     check('M9 and M44: Elliman could not be read this time: the line stays as it was, so a dismissal of it holds', again.map(m => [m.text, m.values]), kept.map(m => [m.text, m.values])); }
+  { const gone = has(M.check(job({}), ctx({ now: N, deSeen: seen(at('15')) })), 'M44'), held = { M44: { values: { lastSeen: '2026-10-15' }, reason: 'x', at: '2026-10-20' }, M9: { values: { exclusiveExpiresOn: '2026-10-14', lastSeen: '2026-10-15' }, reason: 'x', at: '2026-10-20' } };
+    check('M9 and M44: dismissed while they read "Not on Elliman since": still dismissed in the new words', [gone.length, has(M.applyDismissed(gone, held), 'M44').length, has(M.applyDismissed(both, held), 'M9').length], [1, 0, 0]); }
   check('M44: the exclusive still running: its own line', has(M.check(job({ milestones: { exclusiveExpiresOn: { on: '2026-12-14', planned: true } } }), ctx({ now: N, deSeen: seen(at('15')) })), 'M44').length, 1);
 
   const sheet = JSON.parse(JSON.stringify(job().asana.checklist));

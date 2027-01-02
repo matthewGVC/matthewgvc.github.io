@@ -67,7 +67,7 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
     ['fm-' + (++n), o.market || 'NJ', o.stage || 'Live', o.side || 'list', o.kind || 'sale', o.folder === undefined ? 'GVC - New Jersey/' + n : o.folder]))[0].id;
   const nj = await mk({}), ny = await mk({ market: 'NYC' }), rental = await mk({ kind: 'rental' }), buy = await mk({ side: 'buy' }), bare = await mk({ folder: '' });
   const mark = async (who, o) => { o = Object.assign({ p: nj, tool: 'brochure', folder: 'Folder_id-0001', keep: [F(1)], move: [F(2)] }, o);
-    try { return (await as(who, 'select public.mark_files($1, $2, $3, $4, $5) r', [o.p, o.tool, o.folder, JSON.stringify(o.keep), JSON.stringify(o.move)])).rows[0].r; } catch (e) { return e.message; } };
+    try { return (await as(who, 'select public.mark_files($1, $2, $3, $4, $5' + (o.label === undefined ? '' : ', $6') + ') r', [o.p, o.tool, o.folder, JSON.stringify(o.keep), JSON.stringify(o.move)].concat(o.label === undefined ? [] : [o.label]))).rows[0].r; } catch (e) { return e.message; } };
   const ok = r => (r && r.id ? 'ok' : r), wipe = () => db.exec('delete from public.file_marks');
   const call = async (who, fn, params) => { try { return (await as(who, 'select public.' + fn + '(' + (params || []).map((_, i) => '$' + (i + 1)).join(', ') + ') r', params || [])).rows[0].r; } catch (e) { return e.message; } };
   const row = async x => (await q('select * from public.file_marks where id = $1', [x]))[0];
@@ -164,6 +164,15 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
   const old = await mark('matt'); await db.query("update public.file_marks set asked_at = now() - interval '61 minutes' where id = $1", [old.id]);
   check('an hour unstarted: the next ask closes it and goes ahead', [ok(await mark('admin')), (await row(old.id)).status], ['ok', 'failed']);
   check('a failure says why, and only a working one can fail', [await call('helper', 'fail_file_mark', [old.id, 'x']), await (async () => { const c = await call('helper', 'claim_file_mark'); return [await call('helper', 'fail_file_mark', [c.id, 'It was open on a computer.']), (await row(c.id)).error]; })()], [false, [true, 'It was open on a computer.']]);
+
+  /* ---------- 0104: the name they saw, and one the office computer left half done ---------- */
+  await wipe();
+  const named = await mark('opsnj', { label: ' 1 Sample Ln ' });
+  check('the name they saw is kept; a page that sends none is served; one far too long isn\'t', [(await row(named.id)).label, await (async () => { await wipe(); return (await row((await mark('opsnj')).id)).label; })(), await (async () => { await wipe(); return mark('opsnj', { label: 'x'.repeat(121) }); })()], ['1 Sample Ln', null, 'bad value']);
+  await wipe(); const stop = await mark('opsnj'); await call('helper', 'claim_file_mark'); await call('helper', 'note_file_mark', [stop.id, { a: 1 }]);
+  const fresh = await call('opsnj', 'cancel_file_mark', [stop.id]); await db.query("update public.file_marks set beat_at = now() - interval '6 minutes'");
+  check('half done and quiet for five minutes: whoever asked can end it, nobody else, and not while it is worked on', [fresh, await call('admin', 'cancel_file_mark', [stop.id]), await call('opsnj', 'cancel_file_mark', [stop.id]), (await row(stop.id)).status, (await row(stop.id)).error], [false, false, true, 'failed', 'Stopped partway. Some files may have moved: look in the folder and its Archive.']);
+  check('then the app stops too, and the listing is free', [await call('helper', 'note_file_mark', [stop.id, null]), ok(await mark('admin'))], [false, 'ok']);
 
   /* ---------- the undo ---------- */
   {

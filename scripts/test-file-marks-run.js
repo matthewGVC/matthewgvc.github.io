@@ -62,11 +62,16 @@ const name = (h, end) => 'Brochure - ' + h.T.properties[0].label + ' - 2026-12-3
   { const x = home({ 'a.pdf': 'a' }), k = x.ask(['a'], [], { asked_at: '2027-01-01T04:30:00Z' }); await x.b.runAll(); check('named for New York\'s day when it was asked', x.look(), [name(x, '.pdf')]); }
   await no('a folder outside the market drives: its own words, nothing about making', home({ 'a.pdf': 'a' }, { folder: 'GVC - Nowhere/x/y' }), 'The listing\'s Drive folder is one the workspace doesn\'t change. Nothing was moved.');
 
+  await no('the address was corrected after the press: no name they never saw', home({ 'a.pdf': 'a' }), 'The listing\'s address changed after you pressed, so the files would get another name than the one you saw. Look again, then press again. Nothing was moved.', { label: '9 Old Name Ln' });
+  { const x = home({ 'a.pdf': 'a' }), k = x.ask(['a'], [], { label: x.T.properties[0].label }); await x.b.runAll(); check('the same name as they saw: filed', [k.status, x.look()], ['done', [name(x, '.pdf')]]); }
+
   /* ---------- stops ---------- */
   h = home({ 'new.pdf': 'new', 'o1.pdf': 'o1', 'o2.pdf': 'o2' }, { onBeat: (k, db) => { db.T.beats = (db.T.beats || 0) + 1; if (db.T.beats === 3) throw new Error('503'); } }); m = h.ask(['new'], ['o1', 'o2']);
   r = await h.b.runAll(); check('the database goes away half way: the ask is left as it is', [r, m.status, h.arch(), h.look().length], [[{ later: 'm1' }], 'working', ['o1.pdf'], 2]);
   fs.writeFileSync(path.join(h.dir, 'late.pdf'), 'late'); m.beat_at = ago(6); r = await h.b.runAll();
   check('and finished five minutes later from its plan, a newcomer left where it is', [r, m.status, h.arch(), h.look(), m.result.newcomers, m.tries], [[{ done: 'm1' }], 'done', ['o1.pdf', 'o2.pdf'], [name(h, '.pdf'), 'late.pdf'], 1, 2]);
+  h = home({ 'new.pdf': 'new', 'o1.pdf': 'o1', 'o2.pdf': 'o2' }, { onBeat: (k, db) => { db.T.beats = (db.T.beats || 0) + 1; if (db.T.beats === 3) { db.T.properties[0].core = { address: '9 Corrected Ln' }; throw new Error('503'); } } }); const was = name(h, '.pdf'); m = h.ask(['new'], ['o1', 'o2'], { label: h.T.properties[0].label }); await h.b.runAll(); m.beat_at = ago(6); await h.b.runAll();
+  check('the address corrected when some had moved: finished with the names it began with', [m.status, h.look(), h.arch()], ['done', [was], ['o1.pdf', 'o2.pdf']]);
   h = home({ 'new.pdf': 'new', 'old.pdf': 'old' }); m = h.ask(['new'], ['old']); h.db.down = 'finish_file_mark'; await h.b.runAll(); const mid = m.status; h.db.down = null; m.beat_at = ago(6); await h.b.runAll();
   check('the record couldn\'t be written: written the next time, nothing moved twice', [mid, m.status, h.look(), h.arch(), m.result.moved], ['working', 'done', [name(h, '.pdf')], ['old.pdf'], ['old.pdf']]);
   h = home({ 'new.pdf': 'new', 'o1.pdf': 'o1', 'o2.pdf': 'o2' }, { onBeat: k => { if (k.plan && !k.shut) { k.shut = true; k.status = 'failed'; } } }); m = h.ask(['new'], ['o1', 'o2']); await h.b.runAll();

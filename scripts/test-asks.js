@@ -51,7 +51,7 @@ compare('an added file since named something private', plain, ['passport.pdf', '
 const NOW = Date.now(), ago = ms => new Date(NOW - ms).toISOString();
 check('where: each way', [null, { state: 'waiting' }, { state: 'sending' }, { state: 'unsure' }, { state: 'sent' }, { state: 'lost', say: 'Asana didn\'t take this.' }].map(t => A.where(ask({ task: t }))), ['', 'Waiting to go to Asana.', 'Being added to Asana.', 'Being added to Asana.', 'In Asana.', 'Asana didn\'t take this. It\'s saved here.']);
 check('where: when it was last read, New York\'s time', A.where(ask({ task: { state: 'sent', read_at: '2020-10-14T15:05:00Z' } })), 'In Asana, last read Oct 14, 2020 at 11:05 AM.');
-check('pressed: on its way, why not, and nothing an hour later or once it went', [['waiting', null, 1000], ['working', null, 1000], ['failed', 'Press again.', 1000], ['failed', 'Press again.', 37e5], ['done', null, 1000]].map(p => A.pressed(ask({ task: { state: 'sent', press: { action: 'done', by: 'B', state: p[0], say: p[1], at: ago(p[2]) } } }))), ['B pressed Done. Sent to Asana.', 'B pressed Done. Sent to Asana.', 'Press again.', '', '']);
+check('pressed: on its way, why not, and nothing an hour later or once it went', [['waiting', null, 1000], ['working', null, 1000], ['failed', 'Press again.', 1000], ['failed', 'Press again.', 37e5], ['done', null, 1000]].map(p => A.pressed(ask({ task: { state: 'sent', press: { action: 'done', by: 'B', state: p[0], say: p[1], at: ago(p[2]) } } }))), ['B pressed Done. Sending it to Asana.', 'B pressed Done. Sending it to Asana.', 'Press again.', '', '']);
 (async () => {
   let rows, sent, answer, onClick, timers, focus, word = 'on', gone;
   const card = { innerHTML: '', contains: () => false, querySelector: s => { focus = s; return { focus() {} }; }, addEventListener: (k, f) => { if (k === 'click') onClick = f; } };
@@ -76,7 +76,7 @@ check('pressed: on its way, why not, and nothing an hour later or once it went',
   await draw({ task: T('sent', { gid: null }) }, 'agent'); check('no link without it: who to ask', [/app\.asana/.test(card.innerHTML), /Ask Matt or Sydney/.test(card.innerHTML)], [false, true]);
 
   await draw({ task: T('sent') }, 'works'); answer = { ok: true, ask: ask({ asked_at: ago(6e4), task: T('sent', { press: { action: 'done', by: 'Blake Sample', state: 'waiting', at: ago(0) } }) }) }; rows = [answer.ask]; await press('press-done');
-  check('Done: one press sent, no question first, and the ask still reads open', [sent, /Blake Sample pressed Done\. Sent to Asana\./.test(card.innerHTML), /Done by/.test(card.innerHTML), buttons(), timers.length], [[['press_ask', { p_id: 'a', p_action: 'done', p_status: 'open', p_taken: null }]], true, false, [], 1]);
+  check('Done: one press sent, no question first, and the ask still reads open', [sent, /Blake Sample pressed Done\. Sending it to Asana\./.test(card.innerHTML), /Done by/.test(card.innerHTML), buttons(), timers.length], [[['press_ask', { p_id: 'a', p_action: 'done', p_status: 'open', p_taken: null }]], true, false, [], 1]);
   doc.hidden = true; timers.pop()(); await tick(); const hid = timers.length; doc.hidden = false; rows = [ask({ asked_at: ago(6e4), status: 'done', ended_name: 'Blake Sample', ended_at: ago(0), task: T('sent', { press: { action: 'done', by: 'Blake Sample', state: 'done', at: ago(0) } }) })];
   timers.pop()(); await tick(); await tick(); check('read again until Asana has answered, waiting while the tab is hidden, then no more', [hid, /Done by Blake Sample/.test(card.innerHTML), timers.length], [1, true, 0]);
   await draw({ task: T('sent', { press: { action: 'take', by: 'B', state: 'working', at: ago(1000) } }) }, 'works'); gone = true; timers.pop()(); await tick(); check('the card gone: the reading stops', timers.length, 0);
@@ -93,6 +93,11 @@ check('pressed: on its way, why not, and nothing an hour later or once it went',
   check('the Overview: one that is in Asana, with its link; one that isn\'t; the mark', [/3 open/.test(host.innerHTML), (host.innerHTML.match(/Open in Asana/g) || []).length, /Asana didn't take this\. It's saved here\./.test(host.innerHTML.replace(/&#39;/g, '\'')), /No longer needed, says Avery Sample/.test(host.innerHTML)], [true, 1, true, true]);
 
   check('the Overview: a development\'s address is read by itself; one that can\'t be read has no link', [urls.some(u => /piece_asks.*dev_projects\(/.test(u)), urls.filter(u => /v1\/dev_projects/.test(u)), /job\/\?dev=the-dev/.test(host.innerHTML), (host.innerHTML.match(/class="ask-j" href/g) || []).length], [false, ['/rest/v1/dev_projects?select=id,slug&id=in.(d1,d2)'], true, 2]);
+
+  { const h = {}, rows = [ask({ id: 'p', job_name: 'Old Name', properties: { slug: 's', label: 'New Name', stage: 'Sold' } }), ask({ id: 'q', job_name: 'Hidden', properties: null }), ask({ id: 'r', job_name: 'R', properties: { slug: 'r', label: 'R', stage: 'Live' } })];
+    o.GVC_PROPS = { call: async p => /piece_asks/.test(p) ? rows : /asks_tasks/.test(p) ? {} : [] };
+    await o.GVC_ASKS_CARD.mount(h, { me: { name: 'B' }, see: { can: () => true } });
+    check('the Overview: a listing goes by the name it has now, and says it sold; one that can\'t be read keeps its name', [/New Name/.test(h.innerHTML), /Old Name/.test(h.innerHTML), /Hidden/.test(h.innerHTML), (h.innerHTML.match(/Sold/g) || []).length, />Live</.test(h.innerHTML)], [true, false, true, 1, false]); }
 
 console.log(pass + ' passed' + (bad.length ? ', ' + bad.length + ' failed\n\n  ' + bad.join('\n\n  ') : ''));
 process.exit(bad.length ? 1 : 0);

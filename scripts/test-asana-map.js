@@ -183,6 +183,26 @@ check('offMarketOn: a move straight to Graveyard is the off-market date',
   M.datesOf(task({}), hist(['status', '2026-07-15T15:00:00.000Z', null, 'Active'], ['status', '2026-09-22T15:00:00.000Z', 'Active', 'Graveyard']), TODAY).offMarketOn, { on: '2026-09-22', planned: false });
 check('history local day (late UTC evening is still the NY day)',
   M.datesOf(task({}), [{ type: 'status', at: '2026-06-05T02:30:00.000Z', from: 'TJ New Dev', to: 'Active' }], TODAY).listedOn.on, '2026-06-04');
+/* whose deal a date is, by the day it was typed (datesOf's `old`) */
+{
+  const S = (at, from, to) => ({ type: 'status', at, from, to }), D = (at, key, to, from) => ({ type: 'date', at, key, from: from || null, to });
+  const FELL = [S('2026-07-01T15:00:00.000Z', 'Active', 'Accepted Offer'), D('2026-07-01T15:05:00.000Z', 'acceptedOfferOn', '2026-07-01'), D('2026-07-01T15:06:00.000Z', 'ccOn', '2026-12-15'), S('2026-08-10T15:00:00.000Z', 'Accepted Offer', 'Active')];
+  const F = { '🗓️ AO Date': '2026-07-01', '🗓️ CC Date': '2026-12-15' };
+  const old = (h, f) => { const d = M.datesOf(task({ fields: f || F }), h, TODAY); return [(d.acceptedOfferOn || {}).old, (d.ccOn || {}).old]; };
+  check('a deal that ended: its dates were typed before', old(FELL), [true, true]);
+  check('no deal has ended: no mark', old(FELL.slice(0, 3)), [undefined, undefined]);
+  check('no line for the date, or the history holds another day: nothing is guessed', [old(FELL.filter(h => h.type !== 'date')), old(FELL, { '🗓️ AO Date': '2026-07-02', '🗓️ CC Date': '2026-12-15' })], [[undefined, undefined], [undefined, true]]);
+  check('typed for the new deal', old(FELL.concat(S('2026-10-01T15:00:00.000Z', 'Active', 'Accepted Offer'), D('2026-10-01T15:01:00.000Z', 'acceptedOfferOn', '2026-10-01', '2026-07-01')), { '🗓️ AO Date': '2026-10-01', '🗓️ CC Date': '2026-12-15' }), [false, true]);
+  check('cleared, then typed again with the same day: the new deal\'s', old(FELL.concat(D('2026-10-01T15:00:00.000Z', 'ccOn', null, '2026-12-15'), D('2026-10-01T15:01:00.000Z', 'ccOn', '2026-12-15'))), [true, false]);
+  check('a day given here with a stage move, the one Asana held already', (d => [d.acceptedOfferOn.old, d.ccOn.old])(M.datesOf(task({ fields: F }), FELL, TODAY, { said: { acceptedOfferOn: { on: '2026-07-01', at: '2026-10-01T15:00:00Z' }, ccOn: { on: '2026-01-01', at: '2026-10-01T15:00:00Z' } } })), [false, true]);
+  check('back in the deal within two hours was a wrong move put right; three hours later is a new deal', [M.dealEnded(FELL.concat(S('2026-08-10T16:30:00.000Z', 'Active', 'Accepted Offer'))), M.dealEnded(FELL.concat(S('2026-08-10T18:30:00.000Z', 'Active', 'Accepted Offer')))], [null, '2026-08-10T15:00:00.000Z']);
+  { const s = (d, h, a, b) => S('2026-08-' + d + 'T' + h + ':00.000Z', a, b), A = 'Active', O = 'Accepted Offer', C = 'Post-Closing';
+    check('into a deal and straight back out was a wrong move: nothing ended, and an earlier end stands', [M.dealEnded([s('10', '15:01', A, O), s('10', '15:03', O, A)]), M.dealEnded([s('10', '15:01', A, C), s('10', '15:03', C, A)]), M.dealEnded([s('01', '15:00', A, O), s('05', '15:00', O, A), s('10', '15:01', A, O), s('10', '15:03', O, A)])], [null, null, '2026-08-05T15:00:00.000Z']);
+    check('a real deal, left by mistake and put back, then ended within two hours of that: it has ended', M.dealEnded([s('01', '15:00', A, O), s('05', '15:00', O, A), s('05', '15:30', A, O), s('05', '16:00', O, A)]), '2026-08-05T16:00:00.000Z');
+    check('a deal of three hours is a deal', M.dealEnded([s('10', '15:00', A, O), s('10', '18:01', O, A)]), '2026-08-10T18:01:00.000Z'); }
+  check('from deal to deal, and sold, nothing has ended; off the market or back to a lead, it has', [['Accepted Offer', 'Fully Executed/Board Package'], ['Fully Executed/Board Package', 'Post-Closing'], ['Fully Executed/Board Package', 'TOTM'], ['Accepted Offer', 'Lead'], ['Post-Closing', 'Active']].map(m => !!M.dealEnded([S('2026-08-10T15:00:00.000Z', m[0], m[1])])), [false, false, true, true, true]);
+  check('sections are read only where no status was kept', [M.dealEnded([{ type: 'section', at: '2026-08-10T15:00:00.000Z', from: 'Accepted Offer', to: 'Active' }]), M.dealEnded(FELL.slice(0, 1).concat({ type: 'section', at: '2026-08-10T15:00:00.000Z', from: 'Accepted Offer', to: 'Active' })), M.dealEnded([]), M.dealEnded(null)], ['2026-08-10T15:00:00.000Z', null, null, null]);
+}
 check('every date key', Object.keys(M.datesOf(nyc.find(t => t.gid === '9000000000068'), [], TODAY)),
   ['acceptedOfferOn', 'contractOn', 'boardPackageOn', 'closedOn']);
 check('all keys map', Object.keys(M.datesOf(task({ fields: {

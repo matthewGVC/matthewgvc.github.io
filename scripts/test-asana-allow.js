@@ -122,6 +122,11 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
     { type: 'due', at: 'T', from: '2026-04-01', to: '2026-04-15' });
   check('keepStory ticks', [allow.keepStory({ resource_subtype: 'marked_complete', created_at: 'T' }), allow.keepStory({ resource_subtype: 'marked_incomplete', created_at: 'U' })],
     [{ type: 'complete', at: 'T', from: null, to: null }, { type: 'incomplete', at: 'U', from: null, to: null }]);
+  const typed = (name, was, now) => allow.keepStory({ resource_subtype: 'date_custom_field_changed', created_at: 'T', text: 'x', custom_field: { name }, old_date_value: was && { due_on: was }, new_date_value: now && { due_on: now } });
+  check('keepStory: a deal date typed, changed, and cleared', [typed('🗓️ AO Date', null, '2026-10-01'), typed('🗓️  CC Date', '2026-10-01', '2026-11-01'), typed('🗓️ Closing Date', '2026-10-01', null)],
+    [{ type: 'date', at: 'T', from: null, to: '2026-10-01', key: 'acceptedOfferOn' }, { type: 'date', at: 'T', from: '2026-10-01', to: '2026-11-01', key: 'ccOn' }, { type: 'date', at: 'T', from: '2026-10-01', to: null, key: 'closedOn' }]);
+  check('keepStory: only a deal\'s dates, never another date field', [typed('🗓️ Listing Date', null, '2026-10-01'), typed('🎂 Birthday', null, '1980-01-01'), allow.keepStory({ resource_subtype: 'date_custom_field_changed', created_at: 'T' })], [null, null, null]);
+  check('the history is asked for with the days typed', ['old_date_value', 'new_date_value'].every(f => allow.STORY_FIELDS.split(',').includes(f)), true);
   const kept = fx('stories-sample.json').data.map(allow.keepStory).filter(Boolean);
   check('the sample history keeps only the five kept kinds', kept.map(s => s.type), ['section', 'status', 'due', 'complete']);
   check('kept stories carry no text', JSON.stringify(kept).indexOf('flexible'), -1);

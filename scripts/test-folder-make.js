@@ -330,7 +330,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       PP('Deal', SALE + 'Deal/12 Elm St'), PP('12 Elm St Offer', SALE + 'Wall/12 Elm St Offer'), PP('12 Lease St Lease', SALE + 'Wall/12 Lease St Lease'), PP('Offers', SALE + 'Wall/Offers', true), PP('12 Lease St')], [false, false, false, false, true, true, true, true, true]);
     check('fits: the same, on the page', [['', 'Wall/12 Lease St'], ['Deal', 'Deal/12 Elm St'], ['', 'Wall/12 Elm St Offer'], ['', 'Offers/12 Elm St'], ['', 'Deal']].map(x => FR.fits({ market: 'NJ', type: 'resale', unit: '', town: x[0] }, SALE + x[1])), ['ok', 'ok', 'no', 'no', 'no']);
     const ls = await run(root, T, { market: 'FL', address: '12 Lease St' });
-    check('a home on Lease St gets its folder', [ls.req.status, newOnes(before, tree(root)).some(x => /Florida\/Resale\/12 Lease St$/.test(String(x).replace(/\\/g, '/')))], ['done', true]);
+    check('a home on Lease St gets its folder', [ls.req.status, newOnes(before, tree(root)).indexOf('GVC - Florida/Resale/12 Lease St/') !== -1], ['done', true]);
   }
   {
     // a junction on the way is refused

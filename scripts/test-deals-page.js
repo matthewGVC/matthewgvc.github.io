@@ -221,7 +221,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     const s = pdf.toString('latin1');
     return { pdf, pages: (s.match(/\/Type\s*\/Page[^s]/g) || []).length, boxes: [...new Set((s.match(/\/MediaBox\s*\[[^\]]*\]/g) || []).map(b => b.replace(/[^\d. ]/g, '').trim().split(/\s+/).map(n => Math.round(Number(n))).join(' ')))] };
   };
-  const TODAY = (() => { const n = new Date(); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][n.getMonth()] + ' ' + n.getDate() + ', ' + n.getFullYear(); })();
+  const TODAY = (() => { const n = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][n.getMonth()] + ' ' + n.getDate() + ', ' + n.getFullYear(); })();
   const cellsOf = page => page.$$eval('.ts-cell', c => c.map(x => [x.dataset.role, [...x.children].map(k => k.matches('.ts-person') ? [...k.children].map(l => l.innerText.replace(/\s+/g, ' ').trim()).join(' | ') : k.innerText.trim())]));
   const bodyText = page => page.evaluate(() => document.body.innerText);
   const texts = (page, sel) => page.$$eval(sel, els => els.map(e => e.innerText.replace(/\s+/g, ' ').trim()));

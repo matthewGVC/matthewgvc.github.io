@@ -56,6 +56,8 @@
      makePieces   owner                          ask the helper to make any piece: may_make_piece() (0097)
      makeShowsheet ops                           the same for a showsheet alone, on a live listing in their own markets with a Drive folder (Matt, 2026-12-31): the
                                                  page asks mayMakeSheet(row); they see what moves to Archive first (job-page/make-sheet.js)
+     openPaperwork owner, ops                    a link to a listing's paperwork folders on Google Drive (Matt, 2026-12-31), an ops manager in their own markets:
+                                                 mayOpenPaperwork(row). A link and no more: Drive's own sharing is what lets anybody in
      askPiece     owner, admin, marketing, ops, team   ask a person for a piece or a change: ask_piece() (0097). The page asks mayAsk(kind, row), the same rule
      workAsks     owner, admin, marketing        take an ask, give it back, say it's done or can't be: work_piece_ask() and press_ask() (0098); whoever asked cancels their own
      noteVideo    owner, admin, marketing, ops, team   where a listing's footage is and who OK'd its video: set_job_video() (0087), an ops manager in their own markets
@@ -115,7 +117,7 @@
     readSellers: ['owner', 'admin', 'marketing', 'ops', 'team'],
     editJob: ['owner'], makePieces: ['owner'],
     folders: EDITORS,
-    makeShowsheet: ['ops'], askPiece: ['owner', 'admin', 'marketing', 'ops', 'team'], workAsks: ['owner', 'admin', 'marketing'],
+    openPaperwork: ['owner', 'ops'], makeShowsheet: ['ops'], askPiece: ['owner', 'admin', 'marketing', 'ops', 'team'], workAsks: ['owner', 'admin', 'marketing'],
     markFiles: ['owner', 'admin', 'marketing', 'ops'],
     noteVideo: ['owner', 'admin', 'marketing', 'ops', 'team'],
     fixErrors: ['owner', 'admin', 'marketing'], linkErrors: EDITORS,
@@ -163,10 +165,10 @@
     return !job.closed && !job.archived && !has(NOT_LIVE, job.stage);
   }
 
-  /* `market` is for folders (R11), startDev (R12), the steps, markFiles, makeShowsheet, a development's facts and feedback (guard_ops_market, 0059) alone: the owner and an admin in every market, an ops manager in their own; with none given it means "in any market" */
+  /* `market` is for folders (R11), startDev (R12), the steps, markFiles, makeShowsheet, openPaperwork, a development's facts and feedback (guard_ops_market, 0059) alone: the owner and an admin in every market, an ops manager in their own; with none given it means "in any market" */
   function can(who, cap, market) {
     if (!who || !Object.prototype.hasOwnProperty.call(CAPS, cap) || !has(CAPS[cap], who.role)) return false;
-    if ((cap !== 'folders' && cap !== 'startDev' && cap !== 'tickSteps' && cap !== 'markFiles' && cap !== 'editDevFacts' && cap !== 'addFeedback' && cap !== 'makeShowsheet') || who.role !== 'ops') return true;
+    if ((cap !== 'folders' && cap !== 'startDev' && cap !== 'tickSteps' && cap !== 'markFiles' && cap !== 'editDevFacts' && cap !== 'addFeedback' && cap !== 'makeShowsheet' && cap !== 'openPaperwork') || who.role !== 'ops') return true;
     var own = marketsOf(who, 'ops');
     return market === undefined ? !!own.length : has(own, market);
   }
@@ -305,6 +307,8 @@
     function mayMakeSheet(row) {
       return !!row && can(who, 'makeShowsheet', row.market || null) && row.side !== 'buy' && !has(['Archived', 'Sold', 'Rented', 'Off market'], row.stage || 'Archived') && !!String(row.drive_folder || '').trim();
     }
+    function mayOpenPaperwork(row) { return !!row && !!row.market && can(who, 'openPaperwork', row.market); }
+
     /* may this person ask for a piece here, and so read the job's asks: may_ask_on() (0097), on the page's own row. kind: listing, pitch or dev;
        house: the listing is the home of a one-house development */
     function mayAsk(kind, row, house) {
@@ -383,7 +387,7 @@
       errors: errors, leads: leads, devStates: devStates,
       budgets: view === 'owner' || who.role === 'admin' || view === 'ops',
       can: function (cap, market) { return can(who, cap, market); },
-      isMine: isMine, seesDeal: seesDeal, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, errorToFix: errorToFix, mayEdit: mayEdit, mayNoteVideo: mayNoteVideo, mayMakeSheet: mayMakeSheet, mayAsk: mayAsk,
+      isMine: isMine, seesDeal: seesDeal, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, errorToFix: errorToFix, mayEdit: mayEdit, mayNoteVideo: mayNoteVideo, mayMakeSheet: mayMakeSheet, mayOpenPaperwork: mayOpenPaperwork, mayAsk: mayAsk,
       steps: steps, seesStep: seesStep, seesMilestone: seesMilestone, devRows: devRows
     };
   }

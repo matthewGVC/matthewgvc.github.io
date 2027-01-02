@@ -238,9 +238,17 @@
 
   /* ---------- while it is on its way ---------- */
   function stop() { if (st.timer) { clearTimeout(st.timer); st.timer = null; } }
+  /* somebody else had it: our own copy is read again in a moment, and the page waits for that as it does for a change that landed */
+  function behind(a) {
+    return st.rows.some(function (w) {
+      if (w.field !== 'assign' || w.status !== 'failed' || !w.seen || !('v' in w.seen) || !(Date.now() - Date.parse(w.done_at) < T().WAIT_MS)) return false;
+      var at = String(w.task_gid) === String(st.row.asana_gid) ? a.assigneeGid : ((a.checklist || []).reduce(function (l, b) { return l.concat(b.steps || []); }, []).filter(function (s) { return String(s.gid) === String(w.task_gid); })[0] || {}).whoGid;
+      return at !== undefined && String(at || '') === String(w.value.from || '');
+    });
+  }
   function follow() {
     stop();
-    if (!any('assign', 'waiting') && !any('assign', 'done') && !any('comment', 'waiting')) { st.since = 0; return; }
+    if (!any('assign', 'waiting') && !any('assign', 'done') && !any('comment', 'waiting') && !behind(st.row.asana || {})) { st.since = 0; return; }
     if (!st.since) st.since = Date.now();
     var gone = Date.now() - st.since, mine = st;
     if (gone > T().WAIT_MS && !any('assign', 'waiting') && !any('comment', 'waiting')) return;
@@ -254,11 +262,11 @@
       st.rows.forEach(function (w) { if (w.status === 'done') delete st.sent[w.id]; });
       if (state() !== was) paint(st.ctx); else next();
     });
-    if (!any('assign', 'done')) return paint(st.ctx);
+    if (!any('assign', 'done') && !behind(st.row.asana || {})) return paint(st.ctx);
     // Asana has it: has the workspace read it back? Never while a form is open: the page would be drawn again under it
     call('/rest/v1/properties?id=eq.' + encodeURIComponent(st.row.id) + '&select=asana').then(function (rows) {
       if (st !== mine || st.form || st.busy) return next();
-      if (!rows || !rows[0] || T().assignLines(st.rows, Object.assign({}, st.row, { asana: rows[0].asana || {} }), list(), Date.now()).some(function (l) { return l.kind === 'done'; })) return next();
+      if (!rows || !rows[0] || behind(rows[0].asana || {}) || T().assignLines(st.rows, Object.assign({}, st.row, { asana: rows[0].asana || {} }), list(), Date.now()).some(function (l) { return l.kind === 'done'; })) return next();
       stop();
       if (JP.reload) JP.reload();
     }, next);

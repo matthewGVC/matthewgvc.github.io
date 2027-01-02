@@ -51,8 +51,8 @@ async function open(browser, opts) {
     localStorage.setItem('gvc.walk.off', '1');
     delete window.showDirectoryPicker;
   }, PASS);
-  const still = D.asana_writes.some(w => w.status !== 'failed');   // one there already is asked about slowly, so the page comes to rest
-  await page.addInitScript(ms => { window.__talkPollMs = ms; }, still ? 60000 : 100);
+  const still = D.asana_writes.some(w => w.status !== 'failed' || w.seen);   // one there already is asked about slowly, so the page comes to rest
+  await page.addInitScript(ms => { window.__talkPollMs = ms; }, opts.poll || (still ? 60000 : 100));
   if (opts.as) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.as);
   await page.route('**/rest/v1/**', async r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop().replace(/_seen$/, ''), m = r.request().method();
@@ -128,6 +128,14 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.$eval('#talkH
     check('both off', await shows({ sync_state: BOTH({ detail: 'off' }) }), [null, null, null, '', '']);
     check('another market', await shows({ sync_state: BOTH({ detail: 'on:NYC' }) }), [null, null, null, '', '']);
     check('landed, not read back', await shows({ asana_writes: [give('done', 1)] }), ['Ann Agent has this in Asana.', CH, CO, 'Ann Agent has this in Asana now.', '']);
+    check('somebody else had it: that person', (await shows({ asana_writes: [give('failed', 1, { error: T.SAY.newer, seen: { v: '12' } }, { to: null })] }))[0], 'Ann Agent has this in Asana.');
+    {
+      const t = await open(browser, { rows: Object.assign(rows(), { asana_writes: [give('failed', 1, { error: T.SAY.newer, seen: { v: '12' } })].map(w => { w.value.from = '11'; return w; }) }), poll: 3000 });
+      Object.assign(t.D.properties[0].asana, { assignee: 'Ann Agent', assigneeGid: '12' }); t.D.asana_writes = [];   // our own copy has caught up, and the refusal is no longer there to lean on
+      await t.page.waitForTimeout(5000);
+      check('...and the page reads itself again once our copy has them', [await txt(t.page, '#whoMain'), await txt(t.page, '#assignLine'), t.errors], ['Ann Agent has this in Asana.', null, []]);
+      await t.ctx.close();
+    }
     check('on its way: our copy still', await shows({ asana_writes: [give('waiting', 1)] }), [ME, CH, CO, 'Giving this to Ann Agent in Asana. This takes about a minute.', '']);
     check('a step\'s', (await shows({ asana_writes: [give('waiting', 1, { task_gid: '56' }, { from: null, to: '11' })] }))[3], 'Giving “Order the sign” to James Huber in Asana. This takes about a minute.');
     check('another task\'s', (await shows({ asana_writes: [give('waiting', 1, { task_gid: '899' }), word('waiting', 1, { task_gid: '899' })] }))[3], '');
@@ -174,7 +182,7 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.$eval('#talkH
       check(W + 'comment: open', [await p.getByLabel('Your comment').inputValue(), await ids(p, 'comment'), await focusId(p)], ['', 'matt,tell', 'commentH']);
       await p.click('#commentSave'); check(W + 'comment: blank', [await txt(p, '#commentErr'), t.asks.length], ['Write the comment first.', 1]);
       await p.fill('#comment-box', '  Keys are with @Ann\n\nthe super  ');
-      check(W + 'comment: what it does', await says(p, 'comment'), ['Asana shows this as Matt\'s comment, with your name at the start.', 'Anyone who follows this listing there may get an email.', 'This doesn\'t tag anyone in Asana.']);
+      check(W + 'comment: what it does', await says(p, 'comment'), ['Asana shows this as Matt\'s comment, with your name at the start.', 'Anyone who follows this listing there may get an email. A comment can\'t be taken back from here.', 'This doesn\'t tag anyone in Asana.']);
       check(W + 'comment: 44px, no sideways scroll', [await tall(p, '#comment-box, #commentSave, #commentCancel'), await noSideways(p)], [true, true]); await shot(p, 'talk-comment-' + width);
       await p.evaluate(() => GVC_JP.redraw()); await wait(p);
       check(W + 'comment: kept through a redraw', [await isOpen(p, 'comment'), await p.inputValue('#comment-box')], [true, '  Keys are with @Ann\n\nthe super  ']);

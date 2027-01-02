@@ -81,6 +81,10 @@ const names = n => (n.children || []).map(c => c.name);
 check('jobTree: top shows readable folders, the doc, non-paperwork loose files, paperwork as Docs/Paperwork',
   names(t), ['Brochure draft.pdf', '100 Example St 4A details.docx', 'Paperwork', 'Docs', 'Paperwork', 'Marketing', 'Photos']);
 check('jobTree: paperwork folders skipped, never opened', t.children.filter(c => c.skipped).map(c => (c.children || []).length), [0, 0, 0]);
+check('jobTree: a tree with no Drive addresses (the night scan) has no papers', 'papers' in t, false);
+check('paperKind: by the first word, never the rest', ['Docs', 'documents 2024', 'Offers - Jane Client', 'Deal Sheet', 'Closing', 'Signed lease Jane', ''].map(R.paperKind), ['Docs', 'Docs', 'Offers', 'Deals', 'Closings', 'Other', 'Other']);
+{ const G = 'https://drive.google.com/drive/folders/a', P = R.jobTree(Object.assign(d('4A'), { papers: [{ kind: 'Docs', url: G, name: 'Docs Jane' }, { kind: 'Jane Client', url: G }, { kind: 'Docs', url: 'https://evil.test/' }, { kind: 'Offers', url: G, in: 'Jane Client' }, { kind: 'Offers', url: G, in: '2026 Sale' }] }));
+  check('jobTree: papers pass only as a known kind, a Drive address and a deal folder', P.papers, [{ kind: 'Docs', url: G, in: '' }, { kind: 'Offers', url: G, in: '2026 Sale' }]); check('jobTree: papers twice is the same', R.jobTree(P), P); }
 check('jobTree: loose paperwork counted on top of the count given', t.looseCount, 3);
 check('jobTree: other folders counted', t.otherCount, 1);
 check('jobTree: nested paperwork dropped', names(t.children.find(c => c.name === 'Marketing')), ['Showsheet']);

@@ -23,6 +23,9 @@
                                 showing feedback) shows exactly as written, "[DE - John]" and all. An event's title goes
                                 through GVC_WORDS.title(t) first: as typed, but for DE, which reads Elliman.
                                 data-words="raw" (stage 10's first spelling) means the same and is still honoured
+     GVC_WORDS.named(text)    → a name as the team spells it, where our records, Asana and Drive have it plain: 'Le Reve' → 'Le Rêve'. For what is read
+                                only: a folder's path ("3 - Le Reve", or beside a slash) keeps its own spelling, and nothing is matched or saved by it.
+                                property-library.js runs a development's name through it as the rows arrive, so data-raw names have it too
      GVC_WORDS.BANNED         → what must never show (scripts/test-workspace.js)
      GVC_WORDS.ranOut('Not saved') → "Not saved: your sign-in had run out…", for an answer of 401, never "JWT expired"
      GVC_WORDS.REFUSED        → the one plain sentence for a change the database refused for the person's
@@ -50,6 +53,14 @@
     if (!x.length || !(x[1] >= 1 && x[1] <= 12) || !x[2]) return '';
     var wd = o.weekday ? DAYS[new Date(Date.UTC(x[0], x[1] - 1, x[2])).getUTCDay()] : '';
     return (wd ? (o.weekday === 'long' ? wd : wd.slice(0, 3)) + ', ' : '') + (o.long ? MONTHS_LONG : MONTHS)[x[1] - 1] + ' ' + x[2] + (o.year ? ', ' + ('000' + x[0]).slice(-4) : '');
+  }
+
+  // names whose record keeps a plainer spelling, because Asana, Drive and Elliman are matched by it
+  var NAMES = [[/(\/|\d - )?\bLe Reve\b(\/)?/g, 'Le Rêve']];
+  function named(text) {
+    var s = String(text == null ? '' : text);
+    NAMES.forEach(function (n) { s = s.replace(n[0], function (all, before, after) { return before || after ? all : n[1]; }); });
+    return s;
   }
 
   // the order matters: the longer phrases first
@@ -82,7 +93,7 @@
   // the Live entries mirror the swaps above without the g flag, so tidy acts on a text that holds one
   var LIVE_BANNED = [/^(\s*)Live(\s*)$/, /(·\s*)Live(?![-\w]|\s+[A-Z])/, /^(\s*)Live(\s*·)/, /\b(is|still|to|once|says|it|Prep,) Live(?![-\w]|\s+[A-Z])/];
   var BANNED = [/\bDE\b/, /\bhelper\b/i, /🚧/, /\bhas no (AO|CS) Date\./, /\ban AO Date of\b/, /\ba CS Date of\b/,
-    /\bNot tracked yet\b/, /Claude turned the question down \(/].concat(LIVE_BANNED);
+    /\bNot tracked yet\b/, /Claude turned the question down \(/, { test: function (t) { return named(t) !== String(t == null ? '' : t); }, toString: function () { return 'a name without its accent'; } }].concat(LIVE_BANNED);
 
   // each Errors check by a short name; the code stays in the hover for Matt
   var CHECK = {
@@ -122,7 +133,7 @@
   function plain(text) {
     var s = String(text == null ? '' : text);
     SWAPS.forEach(function (w) { s = s.replace(w[0], w[1]); });
-    return s;
+    return named(s);
   }
   /* a calendar event's title as a page shows it: as typed, but for DE, which reads Elliman (the calendar itself is never changed) */
   function title(t) { return String(t == null ? '' : t).replace(/\bDE\b/g, 'Elliman'); }
@@ -191,5 +202,5 @@
     }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'] });
   }
 
-  return { date: date, MONTHS: MONTHS, plain: plain, title: title, check: check, ask: ask, ASK: ASK, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused, ranOut: ranOut };
+  return { date: date, MONTHS: MONTHS, named: named, plain: plain, title: title, check: check, ask: ask, ASK: ASK, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused, ranOut: ranOut };
 });

@@ -20,6 +20,10 @@ unlinked, never matched by guess. A buyer's or a tenant's task (Deal Side) is ne
 A day that has gone is late, never "next": on a paused, finished or archived development it is neither, and there only a step still ahead is next (`devJob` in `assets/js/workspace-data.js`, `ahead` in `assets/js/job-page/build.js`).
 Nor is a step late once its Asana project was deleted (check M47): its dates are old, and the page says so. `GVC_DEVMS.canBeLate` (`assets/js/dev-milestones.js`) is the one answer; every screen and email asks it before it calls a step late. TJ's page is told by `site_board()` (`gone`, 0101).
 A building with no number of units typed says how many are for sale, never of how many (`unitsNow` in the same file).
+A building whose every listing here is a rental says "49 homes, 2 for rent" (`rentWord` there; `rental` in `helper/dev-overview.js` `unitsOf`), never how many are left: the homes with no listing may be rented, and we don't know.
+
+Le Rêve keeps its accent wherever a person reads it. Its record, its Asana project and its folder say "Le Reve", and everything is matched by that, so the record isn't changed: `GVC_WORDS.named` (`assets/js/words.js`, `NAMES`)
+spells it, `spelled` in `assets/js/property-library.js` runs it over the names a page reads, and `devJob` does for the emails. A folder's path keeps its own spelling. Another such name goes in `NAMES`, nowhere else.
 A late step doesn't hide the one due in the next two weeks (`upcoming`, used by `comingUp`); marketing's Sunday email leaves that one out until Matt says what they hear.
 A development with steps is never said to have none ("No phase set yet" is true either way): with no phase started, or every one reached done, its next or late step is drawn on its own (`lifeline` in `assets/js/new-dev-board.js`), and a phone says "overdue since" in words. An agent's row leaves out a step under a hidden company step too (`land` in `helper/dev-overview.js`, `devRows` in `who-sees.js`).
 The New Dev board (a phone has its own list: `phone-and-photos.md`) groups by state and draws the lines in life order, with the pipeline's section word, and says when a line has gone stale

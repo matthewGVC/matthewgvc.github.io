@@ -362,6 +362,20 @@ const rowOf = (page, slug) => page.evaluate(s => {
       await o.ctx.close();
     }
 
+    /* ---------- a rental building, and a name with its accent ---------- */
+    for (const phone of [false, true]) {
+      const rent = { id: 'd8', slug: 'rents', label: 'Rent Test', market: 'NJ', status: 'active', version: 1, folder_state: 'linked', facts: { kind: 'multi', units: 49 }, milestones: {}, overview: { units: { total: 49, typed: true, seen: 0, listed: 0, contract: 0, sold: 0, offElliman: 49, left: 49, rental: { rent: 2 } } }, match: { list: [], dismissed: {} } };
+      const r = await open(browser, { phone, houses: [], devs: [DEVS[0], Object.assign({}, DEVS[1], { label: 'Le Reve' }), rent], pipeline: [pl('31', { name: 'Le Reve', state: 'FL' })] });
+      await r.page.waitForFunction(() => window.__ndOut);
+      const said = await r.page.evaluate(() => [document.getElementById('ndHost').textContent, document.getElementById('ndHead').textContent]);
+      check('rental building' + (phone ? ', phone' : '') + ': its homes and how many are for rent, never "of 49 left", and none of them in the units left', [said[0].includes('49 homes, 2 for rent'), /of 49|49 left/.test(said.join(' ')), /12 units left across 2 developments, 2 for rent at Rent Test\./.test(said[1])], [true, false, true]);
+      check('Le Rêve' + (phone ? ', phone' : '') + ': the accent on its row and on its pipeline line, and the plain spelling nowhere', [(said[0].match(/Le Rêve/g) || []).length >= 2, said.join(' ').includes('Le Reve')], [true, false]);
+      await r.page.fill('#ndQ', 'le reve');
+      check('Le Rêve' + (phone ? ', phone' : '') + ': typed without the accent, it is found', await r.page.evaluate(() => [...document.querySelectorAll('.nd-row')].filter(x => x.getClientRects().length).map(x => x.dataset.slug)), ['reve']);
+      check('no page error', r.errs, []);
+      await r.ctx.close();
+    }
+
     /* ---------- a development with no town or number of homes of its own takes its pipeline line's; houses not listed yet are not units left ---------- */
     {
       const D = JSON.parse(JSON.stringify(DEVS.filter(d => d.id === 'd3' || d.id === 'd6')));

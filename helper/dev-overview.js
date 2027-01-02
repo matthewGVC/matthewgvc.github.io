@@ -7,7 +7,8 @@
          → { total, seen, listed, contract, sold, offElliman, left, listedOn, contractOn, approx: true, typed?, own? } (typed: the total is facts.units;
            own: { listed, contract, sold }, new houses Elliman doesn't show, by their own stage. Never in the other counts, which are Elliman's;
            GVC_DEVMS.unitsNow adds them; open: { sale, rent }, only on a building with no typed number, whose total is 0: how many homes it has isn't known,
-           so a page says what is for sale and never "of" anything)
+           so a page says what is for sale and never "of" anything; rental: { rent }, on a building whose every listing here is a rental: how many are for
+           rent now. The homes with no listing may be rented, so a page says "49 homes, 2 for rent" and never that any are left: GVC_DEVMS.rentWord)
            dev      the dev_projects row (facts.units, when set, is the total)
            houses   properties where dev_project_id = dev.id: { id, side, stage, de_listing_id, kind, unit }
            deRows   de_listings linked to those deals: { de_listing_id, kind, property_id, first_seen,
@@ -105,6 +106,7 @@ function unitsOf(dev, o) {
   const total = typed ? +facts.units : homes || (unknown ? 0 : each(onHere.map(h => h.unit).concat(units)));
   const live = k => onHere.filter(h => h.stage === 'Live' && (h.kind === 'rental') === k && (k || !unitDeals.has(h.id))).map(h => h.unit);
   const open = unknown ? { sale: each(live(false).concat(onSale)), rent: each(live(true)) } : null;
+  const ours = houses.filter(h => h.side === 'list'), rental = facts.kind !== 'sfh' && !homes && !groups.size && ours.length && ours.every(h => h.kind === 'rental') ? { rent: each(live(true)) } : null;
   const contractOn = earliest(changes.filter(c => unitDeals.has(c.property_id) && c.source === 'DE' && moved(c) &&
     ['In contract', 'Archived'].includes(valueOf(c.new_value))).map(c => day(c.at)));
   return Object.assign({
@@ -112,7 +114,7 @@ function unitsOf(dev, o) {
     offElliman: Math.max(0, total - seen),
     left: Math.max(0, total - contract - sold),
     listedOn: earliest(listDays), contractOn, approx: true
-  }, typed ? { typed: true } : {}, open ? { open } : {}, own.listed + own.contract + own.sold ? { own } : {});
+  }, typed ? { typed: true } : {}, open ? { open } : {}, rental ? { rental } : {}, own.listed + own.contract + own.sold ? { own } : {});
 }
 
 function openOf(schedule) {

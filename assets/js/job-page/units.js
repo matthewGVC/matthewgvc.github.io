@@ -95,6 +95,7 @@
   function now(ctx) { return global.GVC_DEVMS.unitsNow(ctx.row); }   // the morning's count, by the number of units its facts say now
   function line(u, rows, unread) {
     if (!u || !(u.total > 0)) return '';
+    var rents = global.GVC_DEVMS.rentWord(u); if (rents) return rents + '.';   // the homes with no listing may be rented: nothing is said of them
     var parts = [];
     if (u.sold) parts.push(u.sold + ' sold');
     if (u.contract) parts.push(u.contract + ' in contract');
@@ -139,8 +140,8 @@
 
   /* a phone's: a row each with its photo, all of it one tap; the same words as the table */
   function phoneHtml(ctx, units, counted, rowLine, miss) {
-    var esc = ctx.esc, ov = now(ctx) || {}, note = ov.total === units.length && counted.indexOf('. ') === -1 ? '' : counted;   // with every home a row, the rows are the count
-    return '<div class="card" id="unitsCard" data-open><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(ov.total > 0 && ov.left != null ? ov.left + ' of ' + ov.total + ' left' : rowLine) + '</span></div><div class="u-rows">' +
+    var esc = ctx.esc, ov = now(ctx) || {}, rents = global.GVC_DEVMS.rentWord(ov), note = rents || ov.total === units.length && counted.indexOf('. ') === -1 ? '' : counted;   // with every home a row, the rows are the count
+    return '<div class="card" id="unitsCard" data-open><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(rents ? rents : ov.total > 0 && ov.left != null ? ov.left + ' of ' + ov.total + ' left' : rowLine) + '</span></div><div class="u-rows">' +
       units.map(function (u) {
         var n = String(u.unit || ''), home = /^[a-z0-9-]{1,4}$/i.test(n) ? 'Residence ' + n : n || 'Residence', web = !u.jobUrl && /^https:\/\//.test(u.listingUrl || ''), href = u.jobUrl || (web ? u.listingUrl : '');
         var rooms = [u.beds != null ? u.beds + ' bed' : '', u.baths != null ? u.baths + (u.halfBaths > 1 ? ' + ' + u.halfBaths + ' half' : u.halfBaths ? '.5' : '') + ' bath' : '', u.sqft ? Number(u.sqft).toLocaleString('en-US') + ' sq ft' : ''].filter(Boolean).join(', ');

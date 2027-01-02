@@ -2,6 +2,7 @@
    (assets/js/property-library.js, call). No browser and no network: the page around the file is stood in for. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
+const WORDS = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'words.js'), 'utf8');
 const SRC = fs.readFileSync(process.env.LIB || path.join(__dirname, '..', 'assets', 'js', 'property-library.js'), 'utf8');
 let pass = 0, fail = 0;
 const check = (name, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) pass++; else { fail++; console.log('FAIL ' + name + '\n      expected ' + JSON.stringify(want) + '\n      got      ' + JSON.stringify(got)); } };
@@ -14,8 +15,8 @@ const page = (role, o) => {
     fetch: async (u, opt) => { const at = String(u).replace('https://db', ''); asked.push((opt && opt.method || 'GET') + ' ' + at);
       if (/auth\/v1\/user/.test(at)) return res(200, { id: 'u', email: 'x@y.z' });
       if (/\/members\?/.test(at)) return o.down ? res(503, {}) : res(200, role ? [{ name: 'X', initials: 'X', role, market: 'NJ', markets: ['NJ'] }] : []);
-      return res(200, []); } };
-  w.window = w; vm.createContext(w); vm.runInContext(SRC, w);
+      return res(200, o.rows || []); } };
+  w.window = w; vm.createContext(w); vm.runInContext(WORDS, w); vm.runInContext(SRC, w);
   return { P: w.GVC_PROPS, devs: () => asked.filter(a => /dev_projects/.test(a)), asked };
 };
 (async () => {
@@ -29,5 +30,14 @@ const page = (role, o) => {
   { const p = page('team'); await p.P.call('/rest/v1/dev_projects_seen?select=id'); await p.P.call('/rest/v1/changes?dev_project_id=eq.1&select=*'); await p.P.call('/rest/v1/piece_asks?select=*,dev_projects(slug)');
     check('no other read is touched', p.asked.filter(a => !/auth|members/.test(a)), ['GET /rest/v1/dev_projects_seen?select=id', 'GET /rest/v1/changes?dev_project_id=eq.1&select=*', 'GET /rest/v1/piece_asks?select=*,dev_projects(slug)']); }
   { const p = page('team'); await Promise.all([p.P.call(Q), p.P.call(Q), p.P.call(Q)]); check('three reads at once ask who it is once', [p.devs().length, p.asked.filter(a => /members/.test(a)).length], [3, 1]); }
+  /* a development's name has its accent as the rows arrive (GVC_WORDS.named); its folder, its steps and every other table stay as they are */
+  const LR = () => ({ id: '1', slug: 'le-reve', label: 'Le Reve', name: 'Le Reve', job_name: 'Le Reve - B', drive_folder: 'GVC - Florida/New Development/3 - Le Reve', schedule: { tasks: [{ name: 'Le Reve' }] } });
+  const gets = async (at, rows, o) => page('owner', { rows }).P.call('/rest/v1/' + at, o);
+  { const r = (await gets('dev_projects?select=*', [LR()]))[0]; check('a development: its name only', [r.label, r.name, r.slug, r.drive_folder, r.schedule.tasks[0].name], ['Le Rêve', 'Le Reve', 'le-reve', 'GVC - Florida/New Development/3 - Le Reve', 'Le Reve']); }
+  check('a pipeline line, a request, a place leads come from', [(await gets('dev_pipeline?select=name', [LR()]))[0].name, (await gets('piece_asks?select=*', [LR()]))[0].job_name, (await gets('lead_doors?select=*', [{ label: 'Le Reve website' }]))[0].label], ['Le Rêve', 'Le Rêve - B', 'Le Rêve website']);
+  const P1 = { method: 'POST', body: '{}' };
+  check('an office screen, and TJ\'s page', [(await gets('rpc/tv_board', { devs: [LR()] }, P1)).devs[0].label, (await gets('rpc/site_board', { read_at: null, developments: [LR()] }, P1)).developments[0].label], ['Le Rêve', 'Le Rêve']);
+  check('any other table is given as it is', [(await gets('changes?select=*', [LR()]))[0].label, (await gets('properties?select=*', [LR()]))[0].label], ['Le Reve', 'Le Reve']);
+  check('an answer with no rows, or none at all, still comes back', [await gets('dev_projects?select=id', []), await gets('rpc/ask_dev', null, P1)], [[], []]);
   console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

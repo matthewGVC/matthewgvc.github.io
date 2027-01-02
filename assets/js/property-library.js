@@ -537,6 +537,19 @@
     return whoReally().then(function (w) { return w.role && !w.checkFailed && w.role !== 'team' && w.role !== 'shared' ? path : clean; }, function () { return clean; });
   }
 
+  /* what a page reads of a development's name is spelled as the team spells it (GVC_WORDS.named: "Le Rêve"). The records keep the plain spelling, which Asana,
+     Drive and Elliman are matched by, so this is the one place a page's rows are given the other. A name is never sent back from here */
+  var NAMED = /^\/rest\/v1\/(dev_projects(_seen)?|dev_pipeline|dev_asks|dev_requests|piece_asks|lead_doors|rpc\/(tv_board|site_board|lead_door_names|ask_dev|ask_piece))(?=[?]|$)/;
+  function spelled(path, data) {
+    var W = global.GVC_WORDS, m = NAMED.exec(path);
+    if (!m || !W || !W.named || !data || typeof data !== 'object') return data;
+    var keys = m[1] === 'dev_pipeline' ? ['label', 'name'] : ['label', 'job_name'];
+    var row = function (r) { if (r && typeof r === 'object') keys.forEach(function (k) { if (typeof r[k] === 'string') r[k] = W.named(r[k]); }); };
+    if (Array.isArray(data)) data.forEach(row);
+    else { row(data); Object.keys(data).forEach(function (k) { if (Array.isArray(data[k])) data[k].forEach(row); }); }   // an office screen's and TJ's page's lists
+    return data;
+  }
+
   function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
 
   function call(path, opts, attempt) {
@@ -573,7 +586,7 @@
       if (r.status >= 500 && canRetry()) return retry();
       var data = parsed(r.text);
       if (!r.ok) throw apiError(r.status, data);
-      return data;
+      return spelled(path, data);
     }, function (e) {
       var unsent = function (x) { if (!opts.sent) x.unsent = true; return x; };   // a form then says it wasn't sent, never that it may have been
       if (e && e.signIn) throw unsent(e);

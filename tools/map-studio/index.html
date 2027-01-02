@@ -160,7 +160,7 @@
 
       <label class="field">
         <span class="field-label">Addresses</span>
-        <textarea id="addresses" spellcheck="false" placeholder="1050&#10;Fifth Avenue&#10;15C&#10;New York&#10;345&#10;East 81st Street&#10;15G&#10;New York&#10;…"></textarea>
+        <textarea id="addresses" spellcheck="false" placeholder="1050 Fifth Avenue, 15C&#10;345 East 81st Street, 15G&#10;…"></textarea>
       </label>
 
       <label class="field" style="margin-bottom:14px;">
@@ -274,6 +274,16 @@ let buildings = [];     // {number,street,city,units:[],lng,lat,ok,outlier,idx}
 let pendingFit = null;  // points to fit on the next style.load (initial build only)
 
 /* ---------- parsing ---------- */
+/* two ways to write a home: number / street / unit / "New York" on lines of their own, or one a line, as the Track record
+   copies them: "10 Mitchell Place, 13A", and outside New York "12 Elm Street, 3, Red Bank, NJ" */
+function oneLine(line){
+  const parts=line.split(',').map(s=>s.trim()).filter(Boolean), m=/^(\d\S*)\s+(\S.*)$/.exec(parts.shift()||'');
+  if(!m) return null;
+  const r={ number:m[1], street:m[2], city:'New York', unit:'' };
+  if(/^(NJ|FL|NY)$/i.test(parts[parts.length-1]||'')){ const st=parts.pop().toUpperCase(), town=parts.pop(); r.place=town ? town+', '+st : st; }
+  r.unit=parts.join(' ').replace(/^(residence|apt\.?|apartment|unit)\s+|^#\s*/i,'');
+  return r;
+}
 function parseAddresses(raw){
   const lines = raw.split(/\r?\n/).map(s=>s.trim()).filter(s=>s.length);
   const cityRe = /^new\s+york(\s*,?\s*ny)?$/i;
@@ -288,7 +298,8 @@ function parseAddresses(raw){
     buf = [];
   };
   for(const line of lines){
-    if(cityRe.test(line)){ flush(line); } else { buf.push(line); }
+    const whole = buf.length ? null : oneLine(line);
+    if(whole){ records.push(whole); } else if(cityRe.test(line)){ flush(line); } else { buf.push(line); }
   }
   flush('New York');
   return records.filter(r=>r.number && r.street);
@@ -297,7 +308,7 @@ function parseAddresses(raw){
 function dedupe(records){
   const m = new Map();
   for(const r of records){
-    const key = (r.number+' '+r.street).toLowerCase().replace(/\s+/g,' ').trim();
+    const key = (r.number+' '+r.street+(r.place ? ', '+r.place : '')).toLowerCase().replace(/\s+/g,' ').trim();
     if(!m.has(key)) m.set(key,{ number:r.number, street:r.street, city:r.city, place:r.place, units:[] });
     if(r.unit) m.get(key).units.push(r.unit);
   }
@@ -711,7 +722,7 @@ async function build(){
   if(!raw.trim()){ setStatus('Paste your address list first.',true); return; }
 
   const records=window.__mapRecords ? window.__mapRecords() : parseAddresses(raw);
-  if(!records.length){ setStatus('No addresses parsed — expecting number / street / unit / "New York" per record.',true); return; }
+  if(!records.length){ setStatus('No addresses parsed — write one home a line, like 10 Mitchell Place, 13A.',true); return; }
   buildings=dedupe(records).map((b,i)=>({...b,lng:null,lat:null,ok:false,outlier:false,idx:i+1}));
 
   $('build').disabled=true; $('export').disabled=true;

@@ -157,6 +157,10 @@ function check(name, got, want) {
       return [document.querySelectorAll('#legendList img').length, (document.getElementById('legendList').textContent.match(/<img/g) || []).length];
     });
     check('Map Studio: an address in the list is only ever words', drawn, [0, 3]);
+    const read = t => p.evaluate(x => dedupe(parseAddresses(x)).map(b => [b.number, b.street, b.units.join('/'), b.place || b.city]), t);
+    check('Map Studio: a list with one home a line, as the Track record copies it', await read('10 Example Place, 13A\n999 East 57th Street, 4A\n999 East 57th Street, PHM\n7 Sample Square\n12 Elm St, 3, Red Bank, NJ\n12 Elm St, Rumson, NJ\n9 Palm Way, FL'),
+      [['10', 'Example Place', '13A', 'New York'], ['999', 'East 57th Street', '4A/PHM', 'New York'], ['7', 'Sample Square', '', 'New York'], ['12', 'Elm St', '3', 'Red Bank, NJ'], ['12', 'Elm St', '', 'Rumson, NJ'], ['9', 'Palm Way', '', 'FL']]);
+    check('...and the four-line way still reads as it did', await read('1050\nFifth Avenue\n15C\nNew York\n\n345\nEast 81st Street\n15G\nNew York, NY'), [['1050', 'Fifth Avenue', '15C', 'New York'], ['345', 'East 81st Street', '15G', 'New York, NY']]);
     await p.route('**/api.mapbox.com/search/**', r => r.abort('internetdisconnected'));
     await p.evaluate(() => { document.getElementById('token').value = 'pk.x'; window.__mapRecords = () => [{ number: '1', street: 'Example St', unit: '', city: '' }]; document.getElementById('addresses').value = 'x'; return build(); });
     check('Map Studio: no connection is said plainly', await p.textContent('#status'), 'Couldn\u2019t reach the map service. Check your connection, then try again.');

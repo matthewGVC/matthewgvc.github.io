@@ -6386,8 +6386,11 @@ function part(n) {
         wide: document.documentElement.scrollWidth, low: [...document.querySelectorAll('[data-papers] a')].filter(a => a.getClientRects().length && (a.getBoundingClientRect().height < 40 || a.getBoundingClientRect().width < 40)).length,
         broken: [...document.querySelectorAll('[data-papers] > .x')].filter(a => a.getClientRects().length && (a.scrollWidth > a.clientWidth + 1 || a.getBoundingClientRect().height > 30)).length }));
       // what the page holds, not only what it draws: the folder as it was read (the card's own copy), and every attribute
-      const row = (x.T.properties || [])[0] || {};
-      r.holds = await x.page.evaluate(([f, g]) => document.getElementById('folderCard') ? GVC_JP.drive.folder({ row: { drive_folder: f } }).then(y => JSON.stringify(y).includes(g) || document.documentElement.outerHTML.includes(g)) : document.documentElement.outerHTML.includes(g), [row.drive_folder, G]);
+      const row = (x.T.properties || [])[0] || {}, marks = PAPERS.map(p => p.url + '"').concat(PAPERS.map(p => p.url + '?'));   // each paperwork address whole: the job folder's own link starts the same way
+      r.holds = await x.page.evaluate(async ([f, marks]) => {
+        const y = f && window.GVC_JP && GVC_JP.drive ? await GVC_JP.drive.folder({ row: { drive_folder: f } }).catch(() => null) : null, all = JSON.stringify(y) + document.documentElement.outerHTML;
+        return marks.some(m => all.includes(m)) || !!(y && y.tree.papers);
+      }, [row.drive_folder, marks]);
       r.errors = x.errors.length; r.writes = x.writes.length; if (process.env.SHOTS) await x.page.screenshot({ path: process.env.SHOTS + '/papers-' + (who ? who.role : 'owner') + (o && o.phone ? '-phone' : '') + '.png', fullPage: true });
       await x.ctx.close(); return r;
     };

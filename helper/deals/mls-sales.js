@@ -8,7 +8,7 @@
      add(o)             → { rows: the new ones, matched, left: [{ date, town, why }] }. Pure, and it changes one thing in o.rows: an agent
                         or a side nobody had recorded is filled in on a deal that is already there.
         An agent filled in, or named on an added row, is marked agents_from 'mls', to tell it from a name a person entered; a side is not marked.
-        o = { rows, history, elliman, same(a, b), alike(a, b), ours(row), idsOf(names), placeOf(row) }
+        o = { rows, history, elliman, same(a, b), alike(a, b), ours(row) → why it is left out, or '', idsOf(names), placeOf(row) }
 
    A sale counts only when both sources agree on its price and town and only one address fits. It is never added when the record may
    already have it: the same home within SAME_HOME days (or its building, when one side has no unit), or an address much like one there.
@@ -80,7 +80,8 @@ function add(o) {
     const all = record.concat(rows).filter(r => !r.closed_on || days(r.closed_on, a.h.date) <= SAME_HOME);
     if (all.some(r => same(r, a.home))) return skip('the record has this home');
     if (all.some(r => alike(r, a.home))) return skip('the record has one much like it');
-    if (a.h.side !== 'Seller' && o.ours && (o.ours(a.home) || o.ours(inTown(a.home)))) return skip('our own purchase');
+    const own = a.h.side !== 'Seller' && o.ours && (o.ours(a.home) || o.ours(inTown(a.home)));
+    if (own) return skip(own);
     if ([a.home.address, a.home.unit, a.home.town].some(v => v && G.private(v))) return skip('its address holds a number that may be private');
     const agents = o.idsOf([a.h.agent]);
     const row = Object.assign({}, a.home, { zip: /^\d{5}/.test(a.e.zip || '') ? a.e.zip : null, side: SIDE[a.h.side] || null, price: a.h.price, price_from: 'elliman', agents, agents_from: agents.length ? 'mls' : null,

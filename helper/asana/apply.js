@@ -954,8 +954,8 @@ async function writeRun(o, sr, out, now) {
     if (e.ignored || holds.has(e.gid) || L.isDuplicate(t.name) || out.unlinked.some(u => u.gid === e.gid)) return;
     const stage = MAP.stageOf(t).stage, home = homes.of(e.gid);
     // could be our own purchase, and nobody has said: asked by our own street there, never by the task's name
-    const own = home || noAnswers || answers.has(String(e.gid)) ? null : MAP.maybeOurs(t, { places: places.places, tasks: listingTasks, deals: props });
-    if (own) { out.unlinked.push({ gid: e.gid, name: null, why: OURS_OR_CLIENT, at: own.at, market: t.market || marketOf.get(t.projectGid || t.project_gid) || null }); return; }
+    const own = home || noAnswers || answers.has(String(e.gid)) ? null : MAP.maybeOurs(t, { places: places.places, tasks: listingTasks, deals: props, done: true });   // a finished one too: the track record waits for the answer
+    if (own) { out.unlinked.push({ gid: e.gid, name: null, why: OURS_OR_CLIENT, at: own.at, done: stage === 'Sold' || undefined, market: t.market || marketOf.get(t.projectGid || t.project_gid) || null }); return; }
     if (home) {                                         // a known home's spare task, whatever its Deal Side: for a person to relink, or ignore
       const row = homes.rowOf(home, props);
       // a buyer's or tenant's task here is said by our own home and its number, never by its own name; nor by the listing's label, which is a task's name too

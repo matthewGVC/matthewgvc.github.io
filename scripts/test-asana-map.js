@@ -81,6 +81,20 @@ check('maybeOurs: a borough spelling is the same town', M.maybeOurs(buyTask('30 
 
 check('maybeOurs: said by our own street, never by what else is in the task\'s name', M.maybeOurs(buyTask('30 Lot Rd, Rumson (Sample Client)', 'Active'), { places: [LOT] }), { at: '30 Lot Rd' });
 check('maybeOurs: beside a TJ New Dev listing, by that listing\'s street', M.maybeOurs(buyTask('30 Lot rd, Rumson', 'Active'), { tasks: [task({ gid: 'tj', name: '30 Lot Rd, Rumson', section: 'TJ New Dev', fields: { 'Deal Side': 'List Side' } })] }), { at: '30 Lot Rd' });
+{
+  const buy = (status, on, more) => task(Object.assign({ gid: 'b', name: '30 Lot Rd, Rumson (Sample Client)', fields: { 'Deal Side': 'Buy Side', 'Listing Status': status, '🗓️ Closing Date': on || null } }, more));
+  const sell = (status, on, more) => task(Object.assign({ gid: 's', name: '30 Lot Rd, Rumson', fields: { 'Deal Side': 'List Side', 'Listing Status': status, '🗓️ Closing Date': on || null } }, more));
+  const TJ = { history: [{ type: 'section', from: 'TJ New Dev', to: 'In Contract' }] }, L1 = { at: '30 Lot Rd' }, ask = (t, c) => M.maybeOurs(t, Object.assign({ done: true }, c));
+  check('a finished purchase on our lot: asked only when finished ones are', [ask(buy('Complete', '2026-02-02'), { places: [LOT] }), M.maybeOurs(buy('Complete', '2026-02-02'), { places: [LOT] })], [L1, null]);
+  check('...our house there is for sale since, so it stays a question', ask(buy('Complete', '2026-02-02'), { places: [LOT], tasks: [sell('Active')], deals: [{ place_id: 'pl-lot', side: 'list', stage: 'Live' }] }), L1);
+  check('...we sold it within 60 days: a client\'s. Longer apart, or with a date missing: a question', ['2026-03-30', '2026-04-20', null].map(d => ask(buy('Complete', '2026-02-02'), { places: [LOT], tasks: [sell('Complete', d)] })), [null, L1, L1]);
+  check('an open purchase beside our open listing: a client\'s, also once it has left TJ New Dev', [ask(buy('In Contract'), { places: [LOT], tasks: [sell('In Contract')] }), ask(buy('In Contract'), { tasks: [sell('Active', null, TJ)] })], [null, null]);
+  check('...beside one that is another house number, or another town: a question', [sell('Active', null, { name: '32 Lot Rd, Rumson' }), sell('Active', null, { name: '30 Lot Rd, Brielle' })].map(s => ask(buy('In Contract'), { places: [LOT], tasks: [s] })), [L1, L1]);
+  check('a task that was itself in TJ New Dev: a question that never says its street', [ask(buy('Complete', '2026-02-02', TJ), {}), M.maybeOurs(buy('In Contract', null, TJ), {})], [{ at: null }, { at: null }]);
+  check('...so is one beside another buyer\'s task that was', ask(buy('Complete', '2026-02-02'), { tasks: [buy('Complete', '2025-01-01', Object.assign({ gid: 'b2' }, TJ))] }), { at: null });
+  check('a lot of two houses', ask(buy('In Contract'), { places: [Object.assign({}, LOT, { key: 'NJ|30 lot|HOUSE2' })] }), L1);
+  check('a finished lease, or any other side, is never asked about', [ask(buy('Rented'), { places: [LOT] }), ask(sell('Complete', '2026-02-02', TJ), { places: [LOT] })], [null, null]);
+}
 ['Tenant', 'Buy (Direct)', 'List Side', null].forEach(v => check('maybeOurs: never ' + v, M.maybeOurs(task({ name: '30 Lot Rd, Rumson', fields: { 'Deal Side': v, 'Listing Status': 'Active' } }), { places: [LOT] }), null));
 check('isClientSide: a buyer\'s and a tenant\'s, and not one of ours or one with nothing in it', ['Buy Side', 'Buy (Direct)', 'Tenant', 'List Side', 'Direct', 'Landlord', '', ' ', null].map(v => M.isClientSide(task({ fields: { 'Deal Side': v } }))), [true, true, true, false, false, false, false, false, false]);
 

@@ -15,16 +15,17 @@
      isGvcListing(task)     → bool   Deal Side is List Side, List (Direct), Direct, Both Sides or Landlord (D51; Both Sides, decision 46)
      isClientSide(task)     → bool   Deal Side is filled in and is none of those: a buyer's or a tenant's task, whose name can be a client's
      isBuySide(task)        → bool   Deal Side is Buy Side
-     maybeOurs(task, { places, tasks, deals }) → { at: our own street there } | null   could be our own purchase, so ops or an admin is asked (decision 5):
-         Deal Side is Buy Side, the stage is Prep to In contract, and the street (and town, when
+     boughtFromUs(task, tasks) → bool   a buyer of a home of ours: our side of the deal is in `tasks` at the same address, open beside an open one
+         (not in TJ New Dev), or sold within 60 days of a finished one
+     maybeOurs(task, { places, tasks, deals, done }) → { at: our own street there, or null } | null   could be our own purchase, so ops or an admin is asked (decision 5):
+         Deal Side is Buy Side, it isn't boughtFromUs, the stage is Prep to In contract (with `done`, Sold too), and the street (and town, when
          both name one: GVC_PLACES.sameTown) is that of
-           - a place with a dev_project_id that is a lot or house (no unit: its key ends in '|')
-             with no list-side deal in `deals` at Prep to In contract (our purchase comes before
-             our listing: a Buy Side task beside our listing is its buyer), or
-           - a List-Side task in `tasks` in the TJ New Dev section ("401 Brown st, Brielle"
-             beside "401 Brown St, Brielle").
-         A client's buy side (of a development's unit, or of our listed house) and a closed
-         purchase are false. Uses GVC_ADDR (address-aliases.js) and GVC_PLACES (places.js),
+           - a place with a dev_project_id that is a lot or house (no unit: its key ends in '|' or
+             '|HOUSE2'), for an open one with no list-side deal in `deals` at Prep to In contract, or
+           - a task in `tasks` that is or was in the TJ New Dev section ("401 Brown st, Brielle"
+             beside "401 Brown St, Brielle"), or the task itself was. `at` is null when only buyers'
+             tasks say the street.
+         A client's buy side (of a development's unit, or of our listed house) is null. Uses GVC_ADDR (address-aliases.js) and GVC_PLACES (places.js),
          read only when called.
      factsOf(task, opts?)   → D52's facts, absent keys left out. opts.areas: the
          names that count as NYC neighbourhoods for City/Hood (default: the list
@@ -181,21 +182,38 @@
   function places() { return inNode ? require('./places.js') : global.GVC_PLACES; }
   var OWN_STAGES = ['Prep', 'Live', 'Accepted offer', 'In contract'];
   function isBuySide(t) { return String(field(t, 'Deal Side') || '').trim().toLowerCase() === 'buy side'; }
+  var inTj = function (o) { return norm(o.section) === 'tj new dev'; };
+  var onceTj = function (o) { return inTj(o) || (o.history || []).some(function (h) { return norm(h.from) === 'tj new dev' || norm(h.to) === 'tj new dev'; }); };
+  function nameOf(o) { return addr().splitName(o.name); }
+  function isAt(t, street, town) { return !!street && addr().sameStreet(nameOf(t).street, nameOf({ name: street }).street) && places().sameTown(nameOf(t).town, town); }
+  function atHome(t, o) { return isAt(t, o.name, nameOf(o).town); }
+  function closesOn(t) { return String(field(t, '🗓️ Closing Date') || '').slice(0, 10); }
+
+  /* a buyer of a home of ours: our side of the deal is in Asana at the same address. One still open needs our listing open too (a house still in TJ New Dev
+     isn't for sale yet); a finished one needs ours sold within 60 days of it, because land is often bought long before the house on it is listed */
+  function boughtFromUs(t, tasks) {
+    var done = stageOf(t).stage === 'Sold', on = closesOn(t);
+    return (tasks || []).some(function (o) {
+      if (!o || o.gid === t.gid || !isGvcListing(o) || !atHome(t, o)) return false;
+      var s = stageOf(o).stage, sold = closesOn(o);
+      if (!done) return !inTj(o) && OWN_STAGES.indexOf(s) !== -1;
+      return s === 'Sold' && !!on && !!sold && Math.abs(Date.parse(on) - Date.parse(sold)) <= 60 * 864e5;
+    });
+  }
   function maybeOurs(t, ctx) {
-    if (!isBuySide(t) || OWN_STAGES.indexOf(stageOf(t).stage) === -1) return null;
-    var A = addr(), town = A.splitName(t.name).town, c = ctx || {};
-    var at = function (street, otherTown) { return A.sameStreet(t.name, street) && places().sameTown(town, otherTown); };
+    var c = ctx || {}, s = stageOf(t).stage;
+    if (!isBuySide(t) || (OWN_STAGES.indexOf(s) === -1 && !(c.done && s === 'Sold')) || boughtFromUs(t, c.tasks)) return null;
     var listed = function (p) {
-      return (c.deals || []).some(function (d) { return d && d.place_id === p.id && d.side !== 'buy' && OWN_STAGES.indexOf(d.stage) !== -1; });
+      return s !== 'Sold' && (c.deals || []).some(function (d) { return d && d.place_id === p.id && d.side !== 'buy' && OWN_STAGES.indexOf(d.stage) !== -1; });
     };
     var place = (c.places || []).filter(function (p) {
-      return p && p.dev_project_id && /\|$/.test(p.key || '') && !listed(p) && at(p.address, p.town);
+      return p && p.dev_project_id && /\|(HOUSE\d+)?$/.test(p.key || '') && !listed(p) && isAt(t, p.address, p.town);
     })[0];
     if (place) return { at: place.address };
-    var task = (c.tasks || []).filter(function (o) {
-      return o && o.gid !== t.gid && isGvcListing(o) && norm(o.section) === 'tj new dev' && at(o.name, A.splitName(o.name).town);
-    })[0];
-    return task ? { at: A.splitName(task.name).street } : null;
+    var near = (c.tasks || []).filter(function (o) { return o && o.gid !== t.gid && onceTj(o) && atHome(t, o); });
+    var task = near.filter(isGvcListing)[0];
+    if (task) return { at: nameOf(task).street };
+    return near.length || onceTj(t) ? { at: null } : null;   // only a buyer's task says the street, and its name can hold a client's
   }
 
   /* ---------- facts (D52) ---------- */
@@ -662,7 +680,7 @@
     return { family: family, hints: hints, early: early, next: next, slips: slipsOf(list, ex.history), mapped: mapped };
   }
 
-  return { stageOf: stageOf, isGvcListing: isGvcListing, isClientSide: isClientSide, isBuySide: isBuySide, maybeOurs: maybeOurs, factsOf: factsOf, datesOf: datesOf, soldBefore: soldBefore, DATE_FIELDS: DATE_FIELDS, agentsOf: agentsOf, pointPersonOf: pointPersonOf, samePointPerson: samePointPerson,
+  return { stageOf: stageOf, isGvcListing: isGvcListing, isClientSide: isClientSide, isBuySide: isBuySide, boughtFromUs: boughtFromUs, maybeOurs: maybeOurs, factsOf: factsOf, datesOf: datesOf, soldBefore: soldBefore, DATE_FIELDS: DATE_FIELDS, agentsOf: agentsOf, pointPersonOf: pointPersonOf, samePointPerson: samePointPerson,
     checklistOf: checklistOf, devHints: devHints, batchDays: batchDays, milestoneOf: milestoneOf, familyOf: familyOf,
     localDay: localDay, offMarketMove: offMarketMove, MILESTONES: MILESTONES, FAMILY_RULES: FAMILY_RULES,
     // R3: the stage table and its key maker, for stage-moves.js's readers (the move table holds no copy of either)

@@ -126,12 +126,24 @@ const why = b => b.held.map(h => h.why);
 
   b = story('our own land purchase, open and closed, beside a TJ New Dev house', { list: TOWNS, tasks: [njt('12 Example St, Brielle', '2026-10-01', 'Buy Side'), njt('12 Example St, Brielle', null, 'Buy Side', { status: 'In contract' }), njt('12 Example St, Brielle (House 1)', null, null, { status: 'Active', section: 'TJ New Dev', fields: { 'Deal Side': 'List Side' } }), njt('40 Sample Rd, Brielle', '2026-10-01', 'Buy Side', { property: 'p1' }), njt('50 Sample Rd', '2026-10-01', 'Buy Side')],
     properties: [{ id: 'p1', side: 'buy' }], places: [{ id: 'pl', key: 'NJ|50 sample|HOUSE2', address: '50 Sample Rd', town: 'Brielle', market: 'NJ', dev_project_id: 'd1' }], skipCount: true });
-  check('...all four are held', [b.own.length, why(b)], [0, Array(4).fill('our own purchase')]);
+  const ASKED = 'our own purchase or a client\'s, not said yet';
+  check('...all four are held: ours where the workspace has it as ours, and not said yet for the rest', [b.own.length, why(b)], [0, [ASKED, ASKED, 'our own purchase', ASKED]]);
   { const two = ans => story('a Buy Side task beside a TJ New Dev house, ' + (ans.length ? 'answered' : 'not answered'), { list: TOWNS, tasks: [njt('12 Example St, Brielle', '2026-10-01', 'Buy Side', { gid: 81 }), njt('50 Sample Rd, Brielle', '2026-10-02', 'Buy Side', { gid: 82 }), njt('12 Example St, Brielle (House 1)', null, null, { status: 'Active', section: 'TJ New Dev', fields: { 'Deal Side': 'List Side' } })], answers: ans, skipCount: true });
     const a = two([]), c = two([{ task_gid: '81', ours: false }, { task_gid: '82', ours: true }]);
-    check('...unanswered, a street of ours holds it; answered (0091), a client\'s is their deal and ours is held', [brief(a), why(a), brief(c), why(c)], [[['50 Sample Rd', '2026-10-02', 1]], ['our own purchase'], [['12 Example St', '2026-10-01', 1]], ['our own purchase']]); }
+    check('...unanswered, an address of ours holds it; answered (0091), a client\'s is their deal and ours is held', [brief(a), why(a), brief(c), why(c)], [[['50 Sample Rd', '2026-10-02', 1]], [ASKED], [['12 Example St', '2026-10-01', 1]], ['our own purchase']]); }
   b = story('a TJ New Dev house that moved on, and a tenant beside it', { list: TOWNS, tasks: [njt('12 Example St, Brielle', '2026-10-01', 'Buy Side'), njt('12 Example St, Brielle', '2026-11-20', 'Tenant'), njt('12 Example St, Brielle (House 2)', null, 'List Side', { status: 'Active', history: [{ at: FULL, type: 'section', from: 'TJ New Dev', to: 'Active' }] })], skipCount: true });
-  check('...the purchase is held, the lease is a deal', [brief(b), why(b)], [[['12 Example St', '2026-11-20', 1]], ['our own purchase']]);
+  check('...the purchase is held, the lease is a deal', [brief(b), why(b)], [[['12 Example St', '2026-11-20', 1]], [ASKED]]);
+  const SOLD = (on, more) => njt('12 Example St, Brielle', on, 'List Side', Object.assign({ status: 'Complete', history: [{ at: FULL, type: 'section', from: 'TJ New Dev', to: 'Active' }] }, more));
+  b = story('a buyer of the finished house we sold', { list: TOWNS, tasks: [njt('12 Example St, Brielle', '2026-10-01', 'Buy Side'), SOLD('2026-10-03')], skipCount: true });
+  check('...a client\'s: nothing is held', why(b), []);
+  b = story('the land, bought a year before we sold the house on it', { list: TOWNS, tasks: [njt('12 Example St, Brielle', '2025-10-01', 'Buy Side'), SOLD('2026-10-03')], skipCount: true });
+  check('...not said yet', why(b), [ASKED]);
+  b = story('our sale there is a task deleted in Asana', { list: TOWNS, tasks: [njt('12 Example St, Brielle', '2026-10-01', 'Buy Side'), SOLD('2026-10-03', { seen: '2020-01-01T00:00:00Z' })], skipCount: true });
+  check('...it vouches for nothing', why(b), [ASKED]);
+  b = story('the same street, another number', { list: TOWNS, tasks: [njt('14 Example St, Brielle', '2026-10-01', 'Buy Side'), njt('12 Example St, Brielle', null, 'List Side', { status: 'Active', section: 'TJ New Dev' })], skipCount: true });
+  check('...is nobody\'s land: a client\'s deal', [brief(b), why(b)], [[['14 Example St', '2026-10-01', 1]], []]);
+  b = story('a finished purchase whose own task was once in TJ New Dev', { list: TOWNS, tasks: [njt('12 Example St, Brielle', '2026-10-01', 'Buy Side', { gid: 91, history: [{ at: FULL, type: 'section', from: 'TJ New Dev', to: 'In Contract' }] })], skipCount: true });
+  check('...is not called ours', why(b), [ASKED]);
 
   b = story('Elm Street and Elm Avenue in two towns, years apart', { list: TOWNS, tasks: [njt('12 Elm St, Brielle', '2024-10-01', 'Buy Side'), njt('12 Elm Ave, Red Bank', '2026-10-01', 'Buy Side')] });
   check('...two deals', b.own.length, 2);

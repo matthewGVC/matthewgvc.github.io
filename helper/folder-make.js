@@ -104,7 +104,7 @@ const linkedAlready = FF.linked;
 
 /* a town's own name as the US Census has it (the Track record map's outlines), or null: what a new town folder may be called */
 function officialTown(market, town) {
-  const areas = (require('../assets/js/deal-map-data.js')[market] || {}).areas || [], hit = tidy(town) ? areas.find(a => a.n && GP.sameTown(a.n, town)) : null;
+  const areas = (require('../assets/js/deal-map-data.js')[market] || {}).areas || [], key = CK.townLetters(town), hit = key ? areas.find(a => a.n && CK.townLetters(a.n) === key) : null;
   return hit ? hit.n : null;
 }
 
@@ -279,7 +279,7 @@ function createMaker(o) {
     let newTown = null;
     if (plan.townMissing) {   // the town's folder under another spelling ("Wall Township" for Wall), else a new one, for a real town only: a typing slip never makes a folder
       if (!plan.rootThere || !plan.rootCount) throw fail('The ' + plan.root + ' folder looks empty, so Drive may still be loading. Nothing was made. Try again in a few minutes.');
-      const there = fs.readdirSync(path.resolve(root, ...m.folders.resale.split('/')), { withFileTypes: true }).filter(e => e.isDirectory() && GP.sameTown(e.name, plan.town)).map(e => e.name);
+      const key = CK.townLetters(plan.town), there = !key ? [] : fs.readdirSync(path.resolve(root, ...m.folders.resale.split('/')), { withFileTypes: true }).filter(e => e.isDirectory() && CK.townLetters(e.name) === key).map(e => e.name);
       if (there.length > 1) throw fail('There is more than one folder for ' + plan.town + ': ' + there.join(' and ') + '. Nothing was made. Ask Matt which one to use.');
       if (!there.length) newTown = officialTown(c.market, plan.town);
       if (!there.length && !newTown) throw fail('There\'s no ' + plan.town + ' folder yet, and it isn\'t on the list of ' + (c.market === 'NJ' ? 'New Jersey' : c.market) + ' towns. Nothing was made. Check the town\'s spelling. If it is right, ask Matt to make the folder.');

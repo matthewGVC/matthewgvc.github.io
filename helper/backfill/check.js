@@ -53,9 +53,14 @@ function wantOf(p, task, devs, settled) {
     const m = new RegExp('^' + W.NJ_RESALE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/([^/]+)', 'i').exec(placeOf(p.drive_folder));
     const here = placeOf(p.drive_folder);
     const chosen = (settled || []).some(s => under(s, here));
-    o.town = m && (!hood || chosen || m[1].toLowerCase() === hood.toLowerCase()) ? m[1] : hood;
+    o.town = m && (!hood || chosen || townLetters(m[1]) === townLetters(hood)) ? m[1] : hood;
   }
   return o;
+}
+
+/* a town's letters alone, without its state or a trailing Township, Borough or Village: "Wall Township" is Wall, "Redbank" is Red Bank */
+function townLetters(t) {
+  return String(t || '').toLowerCase().replace(/[.,]/g, ' ').replace(/\b(nj|ny|fl)\b/g, ' ').trim().replace(/\s+(township|twp|borough|boro|village)$/, '').replace(/[^a-z]/g, '');
 }
 
 function agreement(input) {
@@ -95,4 +100,4 @@ function agreement(input) {
   return rows;
 }
 
-module.exports = { agreement, placeOf, wantOf };
+module.exports = { townLetters, agreement, placeOf, wantOf };

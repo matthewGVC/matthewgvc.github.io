@@ -302,18 +302,21 @@ function build(o) {
   }
 
   /* step 2: closed tasks with a date */
-  const free = [];
+  const free = [], moved = [];
+  // the sold list's line at an address this task had before, unless another task is that home's own sale (one with no date yet counts)
+  const atOld = (r, t) => t.old.some(s => samePlace(r.spot, s)) && !r.tasks.length && !closed.some(x => x !== t && x.kind === 'sale' && samePlace(x.spot, r.spot) && (!x.on || near(x.on, r.on)));
   closed.filter(t => t.on).sort(inOrder).forEach(t => {
     if (t.kind === 'sale') {
       const hit = lines.filter(r => samePlace(r.spot, t.spot) && near(r.on, t.on));
       if (hit.length === 1) { hit[0].tasks.push(t); return; }
       if (hit.length) return hold(t, 'two lines of the sold list fit it');
       if (lines.some(r => lookAlike(r, t))) return hold(t, 'the sold list has one much like it');
-      if (lines.some(r => near(r.on, t.on) && t.old.some(s => samePlace(r.spot, s)))) return hold(t, 'the sold list has it at the address it had before');
+      if (t.old.length) { moved.push(t); return; }   // judged once every line has its own task
       if (t.on <= lastDay && lines.some(r => samePlace(r.spot, t.spot))) return hold(t, 'the sold list has this home on another date');
     }
     free.push(t);
   });
+  moved.forEach(t => { if (lines.some(r => near(r.on, t.on) && atOld(r, t))) hold(t, 'the sold list has it at the address it had before'); else free.push(t); });
   const dated = group(free, ts => { const d = ts.map(t => t.on).sort(); return daysFrom(d[0], d[d.length - 1]) <= NEAR; });
   dated.forEach(r => { r.on = r.tasks.map(t => t.on).sort()[0]; });
 
@@ -327,7 +330,7 @@ function build(o) {
     const twins = undated.filter(x => x !== t && x.kind === t.kind && samePlace(x.spot, t.spot));
     if (twins.length) return hold(t, 'no closing date, and another task like it', twins.map(x => x.gid));
     if (t.kind === 'sale' && lines.some(r => lookAlike(r, t) && (!t.signed || follows(r)))) return hold(t, 'no closing date, and the sold list has one much like it');
-    if (t.kind === 'sale' && lines.some(r => (!t.signed || follows(r)) && t.old.some(s => samePlace(r.spot, s)))) return hold(t, 'the sold list has it at the address it had before');
+    if (t.kind === 'sale' && lines.some(r => (!t.signed || follows(r)) && atOld(r, t))) return hold(t, 'the sold list has it at the address it had before');
     alone.push({ kind: t.kind, spot: t.spot, on: null, tasks: [t] });
   });
   joins.forEach(j => j[0].tasks.push(j[1]));

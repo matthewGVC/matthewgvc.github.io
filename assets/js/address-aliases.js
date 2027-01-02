@@ -82,8 +82,8 @@
   /* a road known by its number is one road, whoever keeps it: "Highway 35", "Rt. 35", "State Route 35", "NJ-35" and "SR 35" → "ROUTE 35"; "35N" is "35 N".
      A county's road of that number is another road, and so is "Old Route 35". A bare "US 1", "NJ 35" or "SR 35" counts only right after the house number: a title can hold
      a state and then an address ("Rumson NJ 12 Oak St"), or a storage room ("6B/SR14") */
-  var ROAD = /\b(?:(COUNTY|CO\.?)\s+(?:ROAD|RD)|(CR)|(?:(COUNTY)\s+|(?:U\.?\s?S\.?|N\.?\s?J\.?|N\.?\s?Y\.?|STATE|FLORIDA)[\s-]+)?(?:HIGHWAY|HWY|ROUTE|RTE|RT)|STATE\s+(?:ROAD|RD))(?=\d|\b)\.?[\s#-]*(\d{1,3}|A1A)([NSEW])?(?![\w])/g;
-  var BARE = /^(\s*\d\S*\s+)(?:U\.?\s?S\.?|N\.?\s?J\.?|N\.?\s?Y\.?|S\.?R\.?)[\s#-]*(\d{1,3})([NSEW])?(?![\w])/;
+  var ROAD = /\b(?:(COUNTY|CO\.?)\s+(?:ROAD|RD|HIGHWAY|HWY|ROUTE|RTE|RT)|(CR)|(?:(COUNTY)\s+|(?:U\.?\s?S\.?|N\.?\s?J\.?|N\.?\s?Y\.?|STATE|FLORIDA)[\s-]+)?(?:HIGHWAY|HWY|ROUTE|RTE|RT)|STATE\s+(?:ROAD|RD))(?=\d|\b)\.?[\s#-]*(\d{1,3}|A1A)([NSEW])?(?![\w])/g;
+  var BARE = /((?:^|\s)\d\S*\s+(?:(?:[NSEW]|NORTH|SOUTH|EAST|WEST)\.?\s+)?)(?:U\.?\s?S\.?|N\.?\s?J\.?|N\.?\s?Y\.?|S\.?R\.?)[\s#-]*(\d{1,3}|A1A)([NSEW])?(?![\w])/;
   function road(s) {
     return s.replace(BARE, '$1ROUTE $2 $3').replace(ROAD, function (m, a, b, c, no, way) { return (a || b || c ? 'COUNTY ' : '') + 'ROUTE ' + no + (way ? ' ' + way : ''); })
       .replace(/^(\s*\d\S*\s+(?:[NSEW]\.?\s+|NORTH\s+|SOUTH\s+)?)A1A\b/, '$1ROUTE A1A');

@@ -647,7 +647,7 @@ async function failOldStageRows(db, at, sw) {
 /* THE DATE A FORWARD MOVE CARRIES (0075): the row's stage_on, over stage_from, the date the person saw. `hold` looks at the task at each read: owed when
    Asana still holds stage_from, nothing owed when it holds stage_on already, refused (with Asana's date in `seen`) on anything else. `send` is the one
    write, counted in the day's 60 with the other date changes; an unclear answer is settled by one more read. */
-function moveDate(w, move, x, taskGid) {
+function moveDate(w, move, x, taskGid, projectGid) {
   const name = MOVES.dateField(w.value), day = v => (v ? String(v).slice(0, 10) : null), on = day(w.stage_on), from = day(w.stage_from);
   const fieldOf = task => findField(task && task.custom_fields, name) || null;
   const d = { owed: null, landed: false };
@@ -658,7 +658,7 @@ function moveDate(w, move, x, taskGid) {
   const still = task => {
     if (!task || task.completed) throw stop('The Asana task is marked complete', STAGE_SAY.complete);
     if (LINK.isDuplicate(task.name)) throw stop('The Asana task is marked as a duplicate', STAGE_SAY.duplicate);
-    if (!(task.memberships || []).some(m => m && m.section && places.indexOf(MAP.norm(m.section.name)) !== -1)) throw stop('The Asana task is not in the section this move starts from', STAGE_SAY.moved);
+    if (!(task.memberships || []).some(m => m && m.section && m.project && String(m.project.gid) === String(projectGid) && places.indexOf(MAP.norm(m.section.name)) !== -1)) throw stop('The Asana task is not in the section this move starts from', STAGE_SAY.moved);
   };
   d.hold = task => {
     const field = fieldOf(task);
@@ -846,7 +846,7 @@ async function writeStageRow(w, x) {
   if (forward || (move.group === 'pitch' && word !== 'pitch-back')) opts.agree = true;   // one out of the Graveyard is tested by its section alone
   if (more && move.group !== 'house') opts.notBuilt = p.market;
   let marked = false;
-  const date = forward ? moveDate(w, move, x, w.task_gid) : null;
+  const date = forward ? moveDate(w, move, x, w.task_gid, projectGid) : null;
   if (word === 'pitch-back') opts.also = () => nowhereElse(p, w.task_gid, x, projectGid);
   // the marker goes in just before the move, after every refusal; one that can't be stored is logged and the move is still made
   if (prep) Object.assign(opts, prepOptions(market, p.kind, p.side), { before: async () => { marked = await markRelist(x.db, p, x.at, x.log); } });

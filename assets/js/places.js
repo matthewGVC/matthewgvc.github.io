@@ -34,7 +34,7 @@
 
    Uses GVC_ADDR (address-aliases.js) and, for placeFacts, GVC_FACTS
    (job-facts.js). Both are read only when a function needs them, so pages can
-   load this file without them and still use group, shown, lead, LIVE, sameTown,
+   load this file without them and still use group, shown, lead, LIVE,
    ellimanOnly and lostPitch.
 
    Loads in the browser (window.GVC_PLACES) and in Node (require).

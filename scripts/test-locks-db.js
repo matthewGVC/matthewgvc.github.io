@@ -86,6 +86,13 @@ const STUBS = `
   check('everyone else reads all of them', [await n('ops', 'changes'), await n('mkt', 'documents'), await n('adm', 'asana_tasks')], [7, 10, 14]);
   check('sync runs: not an agent', [await n('agent', 'sync_runs'), await n('ops', 'sync_runs')], [0, 1]);
 
+  // our own purchase of a development's land, and everything kept with it (0100)
+  const before = await Promise.all(['changes', 'documents', 'photos', 'de_listings', 'asana_tasks'].map(t => n('agent', t)));
+  await db.query("update public.properties set side = 'buy' where id = $1", [L.unit]);
+  check('our own purchase: an agent reads neither the listing nor its rows', [await slugs('agent'), await Promise.all(['changes', 'documents', 'photos', 'de_listings', 'asana_tasks'].map(t => n('agent', t)))], [['njLive'], before.map(x => x - 1)]);
+  for (const w of ['mkt', 'ops', 'adm', 'matthew', 'helper']) check('our own purchase: ' + w + ' reads it as before', await slugs(w), EVERY);
+  await db.query("update public.properties set side = 'list' where id = $1", [L.unit]);
+
   // ---------- writes to a listing ----------
   const COLS = { de: "'{\"price\":1}'", milestones: "'{\"closedOn\":\"2026-01-01\"}'", scan: "'{\"x\":1}'", match: "'{\"dismissed\":{}}'", side: "'buy'", kind: "'rental'", de_stage: "'Sold'", de_status: "'x'", photo_order: "'{x}'",
     mls_id: "'x'", dev_project_id: "'" + dev + "'", stage: "'Sold'", extras: "'{\"x\":1}'", slug: "'zz'", core: "'{\"address\":\"new\"}'", drive_folder: "'GVC/NYC/x'", de_listing_id: "'dex'", asana_gid: "'9'", market: "'FL'" };

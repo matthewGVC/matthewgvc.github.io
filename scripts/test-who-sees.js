@@ -144,6 +144,9 @@ check('steps: no schedule is no schedule', [P.marli.steps(null), P.matt.steps(nu
 check('seesStep: by name, or by its section', [P.marli.seesStep('Order checks'), P.marli.seesStep('Finish readiness check'), P.marli.seesStep('Close', 'Acquisition'), P.james.seesStep('Order checks')], [false, true, false, true]);
 check('devRows: an open land purchase is never an agent\'s next milestone; a closed one, and everyone else\'s, stay', (() => { const at = d => [d.next_milestone && d.next_milestone.key, Object.keys(d.milestones)];
   const open = { next_milestone: { key: 'landClosed' }, milestones: { agreement: { done: true }, landClosed: { on: '2027-01-05' } } }, shut = { next_milestone: { key: 'permits' }, milestones: { landClosed: { done: true } } };
+  const bought = { id: 'b', slug: 'b', name: '5 Made Up Lot', market: 'NJ', stage: 'Live', side: 'buy', devId: 'd' };
+  check('our own purchase: no page and no list for an agent, both for ops', ['marli', 'james'].map(w => [P[w].seesDeal(bought), P[w].inScope(bought), P[w].inList(bought)]), [[false, false, false], [true, true, true]]);
+  check('...and the same home for sale stays', P.marli.inScope(Object.assign({}, bought, { side: 'list' })), true);
   check('the land purchase is never named to an agent, and is to ops', [P.marli.seesMilestone('landClosed'), P.marli.seesMilestone('permits'), P.james.seesMilestone('landClosed')], [false, true, true]);
   return [at(P.marli.devRows([open])[0]), at(P.marli.devRows([shut])[0]), at(P.james.devRows([open])[0])]; })(), [[null, ['agreement']], ['permits', ['landClosed']], ['landClosed', ['agreement', 'landClosed']]]);
 check('devRows: how many steps are done is never on an agent\'s row (land steps are in it); it stays for everyone else', [P.marli, P.james].map(w => !!w.devRows([{ id: 'd', overview: { steps: { done: 1, total: 2 } } }])[0].overview.steps), [false, true]);

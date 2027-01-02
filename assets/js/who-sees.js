@@ -37,6 +37,7 @@
                left out too, until it has one of the usual names (2027-01-01); Errors says so (M46). Everyone else gets the list as it is.
      devRows(rows) the developments' rows for a list (Overview, New Dev, Resell): the steps this person doesn't see left out of overview.open, and no count of them (overview.steps)
      seesMilestone(key)      false for the land purchase, for the same people
+     seesDeal(row)           false for our own purchase (side 'buy'), for the same people: no page, list or search has it (the database refuses it too, 0100)
      seesStep(name, section) the same rule for one step, by its name and its section when known
      mayEdit(job) the edit buttons of a listing's own facts: editFacts, and for an ops manager a listing in their own markets (save_job, 0051)
      can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
@@ -276,6 +277,9 @@
     function steps(tasks) { return narrow ? withoutLand(tasks) : tasks; }
     function seesStep(name, section) { return !narrow || !(LAND_NAME.test(name || '') || section && !usual(section)); }
 
+    /* our own purchase of a development's land is not for agents either (0100): a listing row, or a job made from one */
+    function seesDeal(row) { return !narrow || !row || row.side !== 'buy'; }
+
     /* a milestone by its key: a done land purchase stays on the row for its phase, but it is never named to them */
     function seesMilestone(key) { return !narrow || key !== 'landClosed'; }
 
@@ -300,7 +304,7 @@
     /* may this person ask for a piece here, and so read the job's asks: may_ask_on() (0097), on the page's own row. kind: listing, pitch or dev;
        house: the listing is the home of a one-house development */
     function mayAsk(kind, row, house) {
-      if (!row || !can(who, 'askPiece')) return false;
+      if (!row || !can(who, 'askPiece') || !seesDeal(row)) return false;
       if (everyState) return true;
       if (kind === 'dev') return view === 'ops' ? marketOk(row.market) : row.status === 'active' && !row.archived_at;
       if (view === 'ops') return marketOk(row.market);
@@ -317,7 +321,7 @@
     }
 
     function inScope(job) {
-      if (closed || !job) return false;
+      if (closed || !job || !seesDeal(job)) return false;
       if (!marketOk(job.market) && !exception(job)) return false;
       if (narrow && !isLive(job) && !job.devProjectId) return false;
       return true;
@@ -327,7 +331,7 @@
     function inState(job) { return !closed && !!job && marketOk(job.market); }
 
     function inList(job) {
-      if (closed || !job) return false;
+      if (closed || !job || !seesDeal(job)) return false;
       if (view !== 'owner' && isTest(job)) return false;
       // another state's unit shows on its development's own page; a home that is a listing of its own (D169) stays with an ops manager, who listed it as a development
       if (job.devProjectId && !marketOk(job.market) && !(view === 'ops' && job.ownListing)) return false;
@@ -375,7 +379,7 @@
       errors: errors, leads: leads, devStates: devStates,
       budgets: view === 'owner' || who.role === 'admin' || view === 'ops',
       can: function (cap, market) { return can(who, cap, market); },
-      isMine: isMine, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, errorToFix: errorToFix, mayEdit: mayEdit, mayNoteVideo: mayNoteVideo, mayMakeSheet: mayMakeSheet, mayAsk: mayAsk,
+      isMine: isMine, seesDeal: seesDeal, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, errorToFix: errorToFix, mayEdit: mayEdit, mayNoteVideo: mayNoteVideo, mayMakeSheet: mayMakeSheet, mayAsk: mayAsk,
       steps: steps, seesStep: seesStep, seesMilestone: seesMilestone, devRows: devRows
     };
   }

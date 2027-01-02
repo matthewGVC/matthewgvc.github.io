@@ -300,7 +300,7 @@ function part(n) {
   check('on: no page errors', t.errors, []);
   check('on: the three reads are made once each, ordered and capped at 1,000; houses are asked for only where a market files by house; closed stages are left out',
     KNOWN.map(re => mine(t, re)), [['buildings?select=id,label,market&order=label.asc&limit=1000'], ['places?select=address,town,market&market=in.(NJ,FL)&order=address.asc&limit=1000'],
-      ['properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id,found:match->list&stage=not.in.(Sold,Rented,"Off market",Archived)&order=id.asc&limit=1000']]);
+      ['properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id,found:match->list,sale_rent:asana->fields->>Sale/Rent&stage=not.in.(Sold,Rented,"Off market",Archived)&order=id.asc&limit=1000']]);
   await p.click('[data-mkt="NJ"]');
   check('on for NYC: New Jersey still gets today\'s page', [await text(p, 'h1'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), (await goState(p))[1], await p.$('select')], ['Add a property/building', ['Market', 'Sale or rental', 'Address', 'Unit', 'Town', 'Where it goes'], 'Make the folder', null]);
   await p.fill('#apAddress', '1 Test Ln'); await p.fill('#apTown', 'Testville'); await p.click('#apGo');

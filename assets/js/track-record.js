@@ -52,12 +52,13 @@
   function addresses(rows, A, out) {
     var seen = {}, list = [];
     (rows || []).forEach(function (r) {
-      var street = txt(r.address), unit = txt(r.unit), place = r.market === 'NYC' ? '' : town(r);
+      var street = txt(r.address), unit = txt(r.unit), place = r.market === 'NYC' ? '' : town(r).replace(/[\s,]+(NJ|FL)\b.*$/i, '');
       if (!street) return;
       var key = A.normalize(street) + '|' + A.unitKey(unit) + '|' + townKey(place);
       if (seen[key]) return;
       seen[key] = true;
-      list.push([out(street, r.market), unit, place, r.market === 'NYC' ? '' : r.market].filter(Boolean).join(', '));
+      list.push([out(street, r.market), unit && r.market !== 'NYC' && !place ? 'Unit ' + unit : unit, place,   // with no town, "9 Palm Way, 3, FL" would read as the town of 3
+        r.market === 'NYC' ? '' : r.market].filter(Boolean).join(', '));
     });
     return list;
   }

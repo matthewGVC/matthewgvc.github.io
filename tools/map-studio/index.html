@@ -276,12 +276,13 @@ let pendingFit = null;  // points to fit on the next style.load (initial build o
 /* ---------- parsing ---------- */
 /* two ways to write a home: number / street / unit / "New York" on lines of their own, or one a line, as the Track record
    copies them: "10 Mitchell Place, 13A", and outside New York "12 Elm Street, 3, Red Bank, NJ" */
+const UNIT=/^(residence|apt\.?|apartment|unit)\s+|^#\s*/i;
 function oneLine(line){
-  const parts=line.split(',').map(s=>s.trim()).filter(Boolean), m=/^(\d\S*)\s+(\S.*)$/.exec(parts.shift()||'');
+  const parts=line.split(',').map(s=>s.trim()).filter(Boolean), m=/^(\S+)\s+(\S.*)$/.exec(parts.shift()||'');
   if(!m) return null;
   const r={ number:m[1], street:m[2], city:'New York', unit:'' };
-  if(/^(NJ|FL|NY)$/i.test(parts[parts.length-1]||'')){ const st=parts.pop().toUpperCase(), town=parts.pop(); r.place=town ? town+', '+st : st; }
-  r.unit=parts.join(' ').replace(/^(residence|apt\.?|apartment|unit)\s+|^#\s*/i,'');
+  if(/^(NJ|FL|NY)$/i.test(parts[parts.length-1]||'')){ const st=parts.pop().toUpperCase(), town=UNIT.test(parts[parts.length-1]||'') ? '' : parts.pop(); r.place=town ? town+', '+st : st; }
+  r.unit=parts.join(' ').replace(UNIT,'');
   return r;
 }
 function parseAddresses(raw){
@@ -298,7 +299,7 @@ function parseAddresses(raw){
     buf = [];
   };
   for(const line of lines){
-    const whole = buf.length ? null : oneLine(line);
+    const whole = buf.length || cityRe.test(line) ? null : oneLine(line);
     if(whole){ records.push(whole); } else if(cityRe.test(line)){ flush(line); } else { buf.push(line); }
   }
   flush('New York');
@@ -308,7 +309,7 @@ function parseAddresses(raw){
 function dedupe(records){
   const m = new Map();
   for(const r of records){
-    const key = (r.number+' '+r.street+(r.place ? ', '+r.place : '')).toLowerCase().replace(/\s+/g,' ').trim();
+    const key = (r.number+' '+r.street+(r.place ? ', '+r.place.split(',')[0] : '')).toLowerCase().replace(/\s+/g,' ').trim();
     if(!m.has(key)) m.set(key,{ number:r.number, street:r.street, city:r.city, place:r.place, units:[] });
     if(r.unit) m.get(key).units.push(r.unit);
   }

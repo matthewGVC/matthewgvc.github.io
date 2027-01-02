@@ -31,6 +31,7 @@ check('a town written as one word or two is one search', ['red bank', 'redbank']
     ['999 East 57th Street, 4A', '999 East 57th Street, PHM', '10 Example Place']);
   check('...outside New York with its town and state; one street in two towns is two homes', list([{ market: 'NJ', address: '12 Elm St', unit: '3', town: 'Red Bank' }, { market: 'NJ', address: '12 Elm St', unit: '3', town: 'Brielle' }, { market: 'NJ', address: '12 Elm Street', unit: '3', town: 'Redbank' }, { market: 'FL', address: '9 Palm Way', unit: null, town: null }]),
     ['12 Elm St, 3, Red Bank, NJ', '12 Elm St, 3, Brielle, NJ', '9 Palm Way, FL']);
+  check('...a town that carries its state says it once, and a unit with no town says it is one', list([{ market: 'NJ', address: '12 Elm St', unit: '3', town: 'Red Bank, NJ 07701' }, { market: 'FL', address: '9 Palm Way', unit: 'PH 21C', town: '' }]), ['12 Elm St, 3, Red Bank, NJ', '9 Palm Way, Unit PH 21C, FL']);
   check('...and nothing for a row with no address', list([{ address: '' }, { address: null }]), []); }
 check('market', T.filter(rows, Object.assign({}, all, { market: 'NJ' }), {}, A.normalize).closed.length, 1);
 

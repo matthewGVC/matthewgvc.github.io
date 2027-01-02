@@ -1,55 +1,64 @@
 /* ============================================================
    THE SUBJECT AND THE INBOX LINE OF THE TEAM'S SUNDAY EMAIL, as short sentences (stage 13). Pure.
 
-     news(name, text)   → ['5 Wren St moved to Active', 'Its price also changed']: a home's news for the last 7 days (the words of since.js and
-                          changed.js, which stand under the home's name in the email) as sentences. The first names the home and is the subject's;
-                          the rest follow it in the inbox line. Words no rule here knows are still said, after a colon
+     news(name, says, from?) → ['5 Wren St moved to Active', 'Its price also changed']: a home's news for the last 7 days (its lines from since.js
+                          and changed.js, a list, which stand under the home's name in the email) as sentences. The first names the home and is the
+                          subject's. from 1 leaves that one out, and the next names the home instead: what the inbox line adds to the subject.
+                          Words no rule here knows are still said, after a colon
      counts(c)          → the subject's other parts, in the order they matter: ['2 homes are ready to make', ...]; c holds only numbers
      ask(key, row, n)   → the inbox line's words for the first row of a group in "Needs you"
    ============================================================ */
 'use strict';
 const SHOW = require('../../assets/js/showings.js');
 
-const low = t => /^(Just|Asana's|Elliman) /.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
+const low = t => /^(Just|Asana|Asana's|Elliman|Drive|Point Person|Property Type)\b/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
-const plural = t => / and |^\d+ (?!milestone\b)/.test(t);
-const piece = t => t.replace(/\b(Seller Package|Map|Signage)\b/g, x => x.toLowerCase());
-const a = t => /^signage\b/.test(t) ? '' : 'a ';   // "a new showsheet", "new signage"
+/* "12 Sample Ct, Rumson", a street name two towns share, is "12 Sample Ct in Rumson" in a sentence */
+const place = n => String(n).replace(/, (?!(?:unit|apt|ph|lot|house|suite)\b)([A-Za-z][^,\d]*)$/i, ' in $1');
+/* "showsheet, brochure and Map" → "a new showsheet, brochure and map"; signage takes no "a", so it goes last */
+function pieces(t) {
+  const l = t.split(/, | and /).map(x => /^(Seller Package|Map|Signage)$/.test(x) ? x.toLowerCase() : x).sort((a, b) => (a === 'signage') - (b === 'signage'));
+  return (l[0] === 'signage' ? '' : 'a ') + 'new ' + (l.length < 2 ? l[0] : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
+}
+const piece = t => /^(Seller Package|Map|Signage|Showsheet|Brochure)$/.test(t) ? t.toLowerCase() : t;   // "Just Listed postcard" keeps its name
 
-/* one sentence for each form, said of w: { it: '5 Wren St', its: '5 Wren St\'s', at: ' at 5 Wren St' }, or It, Its and nothing once the home is named */
+/* one sentence for each form. w.it: '5 Wren St'; w.the('price'): 'The price for 5 Wren St'; w.at: ' at 5 Wren St'. Once the home is named: 'It',
+   'Its price' and nothing. No form has a possessive of the name, which goes wrong on "12 Sample Ct in Rumson", nor a verb that hangs on a step's
+   own name ("Renders is") */
 const FORMS = [
   [/^New on the board$/, w => w.it + ' is new on the board'],
   [/^Finished$/, w => w.it + ' is finished'],
+  [/^Moved to Off market(?: · (.+))?$/, (w, m) => w.it + ' is off the market' + (!m[1] ? '' : m[1] === 'for now' ? ' for now' : ' (' + m[1] + ')')],
   [/^Moved to (.+)$/, (w, m) => w.it + ' moved to ' + m[1]],
-  [/^Ticked off (.+)$/, (w, m) => m[1] + (plural(m[1]) ? ' are' : ' is') + ' ticked off' + w.at],
-  [/^(Price|Rent) changed$/, (w, m) => w.its + ' ' + low(m[1]) + ' changed'],
-  [/^(Price|Rent) set$/, (w, m) => w.its + ' ' + low(m[1]) + ' was set'],
+  [/^Ticked off (\d+) milestones?$/, (w, m) => m[1] + (m[1] === '1' ? ' milestone was' : ' milestones were') + ' ticked off' + w.at],
+  [/^Ticked off (.+)$/, (w, m) => w.it + ' has ' + m[1] + ' ticked off'],
+  [/^(Price|Rent) changed$/, (w, m) => w.the(low(m[1])) + ' changed'],
+  [/^(Price|Rent) set$/, (w, m) => w.the(low(m[1])) + ' was set'],
   [/^New agents$/, w => w.it + ' has new agents'],
   [/^New completion date$/, w => w.it + ' has a new completion date'],
-  [/^Completion date set$/, w => w.its + ' completion date was set'],
-  [/^Details updated$/, w => w.its + ' details were updated'],
+  [/^Completion date set$/, w => w.the('completion date') + ' was set'],
+  [/^Details updated$/, w => w.the('details') + ' were updated'],
   [/^(\d+) (date|detail)s? (changed|updated)$/, (w, m) => m[1] + ' ' + m[2] + (m[1] === '1' ? ' was ' : 's were ') + m[3] + w.at],
   [/^New piece ready$/, w => 'A new piece is ready' + w.at],
   [/^(\d+) new pieces ready$/, (w, m) => m[1] + ' new pieces are ready' + w.at],
   [/^Expected to list (.+)$/, (w, m) => w.it + ' is ' + (/ \(was /.test(m[1]) ? 'now ' : '') + 'expected to list ' + m[1]],
-  [/^Exclusive now ends (.+)$/, (w, m) => w.its + ' exclusive now ends ' + m[1]],
-  [/^Contract signed (.+)$/, (w, m) => w.its + ' contract was signed ' + m[1]],
-  [/^(Listing date|Contract closing|Board package|Board interview|Board approval) (?!date taken out$)(.+)$/, (w, m) => w.its + ' ' + low(m[1]) + ' is ' + (/ \(was /.test(m[2]) ? 'now ' : '') + m[2]],
-  [/^Exclusive's end date taken out$/, w => w.its + ' exclusive has no end date now'],
-  [/^(.+ date) taken out$/, (w, m) => w.its + ' ' + low(m[1]) + ' was taken out'],
-  [/^(.+) out of date( \(.+\))$/, (w, m) => w.its + ' ' + piece(low1(m[1])) + ' is out of date' + m[2]],
-  [/^New (.+)$/, (w, m) => { const p = piece(m[1]); return w.it + ' has ' + a(p) + 'new ' + p; }]
+  [/^Exclusive now ends (.+)$/, (w, m) => w.the('exclusive') + ' now ends ' + m[1]],
+  [/^Contract signed (.+)$/, (w, m) => w.the('contract') + ' was signed ' + m[1]],
+  [/^(Listing date|Contract closing|Board package|Board interview|Board approval) (?!date taken out$)(.+)$/, (w, m) => w.the(low(m[1])) + ' is ' + (/ \(was /.test(m[2]) ? 'now ' : '') + m[2]],
+  [/^Exclusive's end date taken out$/, w => w.the('exclusive') + ' has no end date now'],
+  [/^(.+ date) taken out$/, (w, m) => w.the(low(m[1])) + ' was taken out'],
+  [/^(.+) out of date( \(.+\))$/, (w, m) => w.the(piece(m[1])) + ' is out of date' + m[2]],
+  [/^New (.+)$/, (w, m) => w.it + ' has ' + pieces(m[1])]
 ];
-function low1(t) { return /^(Showsheet|Brochure)$/.test(t) ? t.toLowerCase() : t; }   // "Just Listed postcard" keeps its name
 
-const of = name => ({ it: name, its: name + '\'s', at: ' at ' + name });
-const LATER = { it: 'It', its: 'Its', at: '' };
-function one(text, w) {
+const of = name => ({ it: name, the: x => 'The ' + x + ' for ' + name, at: ' at ' + name });
+const LATER = { it: 'It', the: x => 'Its ' + x, at: '' };
+function one(text, w, name) {
   for (const [is, say] of FORMS) { const m = is.exec(text); if (m) return say(w, m); }
-  // one home of a development: "House 2: Expected to list Apr 1"
-  const h = /^([^:]+): (.+)$/.exec(text), said = h && FORMS.slice(0, -1).some(f => f[0].test(h[2]));
-  if (said) return one(h[2], of(h[1] + w.at));
-  return null;
+  // one home of a development: "House 2: Expected to list Apr 1". A house on its own can have its development's name, or begin with it
+  const h = /^(.+?): (.+)$/.exec(text);
+  if (!h || !FORMS.slice(0, -1).some(f => f[0].test(h[2]))) return null;
+  return one(h[2], of(h[1].indexOf(name) === 0 ? h[1] : h[1] + w.at), name);
 }
 /* since.js says several things in one line, "Moved to In contract, price and agents also changed, 2 new pieces ready": each is a part of its own */
 function parts(text) {
@@ -59,14 +68,13 @@ function parts(text) {
   if ((m = /^(Moved to .+?), (.+) ticked off$/.exec(t))) { out.unshift({ form: 'Ticked off ' + m[2] }); t = m[1]; }
   return [{ form: t }].concat(out);
 }
-function news(name, text) {
-  const out = [];
-  String(text || '').split(/\. (?=[A-Z\d])/).filter(Boolean).forEach(line => parts(line).forEach(p => {
-    const w = out.length ? LATER : of(name);
-    if (p.also) { out.push(/^(a date|\d)/.test(p.also) ? cap(p.also) + ' also changed' : 'Its ' + p.also.replace(/\bthe completion date\b/, 'completion date') + ' also changed'); return; }
-    out.push(one(p.form, w) || (out.length ? cap(p.form) : name + ': ' + low(p.form)));
-  }));
-  return out;
+function news(name0, says, from) {
+  const name = place(name0);
+  return [].concat.apply([], says.filter(Boolean).map(parts)).slice(from || 0).map((p, i) => {
+    const w = i ? LATER : of(name);
+    if (p.also) return (/^(a date|\d)/.test(p.also) ? cap(p.also) + w.at : w.the(p.also.replace(/\bthe completion date\b/, 'completion date'))) + ' also changed';
+    return one(p.form, w, name) || (i ? cap(p.form) : name + ': ' + low(p.form));
+  });
 }
 
 const is = (n, one1, many1) => n ? n + ' ' + (n === 1 ? one1 : many1) : '';
@@ -81,12 +89,12 @@ function counts(c) {
 const updates = n => is(n, 'update came in', 'updates came in'), open = n => is(n, 'task is still open in Asana', 'tasks are still open in Asana'), jobs = n => n + (n === 1 ? ' job is open' : ' jobs are open');
 
 const ASK = {
-  exclusive: x => x.name + '\'s exclusive ' + x.side, closing: x => x.name + ' ' + x.side.replace('was due', 'was due to close'), undated: x => x.name + ' has no closing date',
+  exclusive: x => 'The exclusive for ' + x.name + ' ' + x.side, closing: x => x.name + ' ' + x.side.replace('was due', 'was due to close'), undated: x => x.name + ' has no closing date',
   feedback: x => x.name + ' needs showing feedback', steps: x => x.name + ' has ' + x.late + ' building step' + (x.late === 1 ? '' : 's') + ' past due',
   open: (x, n) => is(n, 'sold or rented home is still open in Asana', 'sold or rented homes are still open in Asana'),
   fix: x => x.name + ' has details to fix: ' + low(x.text), ready: x => x.name + ' is ready to make',
-  sure: x => x.name + ' may be off the market: ' + low(x.then || x.text), wait: x => x.name + ' is waiting: ' + low(x.then || x.text)
+  sure: x => x.name + ' may be off the market: ' + low(x.why), wait: x => x.name + ' is waiting: ' + low(x.why)
 };
-const ask = (key, row, n) => ASK[key](row, n);
+const ask = (key, row, n) => ASK[key](Object.assign({}, row, { name: place(row.name) }), n);
 
 module.exports = { news, counts, updates, open, jobs, ask, ASK, low };

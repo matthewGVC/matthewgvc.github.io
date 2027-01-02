@@ -124,7 +124,7 @@ async function build(rows, who, o) {
       const shots = !pic ? '' : have ? 'Needs photos first (' + have + ' raw, none edited)' : few ? 'Needs photos first (only ' + few + ' edited)' : 'Needs photos in its Photos folder first';
       const make = rest.filter(i => i.kind !== 'stale' && i.kind !== 'folder').map(i => i.text), old = rest.filter(i => i.kind === 'stale').map(i => 'Redo the ' + small(i.text).replace('(out of date: ', '(').replace(/\(([^)]*)\)$/, '($1 changed)').replace(' (out of date changed)', '')), folder = rest.filter(i => i.kind === 'folder').map(i => i.text);
       const first = [ended ? 'Exclusive ended ' + D(ended) : '', (x.facts || {}).gone, shots, rest.length ? firstDo(x.facts) : ''].filter(Boolean).join('. ');
-      (ended || (x.facts || {}).gone ? sure : first || folder.length ? wait : ready).push(Object.assign({ name: x.job.name, href: url(x.job.href), photo: picOf(x.job), side: x.job.stage === 'Live' ? '' : plain(x.job.phase || x.job.stage), below: true,
+      (ended || (x.facts || {}).gone ? sure : first || folder.length ? wait : ready).push(Object.assign({ name: x.job.name, href: url(x.job.href), photo: picOf(x.job), side: x.job.stage === 'Live' ? '' : plain(x.job.phase || x.job.stage), below: true, why: first || folder.join('. '),
         text: [make.length ? cap(CH.and(make.map(small))) : ''].concat(old, folder).filter(Boolean).join('. ') || first }, rest.length && first ? { then: first } : {}, first || folder.length || ended ? {} : { act: { text: 'Open it and make it', href: url(x.job.href) } }));
     });
     making = ready.length; blocked = wait.length + sure.length;
@@ -244,7 +244,7 @@ async function build(rows, who, o) {
     CH.made(got, x.j).concat(got.some(c => /^piece:/.test(c.field || '')) ? CH.outdated(x.j).map(p => p.text) : []).forEach(t => say({ id: x.j.id, name: x.j.name, href: x.j.href, at }, t));
   }));
   Object.keys(moved).forEach(k => { const m = moved[k]; CH.homeDates(m.list, m.j.baseName || m.j.name).forEach(d => { if (d.key === 'estListingOn' && d.short) listing1[k] = d; say({ id: m.j.id, name: m.j.name, href: m.j.href, at: m.at }, d.text); }); });
-  const since = Object.keys(news).map(k => news[k]).sort(SINCE.byTime).map(n => ({ id: n.id, name: n.name, href: n.href, text: n.says.join('. ') }))
+  const since = Object.keys(news).map(k => news[k]).sort(SINCE.byTime).map(n => ({ id: n.id, name: n.name, href: n.href, text: n.says.join('. '), says: n.says }))
     .filter(x => !(/^Moved to (Sold|Rented)$/.test(x.text) && groups.some(g => g.key === 'open' && g.rows.some(r => r.id === x.id))));   // already asked about
   /* the same news on several homes is one row; a listing date is one row with each home's day */
   const same = {}, rowsOf = [];
@@ -291,13 +291,14 @@ async function build(rows, who, o) {
   const first = String(who.name).split(' ')[0], shown = waits ? waits.reduce((t, x) => t + x.n, 0) : 0;
   // news of a home not already asked about above, as one phrase: "5 Wren St moved to Rented"
   const asked = {}; groups.forEach(g => g.rows.forEach(r => { asked[r.name] = 1; }));
-  const fresh = since.filter(x => !asked[x.name]).map(x => SUBJECT.news(x.name, x.text));
+  const fresh = since.filter(x => !asked[x.name])
   const says = SUBJECT.counts({ making, blocked, ending: ending.length, ended: size('exclusive') - ending.length, closing: size('closing'), shown, steps: size('steps'), ahead })
-    .concat(fresh.length === 1 ? fresh[0][0] : fresh.length ? SUBJECT.updates(since.length) : size('open') ? SUBJECT.open(size('open')) : []).slice(0, 2);
+    .concat(fresh.length === 1 ? SUBJECT.news(fresh[0].name, fresh[0].says)[0] : fresh.length ? SUBJECT.updates(since.length) : size('open') ? SUBJECT.open(size('open')) : []).slice(0, 2);
   if (!says.length) says.push(SUBJECT.jobs(live.length));
   const subject = 'Your week: ' + says.join(', ');
   /* the inbox line: the first of each kind of ask, so it adds to the subject's counts */
-  const lead = ((sections[0] || {}).groups || []).map(g => SUBJECT.ask(g.key, g.rows[0], g.rows.length + (g.over || 0))).concat(fresh.map(f => f.join('. '))).filter(t => subject.indexOf(t) === -1);
+  const lead = ((sections[0] || {}).groups || []).map(g => SUBJECT.ask(g.key, g.rows[0], g.rows.length + (g.over || 0))).filter(t => subject.indexOf(t) === -1)
+    .concat(fresh.map(x => SUBJECT.news(x.name, x.says, subject.indexOf(SUBJECT.news(x.name, x.says)[0]) === -1 ? 0 : 1).join('. ')).filter(Boolean));   // the subject's own sentence isn't said twice
   if (!lead.length && !groups.length && !marketing) lead.push('Nothing needs you this week');
   const needs = groups.reduce((n, g) => n + g.rows.length + g.over, 0), hm = making || blocked;
   const title = marketing ? (!hm ? 'Your week, ' + first : first + ', ' + (making ? count(making, 'home is', 'homes are') + ' ready to make' : count(blocked, 'home is', 'homes are') + ' waiting'))

@@ -135,7 +135,7 @@
           A House 1 / House 2 listing is a unit, never a line; archived jobs and developments
           are left out. Also a house listed again after its development's own listing was lost,
           when the sync didn't move the link itself (d.house_asks, helper/asana/house-again.js):
-          two could fit, or a person chose the link. Key M29:<dev id>.
+          two could fit, or a person chose the link; or two listings of the house are open at once. Key M29:<dev id>.
      M30  A name the helper can't fix (stage 2, decision 38): Asana's task name, read by
           GVC_NAME.ruleName, isn't one the rule is sure of (the reason is in the line). Runs for
           our own purchase too; not for a Lead (Pitch: narrowed 2026-12-28), no stage, Archived, an imported past
@@ -777,8 +777,9 @@
     var again = stage === 'Archived' ? [] : (ctx.devs || []).filter(function (d) { return d && (d.house_asks || []).indexOf(job.id) !== -1; });
     again.forEach(function (d) {
       var n = d.house_asks.length, name = d.label || d.slug;
-      add('M29', 'M29:' + d.id, 'The development ' + name + ' still opens this house\'s earlier listing, which is off the market or archived. ' + (n > 1 ? n + ' newer listings could take its place. Tell Matt which one it should open.' : 'If this is the same house, ask Matt to have it open this one.'),
-        { dev: d.id, label: d.label || null, again: d.house_listing_id, of: n }, 'Matt');
+      add('M29', 'M29:' + d.id, d.house_why === 'both' ? 'This house has two open listings, and the development ' + name + ' opens the other one. Tell Matt which one it should open, and whether both are needed.'
+        : 'The development ' + name + ' still opens this house\'s earlier listing, which is off the market, archived or gone from Asana. ' + (n > 1 ? n + ' newer listings could take its place. Tell Matt which one it should open.' : 'If this is the same house, ask Matt to have it open this one.'),
+        { dev: d.id, label: d.label || null, again: d.house_listing_id, of: n, why: d.house_why || null }, 'Matt');
     });
     devTwins(job, ctx.devs).filter(function (d) { return again.indexOf(d) === -1; }).forEach(function (d) {
       add('M29', 'M29:' + d.id, 'The development ' + (d.label || d.slug) + ' is at this address too, so it shows twice. Ask Matt to make them one.',

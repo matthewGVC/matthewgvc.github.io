@@ -37,9 +37,9 @@ the one place a listed home's development still shows. On a two-home lot the pag
 own, else the certificate of occupancy Asana has open, marked "From Asana". `node scripts/run-tests.js test-homes-once.js` walks one made-up book as each person.
 The office screens draw the same line (0080): `tv_board` sends a house development's homes (one still being built, or sold, by its name only), `assets/js/tv-reel.js` puts each that is a listing of its own in its stage, and the development leaves the screens' list while every one of its homes is a listing and one of them shows. A building's units are never on the screens. A new line in `HOMES` goes in `tv_board` too (a test compares them).
 
-**A house lost and listed again** (`helper/asana/house-again.js`, run at each Asana read): a development opens the listing in `house_listing_id`. When that one is off the market or archived and one open listing of ours is the same
-house (street, unit, sale or rental, town) and already the development's, the development moves to it and the log says so. It never moves a link a person chose, or one whose maker isn't in the change log, and never picks between two: the new
-listing's page and Errors ask instead (M29, "Is it one home or two?"). A sold or rented house keeps its listing. `node scripts/run-tests.js test-house-again.js` checks it.
+**A house lost and listed again** (`helper/asana/house-again.js`, run at each Asana read): a development opens the listing in `house_listing_id`. When that one is off the market, archived or gone from Asana, and one open listing of ours is the same
+house (street, house number, sale or rental, town; a pitch isn't a listing yet) and already the development's, the development moves to it and the log says so. It never moves a link a person chose, or one whose maker isn't in the change log, and never picks between two: the new
+listing's page and Errors ask instead (M29, "Is it the same home?"), and so they do when two listings of the house are open at once. A sold or rented house keeps its listing. `node scripts/run-tests.js test-house-again.js` checks it.
 
 ## A building's units on the Overview
 A unit of a building (Casa Avenida, Le Rêve, Opus; never a house development's home) is a row of its own in the Overview's list, with the building's name on it. `buildJobs` marks it `unitOf` and, from the recorded last-seen day

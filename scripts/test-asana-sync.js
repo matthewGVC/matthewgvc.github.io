@@ -570,6 +570,13 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     const e = mk(); await run(e, 404, 0); await run(e, 404, 1); check('M47: there', codes(e), ['M47']); await run(e, 0, 2, { tasks: Object.assign({}, world().tasks, { [DEV]: [] }) }); check('M47: a project that answers with no tasks is there again', codes(e), []);
     const f = mk({ status: 'finished' }); await run(f, 404, 0); await run(f, 404, 1); check('M47: never on a finished development', codes(f), []);
   }
+  /* ================= a paused or finished development's project, read after a change made here (P2-1) ================= */
+  {
+    const { devProjectsOf } = require('../helper/asana-sync.js'), at = new Date('2027-01-02T12:00:00Z'), ago = m => new Date(+at - m * 60000).toISOString();
+    const of = o => devProjectsOf([Object.assign({ asana_project_gid: '7', status: 'dormant', archived_at: null }, o)], at);
+    check('paused: read only within two hours of a change here; an active one always; an archived one never', [of({}), of({ askedAt: null }), of({ askedAt: ago(5) }), of({ askedAt: ago(-3) }), of({ askedAt: ago(119) }), of({ askedAt: ago(121) }), of({ askedAt: ago(-200) }),
+      of({ status: 'finished', overview: { askedAt: ago(5) } }), of({ status: 'active' }), of({ askedAt: ago(5), archived_at: 'x' }), of({ askedAt: ago(5), asana_project_gid: null })], [[], [], ['7'], ['7'], ['7'], [], [], ['7'], ['7'], [], []]);
+  }
   // 1. Asana unreachable: every listing project failing aborts; one failing is not a good run
   let db9 = fakeDb({ asana_tasks: [{ gid: 'marker', project_gid: NYC, kind: 'listing', ignored: true }] });
   await syncNow({ cfg, client: db9, fetch: replayFetch(FIX, world()), now: NOW });

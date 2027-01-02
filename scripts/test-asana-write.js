@@ -1333,6 +1333,8 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       db.upsert = async (t, r, key) => { if (r[0].kind === 'step-write') { words.push(r[0].detail); return r; } return up(t, r, key); };
       db.select = async (t, m, c, x) => (t === 'dev_projects' ? (o.dev === null ? [] : [Object.assign({ id: 'd1', market: 'NJ', archived_at: null, asana_project_gid: '700', schedule: { tasks: [{ gid: '55', parentGid: null }, { gid: '56', parentGid: '50' }] } }, o.dev)]) : sel(t, m, c, x));
       const land = done => Object.assign(world, { completed: done, completed_at: done ? new Date(clock.t + 400).toISOString() : null, completed_by: done ? { gid: 'me' } : null });
+      const kept = [], update = db.update;
+      db.update = async (t, m, p, v) => { if (t !== 'dev_projects') return update(t, m, p, v); if (o.keep) o.keep(kept.length); kept.push([p, v]); return [p]; };
       const fetch = async (url, init) => {
         const u = url.replace('https://app.asana.com/api/1.0', ''), body = init.body ? JSON.parse(init.body) : null; calls.push([init.method, u.split('?')[0], body]);
         const res = (data, status) => ({ ok: !status || status < 400, status: status || 200, headers: { get: () => null }, json: async () => ({ data }) });
@@ -1346,7 +1348,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       };
       const run = () => AW.writeWaiting({ db, cfg: { asanaToken: 't' }, fetch, sleep: async () => {}, home: dir, now: () => clock.t, stageState: { at: 0 }, stepState: { at: 0 }, fixState: { at: 0 }, log: () => {}, onSent: q => back.push(q.task_gid) });
       const back = [], out = await run(); if (o.twice) await run();
-      return { row, world, calls, words, out, back, writes: calls.filter(c => c[0] === 'PUT').map(c => [c[1], c[2]]), n: (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'step-write-count.json'), 'utf8')).n; } catch (e) { return null; } })() };
+      return { row, world, calls, words, out, back, kept, writes: calls.filter(c => c[0] === 'PUT').map(c => [c[1], c[2]]), n: (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'step-write-count.json'), 'utf8')).n; } catch (e) { return null; } })() };
     };
     const said = r => [r.row.status, r.row.error, r.writes.length];
     let r = await go({ twice: true });
@@ -1374,6 +1376,23 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('who asked: a development\'s step is asked about in the development\'s market', R, [['done', null, 1], ['failed', require('../assets/js/asana-fix.js').SAY.person, 0]]); }
     { const at = async (n, busy) => { let gets = 0, left = busy, sent = 0; const x = await go({ subs: [], onRead: w => { if (++gets === n) Object.assign(w, { completed: true, completed_at: '2026-12-28T17:00:00.000Z', completed_by: { gid: 'james' } }); }, put: q => { sent++; if (left-- > 0) return q.res(null, 429); q.land(true); return q.res(JSON.parse(JSON.stringify(q.world))); } }); return [x.row.status, sent, x.row.seen, x.world.completed_by.gid]; };
       check('step: ticked by hand just before, or while Asana was busy: theirs stays, and it is not ours to take back', [await at(2, 0), await at(3, 1)], [['done', 0, null, 'james'], ['done', 1, null, 'james']]); }
+
+    // our own copy follows at once, on a paused or finished development too: its project isn't read, so nothing else would put it right (P2-1)
+    {
+      const slab = o => Object.assign({ gid: '55', parentGid: null, name: 'Pour the slab', completed: false, completedAt: null, dueOn: '2026-12-20' }, o), frame = { gid: '57', parentGid: null, name: 'Framing', completed: false, completedAt: null, dueOn: '2027-01-10' };
+      const dev = (o, s) => ({ status: 'dormant', version: 7, schedule: { tasks: [slab(s), frame], more: 1 }, overview: Object.assign({ units: 3 }, o) }), of = x => x.kept.map(([p, v]) => [p.schedule.tasks.map(t => [t.gid, t.completed, t.completedAt]), p.schedule.more, p.overview.units, p.overview.open.map(s => s.label), p.overview.steps, p.overview.lastDone, v]);
+      const ON = [[['55', true, '2026-12-28T17:00:00.400Z'], ['57', false, null]], 1, 3, ['Framing'], { done: 1, total: 2 }, '2026-12-28', { version: 7 }];
+      for (const status of ['active', 'dormant', 'finished']) { r = await go({ dev: Object.assign(dev(), { status }) }); check('our copy: a tick is on it at once, with what is counted from it (' + status + ')', [said(r), of(r)], [['done', null, 1], [ON]]); }
+      check('our copy: it says when, so a read that began before it leaves it alone, and a paused one is read again', Math.abs(Date.now() - Date.parse(r.kept[0][0].overview.askedAt)) < 60000, true);
+      r = await go({ dev: dev(), task: { completed: true, completed_at: '2026-12-28T15:00:00.000Z' } }); check('our copy: done in Asana already, and our copy still said open: it is put right', [said(r), of(r)[0][0]], [['done', null, 0], [['55', true, null], ['57', false, null]]]);
+      r = await go({ dev: dev({}, { completed: true, completedAt: '2026-12-28T16:00:00.000Z' }), row: { value: { done: false }, seen: { completedAt: '2026-12-28T16:00:00.000Z' } }, task: { completed: true, completed_at: '2026-12-28T16:00:00.000Z', completed_by: { gid: 'me' } } });
+      check('our copy: an Undo opens it again there too', [said(r), of(r)[0][0], of(r)[0][4]], [['done', null, 1], [['55', false, null], ['57', false, null]], { done: 0, total: 2 }]);
+      const clash = () => Object.assign(new Error('changed'), { name: 'ConflictError' });
+      r = await go({ dev: dev(), keep: (() => { let n = 0; return () => { if (!n++) throw clash(); }; })() }); check('our copy: someone saved at the same moment: read again and put on theirs', [said(r), r.kept.length], [['done', null, 1], 1]);
+      for (const [what, keep] of [['twice over', () => { throw clash(); }], ['the database down', () => { throw new Error('down'); }]]) { r = await go({ dev: dev(), keep }); check('our copy: not kept (' + what + '): the tick is done all the same', [said(r), r.kept.length], [['done', null, 1], 0]); }
+      for (const [what, put] of [['refused', ({ res }) => res(null, 403)], ['lost', ({ res }) => res(null, 500)]]) { r = await go({ dev: dev(), put }); check('our copy: a tick ' + what + ' changes nothing here', [r.row.status, r.kept.length], ['failed', 0]); }
+      r = await go({ prop: {} }); check('our copy: a listing\'s folder step touches no development', r.kept.length, 0);
+    }
 
     const undo = { row: { value: { done: false }, seen: { completedAt: '2026-12-28T16:00:00.000Z' } } }, mine = { completed: true, completed_at: '2026-12-28T16:00:00.000Z', completed_by: { gid: 'me' } };
     r = await go(Object.assign({ task: mine }, undo)); check('undo: the app\'s own tick comes off', [said(r), r.writes[0][1], r.world.completed], [['done', null, 1], { data: { completed: false } }, false]);

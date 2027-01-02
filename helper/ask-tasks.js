@@ -149,7 +149,7 @@ function createWorker(o) {
   async function room() {
     const t = +clock(); let v = null;
     try { v = readFile(file(MADE), { at: [] }); } catch (e) { /* below */ }
-    if (!v || !Array.isArray(v.at)) v = { at: (await fromDb('piece_ask_tasks', 'sent_at', () => true)).map(Date.parse) };
+    if (!v || !Array.isArray(v.at)) v = { at: (await fromDb('piece_ask_tasks', 'sent_at', () => true)).map(x => Math.min(Date.parse(x), t)) };   // the database's clock may be ahead of this one: what it just made still counts
     const at = v.at.filter(x => t - x < DAY && x <= t);
     return at.length < MOST.day && at.filter(x => t - x < HOUR).length < MOST.hour ? at : null;
   }

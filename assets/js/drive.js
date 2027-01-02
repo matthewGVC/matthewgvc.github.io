@@ -134,7 +134,7 @@
     // Drive through Google already knows size and date: no download for them. Its date is
     // Google's modifiedTime, another clock than G:'s file date (clock: 'google', see GVC_STALE)
     if (h.meta) return Promise.resolve(Object.assign(h.meta.modified ? { name: h.name, kind: 'file', size: h.meta.size, modified: new Date(h.meta.modified).toISOString(), clock: 'google' } : { name: h.name, kind: 'file' },
-      h.url ? { url: h.url } : {}, h.meta.thumb ? { thumb: h.meta.thumb } : {}));   // its real Drive link, and Google's small copy (shown only where GVC_DRIVE_RULES.showable says)
+      h.url ? { url: h.url } : {}, h.meta.thumb ? { thumb: h.meta.thumb } : {}, h.meta.created ? { created: h.meta.created } : {}));   // its real Drive link, and Google's small copy (shown only where GVC_DRIVE_RULES.showable says)
     return withTimeout(h.getFile(), ms, SLOW).then(function (f) {
       return { name: h.name, kind: 'file', size: f.size, modified: new Date(f.lastModified).toISOString() };
     }, function () { return { name: h.name, kind: 'file' }; });
@@ -221,7 +221,7 @@
   /* one piece's own folder exactly as it is in Drive, for the person who says which files there are current (job-page/add-files.js).
      spec: { folder: a test for its name, held: (name) → null | why it is left alone }. Found where the desktop app finds it
      (helper/pdf/piece-folder.js): the job's top, then its old Marketing. A file that is held is only counted: its name never leaves here.
-     → { state: 'one', id, name, url, jobUrl, files: [{ id, name, url, thumb, created, modified }], held: { private, other }, loose, also }
+     → { state: 'one', id, name, url, jobUrl, files: [{ id, name, url, thumb, created, modified, size }], held: { private, other }, loose, also }
                                                      also: the old Marketing folder's name when it has one too; the top one is used, as the app does
        { state: 'none', jobUrl }                     no such folder
        { state: 'inside', names, jobUrl }            only inside a year's folder, where nothing is filed
@@ -248,7 +248,7 @@
             if (isDir(h)) return;
             var why = spec.held(h.name), m = h.meta || {};
             if (why) { if (why in held) held[why]++; return; }
-            files.push({ id: h.id, name: h.name, url: h.url || null, thumb: m.thumb && RULES.thumbOk(m.thumb) ? m.thumb : null, created: m.created || null, modified: m.modified || null });
+            files.push({ id: h.id, name: h.name, url: h.url || null, thumb: m.thumb && RULES.thumbOk(m.thumb) ? m.thumb : null, created: m.created || null, modified: m.modified || null, size: m.size == null ? null : m.size });
           });
           var loose = top.filter(function (h) { return !isDir(h) && spec.loose && !spec.held(h.name) && spec.loose(h.name); }).length;
           return out({ state: 'one', id: dir.id, name: all[0].name, url: dir.url || null, files: files, held: held, loose: loose, also: also });

@@ -73,7 +73,7 @@ function capped(p, ms, msg) {
   return Promise.race([p, new Promise((res, rej) => { t = setTimeout(() => rej(fail(504, msg)), ms); })]).finally(() => clearTimeout(t));
 }
 
-function fail(status, msg) { return Object.assign(new Error(msg), { status }); }
+function fail(status, msg) { return Object.assign(new Error(msg), { status, plain: true }); }   // plain: words written for a person
 function localDay(d) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }

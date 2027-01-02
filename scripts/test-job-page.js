@@ -323,7 +323,7 @@ async function open(browser, opts) {
       const body = JSON.parse(r.request().postData() || '{}'), all = T.file_marks = T.file_marks || [];
       writes.push('POST ' + table + ' ' + JSON.stringify(body));
       if (opts.markFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.markFail }) });
-      if (table === 'cancel_file_mark') { all.find(x => x.id === body.p_id).status = 'cancelled'; return r.fulfill({ status: 200, contentType: 'application/json', body: 'true' }); }
+      if (table === 'cancel_file_mark') { const c = all.find(x => x.id === body.p_id); if (c.status === 'working') Object.assign(c, { status: 'failed', done_at: new Date().toISOString(), error: 'Stopped part way. Some files may have moved: look in the folder and its Archive.' }); else c.status = 'cancelled'; return r.fulfill({ status: 200, contentType: 'application/json', body: 'true' }); }
       const row = { id: 'fm' + (all.length + 1), property_id: body.p_property, tool: body.p_tool, status: 'waiting', result: null, error: null, asked_name: 'Matt Bloomfield', asked_at: new Date().toISOString(), done_at: null };
       all.unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
@@ -3562,6 +3562,10 @@ function part(n) {
           const f = n => ({ name: n, kind: 'file' }), d = (n, c) => ({ name: n, kind: 'directory', children: c }), t = d('', [d('Photos', [d('Archive', [d('Selects', [f('1.jpg')])])])]), scan = { pieces: { photos: [] }, health: { counts: { photos: { selects: 1 }, selectsNow: 0 } } };
           return [GVC_JP.photos.selectsOnly({ row: { scan } }, null), GVC_JP.photos.selectsOnly({ row: { scan } }, t)];
         }), [false, false]);
+        check('photos in Selects alone: the finals are in an Archive, and last night\'s read lists no photo at all', await p.evaluate(() => {
+          const say = (pieces, counts) => GVC_JP.photos.selectsOnly({ row: { scan: { pieces, health: { counts } } } }, null), c = { selects: 1, finals: 1 };
+          return [say({}, { photos: c, selectsNow: 1 }), say({ photos: [{ name: 'a.jpg', archived: true }] }, { photos: c, selectsNow: 1 }), say({ photos: [{ name: 'a.jpg' }] }, { photos: c, selectsNow: 1 }), say({}, { photos: c, selectsNow: 0 })];
+        }), [true, true, false, false]);
         check('photos in Selects alone: read live, the same; Finals, Edits or a loose photo beside them is not it', await p.evaluate(() => {
           const f = n => ({ name: n, kind: 'file' }), d = (n, c) => ({ name: n, kind: 'directory', children: c }), only = (...c) => GVC_JP.photos.selectsOnly({ row: {} }, d('', [d('Photos', c)])), S = d('6 Selects', [f('1.jpg')]);
           return [only(S), only(S, d('5 Finals', [f('1.jpg')])), only(S, d('2 Edits', [f('1.jpg')])), only(S, f('2.jpg')), only(d('5 Finals', [f('1.jpg')])), only()];
@@ -5609,7 +5613,7 @@ function part(n) {
   check('add: newest arrival first, by when it came to Drive; a private name is only counted', [await x.rows(), await text(q, '[data-af-aside]'), (await q.content()).includes('Jane Client.pdf')], [['scan <b>1</b>.pdf', 'scan.ai', 'Old sheet.pdf'], '1 other file here is left alone, as a word in the name reads as private or paperwork. If it\'s the one you added, rename it in Drive and look again.', false]);
   check('add: nothing is ticked for them, and Make current waits', [await q.$$eval('[data-af-tick]:checked', e => e.length), await q.$eval('[data-af-go]', b => b.disabled), await q.$$eval('#addFiles .ff-n b', e => e.length)], [0, true, 0]);
   await x.tick('NEW');
-  check('add: the words before the press: the new name, and each file that moves', await x.before(), 'This becomes' + B + '.pdfThese 2 move to Archivescan.aiOld sheet.pdf');
+  check('add: the words before the press: the new name, and each file that moves', await x.before(), 'This becomes' + B + '.pdfThese 2 move to Archivescan.aiOld sheet.pdfIf Archive already has a file of that name, (2) is added to this one\'s.');
   check('add: the keyboard stays on the box just ticked', await q.evaluate(() => document.activeElement.getAttribute('data-af-tick')), id('NEW'));
   await x.tick('ART');
   check('add: a design file goes with it', await q.$$eval('[data-af-before] li', e => e.map(l => l.textContent)), [B + '.pdf', B + '.ai', 'Old sheet.pdf']);
@@ -5626,7 +5630,7 @@ function part(n) {
   await q.evaluate(() => { window.Date = window.__D; GVC_JP.redraw(); }); await settle(q);
   await q.click('[data-af-go]'); await q.waitForFunction(() => document.querySelector('[data-af-state="waiting"]'));
   const sent = x.writes.filter(w => /mark_files/.test(w));
-  check('add: one ask, with the folder and every file by its Drive id', sent, ['POST mark_files ' + JSON.stringify({ p_property: 'p1', p_tool: 'showsheet', p_folder: id('FOLDER'), p_keep: [{ id: id('NEW'), name: 'scan <b>1</b>.pdf' }], p_move: [{ id: id('TWO'), name: 'late.pdf' }] })]);
+  check('add: one ask, with the folder and every file by its Drive id', sent, ['POST mark_files ' + JSON.stringify({ p_property: 'p1', p_tool: 'showsheet', p_folder: id('FOLDER'), p_keep: [{ id: id('NEW'), name: 'scan <b>1</b>.pdf' }], p_move: [{ id: id('TWO'), name: 'late.pdf' }], p_label: '100 Example St 4A' })]);
   check('add: then it waits, says so, and can be taken back', [await text(q, '[data-af-state]'), !!(await q.$('[data-af-panel]')), await text(q, '[data-af-cancel]')], ['Waiting for the office computer. The Showsheet is next. You can leave this page. If the computer stays off for an hour, nothing moves.', false, 'Cancel']);
   x.T.file_marks[0].status = 'working'; await q.waitForFunction(() => document.querySelector('[data-af-state="working"]'));
   check('add: being worked on: no Cancel', !!(await q.$('[data-af-cancel]')), false);
@@ -5683,6 +5687,20 @@ function part(n) {
       ['The Showsheet\'s files weren\'t sorted. ' + say, 'The Showsheet\'s files weren\'t sorted. ' + say, 'showsheet', false]);
     await x.ctx.close();
   }
+  // the office computer went off half way: said, and whoever asked can stop waiting; two files of one name and day are told apart
+  for (const [by, can] of [['Somebody Else', true], ['Matt Bloomfield', true]]) {
+    x = await go({ rows: marked({ status: 'working', tries: 1, asked_at: iso(Date.now() - 900e3), beat_at: iso(Date.now() - 600e3), asked_name: by }) }); q = x.page; await x.set(ONE(BASEF));
+    const line = await text(q, '[data-af-state="halted"]');
+    check('add: off half way, asked by ' + by, [line, !!(await q.$('[data-af-cancel]'))], ['The office computer stopped part way. Some of the Showsheet\'s files may have moved.' + (by === 'Somebody Else' ? ' Somebody Else asked.' : '') + ' It goes on by itself when it\'s back. Cancel to sort the files yourself.', can]);
+    if (process.env.SHOTS && by === 'Somebody Else') await q.screenshot({ path: process.env.SHOTS + '/add-halted.png', fullPage: true });
+    await q.click('[data-af-cancel]'); await q.waitForSelector('[data-af-state="failed"]');
+    check('add: ...and cancelled, it says what to look at', [await text(q, '[data-af-state="failed"]'), x.errors], ['The Showsheet\'s files weren\'t sorted. Stopped part way. Some files may have moved: look in the folder and its Archive.', []]);
+    await x.ctx.close();
+  }
+  x = await go({ rows: marked({ status: 'waiting', asked_at: iso(Date.now()) }) }); check('add: waiting, it says who asked', /is next\. Somebody Else asked\. You can leave/.test(await text(x.page, '[data-af-state="waiting"]')), true); await x.ctx.close();
+  x = await go(); q = x.page; await x.set(ONE([F('TWA', 'Sheet.pdf', '30', { size: 2.4 * 1048576 }), F('TWB', 'Sheet.pdf', '30', { created: '2026-12-30T15:30:00Z', size: 900 * 1024 }), F('ONE', 'Other.pdf', '30', { size: 5000 })])); await x.pick('showsheet');
+  const kinds = await q.$$eval('#addFiles .af .ff-k', e => e.map(n => n.textContent.replace(/\u202f/g, ' ')));
+  check('add: two of one name and day have their time and size, the others don\'t', [kinds.filter(k => /^Added to Drive Dec 30( at|, \d{4} at) \d+:\d\d [AP]M, (2\.4 MB|900 KB)$/.test(k)).length, new Set(kinds).size, kinds.filter(k => !/ at /.test(k)).length], [2, 3, 1]); await x.ctx.close();
   // it fails while the page is open: the same piece, the ticks and the reason are there
   x = await go(); q = x.page; await x.set(ONE(BASEF)); await x.pick('showsheet'); await x.tick('NEW'); await q.click('[data-af-go]'); await q.waitForSelector('[data-af-state="waiting"]');
   Object.assign(x.T.file_marks[0], { status: 'failed', done_at: new Date().toISOString(), error: 'The folder changed.' });
@@ -5804,7 +5822,7 @@ function part(n) {
   const y = await shown(), r = y.page;
   await r.evaluate(() => { window.__fresh = 0; window.GVC_DRIVE_WEB = Object.assign({}, window.GVC_DRIVE_WEB, { fresh: () => window.__fresh++ }); window.__deepFail = true; });
   await r.fill('#folderBody .ff-q', 'terrace'); await r.waitForTimeout(60);
-  check('files: find says when a folder hasn\'t been read', await text(r, '[data-ff-said]'), 'No file found. 1 folder hasn\'t been searched yet. Open it to include it.');
+  check('files: find says when a folder hasn\'t been read', await text(r, '[data-ff-said]'), 'No file found. 1 folder hasn\'t been searched yet. To include it, clear the box and open it, then search again.');
   await r.fill('#folderBody .ff-q', ''); await r.waitForTimeout(60);
   await press(r, 'Photos'); await press(r, 'Photos/Deep'); await press(r, 'Photos/Deep/Deeper');
   await r.waitForSelector('#folderBody [data-ff-again]');
@@ -6405,7 +6423,14 @@ function part(n) {
       const four = [said('Tour.mp4', before, 'google'), said('Tour.mp4', after, 'google'), said('Another.mp4', after, 'google'), said('Tour.mp4', before)], v = c.row.scan.pieces.video;
       v.push({ name: 'Tour.mp4', path: 'Video/Archive/Tour.mp4', archived: true, modified: before });
       return four.concat(said('Tour.mp4', after, 'google')); }, [iso(NOW - 864e5), iso(NOW - 9 * 864e5)]);
-    check('video line: changed after the OK only when more than Google\'s date says so', claims, [false, true, false, true, true]); await x.ctx.close();
+    check('video line: changed after the OK only when more than Google\'s date says so', claims, [false, true, false, true, true]);
+    // an old cut touched last, a new one beside it; two cuts of one name; one put in Drive since the OK; a picture beside the video
+    const cuts = await q.evaluate(([after, before]) => { let c; const V = GVC_JP.videoLine, t = V.tail; V.tail = (ctx, ...a) => { c = ctx; return t(ctx, ...a); }; GVC_JP.redraw(); V.tail = t;
+      const said = (scan, files) => { c.row.scan.pieces.video = scan; return /changed after that OK/.test(t(c, 'video', files[0], files).html); }, g = (name, created) => ({ name, modified: after, clock: 'google', created });
+      return [said([{ name: 'Old.mp4', modified: before }, { name: 'New.mp4', modified: after }], [g('Old.mp4'), g('New.mp4')]), said([{ name: 'Old.mp4', modified: before }, { name: 'Two.mp4', modified: before }], [g('Old.mp4'), g('Two.mp4')]),
+        said([{ name: 'A.mp4', path: 'Video/A.mp4', modified: before }, { name: 'A.mp4', path: 'Video/Final/A.mp4', modified: after }], [g('A.mp4'), g('A.mp4')]), said([], [g('Came.mp4', after)]), said([], [g('Renamed.mp4', before)]),
+        GVC_KIT.realFiles([{ name: 'Thumb.jpg', path: 'Video/Thumb.jpg' }, { name: 'Tour.MP4', path: 'Video/Tour.MP4' }], 'video').map(f => f.name)]; }, [iso(NOW - 864e5), iso(NOW - 9 * 864e5)]);
+    check('video line: every cut there is looked at, and a thumbnail is no video', cuts, [true, false, true, true, false, ['Tour.MP4']]); await x.ctx.close();
 
     // the line drops, then somebody else got there first
     x = await go(MKT, rows(), { videoDrop: true }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
@@ -6413,6 +6438,7 @@ function part(n) {
     await q.click('#vlSave'); await settle(q); check('video line: and the next try saves it', /Mine/.test(await say(q, 'video')), true); await x.ctx.close();
     x = await go(MKT, rows(), { videoTheirs: saved({ note: 'Theirs', footage: 'Their drive' }) }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
     check('video line: theirs is said, mine stays', [/It now says: footage, Their drive; note, Theirs; Jonathan Conlon OK'd it/.test(await text(q, '#vlForm [role="alert"]')), await q.$eval('#vlNote', e => e.value), await q.$eval('#vlFootage', e => e.value), await q.$eval('#vlWho', e => e.value)], [true, 'Mine', 'Their drive', 'jonathan-conlon']);
+    check('video line: and it says which words are still mine', /The boxes still hold your note\. Save again to put yours in place of theirs, or Cancel to keep theirs\.$/.test(await text(q, '#vlForm [role="alert"]')), true);
     await q.click('#vlShut'); check('video line: Cancel shows theirs', /Theirs/.test(await say(q, 'video')), true); await x.ctx.close();
 
     // saved, but the answer is lost: it asks again by itself, and says so only when that gets no answer either; a word of your own is never called somebody else's

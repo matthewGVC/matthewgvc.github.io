@@ -232,6 +232,9 @@ const why = b => b.held.map(h => h.why);
   { const x = story('the other home with no closing date', { skipCount: true, list: [line('12 Example Street', '4A', '2025-03-01')], tasks: [task('12 Example St - 4A', null), task('12 Example St - 4B', '2025-03-10', 'List Side', P1)], properties: [{ id: 'p1' }], changes: [ch('unit', '4A', '4B')] });
     check('...the corrected one is still counted', [x.own.some(r => r.unit === '4B'), why(x).indexOf(WAS[0])], [true, -1]); }
 
+  check('...a corrected one the list has on another date is held like any other', (() => { const x = story('another date', { list: [line('12 Example Street', '4B', '2025-03-01'), line('99 Example Street', '1', '2025-12-01')], tasks: [task('12 Example St - 4B', '2025-09-01', 'List Side', P1)], properties: [{ id: 'p1' }], changes: [ch('unit', '4A', '4B')] }); return why(x); })(), ['the sold list has this home on another date']);
+  check('...one sale with two tasks, only one of them put right: one sale, the other held', (() => { const x = story('both sides', { list: [line('12 Example Street', '4A', '2025-03-01')], tasks: [task('12 Example St - 4B', '2025-03-01', 'List Side', P1), task('12 Example St - 4A', '2025-03-01', 'Buy Side')], properties: [{ id: 'p1' }], changes: [ch('unit', '4A', '4B')] }); return [x.own.length, why(x)]; })(), [1, WAS]);
+
   b = story('one deal spelled two ways after the list ends', { list: TOWNS, tasks: [task('12 Exampel St - 4A', '2026-11-01', 'List Side', { gid: 900 }), task('12 Example St - 4A', '2026-11-03', 'Buy Side', { gid: 901 })] });
   check('...one row, the other held and pointed at it', [b.own.length, b.held], [1, [{ gid: '901', why: 'much like another deal', with: ['900'] }]]);
   b = story('a misspelled street, dated and undated', { list: [line('12 Example Street', '4A', '2025-03-01')], tasks: [task('12 Exmple St - 4A', '2025-03-01'), task('12 Exampl St - 4A', null)] });

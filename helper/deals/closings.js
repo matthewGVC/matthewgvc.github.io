@@ -303,8 +303,10 @@ function build(o) {
 
   /* step 2: closed tasks with a date */
   const free = [], moved = [];
-  // the sold list's line at an address this task had before, unless another task is that home's own sale (one with no date yet counts)
-  const atOld = (r, t) => t.old.some(s => samePlace(r.spot, s)) && !r.tasks.length && !closed.some(x => x !== t && x.kind === 'sale' && samePlace(x.spot, r.spot) && (!x.on || near(x.on, r.on)));
+  // the sold list's line at an address this task had before, unless another task is that home's own sale (one with no date yet counts). The buyer's and the
+  // seller's task of one sale close together: when only one of them was put right, the other is this same sale, so it is no reason to count two
+  const oneSale = (x, t) => x.side !== t.side && (!x.on || !t.on || Math.abs(daysFrom(x.on, t.on)) <= 7);
+  const atOld = (r, t) => t.old.some(s => samePlace(r.spot, s)) && !closed.some(x => x !== t && x.kind === 'sale' && !oneSale(x, t) && samePlace(x.spot, r.spot) && (!x.on || near(x.on, r.on)));
   closed.filter(t => t.on).sort(inOrder).forEach(t => {
     if (t.kind === 'sale') {
       const hit = lines.filter(r => samePlace(r.spot, t.spot) && near(r.on, t.on));
@@ -316,7 +318,8 @@ function build(o) {
     }
     free.push(t);
   });
-  moved.forEach(t => { if (lines.some(r => near(r.on, t.on) && atOld(r, t))) hold(t, 'the sold list has it at the address it had before'); else free.push(t); });
+  moved.forEach(t => { if (lines.some(r => near(r.on, t.on) && atOld(r, t))) hold(t, 'the sold list has it at the address it had before');
+    else if (t.on <= lastDay && lines.some(r => samePlace(r.spot, t.spot))) hold(t, 'the sold list has this home on another date'); else free.push(t); });
   const dated = group(free, ts => { const d = ts.map(t => t.on).sort(); return daysFrom(d[0], d[d.length - 1]) <= NEAR; });
   dated.forEach(r => { r.on = r.tasks.map(t => t.on).sort()[0]; });
 

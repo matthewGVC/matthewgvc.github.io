@@ -397,6 +397,7 @@ const STAGE_SAY = {
   built: 'this house is still being built, so it can\'t be moved that way yet',
   house: 'only a new house in a New Jersey development can be moved that way',
   noDate: 'its Exclusive Date is blank in Asana. Fill it in, then try again',
+  noStatusField: 'Asana has no Listing Status on this listing. Tell Matt',
   noDateField: 'Asana has no Exclusive Date on this listing. Tell Matt',
   dateNewer: 'Asana has a different date for this now',
   dateNoField: 'Asana has no place for that date on this listing. Tell Matt',
@@ -458,7 +459,7 @@ function stageShape(task, projectGid) {
    The Listing Status is read (it decides the task's stage) and NEVER written: Asana's own rule sets it from the section.
    A task already in the section returns with nothing written, before any other test of its stage (a retry after
    Asana's rule has set the status finds it quiet). Every refusal comes before the write: a completed task, a task not
-   in that project, a task marked [Duplicate], one whose section and status disagree (opts.agree: a forward move or a pitch's answer), a task outside the section a bring-back must start from (opts.fromSection, a word or list of words: a status can
+   in that project, a task marked [Duplicate], one with no Listing Status field (renamed in Asana), one whose section and status disagree (opts.agree: a forward move or a pitch's answer), a task outside the section a bring-back must start from (opts.fromSection, a word or list of words: a status can
    lag a section move, so the section is that move's own test; with o.moved that refusal and the next one say "it has already been moved in Asana"), a house whose task is in TJ New Dev now (opts.notBuilt, its market), a stage the move is not allowed from (opts.allowed), a missing
    section. opts.hold(task) (a forward move's date) looks at the task last of all, there already or not, and throws to refuse. opts.ready(task) is the move's own last test of the task as it is now: it throws to refuse, and only with it does the read ask for the
    fields' values. opts.before() runs just before the POST, after every refusal. The task is read and every test above asked once more after before(), right before the POST,
@@ -482,6 +483,7 @@ async function writeStage(taskGid, projectGid, target, opts) {
     if (!task || task.completed) throw stop('The Asana task is marked complete', STAGE_SAY.complete);
     if (!now.member) throw stop('The Asana task is not in its listings project', STAGE_SAY.link);
     if (LINK.isDuplicate(task.name)) throw stop('The Asana task is marked as a duplicate', STAGE_SAY.duplicate);   // there already or not: a date is never sent to one either
+    if (!now.field) throw stop('The Asana task has no Listing Status field', STAGE_SAY.noStatusField);   // renamed or taken off: the move would land, but the sync would never show it here
     if (!wantSection.length) throw new Error('There is no section to move the task to');
     if (o.notBuilt && MOVES.beingBuilt({ market: o.notBuilt, asana: { section: before.section } })) throw stop('The Asana task is in TJ New Dev', STAGE_SAY.built);
     if (wantSection.indexOf(MAP.norm(before.section)) !== -1) {

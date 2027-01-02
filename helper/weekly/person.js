@@ -290,7 +290,7 @@ async function build(rows, who, o) {
   const first = String(who.name).split(' ')[0], shown = waits ? waits.reduce((t, x) => t + x.n, 0) : 0;
   // news of a home not already asked about above, as one phrase: "5 Wren St moved to Rented"
   const asked = {}; groups.forEach(g => g.rows.forEach(r => { asked[r.name] = 1; }));
-  const fresh = since.filter(x => !asked[x.name]), head = x => x.name + ' ' + small(x.text).replace(/^new /, 'has a new ');
+  const fresh = since.filter(x => !asked[x.name]), head = x => x.name + ' ' + small(x.text).replace(/^new (on the board|agents)?/, (m, w) => w === 'agents' ? 'has new agents' : w ? 'is new on the board' : 'has a new ');
   const ended = size('exclusive') - ending.length, says = [making ? many(making, 'home') + ' ready to make' : '', blocked ? many(blocked, 'home') + ' waiting' : '', ending.length ? many(ending.length, 'exclusive') + ' ending' + (ended ? ', ' + ended + ' ended' : '') : ended ? many(ended, 'exclusive') + ' ended' : '', size('closing') ? many(size('closing'), 'closing') + ' to confirm' : '',
     shown ? SHOW.waitingLine(shown) : '', size('steps') ? many(size('steps'), 'development') + ' behind' : '', ahead ? many(ahead, 'date') + ' ahead' : '', fresh.length === 1 ? head(fresh[0]) : fresh.length ? many(since.length, 'update') + ' this week' : size('open') ? many(size('open'), 'task') + ' to close in Asana' : ''].filter(Boolean).slice(0, 2);
   if (!says.length) says.push(many(live.length, 'job') + ' open');

@@ -119,11 +119,30 @@ const CUR = P.ASANA.current, ORI = P.ASANA.original;
   for (const st of ['Accepted offer', 'In contract', 'Sold']) { await stageLine(c, st); check('kept at ' + st, await line(c), [1950000, null, false]); }
   for (const st of ['Pitch', 'Prep', 'Live', 'Off market']) { const x = await home({ stage: 'In contract' }); await ok('opsnyc', x, 'contract', null, 1900000); await end(x, 'done', { ago: '20 minutes' }); await stageLine(x, st, '10 minutes'); check('an older deal\'s after ' + st, await line(x), [null, null, true]);
     await ok('opsnyc', x, 'contract', null, 1800000); check('and a new one is the new deal\'s', await line(x), [null, [1800000, 'waiting'], true]); }
+  { const day = n => new Date(Date.now() - n * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), ao = async (x, d) => db.query("update public.properties set asana = jsonb_set(asana, '{fields,🗓️ AO Date}', to_jsonb($2::text)) where id = $1", [x, d]);
+    const x = await home({ stage: 'In contract' }); await ok('opsnyc', x, 'contract', null, 1900000); await end(x, 'done', { ago: '5 days' });
+    const got = []; for (const d of [day(5), day(20), day(-3), 'soon', day(2)]) { await ao(x, d); got.push(await line(x)); }
+    check('the offer\'s day: the same or earlier keeps the price, one still to come or no day at all too; a later one is a new deal\'s', got, [[1900000, null, false], [1900000, null, false], [1900000, null, false], [1900000, null, false], [null, null, true]]);
+    const y = await home({ stage: 'In contract' }); await ok('opsnyc', y, 'contract', null, 1900000); await end(y, 'done', { ago: '20 minutes' });
+    await db.query("insert into public.changes (property_id, field, old_value, new_value, source, at) values ($1, 'stage', '\"In contract\"', '\"Accepted offer\"', 'Asana', now() - interval '10 minutes')", [y]);
+    check('back from In contract to Accepted offer: an older deal\'s', await line(y), [null, null, true]);
+    for (const [st, mins, want] of [['In contract', 15, [1900000, null, false]], ['Sold', 15, [1900000, null, false]], ['In contract', 200, [null, null, true]]]) {
+      const z = await home({ stage: 'Accepted offer' }); await ok('opsnyc', z, 'contract', null, 1900000); await end(z, 'done', { ago: '5 hours' }); await stageLine(z, st, (mins + 10) + ' minutes');
+      await db.query("insert into public.changes (property_id, field, old_value, new_value, source, at) values ($1, 'stage', $2::jsonb, '\"Accepted offer\"', 'Asana', now() - interval '10 minutes')", [z, JSON.stringify(st)]);
+      check('back to Accepted offer after ' + mins + ' minutes at ' + st + (mins < 120 ? ': a wrong move put right, the price stays' : ': an older deal\'s'), await line(z), want); }
+    for (const [was, to, mins, want] of [['In contract', 'Accepted offer', 5, [1900000, null, false]], ['Accepted offer', 'Live', 5, [null, null, true]], ['Sold', 'Off market', 5, [null, null, true]], ['In contract', 'Accepted offer', 150, [null, null, true]], ['Accepted offer', 'Live', 150, [null, null, true]]]) {
+      const z = await home({ stage: was }), put = (a, b, ago) => db.query("insert into public.changes (property_id, field, old_value, new_value, source, at) values ($1, 'stage', $2::jsonb, $3::jsonb, 'Asana', now() - $4::interval)", [z, JSON.stringify(a), JSON.stringify(b), ago + ' minutes']);
+      await ok('opsnyc', z, 'contract', null, 1900000); await end(z, 'done', { ago: '5 hours' }); await put(was, to, mins + 10); await put(to, was, 10);
+      check(was + ' to ' + to + ' and back after ' + mins + ' minutes' + (want[2] ? ': an older deal\'s' : ': the price stays'), await line(z), want); } }
+  check('a fix of any length is not stored', await db.query("insert into public.asana_writes (property_id, task_gid, field, asana_field, value) values ($1, 'g', 'fix', 'x', jsonb_build_object('listingUrl', repeat('a', 2000)))", [c]).then(() => 'stored', e => /asana_writes_fix_length/.test(e.message)), true);
   for (const [e, older] of [[P.SAY.cap, false], [P.SAY.maybe, true], [P.SAY.unsure, true]]) { const x = await home({ stage: 'In contract' }); await ok('opsnyc', x, 'contract', null, 1900000); await end(x, 'failed', { error: e, seen: { v: 1 }, ago: '20 minutes' }); await stageLine(x, 'Live', '10 minutes'); check('an older try, its figure never shown: ' + e, await line(x), [null, null, older]); }
   await db.query("update public.properties set asana_gid = 'other', asana = asana || '{\"gid\":\"other\"}' where id = $1", [c]); check('on another task', await line(c), [null, null, false]);
   check('a listing that isn\'t there', await cp('matthew', '00000000-0000-0000-0000-000000000000'), null);
 
   /* ---------- run again, and the way back ---------- */
+  { const n7 = files.find(f => /_small_rules\.sql$/.test(f)), S7 = read(path.join(DIR, n7)), U7 = read(path.join(__dirname, '../supabase/undo/' + n7.slice(0, 4) + '_undo.sql')), fn = async () => (await db.query("select replace(prosrc, chr(13), '') s from pg_proc where proname = 'contract_price'")).rows[0].s, now = await fn();
+    await db.exec(S7); const again = await fn(); await db.exec(U7); await db.exec(U7); const back = await fn(), was = SQL.replace(/\r/g, '').match(/contract_price\(p_property uuid\) returns jsonb[\s\S]*?as \$\$([\s\S]*?)\$\$/)[1];
+    check('0107 twice, its way back twice, and on again', [again === now, back === was, (await db.query("select count(*)::int c from pg_constraint where conname = 'asana_writes_fix_length'")).rows[0].c], [true, true, 0]); await db.exec(S7); check('...on again', await fn() === now, true); }
   await db.exec(SQL); await clear(); check('run twice', await ok('opsnyc', d, 'contract', null, 1900000), 'asked');
   await ok('opsnyc', h, 'current', 2000000, 1900000); await db.query("update public.asana_writes set status = 'working' where property_id = $1", [h]);
   const trigger = async () => (await db.query("select prosrc from pg_proc where proname = 'one_ask_at_a_time'")).rows[0].prosrc.replace(/\s+/g, ' ');

@@ -606,6 +606,7 @@ function runOf(d, kind, cmd) {
     if (!some.part.length && some.unread) throw new Stop('The people who follow "' + list[0].label + '" could not be read. Nothing was sent.');
     const got = await NT.chunk(d.db, job, some.counts);
     if (got.tooMany) throw new Stop('That would tell ' + got.tooMany + ' people at once, and the limit is ' + NT.LIMIT + '. Nothing was sent.');
+    if (got.away) throw new Stop('How many people have been told in the last hour could not be looked up. Nothing was sent. Try again in a few minutes.');
     if (got.held) throw new Stop('Automatic changes are stopped at ' + NT.LIMIT + ' people in an hour. Matt starts them again on the Errors page. Nothing was sent.');
     r.tells = got.tells; r.took += got.n;
     if (some.left) say('  This run stops after ' + some.part.length + ', so that no more than ' + NT.LIMIT + ' people are told. ' + some.left + ' more wait: run it again in an hour.');

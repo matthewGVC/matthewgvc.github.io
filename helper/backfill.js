@@ -173,6 +173,7 @@ async function takeFor(deps, ops, job) {
   if (!ops.length) return deps.call;
   const got = await NT.chunk(deps.db, job, counts);
   if (got.tooMany) throw new Error('That would tell ' + got.tooMany + ' people at once, and the limit is ' + NT.LIMIT + '. Nothing was changed. Pick fewer rows with --rows.');
+  if (got.away) throw new Error('How many people have been told in the last hour could not be looked up, so nothing was changed. Try again in a few minutes.');
   if (got.held) throw new Error('Automatic changes are stopped at ' + NT.LIMIT + ' people in an hour. Matt starts them again on the Errors page. Nothing was changed.');
   return NT.telling(deps.call, got.tells);
 }

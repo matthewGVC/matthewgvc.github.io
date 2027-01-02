@@ -104,7 +104,7 @@
   function commentSays(o) {
     var out = [];
     if (!o.owner) out.push({ id: 'matt', text: 'Asana shows this as Matt\'s comment, with your name at the start.' });
-    out.push({ id: 'tell', text: 'Anyone who follows this listing there may get an email.' });
+    out.push({ id: 'tell', text: 'Anyone who follows this listing there may get an email. A comment can\'t be taken back from here.' });
     if (/@/.test(String(o.text || ''))) out.push({ id: 'tag', text: 'This doesn\'t tag anyone in Asana.' });
     return out;
   }

@@ -5678,10 +5678,11 @@ function part(n) {
     await q.evaluate(() => { window.__sheets = ['Showsheet - 100 Example St 4A - 2026-12-01.pdf', 'old sheet.pdf']; window.__jobPollMs = 100; });
     const two = () => q.$$eval('#folderBody [data-note="twoCurrent"]', e => e.length), reads = () => q.evaluate(() => window.__driveLog.tree);
     x.T.file_marks = [{ id: 'mk-' + moved.length, property_id: 'p1', tool: 'showsheet', folder_id: id('FOLDER'), status: 'done', asked_name: 'Avery Sample', asked_at: new Date().toISOString(), done_at: new Date().toISOString(), result: { moved, left: [], unnamed: [], gone: 0, newcomers: 0 } }];
+    const base = await reads();
     await q.evaluate(f => { GVC_JP.drive.forget({ row: { drive_folder: f } }); return GVC_JP.reload(); }, x.T.properties[0].drive_folder); await settle(q);
-    const first = [await two(), await reads()];
+    const first = await two();
     await q.evaluate(() => { window.__sheets.pop(); }); await q.waitForTimeout(900);
-    check('add: ' + (moved.length ? 'Drive a moment behind: no false warning, and one more read' : 'two files that were never moved are still warned about'), [first[0], await reads() - first[1], await two()], moved.length ? [0, 1, 0] : [1, 0, 1]);
+    check('add: ' + (moved.length ? 'Drive a moment behind: no false warning, and one more read' : 'two files that were never moved are still warned about'), [first, await reads() - base, await two()], moved.length ? [0, 2, 0] : [1, 1, 1]);
     await x.ctx.close();
   }
 

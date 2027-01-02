@@ -174,7 +174,7 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.$eval('#talkH
       check(W + 'comment: open', [await p.getByLabel('Your comment').inputValue(), await ids(p, 'comment'), await focusId(p)], ['', 'matt,tell', 'commentH']);
       await p.click('#commentSave'); check(W + 'comment: blank', [await txt(p, '#commentErr'), t.asks.length], ['Write the comment first.', 1]);
       await p.fill('#comment-box', '  Keys are with @Ann\n\nthe super  ');
-      check(W + 'comment: what it does', await says(p, 'comment'), ['Asana shows this as Matt\'s comment, with your name at the start.', 'Anyone who follows this listing there may get an email.', 'This doesn\'t tag anyone in Asana.']);
+      check(W + 'comment: what it does', await says(p, 'comment'), ['Asana shows this as Matt\'s comment, with your name at the start.', 'Anyone who follows this listing there may get an email. A comment can\'t be taken back from here.', 'This doesn\'t tag anyone in Asana.']);
       check(W + 'comment: 44px, no sideways scroll', [await tall(p, '#comment-box, #commentSave, #commentCancel'), await noSideways(p)], [true, true]); await shot(p, 'talk-comment-' + width);
       await p.evaluate(() => GVC_JP.redraw()); await wait(p);
       check(W + 'comment: kept through a redraw', [await isOpen(p, 'comment'), await p.inputValue('#comment-box')], [true, '  Keys are with @Ann\n\nthe super  ']);

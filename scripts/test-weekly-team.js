@@ -66,7 +66,7 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   check('an agent: a listing already named above isn\'t listed again', sec(ann, 'own').rows, []);
   const more = await make(ANN, { properties: rows().properties.concat(prop({ id: 'n9', slug: '9-fig', label: '9 Fig St', core: { agentIds: ['ann-ny'] }, milestones: { listedOn: { on: '2026-11-02' }, exclusiveExpiresOn: { on: '2027-06-01' } } })) });
   check('an agent: the others, with the stage and the date that matters', [sec(more, 'own').title, sec(more, 'own').rows.map(r => [r.name, r.text, r.side])], ['Your other listings', [['9 Fig St', 'Exclusive ends Jun 1, 2027', 'Active']]]);
-  check('the subject says what it is about', ann.subject, 'Your week: 1 exclusive ended, 1 showing needs feedback');
+  check('the subject says what it is about', ann.subject, 'Your week: 1 exclusive has ended, 1 showing needs feedback');
   check('a New York agent: no development, another\'s listing, the test listing or our own purchase', /Palm House|Cedar|Dune|Test St|Elm St/.test(ann.html), false);
   check('an agent: nothing about errors', /to fix|Errors/.test(ann.html), false);
   const f1 = prop({ id: 'f1', slug: 'palm-1', label: 'Palm House - 1', market: 'FL', dev_project_id: 'd1', core: { agentIds: ['flo-fl'] } }), withF1 = rows().properties.concat(f1), FLO = who('Flo Rida', 'team', ['FL']);
@@ -91,7 +91,7 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
     check('and goes once somebody has claimed or fixed it', [await make(OLGA, Object.assign({ claims: [{ owner_table: 'properties', owner_id: 'k', key: m45.key, claimed_at: NOW }] }, k45)), await make(OLGA, Object.assign({ claims: [{ owner_table: 'properties', owner_id: 'k', key: m45.key, fixed_at: NOW }] }, k45))].map(m => group(m, 'fix').rows.map(r => r.text)), [['No zip code'], ['No zip code']]);
   }
   const past = await make(OLGA, { properties: [prop({ id: 'c1', slug: 'c1', label: '8 Lime St', stage: 'In contract', milestones: { ccOn: { on: '2026-12-22' } } })] });
-  check('a closing that passed asks whether it closed, from the day after', [groups(past), past.subject], [[['closing', [['8 Lime St', 'was due Dec 22']]]], 'Your week: 1 closing to confirm']);
+  check('a closing that passed asks whether it closed, from the day after', [groups(past), past.subject], [[['closing', [['8 Lime St', 'was due Dec 22']]]], 'Your week: 1 closing needs confirming']);
   check('an ops manager: every open listing of their state by stage', sec(olga, 'own').rows.map(r => [r.name, r.items.map(i => i.name)]), [['In a deal (1)', ['20 Berry St - 2B']], ['Active (2)', ['10 Apple St - 1A', '30 Cedar St - 3C']]]);
   check('New York\'s ops manager has no other state\'s listing or development', /Dune|Palm House/.test(olga.html), false);
   check('an ops manager for two states has both, and not New York', [sec(jim, 'devs').rows.map(r => r.items.map(i => i.name)), /40 Dune Rd/.test(jim.html), /Apple|Berry|Cedar/.test(jim.html)], [[['Palm House']], true, false]);
@@ -165,9 +165,80 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
     const subj = (changes, o) => make(ANN, { events: [], properties: [prop(Object.assign({ id: 'w1', slug: 'w1', label: '5 Wren St', core: { agentIds: ['ann-ny'] } }, o))], changes }).then(m => m.subject);
     const piece = ch('piece:showsheet', null, 'a.pdf', 2, { source: 'Helper' });
     check('the subject reads as a sentence, whatever a home\'s one piece of news is', [await subj([], { created_at: '2026-12-24T15:00:00Z' }), await subj([ch('agentIds', ['someone-else'], ['ann-ny'])]), await subj([piece]), await subj([ch('price', 1, 2)]), await subj([ch('stage', 'Prep', 'Live')])],
-      ['5 Wren St is new on the board', '5 Wren St has new agents', '5 Wren St has a new showsheet', '5 Wren St price changed', '5 Wren St moved to Active'].map(t => 'Your week: ' + t));
+      ['5 Wren St is new on the board', '5 Wren St has new agents', '5 Wren St has a new showsheet', 'the price for 5 Wren St changed', '5 Wren St moved to Active'].map(t => 'Your week: ' + t));
     const dev = (field, o, n, x) => make(JIM, { events: [], properties: [], devProjects: [Object.assign({ id: 'd1', slug: 'palm-house', label: 'Palm House', market: 'FL', status: 'active', milestones: {}, facts: {} }, x)], changes: [{ dev_project_id: 'd1', field, old_value: o, new_value: n, at: '2026-12-24T15:00:00Z', source: 'Matt' }] }).then(m => m.subject);
     check('and a development\'s', [await dev('created', null, 'active'), await dev('facts', 'Q3 2027', 'Q4 2027', { facts: { completion: 'Q4 2027' } })], ['Your week: Palm House is new on the board', 'Your week: Palm House has a new completion date']);
+  }
+  /* every subject and inbox line (helper/weekly/subject.js) */
+  {
+    const X = require('../helper/weekly/subject.js'), N = '5 Wren St', say = (t, n) => X.news(n || N, t.split('. ')).join('. ');
+    const LIST = [
+      ['New on the board', N + ' is new on the board'], ['Finished', N + ' is finished'], ['Moved to In contract', N + ' moved to In contract'], ['New agents', N + ' has new agents'],
+      ['Price changed', 'The price for ' + N + ' changed'], ['Rent changed', 'The rent for ' + N + ' changed'], ['Price set', 'The price for ' + N + ' was set'],
+      ['Price changed, agents also changed', 'The price for ' + N + ' changed. Its agents also changed'],
+      ['Moved to In contract, price and agents also changed', N + ' moved to In contract. Its price and agents also changed'],
+      ['Moved to In contract, price, agents and 2 details also changed, 2 new pieces ready', N + ' moved to In contract. Its price, agents and 2 details also changed. 2 new pieces are ready'],
+      ['Moved to Selling, a date also changed', N + ' moved to Selling. A date also changed'], ['Price changed, 1 detail also changed', 'The price for ' + N + ' changed. 1 detail also changed'],
+      ['New piece ready', 'A new piece is ready at ' + N], ['2 new pieces ready', '2 new pieces are ready at ' + N], ['Price changed, new piece ready', 'The price for ' + N + ' changed. A new piece is ready'],
+      ['1 date changed', '1 date was changed at ' + N], ['2 dates changed', '2 dates were changed at ' + N], ['1 detail updated', '1 detail was updated at ' + N], ['2 details updated', '2 details were updated at ' + N], ['Details updated', 'The details for ' + N + ' were updated'],
+      ['Completion date set', 'The completion date for ' + N + ' was set'], ['New completion date', N + ' has a new completion date'],
+      ['Ticked off Land closed', N + ' has Land closed ticked off'], ['Ticked off Renders and Floorplans', N + ' has Renders and Floorplans ticked off'], ['Ticked off Renders', N + ' has Renders ticked off'], ['Ticked off Contracts & sales', N + ' has Contracts & sales ticked off'], ['Ticked off 3 milestones', '3 milestones were ticked off at ' + N], ['Ticked off 1 milestone', '1 milestone was ticked off at ' + N],
+      ['Moved to Building, Permits / zoning and Renders ticked off, the completion date and price also changed', N + ' moved to Building. It has Permits / zoning and Renders ticked off. Its completion date and price also changed'],
+      ['New showsheet', N + ' has a new showsheet'], ['New showsheet, brochure and Map', N + ' has a new showsheet, brochure and map'], ['New Signage', N + ' has new signage'], ['New Signage and showsheet', N + ' has a new showsheet and signage'], ['Moved to Off market', N + ' is off the market'], ['Moved to Off market · for now', N + ' is off the market for now'], ['Moved to Off market · lost, price also changed', N + ' is off the market (lost). Its price also changed'], ['New Just Sold postcard', N + ' has a new Just Sold postcard'], ['New Seller Package', N + ' has a new seller package'],
+      ['Showsheet out of date (flip tax changed)', 'The showsheet for ' + N + ' is out of date (flip tax changed)'], ['Just Listed postcard out of date (price and beds changed)', 'The Just Listed postcard for ' + N + ' is out of date (price and beds changed)'],
+      ['Expected to list Apr 1', N + ' is expected to list Apr 1'], ['Expected to list Apr 1 (was Mar 1, 2026)', N + ' is now expected to list Apr 1 (was Mar 1, 2026)'],
+      ['Listing date Jan 9', 'The listing date for ' + N + ' is Jan 9'], ['Exclusive now ends Mar 20, 2027', 'The exclusive for ' + N + ' now ends Mar 20, 2027'], ['Contract closing Feb 1 (was Jan 9)', 'The contract closing for ' + N + ' is now Feb 1 (was Jan 9)'],
+      ['Contract signed Dec 22', 'The contract for ' + N + ' was signed Dec 22'], ['Board package Jan 9', 'The board package for ' + N + ' is Jan 9'], ['Board interview Jan 9', 'The board interview for ' + N + ' is Jan 9'], ['Board approval Jan 9', 'The board approval for ' + N + ' is Jan 9'],
+      ['Expected listing date taken out', 'The expected listing date for ' + N + ' was taken out'], ['Exclusive\'s end date taken out', 'The exclusive for ' + N + ' has no end date now'], ['Contract closing date taken out', 'The contract closing date for ' + N + ' was taken out'],
+      ['Board package date taken out', 'The board package date for ' + N + ' was taken out'], ['Board interview date taken out', 'The board interview date for ' + N + ' was taken out'], ['Board approval date taken out', 'The board approval date for ' + N + ' was taken out'],
+      ['House 2: Expected to list Apr 1', 'House 2 at ' + N + ' is expected to list Apr 1'],
+      ['Moved to In contract. Contract closing Feb 1. New showsheet', N + ' moved to In contract. Its contract closing is Feb 1. It has a new showsheet'],
+      ['Something new to us', N + ': something new to us']];
+    LIST.forEach(x => check('news: ' + x[0], say(x[0]), x[1]));
+    const own = (n, says, from, base) => X.news(n, says, from, base).join('. '), SC = '12 Sample Ct';
+    check('a street name two towns share says its town in the sentence', [own('12 Sample Ct, Rumson', ['Price changed'], 0, SC), own('12 Sample Ct, Rumson', ['Moved to Active'], 0, SC), X.ask('undated', { name: '12 Sample Ct, Rumson' }, 1, SC), own('12 Sample Ct, Rumson', ['12 Sample Ct: Expected to list Feb 1'], 0, SC), own('9 Fig St, Penthouse B', ['Price changed'])], ['The price for 12 Sample Ct in Rumson changed', '12 Sample Ct in Rumson moved to Active', '12 Sample Ct in Rumson has no closing date', '12 Sample Ct in Rumson is expected to list Feb 1', 'The price for 9 Fig St, Penthouse B changed']);
+    check('one home of a development: a St. address, the development\'s own name, and a name that begins with it', [own('Gale Homes', ['12 St. James Pl: Expected to list Feb 1']), own('12 St. James Pl', ['12 St. James Pl: Expected to list Feb 1']), own('315 Zinc Ave', ['315 Zinc Ave (House 2): Contract closing Feb 1']), own('Palm House', ['Lot 2: Contract closing Feb 2']), own('Palm House', ['Price changed', 'Lot 2: Expected to list Feb 2'])],
+      ['12 St. James Pl at Gale Homes is expected to list Feb 1', '12 St. James Pl is expected to list Feb 1', 'The contract closing for 315 Zinc Ave (House 2) is Feb 1', 'The contract closing for Lot 2 at Palm House is Feb 2', 'The price for Palm House changed. Lot 2 is expected to list Feb 2']);
+    check('what the inbox line adds names the home', [own(N, ['Moved to Active, price also changed', 'New showsheet'], 1), own(N, ['New agents, a date also changed, new piece ready'], 1), own(N, ['New agents'], 1)], ['The price for ' + N + ' also changed. It has a new showsheet', 'A date at ' + N + ' also changed. A new piece is ready', '']);
+    /* the words themselves come from since.js and changed.js, so a form added there without a sentence here is caught */
+    const SINCE = require('../assets/js/since.js'), W = require('../assets/js/workspace-data.js'), now = Date.parse(NOW), at = '2026-12-24T15:00:00Z', made = new Set();
+    const fields = ['stage', 'price', 'rent', 'agentIds', 'piece:showsheet', 'piece:brochure', 'ccOn', 'listedOn', 'beds', 'baths'], k = { from: now - SINCE.WEEK, now, dateKeys: ['ccOn', 'listedOn'], factNames: ['beds', 'baths'] };
+    const rowsOf = (list, n) => list.filter((f, i) => n >> i & 1).map(field => ({ property_id: 'w1', field, old_value: field === 'stage' ? 'Prep' : 1, new_value: field === 'stage' ? 'Live' : 2, at, source: 'Asana' }));
+    for (let n = 1; n < 1 << fields.length; n++)
+      SINCE.lines(Object.assign({ jobs: [{ id: 'w1', name: N, href: '', stage: 'Live', kind: 'sale' }], stageWord: W.stageWord, changes: rowsOf(fields, n) }, k)).forEach(l => made.add(l.text));
+    const ticks = ['landClosed', 'permits', 'renders'], homeFields = ['price', 'rent', 'agentIds', 'piece:showsheet', 'piece:brochure', 'ccOn'];
+    for (let n = 0; n < 1 << homeFields.length; n++) for (let t = 0; t <= 3; t++) for (let b = 0; b < 16; b++) {   // b: a phase, a completion date, one before it, other facts
+      const row = (field, o, v) => ({ dev_project_id: 'd1', field, old_value: o, new_value: v, at, source: 'Matt' }), ms = {}; ticks.slice(0, t).forEach((x, i) => { ms[x] = { done: true, on: '2026-12-2' + (2 + i), source: 'Matt' }; });
+      const own = Object.keys(ms).map(x => row('milestones', null, ms[x])).concat(b & 2 ? row('facts', b & 4 ? 'Q3' : null, 'Q4') : [], b & 8 ? row('facts', 'x', 'y') : [], b & 8 && b & 4 ? row('facts', 'v', 'w') : []);
+      SINCE.devLines(Object.assign({ devs: [{ id: 'd1', name: N, href: '', live: true, homes: [{ id: 'w1' }], row: { id: 'd1', slug: 'd', status: 'active', facts: { completion: 'Q4' }, milestones: ms } }],
+        phaseOf: r => b & 1 ? (Object.keys(r.milestones).length ? 'Building' : 'Land') : null, labels: W.DEV_LABEL, changes: rowsOf(homeFields, n).concat(own) }, k)).forEach(l => made.add(l.text));
+    }
+    const CHK = CH.dates(['estListingOn', 'listedOn', 'exclusiveExpiresOn', 'ccOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'].map(f => ({ field: f, old_value: '2026-12-01', at })), {}, '2026-12-27')
+      .concat(CH.dates(['estListingOn', 'listedOn', 'exclusiveExpiresOn', 'ccOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'].map(f => ({ field: f, old_value: null, at })), Object.fromEntries(['estListingOn', 'listedOn', 'exclusiveExpiresOn', 'ccOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'].map(f => [f, { on: '2027-01-09' }])), '2026-12-27'));
+    CHK.forEach(d => made.add(d.text)); Object.keys(W.STALE_LABEL).forEach(t => { CH.made([{ field: 'piece:' + t }], {}).forEach(x => made.add(x)); CH.outdated({ stalePieces: [{ tool: t, words: ['price', 'beds'] }] }).forEach(x => made.add(x.text)); });
+    const texts = [...made], VERB = / (is|are|was|were|has|moved|changed|also changed|now ends)( |$)/;
+    const KINDS = ['^Moved to Live$', '^Moved to Building, ', '^Ticked off Land closed$', '^Ticked off Land closed and ', '^Ticked off 3 milestones', ' ticked off', '^(Price|Rent) changed$', '^New agents$', 'new piece ready$', '2 new pieces ready$', '^Completion date set$', '^New completion date$', '^Details updated$', '^1 detail updated$', '^2 details updated$', '^1 date changed$', '^2 dates changed$', 'the completion date', ' also changed', 'taken out$', 'out of date', '^Expected to list ', '^New showsheet$'];
+    check('every kind of line the two files can make was tried', KINDS.filter(x => !texts.some(t => new RegExp(x).test(t))), []);
+    check('and each is a sentence: no colon, a verb in every part, the name once and in the first', texts.filter(t => { const l = X.news(N, [t]); return l.some(s => /:/.test(s) || !VERB.test(s) || /^[a-z]/.test(s) || /'s /.test(s)) || l[0].split(N).length !== 2 || l.slice(1).some(s => s.indexOf(N) !== -1); }), []);
+    const C = (o) => X.counts(o);
+    check('one of each', C({ making: 1, blocked: 1, ending: 1, ended: 0, closing: 1, shown: 1, steps: 1, ahead: 1 }).concat(X.updates(1), X.open(1), X.jobs(1)), ['1 home is ready to make', '1 home is waiting', '1 exclusive is ending', '1 closing needs confirming', '1 showing needs feedback', '1 development is behind', '1 date is coming up', '1 update came in', '1 task is still open in Asana', '1 job is open']);
+    check('two of each', C({ making: 2, blocked: 2, ending: 2, ended: 0, closing: 2, shown: 2, steps: 2, ahead: 2 }).concat(X.updates(2), X.open(2), X.jobs(2), X.jobs(0)), ['2 homes are ready to make', '2 homes are waiting', '2 exclusives are ending', '2 closings need confirming', '2 showings need feedback', '2 developments are behind', '2 dates are coming up', '2 updates came in', '2 tasks are still open in Asana', '2 jobs are open', '0 jobs are open']);
+    check('exclusives ending and ended', [[1, 1], [2, 2], [0, 1], [0, 2], [0, 0]].map(x => C({ ending: x[0], ended: x[1] })[0] || ''), ['1 exclusive is ending and 1 has ended', '2 exclusives are ending and 2 have ended', '1 exclusive has ended', '2 exclusives have ended', '']);
+    check('two sentences in one subject', X.line(['1 date is coming up', 'The price for ' + N + ' changed']) + '|' + X.line(['A new piece is ready at ' + N]), 'Your week: 1 date is coming up, the price for ' + N + ' changed|Your week: a new piece is ready at ' + N);
+    const R = o => Object.assign({ name: N }, o);
+    check('the inbox line for each group', [['exclusive', R({ side: 'ends Sat, Jan 2' })], ['exclusive', R({ side: 'ended Dec 20' })], ['closing', R({ side: 'was due Dec 22' })], ['undated', R()], ['feedback', R()], ['steps', R({ late: 1 })], ['steps', R({ late: 3 })], ['open', R(), 1], ['open', R(), 2],
+      ['fix', R({ text: 'No Elliman link in Asana' })], ['fix', R({ text: 'Point Person' })], ['ready', R()], ['sure', R({ text: 'Showsheet', why: 'Exclusive ended Dec 20' })], ['wait', R({ text: 'Showsheet', why: 'Needs photos first (3 raw, none edited)' })]].map(x => X.ask(...x)),
+      ['The exclusive for ' + N + ' ends Sat, Jan 2', 'The exclusive for ' + N + ' ended Dec 20', N + ' was due to close Dec 22', N + ' has no closing date', N + ' needs showing feedback', N + ' has 1 building step past due', N + ' has 3 building steps past due', N + ' is still open in Asana', N + ' and 1 more are still open in Asana',
+        N + ' has details to fix: no Elliman link in Asana', N + ' has details to fix: Point Person', N + ' is ready to make', N + ' may be off the market: exclusive ended Dec 20', N + ' is waiting: needs photos first (3 raw, none edited)']);
+    const src = fs.readFileSync(path.join(__dirname, '..', 'helper', 'weekly', 'person.js'), 'utf8'), keys = [...new Set([...src.matchAll(/\b(?:group|g)\('(\w+)'/g)].map(m => m[1]))].sort();
+    check('every group in the email has its inbox line', keys, Object.keys(X.ASK).sort());
+    const m = await make(ANN, { events: [], properties: [prop({ id: 'w1', slug: 'w1', label: N, stage: 'Live', core: { agentIds: ['ann-ny'] } })], changes: [ch('stage', 'Prep', 'Live'), ch('price', 1, 2), ch('piece:showsheet', null, 'a.pdf', 2, { source: 'Helper' })] });
+    const arc = await make(ANN, { events: [], properties: [prop({ id: 'w1', slug: 'w1', label: 'The Arc', stage: 'Live', core: { agentIds: ['ann-ny'] } })], changes: [ch('stage', 'Prep', 'Live')] });
+    check('a home called The keeps its capital', arc.subject, 'Your week: The Arc moved to Active');
+    const twin = await make(Object.assign({}, ANN, { markets: ['NJ'] }), { events: [], properties: [['w1', 'Rumson'], ['w2', 'Avon']].map(x => prop({ id: x[0], slug: x[0], label: '12 Sample Ct', market: 'NJ', stage: 'Live', core: { agentIds: ['ann-ny'], town: x[1] } })), changes: [ch('stage', 'Prep', 'Live')] });
+    check('the town that tells two homes apart reaches the subject as a place', twin && twin.subject, 'Your week: 12 Sample Ct in Rumson moved to Active');
+    const inbox = x => (/<div style="display:none[^>]*>([^<&]*)/.exec(x.html) || [])[1];
+    check('the subject says the first thing and the inbox line only the rest; the day is month first', [m.subject, inbox(m), /Sunday, December 27/.test(m.html)], ['Your week: ' + N + ' moved to Active', 'The price for ' + N + ' also changed. It has a new showsheet', true]);
   }
   check('a detail tidied up is not news', await wk([ch('beds', 2, 3)]), []);
   check('marketing hears a stage, not a price, a date or its own piece', await wk([ch('price', 1, 2), ch('ccOn', '2027-02-01', '2027-03-01'), ch('piece:showsheet', null, 'a.pdf', 4, { source: 'Helper' })], { ccOn: { on: '2027-03-01' } }, MIA), []);
@@ -180,7 +251,7 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   /* ---------- what is asked, and of whom ---------- */
   const ask = (o, w) => make(w || OLGA, { properties: [prop(Object.assign({ id: 'q', slug: 'q', label: '6 Quince St', core: { agentIds: ['ann-ny'] } }, o))], events: [] });
   const ending = { milestones: { exclusiveExpiresOn: { on: '2027-01-02' } } }, e1 = await ask(ending);
-  check('an exclusive about to end is asked about before it does, and not again under the dates', [groups(e1), names(e1, 'soon'), e1.subject], [[['exclusive', [['6 Quince St', 'ends Sat, Jan 2']]]], [], 'Your week: 1 exclusive ending']);
+  check('an exclusive about to end is asked about before it does, and not again under the dates', [groups(e1), names(e1, 'soon'), e1.subject], [[['exclusive', [['6 Quince St', 'ends Sat, Jan 2']]]], [], 'Your week: 1 exclusive is ending']);
   check('an ops manager sees whose listing it is; an agent doesn\'t', [group(e1, 'exclusive').rows[0].text, group(await ask(ending, ANN), 'exclusive').rows[0].text], ['Ann', undefined]);
   check('in contract with no closing date is asked about', groups(await ask({ stage: 'In contract' })).map(g => g[0]), ['undated']);
   const old = await ask({ milestones: { exclusiveExpiresOn: { on: '2026-01-05' } }, match: { list: [{ code: 'M9', key: 'M9', text: 'x', values: { exclusiveExpiresOn: '2026-01-05' } }] } });
@@ -237,7 +308,7 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   const bad = await make(ANN, { properties: [prop({ id: 'h', slug: 'h', label: '<img src=x>"', core: { agentIds: ['ann-ny'] } })] });
   check('a name is never markup', [/<img/.test(bad.html), /&lt;img/.test(bad.html)], [false, true]);
   const blind = await make(ANN, { events: null });
-  check('a failed read is never counted as a date ahead', [/1 date ahead/.test(blind.subject), /2 dates/.test(blind.subject)], [true, false]);
+  check('a failed read is never counted as a date ahead', [/1 date is coming up/.test(blind.subject), /2 dates/.test(blind.subject)], [true, false]);
   check('showings that couldn\'t be read are said, never "none"', [/Showings couldn&#39;t be checked/.test(blind.html), names(blind, 'soon')], [true, ['20 Berry St - 2B', 'Showings and open houses']]);
 
   /* ---------- the switch and the people ---------- */

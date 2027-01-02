@@ -9,6 +9,8 @@ paths:
 `helper/weekly/` builds one Sunday email a person from the Overview's own rules: agents, ops managers and marketing (an admin gets the same every-market one as Matt,
 `helper/weekly-report.js`). **Needs you** is grouped by the thing to do: the question, how to settle it, the homes. A change says which date or which piece, or isn't
 said; a listing is named again only when there is something new to say; the subject names the two things that matter most.
+**The subject and the inbox line are sentences, and all of them are in `helper/weekly/subject.js`**: "The price for 5 Wren St changed", "2 homes are ready to make". It turns the words of `since.js` and `changed.js` into sentences, so a new form
+of words there needs its sentence here (`test-weekly-team.js` makes every line the two can write and fails on one that isn't a sentence). The subject takes a home's first piece of news; the inbox line says the rest.
 **Matt's email says what Elliman shows** wherever the Errors page has a line for it (`elliman` in `helper/weekly/changed.js`): on the home's own row, or under "Different on Elliman" for one that is only in a count. It reads the same
 stored lines as that page, a dismissed one says nothing, and each home says it once. "Last seen on Elliman" is the last whole read that showed it (a read that fails writes nothing); the first-seen day is the day that stage was read from Elliman, never the line's own day, which can be older.
 **Nothing sends until Matt says so** and `team-emails.json` is made by hand in the helper's home (`helper/README.md` has its shape; its `from` is the first Sunday one may go). An email gets forwarded, so a person's

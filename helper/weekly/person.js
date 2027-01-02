@@ -26,6 +26,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const W = require('../../assets/js/workspace-data.js');
 const SEES = require('../../assets/js/who-sees.js');
 const SINCE = require('../../assets/js/since.js');
+const SUBJECT = require('./subject.js');
 const SHOW = require('../../assets/js/showings.js');
 const MAKE = require('../../assets/js/to-make.js');
 const MS = require('../../assets/js/dev-milestones.js');
@@ -86,7 +87,7 @@ function fixWord(m) {
   if (m.code === 'M45') return String(m.text).replace(/\.\s*$/, '');   // which source Asana differs from is the whole point of the line
   return WORDS.check(m.code);
 }
-const small = t => /^(Just|Asana's) /.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
+const small = SUBJECT.low;
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 
 async function build(rows, who, o) {
@@ -123,7 +124,7 @@ async function build(rows, who, o) {
       const shots = !pic ? '' : have ? 'Needs photos first (' + have + ' raw, none edited)' : few ? 'Needs photos first (only ' + few + ' edited)' : 'Needs photos in its Photos folder first';
       const make = rest.filter(i => i.kind !== 'stale' && i.kind !== 'folder').map(i => i.text), old = rest.filter(i => i.kind === 'stale').map(i => 'Redo the ' + small(i.text).replace('(out of date: ', '(').replace(/\(([^)]*)\)$/, '($1 changed)').replace(' (out of date changed)', '')), folder = rest.filter(i => i.kind === 'folder').map(i => i.text);
       const first = [ended ? 'Exclusive ended ' + D(ended) : '', (x.facts || {}).gone, shots, rest.length ? firstDo(x.facts) : ''].filter(Boolean).join('. ');
-      (ended || (x.facts || {}).gone ? sure : first || folder.length ? wait : ready).push(Object.assign({ name: x.job.name, href: url(x.job.href), photo: picOf(x.job), side: x.job.stage === 'Live' ? '' : plain(x.job.phase || x.job.stage), below: true,
+      (ended || (x.facts || {}).gone ? sure : first || folder.length ? wait : ready).push(Object.assign({ name: x.job.name, href: url(x.job.href), photo: picOf(x.job), side: x.job.stage === 'Live' ? '' : plain(x.job.phase || x.job.stage), below: true, why: first || folder.join('. '),
         text: [make.length ? cap(CH.and(make.map(small))) : ''].concat(old, folder).filter(Boolean).join('. ') || first }, rest.length && first ? { then: first } : {}, first || folder.length || ended ? {} : { act: { text: 'Open it and make it', href: url(x.job.href) } }));
     });
     making = ready.length; blocked = wait.length + sure.length;
@@ -243,7 +244,7 @@ async function build(rows, who, o) {
     CH.made(got, x.j).concat(got.some(c => /^piece:/.test(c.field || '')) ? CH.outdated(x.j).map(p => p.text) : []).forEach(t => say({ id: x.j.id, name: x.j.name, href: x.j.href, at }, t));
   }));
   Object.keys(moved).forEach(k => { const m = moved[k]; CH.homeDates(m.list, m.j.baseName || m.j.name).forEach(d => { if (d.key === 'estListingOn' && d.short) listing1[k] = d; say({ id: m.j.id, name: m.j.name, href: m.j.href, at: m.at }, d.text); }); });
-  const since = Object.keys(news).map(k => news[k]).sort(SINCE.byTime).map(n => ({ id: n.id, name: n.name, href: n.href, text: n.says.join('. ') }))
+  const since = Object.keys(news).map(k => news[k]).sort(SINCE.byTime).map(n => ({ id: n.id, name: n.name, href: n.href, text: n.says.join('. '), says: n.says }))
     .filter(x => !(/^Moved to (Sold|Rented)$/.test(x.text) && groups.some(g => g.key === 'open' && g.rows.some(r => r.id === x.id))));   // already asked about
   /* the same news on several homes is one row; a listing date is one row with each home's day */
   const same = {}, rowsOf = [];
@@ -290,20 +291,21 @@ async function build(rows, who, o) {
   const first = String(who.name).split(' ')[0], shown = waits ? waits.reduce((t, x) => t + x.n, 0) : 0;
   // news of a home not already asked about above, as one phrase: "5 Wren St moved to Rented"
   const asked = {}; groups.forEach(g => g.rows.forEach(r => { asked[r.name] = 1; }));
-  const fresh = since.filter(x => !asked[x.name]), head = x => x.name + ' ' + small(x.text).replace(/^new (on the board|agents)?/, (m, w) => w === 'agents' ? 'has new agents' : w ? 'is new on the board' : 'has a new ');
-  const ended = size('exclusive') - ending.length, says = [making ? many(making, 'home') + ' ready to make' : '', blocked ? many(blocked, 'home') + ' waiting' : '', ending.length ? many(ending.length, 'exclusive') + ' ending' + (ended ? ', ' + ended + ' ended' : '') : ended ? many(ended, 'exclusive') + ' ended' : '', size('closing') ? many(size('closing'), 'closing') + ' to confirm' : '',
-    shown ? SHOW.waitingLine(shown) : '', size('steps') ? many(size('steps'), 'development') + ' behind' : '', ahead ? many(ahead, 'date') + ' ahead' : '', fresh.length === 1 ? head(fresh[0]) : fresh.length ? many(since.length, 'update') + ' this week' : size('open') ? many(size('open'), 'task') + ' to close in Asana' : ''].filter(Boolean).slice(0, 2);
-  if (!says.length) says.push(many(live.length, 'job') + ' open');
-  const subject = 'Your week: ' + says.join(', ');
+  const fresh = since.filter(x => !asked[x.name])
+  const bases = {}; all.forEach(j => [j].concat(j.homes || []).forEach(h => { if (h.baseName) bases[h.name] = h.baseName; }));
+  const tell = (x, from) => SUBJECT.news(x.name, x.says, from, bases[x.name]);
+  const says = SUBJECT.counts({ making, blocked, ending: ending.length, ended: size('exclusive') - ending.length, closing: size('closing'), shown, steps: size('steps'), ahead })
+    .concat(fresh.length === 1 ? tell(fresh[0])[0] : fresh.length ? SUBJECT.updates(since.length) : size('open') ? SUBJECT.open(size('open')) : []).slice(0, 2);
+  if (!says.length) says.push(SUBJECT.jobs(live.length));
+  const subject = SUBJECT.line(says, fresh.length === 1 ? SUBJECT.place(fresh[0].name, bases[fresh[0].name]) : ''), told1 = x => says.indexOf(tell(x)[0]) !== -1;
   /* the inbox line: the first of each kind of ask, so it adds to the subject's counts */
-  const ASK = { exclusive: x => x.name + ' exclusive ' + x.side, closing: x => x.name + ' ' + x.side.replace('was due', 'was due to close'), undated: x => x.name + ' has no closing date', feedback: x => 'Feedback needed on ' + x.name,
-    steps: x => x.name + ' has ' + many(x.late, 'building step') + ' past due', open: () => many(size('open'), 'sold or rented home') + ' still open in Asana', fix: x => x.name + ': ' + small(x.text), ready: x => 'Ready: ' + x.name, sure: x => x.name + ': ' + small(x.then || x.text), wait: x => x.name + ': ' + small(x.then || x.text) };
-  const lead = ((sections[0] || {}).groups || []).map(g => ASK[g.key](g.rows[0])).concat(fresh.map(head)).filter(t => subject.indexOf(t) === -1);
+  const lead = ((sections[0] || {}).groups || []).map(g => SUBJECT.ask(g.key, g.rows[0], g.rows.length + (g.over || 0), bases[g.rows[0].name])).filter(t => subject.indexOf(t) === -1)
+    .concat(fresh.map(x => tell(x, told1(x) ? 1 : 0).join('. ')).filter(Boolean));   // the subject's own sentence isn't said twice
   if (!lead.length && !groups.length && !marketing) lead.push('Nothing needs you this week');
   const needs = groups.reduce((n, g) => n + g.rows.length + g.over, 0), hm = making || blocked;
   const title = marketing ? (!hm ? 'Your week, ' + first : first + ', ' + (making ? count(making, 'home is', 'homes are') + ' ready to make' : count(blocked, 'home is', 'homes are') + ' waiting'))
     : needs ? first + ', ' + count(needs, 'thing needs', 'things need') + ' you' : waits ? 'Nothing needs you this week, ' + first : 'Your week, ' + first;
-  const drawn = page({ subject, title: title + '.', photos: o.photos, day: new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long' }).format(now).replace(',', ''),
+  const drawn = page({ subject, title: title + '.', photos: o.photos, day: new Intl.DateTimeFormat('en-US', { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long' }).format(now),
     kicker: (S.markets || []).map(m => MK.name(m)).join(' and '), sections, site: SITE, preview: lead.slice(0, 3).join('. '),
     foot: 'Sent on Sunday evenings. Something wrong, or don\'t want this email? Reply and it reaches Matt.' });
   return { subject, sections, html: drawn.html, images: drawn.images };

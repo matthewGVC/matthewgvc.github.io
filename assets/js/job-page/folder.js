@@ -33,7 +33,8 @@
    Add files, and the line that says where the last ones asked for stand, are add-files.js.
 
    The folders and the files in them are files.js: readable folders only, shut to begin with. Loose top files are a count;
-   paperwork is one greyed "Paperwork, open it in Drive" line. No paperwork name is ever shown. A file's name is never on a button
+   paperwork is one greyed "Paperwork, open it in Drive" line, or for Matt and the listing's ops manager (GVC_SEES mayOpenPaperwork) a
+   link to each of those folders on Drive, labelled by its kind. No paperwork name is ever shown. A file's name is never on a button
    (Matt, 11-03): it is plain text, inside a folder someone opened.
    ============================================================ */
 (function (global) {
@@ -70,8 +71,10 @@
   }
   function folder(ctx) {
     var r = ctx.row, key = r.drive_folder;
+    var papers = ctx.kind === 'listing' && !!ctx.see && ctx.see.mayOpenPaperwork(r);   // where the paperwork is, for the people who get the links alone: nobody else's page holds it
     if (!cache[key]) {
-      cache[key] = timed(global.GVC_DRIVE.tree(key, { depth: 4, timeoutMs: ms(), home: r })).then(function (raw) {
+      cache[key] = timed(global.GVC_DRIVE.tree(key, { depth: 4, timeoutMs: ms(), home: r, papers: papers })).then(function (raw) {
+        if (!papers && raw) delete raw.papers;
         var tree = global.GVC_DRIVE_RULES.of(r).jobTree(raw);   // again here: whatever GVC_DRIVE returns, only the allowed shape is used
         var root = String(key).split('/')[0];
         return { tree: tree, health: global.GVC_HEALTH.health(tree, { market: r.market, driveRoot: root, isNew: false, home: r, together: global.GVC_HEALTH.togetherOf(ctx.docs) }) };
@@ -183,11 +186,32 @@
     }).join('');
   }
 
+  /* a link to each paperwork folder, by its kind: "Docs", "Docs 2", "2026 Sale: Offers". Opening is all there is, and as the person's own Google account */
+  function papersHtml(papers, ctx) {
+    var esc = ctx.esc, P = global.GVC_PROPS, n = {};
+    if (!papers.length) return '';
+    return '<div class="hl" data-papers><span class="x">' + ctx.I('file') + 'Paperwork</span><span class="k papers">' + papers.map(function (p) {
+      var label = (p.in ? p.in + ': ' : '') + p.kind; n[label] = (n[label] || 0) + 1;
+      return '<a class="link" href="' + esc(P && P.asMe ? P.asMe(p.url) : p.url) + '" target="_blank" rel="noopener" aria-label="Open paperwork in Drive: ' + esc(label + (n[label] > 1 ? ' ' + n[label] : '')) + '">' + esc(label + (n[label] > 1 ? ' ' + n[label] : '')) + '</a>';
+    }).join('') + '</span></div>';
+  }
+
+  /* files were sorted by Add files a moment ago and Drive still lists one that went to Archive: that piece's "2 current files" isn't so, and the
+     folder is read once more. Archive can add "(2)" to a name */
+  function catchingUp(x, ctx) {
+    var m = (ctx.marks || [])[0], at = m && m.status === 'done' ? Date.parse(m.done_at) : NaN, went = (m && m.result && m.result.moved) || [];
+    if (isNaN(at) || Date.now() - at > 2 * 60e3 || !x.health.pieces) return null;
+    went = went.concat(went.map(function (n) { return String(n).replace(/ \(\d+\)(?=\.[^.]*$|$)/, ''); }));
+    var piece = String(m.tool).replace(/-.*/, ''), doc = (ctx.docs || []).filter(function (d) { return d.tool === m.tool && d.output && d.output.via === 'added'; })[0], now = ((doc && doc.output.files) || []).map(function (f) { return f && f.name; }), here = (x.health.pieces[piece] || []).filter(function (f) { return !f.archived && went.indexOf(f.name) >= 0; });
+    // the new one can have the very name of the one it replaced: on its own it is no sign of a wait
+    return here.length > here.filter(function (f, i) { return now.indexOf(f.name) >= 0 && here.map(function (h) { return h.name; }).indexOf(f.name) === i; }).length ? { id: m.id, says: ' current ' + piece + ' files ' } : null;
+  }
+  var lookedAgain = {};   // a sort's id → the folder was read once more after it
   function liveBody(x, ctx) {
-    var t = x.tree, h = x.health;
+    var t = x.tree, h = x.health, late = catchingUp(x, ctx);
     // a folder made a moment ago isn't on this computer's Drive yet: it is not missing, and must not be linked again
     if (t.broken && justMade(ctx)) return notesHtml([{ code: 'settling', text: 'Drive hasn\'t brought the new folder to this computer yet. Reload the page in a minute.' }], ctx);
-    var out = notesHtml(h.notes, ctx);
+    var out = notesHtml(late ? h.notes.filter(function (n) { return n.code !== 'twoCurrent' || n.text.indexOf(late.says) < 0; }) : h.notes, ctx);
     if (t.broken) return out;
     out += JP.files.html(t, ctx);
     var doc = (t.children || []).filter(function (c) { return c.kind === 'file' && global.GVC_DRIVE_RULES.of(ctx.row).allowedInJob(c.name); });
@@ -196,7 +220,9 @@
     if (loose) out += '<div class="hl"><span class="x">Files outside the folders</span><span class="k">' + loose + ', open in Drive</span></div>';
     var skipped = (t.children || []).filter(function (c) { return c.skipped; });
     var docs = skipped.filter(function (c) { return c.name === 'Docs'; }).length, other = skipped.length - docs;
-    if (docs + other) out += '<div class="troff">Paperwork' + (docs + other > 1 ? ' (' + (docs + other) + ' folders)' : '') + ', open it in Drive</div>';
+    var links = ctx.kind === 'listing' && ctx.see && ctx.see.mayOpenPaperwork(ctx.row) ? papersHtml(t.papers || [], ctx) : '';
+    if (links) out += links;
+    else if (docs + other) out += '<div class="troff">Paperwork' + (docs + other > 1 ? ' (' + (docs + other) + ' folders)' : '') + ', open it in Drive</div>';
     if (t.otherCount) out += '<div class="troff">' + t.otherCount + ' other folder' + (t.otherCount === 1 ? '' : 's') + ', open in Drive</div>';
     return out;
   }
@@ -445,6 +471,17 @@
     folder(ctx).then(function (x) {
       var b = host.querySelector('#folderBody');
       if (b) { b.innerHTML = liveBody(x, ctx); if (!x.tree.broken) JP.files.wire(b, ctx, x.tree); }
+      var late = catchingUp(x, ctx);
+      if (!late || lookedAgain[late.id]) return;
+      lookedAgain[late.id] = true;
+      global.setTimeout(function () {
+        var body = function () { return global.document.getElementById('folderBody'); };   // the card may have been drawn again since
+        if (!body()) return;
+        again(ctx).then(function (y) {
+          var n = body();
+          if (n && !n.contains(global.document.activeElement)) { n.innerHTML = liveBody(y, ctx); if (!y.tree.broken) JP.files.wire(n, ctx, y.tree); }
+        }, function () { /* what is drawn stays */ });
+      }, global.__jobPollMs ? global.__jobPollMs * 4 : 15000);
     }, function (e) {
       var b = host.querySelector('#folderBody');
       if (b) b.innerHTML = '<p class="fmsg" role="alert">' + ctx.esc(e.timeout ? FAIL : e.message) + '</p><button class="b sm" type="button" data-again>Try again</button>';

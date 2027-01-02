@@ -155,6 +155,8 @@
     var depth = (opts && opts.depth) || 3, ms = (opts && opts.timeoutMs) || 20000;
     var top = { name: root.name, kind: 'directory', children: [], looseCount: 0, otherCount: 0 };
     if (root.url) top.url = root.url;
+    var papers = [];
+    function paperAt(h, dir, where) { if (!opts || !opts.papers) return; var url = h.joined ? dir.url : h.url; if (url) papers.push({ kind: RULES.paperKind(h.name), url: url, in: where, name: h.name }); }   // two folders read as one: the link is the folder they are both in
     function walkDir(dir, segs, left, node) {
       return entries(dir, ms).then(function (hs) {
         return Promise.all(hs.map(function (h) {
@@ -163,13 +165,16 @@
           if (!segs.length) {
             var paper = R.isPaperwork(h.name);
             if (h.kind === 'directory') {
-              if (paper) return { name: h.name, kind: 'directory', skipped: true };
+              if (paper) { paperAt(h, dir, ''); return { name: h.name, kind: 'directory', skipped: true }; }
               if (!R.allowedInJob(h.name)) { top.otherCount++; return null; }
             } else {
               if (paper) { top.looseCount++; return null; }
               if (!R.allowedInJob(h.name)) return { name: h.name, kind: 'file' };   // loose: named, never opened
             }
-          } else if (!R.allowedInJob(path.join('/')) || (h.kind === 'directory' && R.isPaperwork(h.name))) { count(node, h); return null; }   // "Marketing/Docs": never listed, never opened
+          } else if (!R.allowedInJob(path.join('/')) || (h.kind === 'directory' && R.isPaperwork(h.name))) {
+            if (segs.length === 1 && h.kind === 'directory' && RULES.isDealFolder(segs[0]) && R.isPaperwork(h.name)) paperAt(h, dir, segs[0]);   // "2026 Sale/Offers"
+            count(node, h); return null;
+          }   // "Marketing/Docs": never listed, never opened
           if (h.kind !== 'directory') {
             if (segs.some(noRead)) return { name: h.name, kind: 'file' };
             return fileNode(h, ms);
@@ -184,7 +189,10 @@
         });
       });
     }
-    return walkDir(root, [], depth, top).then(R.jobTree);
+    return walkDir(root, [], depth, top).then(function (t) {
+      t.papers = papers.sort(function (a, b) { return a.in.localeCompare(b.in) || a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name) || a.url.localeCompare(b.url); });   // the name is for the order alone: jobTree leaves it behind
+      return R.jobTree(t);
+    });
   }
 
   function tree(jobFolder, opts) {

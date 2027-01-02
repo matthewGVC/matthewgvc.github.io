@@ -297,6 +297,15 @@
 
   function isPaperworkFolder(name) { return PAPERWORK.test(String(name || '').replace(/_/g, ' ').trim()); }
 
+  /* what kind of papers a paperwork folder holds, by the word its name starts with: "Offers - Smith" → 'Offers', "Signed lease" → 'Other'.
+     The page labels its link with this, so the folder's own name, which can hold a client's, is never drawn */
+  var PAPER_KINDS = { doc: 'Docs', document: 'Docs', offer: 'Offers', contract: 'Contracts', deal: 'Deals', commission: 'Commissions', exclusive: 'Exclusives', closing: 'Closings' };
+  function paperKind(name) {
+    var m = PAPERWORK.exec(String(name || '').replace(/_/g, ' ').trim());
+    return (m && PAPER_KINDS[m[1].toLowerCase().replace(/s$/, '')]) || 'Other';
+  }
+  function isPaperKind(k) { return k === 'Other' || Object.keys(PAPER_KINDS).some(function (x) { return PAPER_KINDS[x] === k; }); }
+
   /* the floorplan process's three subfolders (Floorplan/Unbranded, Branded, Design): which one a
      floorplan file sits directly inside, the floorplan folder being the path's first segment */
   var PLACES = /^(design|unbranded|branded)$/;
@@ -336,12 +345,17 @@
        - any other top file stays (the details doc, or a loose file that
          GVC_HEALTH counts or reports as a piece at the top);
        - below the top, anything allowedInJob refuses is only counted on its folder (held, heldDirs).
+       - papers: where each paperwork folder is on Google Drive ({ kind, url, in: the deal folder it is in, or '' }), from
+         GVC_DRIVE.tree alone, for the people GVC_SEES mayOpenPaperwork lets have the link. No name, and the night scan has none.
      The input is not changed; running it twice gives the same tree. */
   var DRIVE_URL = /^https:\/\/drive\.google\.com\//;
   function jobTree(raw, home) {
     if (!raw || raw.kind !== 'directory' || raw.broken) return raw;
     var out = { name: raw.name, kind: 'directory', children: [], looseCount: +raw.looseCount || 0, otherCount: +raw.otherCount || 0 };
     if (DRIVE_URL.test(raw.url || '')) out.url = raw.url;
+    var papers = (raw.papers || []).filter(function (p) { return p && isPaperKind(p.kind) && DRIVE_URL.test(p.url || '') && (!p.in || isDealFolder(p.in)); })
+      .map(function (p) { return { kind: p.kind, url: p.url, in: p.in || '' }; });
+    if (papers.length) out.papers = papers;
     function file(c, path) {
       var f = { name: c.name, kind: 'file' };
       if (c.size != null) f.size = c.size;
@@ -525,7 +539,7 @@
 
   var api = { rel: rel, allowedInJob: allowedInJob, showable: showable, privateName: privateName, thumbOk: thumbOk, finishFile: finishFile, isPaperworkFolder: isPaperworkFolder, hasPaperworkWord: hasPaperworkWord,
     of: of, homeOf: homeOf, withoutHome: withoutHome, ending: ending, folderShown: folderShown,
-    isPaperwork: isPaperwork, isJunk: isJunk, jobTree: jobTree, planPlace: planPlace, inWorkFolder: inWorkFolder, isAlternate: isAlternate,
+    isPaperwork: isPaperwork, paperKind: paperKind, isJunk: isJunk, jobTree: jobTree, planPlace: planPlace, inWorkFolder: inWorkFolder, isAlternate: isAlternate,
     layout: layout, missingFolders: missingFolders, TYPES: Object.keys(TYPES),
     standardName: standardName, ownChange: ownChange, photoSet: photoSet, usablePhotos: usablePhotos,
     STARTER: STARTER.slice(), DEAL_FOLDER: DEAL_FOLDER, LISTING_FOLDER: LISTING_FOLDER, isYearFolder: isYearFolder, isDealFolder: isDealFolder,

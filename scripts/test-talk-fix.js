@@ -27,6 +27,10 @@ check('who: one that landed is laid over it', T.hasIt(T.whoHas(row(), null, [ask
 check('who: taken off', T.whoHas(row(), null, [ask({ status: 'done', done_at: ago(1) }, { to: null })], NOW, P), { known: true, gid: null, name: null });
 check('who: a teammate has changed it since', T.whoHas(row({}, { assignee: 'Sam Same', assigneeGid: '13' }), null, [ask({ status: 'done', done_at: ago(1) })], NOW, P).gid, '13');
 check('who: ten minutes on, our copy; waiting or failed, our copy', [ask({ status: 'done', done_at: ago(11) }), ask(), ask({ status: 'failed' })].map(w => T.whoHas(row(), null, [w], NOW, P).gid), ['11', '11', '11']);
+{ const no = (v, m) => ask({ status: 'failed', error: T.SAY.newer, done_at: ago(m || 1), seen: { v } });
+  check('who: refused, as somebody else has it: that person, or nobody, or somebody unknown here', [no('13'), no(null), no('99')].map(w => T.hasIt(T.whoHas(row(), null, [w], NOW, P))), ['Sam Same (sam) has this in Asana.', 'Nobody has this in Asana.', 'Somebody has this in Asana.']);
+  check('who: ...for ten minutes, never over a newer read, and another try starts from them', [T.whoHas(row(), null, [no('13', 11)], NOW, P).gid, T.whoHas(row({}, { assignee: 'Ann Agent', assigneeGid: '12' }), null, [no('13')], NOW, P).gid, T.whoHas(row(), null, [ask({ status: 'done', asked_at: ago(1), done_at: ago(1) }, { from: '13', to: '12' }), Object.assign(no('13', 3), { asked_at: ago(4) })], NOW, P).gid], ['11', '12', '12']);
+  check('who: ...and it still says why', T.assignLines([no('13')], row(), P, NOW).map(l => l.kind), ['failed']); }
 check('who: a step by its own id', [T.whoHas(row(), step({ who: 'Ann Agent', whoGid: '12' }), [], NOW, P).name, T.whoHas(row(), step(), [ask({ task_gid: '55', status: 'done', done_at: ago(1) }, { from: null })], NOW, P).gid, T.whoHas(row(), step(), [ask({ status: 'done', done_at: ago(1) }, { from: null })], NOW, P).gid], ['Ann Agent', '12', null]);
 
 const says = o => T.assignSays(Object.assign({ row: row(), step: null, who: T.whoHas(row(), null, [], NOW, P), initials: INI, roster: ROSTER }, o)).map(s => s.text);

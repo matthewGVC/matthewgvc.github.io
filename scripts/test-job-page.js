@@ -187,6 +187,10 @@ const FAKE_DRIVE = `(function () {
       if (cfg.broken) t = { broken: true };
       if (cfg.noDoc) t.children = t.children.filter(function (c) { return !/docx$/.test(c.name); });
       if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
+      if (window.__papers) t.papers = window.__papers;   // part 43
+      if (window.__sheets) t.children = t.children.filter(function (c) { return c.name !== 'Marketing'; }).concat(d('Showsheet', [])), t.children[t.children.length - 1].children = window.__sheets.map(function (n, i) { return f(n, String(10 + i)); });   // part 38
+      if (window.__brochures) t.children = t.children.concat(d('Brochure', window.__brochures.map(function (n, i) { return f(n, String(10 + i)); })));   // part 38: Drive a moment behind
+      if (window.__noPaper) t.children = t.children.filter(function (c) { return c.name !== 'Offers' && c.name !== 'Docs'; });
       if (!cfg.treeHold) return Promise.resolve(t);
       return new Promise(function (res) {
         var held = window.__treeHeld = window.__treeHeld || [];
@@ -460,7 +464,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 3, 1, 2, 2, 1, 4, 7];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 3, 1, 2, 2, 1, 4, 7, 3];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -5669,6 +5673,42 @@ function part(n) {
   check('add: no page errors', x.errors, []);
   await x.ctx.close();
 
+  // Drive lists the old file for some seconds after it moved: no "2 current files" under "is current", and the folder is read once more
+  for (const moved of [['old sheet.pdf'], []]) {
+    x = await go(); q = x.page;
+    await q.evaluate(() => { window.__sheets = ['Showsheet - 100 Example St 4A - 2026-12-01.pdf', 'old sheet.pdf']; window.__jobPollMs = 100; });
+    const two = () => q.$$eval('#folderBody [data-note="twoCurrent"]', e => e.length), reads = () => q.evaluate(() => window.__driveLog.tree);
+    x.T.file_marks = [{ id: 'mk-' + moved.length, property_id: 'p1', tool: 'showsheet', folder_id: id('FOLDER'), status: 'done', asked_name: 'Avery Sample', asked_at: new Date().toISOString(), done_at: new Date().toISOString(), result: { moved, left: [], unnamed: [], gone: 0, newcomers: 0 } }];
+    const base = await reads();
+    await q.evaluate(f => { GVC_JP.drive.forget({ row: { drive_folder: f } }); return GVC_JP.reload(); }, x.T.properties[0].drive_folder); await settle(q);
+    const first = await two();
+    await q.evaluate(() => { window.__sheets.pop(); }); await q.waitForTimeout(900);
+    check('add: ' + (moved.length ? 'Drive a moment behind: no false warning, and one more read' : 'two files that were never moved are still warned about'), [first, await reads() - base, await two()], moved.length ? [0, 2, 0] : [1, 1, 1]);
+    await x.ctx.close();
+  }
+  // ...only that piece's warning waits, and a new file with the old one's name is no sign of a wait
+  for (const [why, sheets, result, want, fresh] of [
+    ['another piece\'s two files are still warned about', ['Showsheet - 100 Example St 4A - 2026-12-01.pdf', 'old sheet.pdf'], { moved: ['old brochure.pdf'] }, 1],
+    ['the old file was numbered in Archive', ['Showsheet - 100 Example St 4A - 2026-12-01.pdf', 'old sheet.pdf'], { moved: ['old sheet (2).pdf'] }, 0],
+    ['the new one has the old one\'s name, and a third is there', ['same.pdf', 'third.pdf'], { moved: ['same.pdf'] }, 1, 'same.pdf']]) {
+    x = await go(); q = x.page; const other = /brochure/.test(result.moved[0]);
+    await q.evaluate(s => { window.__sheets = s; window.__brochures = ['Brochure - 100 Example St 4A - 2026-12-01.pdf', 'old brochure.pdf']; }, sheets);
+    if (fresh) x.T.documents = (x.T.documents || []).filter(d => d.tool !== 'showsheet').concat([{ id: 'dd2', property_id: 'p1', tool: 'showsheet', state: {}, built_from: null, output: { via: 'added', by: 'Avery Sample', name: fresh, path: 'Showsheet/' + fresh, files: [{ id: 'NEWONE' + 'x'.repeat(20), name: fresh }] } }]);   // as the app saves it
+    x.T.file_marks = [{ id: 'mk-x', property_id: 'p1', tool: other ? 'brochure' : 'showsheet', folder_id: id('FOLDER'), status: 'done', asked_name: 'Avery Sample', asked_at: new Date().toISOString(), done_at: new Date().toISOString(), result: Object.assign({ left: [], unnamed: [], gone: 0, newcomers: 0 }, result) }];
+    await q.evaluate(f => { GVC_JP.drive.forget({ row: { drive_folder: f } }); return GVC_JP.reload(); }, x.T.properties[0].drive_folder); await settle(q);
+    const said = await q.$$eval('#folderBody [data-note="twoCurrent"]', e => e.map(n => n.textContent));
+    check('add: ' + why, [said.filter(t => /showsheet files/.test(t)).length, said.filter(t => /brochure files/.test(t)).length], [want, other ? 0 : 1]);
+    await x.ctx.close();
+  }
+
+  for (const side of ['buy', 'list']) {
+    x = await go(); q = x.page; x.T.properties[0].side = side;
+    await q.evaluate(() => GVC_JP.reload()); await settle(q);
+    check('the top says it is our own purchase, and only then: ' + side, (await q.$$eval('.sub span', e => e.map(s => s.textContent))).filter(t => t === 'Our own purchase').length, side === 'buy' ? 1 : 0);
+    if (process.env.SHOTS && side === 'buy') await q.screenshot({ path: process.env.SHOTS + '/own-purchase.png' });
+    await x.ctx.close();
+  }
+
   // what stops it, each in words
   x = await go(); q = x.page;
   const said = async P => { await x.set(P); await x.pick(''); await x.pick('showsheet'); return [await text(q, '[data-af-piece] .fmk-state'), !!(await q.$('[data-af-go]'))]; };
@@ -6322,6 +6362,58 @@ function part(n) {
     const m = await card(MKT, J), ag = await card(AGENT, []);
     check('card: marketing, late first; one they can\'t open is named with no link', [m[0], m[1], m[2].length, /asked_name/.test(m[2][0])], ['Requests', ['Sold <i>home</i>', '1 Sample St job/?listing=one'], 1, false]);
     check('card: anyone else asks for their own only, and it is gone when there are none', [ag[0], ag[2].length, ag[2].every(u => /asked_name=eq\.Katie Cook/.test(u))], [null, 2, true]);
+  }
+
+  if (part(43)) {   // ops open a listing's deal paperwork: links to the folders, by kind, no name
+    const G = 'https://drive.google.com/drive/folders/';
+    t = await open(browser, { path: LISTING });
+    const w = await t.page.evaluate(async G => {
+      const listed = [], file = name => ({ kind: 'file', name, getFile: async () => ({ size: 1, lastModified: 0 }) });
+      const dir = (name, id, kids, joined) => ({ kind: 'directory', name, url: G + id, joined: !!joined, values: () => { listed.push(name); return (async function* () { yield* kids; })(); } });
+      const tree = await GVC_DRIVE._treeOf(dir('4A', 'job', [dir('Offers - Jane Client', 'off', [file('Jane.pdf')]), dir('Docs', 'docs', [], true), dir('Signed Jane Client', 'sig', []), dir('Deals 2025 Jane', 'a-later', []), dir('Deals', 'z-first', []),
+        dir('2026 Sale', 'sale', [dir('Contract Jane Client', 'con', [file('x.pdf')]), dir('Photos', 'ph', [])]), dir('2026 listing', 'other', [dir('Docs', 'notmine', [])]), dir('Marketing', 'm', [dir('Docs', 'deep', [])])]), { depth: 4, papers: true });
+      return { papers: tree.papers, listed, name: /Jane/.test(JSON.stringify(tree)), again: JSON.stringify(GVC_DRIVE_RULES.jobTree(tree).papers) === JSON.stringify(tree.papers) };
+    }, G);
+    check('paperwork: each folder by kind; two read as one go to the folder they are in; a deal folder\'s too; another listing\'s never', w.papers,
+      [{ kind: 'Deals', url: G + 'z-first', in: '' }, { kind: 'Deals', url: G + 'a-later', in: '' }, { kind: 'Docs', url: G + 'job', in: '' }, { kind: 'Offers', url: G + 'off', in: '' }, { kind: 'Other', url: G + 'sig', in: '' }, { kind: 'Contracts', url: G + 'con', in: '2026 Sale' }]);
+    check('paperwork: none of them opened, no name kept', [w.listed.filter(n => /Jane|Docs|2026 listing/.test(n)), w.name, w.again], [[], false, true]);
+    await t.ctx.close();
+    const PAPERS = [{ kind: 'Docs', url: G + 'a', in: '' }, { kind: 'Docs', url: G + 'b', in: '' }, { kind: 'Offers', url: G + 'c', in: '2026 Sale' }];
+    const see = async (who, o) => {
+      const x = await open(browser, Object.assign({ path: LISTING, drive: { web: true }, members: who ? [who] : undefined, init: `window.__papers = ${JSON.stringify(PAPERS)}` }, o || {}));
+      if (await x.page.$('#folderCard')) await x.page.waitForSelector('#folderBody .tree', { state: 'attached' });
+      const r = await x.page.evaluate(() => ({ links: [...document.querySelectorAll('[data-papers] a')].map(a => a.textContent + ' ' + a.href.split('?')[0] + ' ' + a.target), grey: /Paperwork[^.]*, open it in Drive/.test((document.getElementById('folderBody') || {}).textContent || ''),
+        wide: document.documentElement.scrollWidth, low: [...document.querySelectorAll('[data-papers] a')].filter(a => a.getClientRects().length && (a.getBoundingClientRect().height < 40 || a.getBoundingClientRect().width < 40)).length,
+        broken: [...document.querySelectorAll('[data-papers] > .x')].filter(a => a.getClientRects().length && (a.scrollWidth > a.clientWidth + 1 || a.getBoundingClientRect().height > 30)).length }));
+      // what the page holds, not only what it draws: the folder as it was read (the card's own copy), and every attribute
+      const row = (x.T.properties || [])[0] || {}, marks = PAPERS.map(p => p.url + '"').concat(PAPERS.map(p => p.url + '?'));   // each paperwork address whole: the job folder's own link starts the same way
+      r.holds = await x.page.evaluate(async ([f, marks]) => {
+        const y = f && window.GVC_JP && GVC_JP.drive ? await GVC_JP.drive.folder({ row: { drive_folder: f } }).catch(() => null) : null, all = JSON.stringify(y) + document.documentElement.outerHTML;
+        return marks.some(m => all.includes(m)) || !!(y && y.tree.papers);
+      }, [row.drive_folder, marks]);
+      r.errors = x.errors.length; r.writes = x.writes.length; if (process.env.SHOTS) await x.page.screenshot({ path: process.env.SHOTS + '/papers-' + (who ? who.role : 'owner') + (o && o.phone ? '-phone' : '') + '.png', fullPage: true });
+      await x.ctx.close(); return r;
+    };
+    const LINKS = ['Docs ' + G + 'a _blank', 'Docs 2 ' + G + 'b _blank', '2026 Sale: Offers ' + G + 'c _blank'], OPS = m => ({ name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: m, markets: [m] });
+    const a = await see(OPS('NYC')), b = await see(null);
+    check('paperwork: the market\'s ops manager, and Matt, get the links', [a.links, a.grey, a.errors, a.writes, b.links], [LINKS, false, 0, 0, LINKS]);
+    const no = []; const unit = rowsFor(); unit.properties[0].dev_project_id = 'd1';   // New Jersey's ops can open this New York listing: it is on their development
+    for (const who of [OPS('NJ'), { name: 'Jonathan Conlon', initials: 'JC', role: 'admin' }, { name: 'Sydney Manno', initials: 'SM', role: 'marketing' }]) { const x = await see(who, who.market === 'NJ' ? { rows: unit } : {}); no.push([x.links.length, x.grey, x.holds]); }
+    check('paperwork: another market\'s ops, an admin and marketing keep the grey line, and their page holds no address', no, [[0, true, false], [0, true, false], [0, true, false]]);
+    check('paperwork: the people with the links do hold them', [a.holds, b.holds], [true, true]);
+    const kc = await see({ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] });
+    check('paperwork: an agent gets no link, and their page holds no address', [kc.links, kc.holds], [[], false]);
+    const pi = await see(null, { path: '/workspace/job/?pitch=90-pitch-st-11b' });
+    check('paperwork: a pitch keeps the grey line, even for Matt', [pi.links.length, pi.grey], [0, true]);
+    check('paperwork: a development\'s own page has no link, even for Matt', (await see(null, { path: '/workspace/job/?dev=619-example-ave' })).links, []);
+    const ph = await see(OPS('NYC'), { phone: true });
+    check('paperwork: phone: nothing runs off the side, every link is a thumb wide and high, and the word Paperwork stays on one line', [ph.links.length, ph.wide, ph.low, ph.broken], [3, 375, 0, 0]);
+    const many = await see(OPS('NYC'), { phone: true, init: `window.__papers = ${JSON.stringify(PAPERS.concat(['d', 'e', 'f'].map(k => ({ kind: 'Commissions', url: G + k, in: '2025 Rental' }))))}` });
+    check('paperwork: phone, six folders', [many.links.length, many.wide, many.low, many.broken], [6, 375, 0, 0]);
+    const none = await see(OPS('NYC'), { init: 'window.__noPaper = 1' });
+    check('paperwork: no such folder, no line', [none.links, none.grey], [[], false]);
+    const as = await see(null, { init: `window.__papers = ${JSON.stringify(PAPERS)}; sessionStorage.setItem('gvc.viewas', 'marketing')` });
+    check('paperwork: Matt viewing as marketing sees what marketing sees', [as.links.length, as.grey], [0, true]);
   }
 
 

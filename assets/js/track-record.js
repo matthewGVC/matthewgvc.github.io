@@ -57,8 +57,11 @@
       var key = A.normalize(street) + '|' + A.unitKey(unit) + '|' + townKey(place);
       if (seen[key]) return;
       seen[key] = true;
-      list.push([out(street, r.market), unit && r.market !== 'NYC' && !place ? 'Unit ' + unit : unit, place,   // with no town, "9 Palm Way, 3, FL" would read as the town of 3
-        r.market === 'NYC' ? '' : r.market].filter(Boolean).join(', '));
+      var line = [out(street, r.market), unit && r.market !== 'NYC' && !place ? 'Unit ' + unit : unit, place,   // with no town, "9 Palm Way, 3, FL" would read as the town of 3
+        r.market === 'NYC' ? '' : r.market].filter(Boolean).join(', ');
+      if (seen['= ' + line.toLowerCase()]) return;   // two spellings that are written out the same
+      seen['= ' + line.toLowerCase()] = true;
+      list.push(line);
     });
     return list;
   }

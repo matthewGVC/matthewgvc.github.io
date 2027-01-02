@@ -262,7 +262,7 @@ const CAP_ROLES = {
   addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner'],
   leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'], openLeads: ['owner', 'admin', 'ops'],
   markStage: ['owner', 'admin', 'ops'], fixOwnErrors: ['ops'],
-  fixInAsana: ['owner', 'admin', 'ops'], startDev: ['owner', 'admin', 'ops'], noteVideo: ['owner', 'admin', 'marketing', 'ops', 'team'], markFiles: ['owner', 'admin', 'marketing', 'ops'], makeShowsheet: ['ops'], askPiece: ['owner', 'admin', 'marketing', 'ops', 'team'], workAsks: ['owner', 'admin', 'marketing'], tickSteps: ['owner', 'admin', 'ops'], editDevFacts: ['owner', 'admin', 'ops'],
+  fixInAsana: ['owner', 'admin', 'ops'], startDev: ['owner', 'admin', 'ops'], noteVideo: ['owner', 'admin', 'marketing', 'ops', 'team'], markFiles: ['owner', 'admin', 'marketing', 'ops'], openPaperwork: ['owner', 'ops'], makeShowsheet: ['ops'], askPiece: ['owner', 'admin', 'marketing', 'ops', 'team'], workAsks: ['owner', 'admin', 'marketing'], tickSteps: ['owner', 'admin', 'ops'], editDevFacts: ['owner', 'admin', 'ops'],
   readClientDeals: ['team'], readDeals: ['owner', 'admin', 'ops'], readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'], marketingHome: ['marketing']
 };
 const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'site', 'nonsense', null, undefined, ''];
@@ -437,6 +437,11 @@ check('isMine: a different agent is not on it', P.marli.isMine(nycPitchSuggested
   check('its Errors lines follow the list', of(p => p.errorInScope(line({}), home())), ['matt', 'jonathan', 'sydney', 'ayuen', 'james']);
   check('a showing at it shows only in its own state', of(p => p.eventInScope({ property_id: 'h619' }, home())), ['matt', 'jonathan', 'sydney', 'james', 'marli', 'shared']);
 }
+
+// opening the paperwork folders (Matt, 2026-12-31): Matt, and the ops manager of that market, nobody else
+['matt', 'ayuen', 'james', 'karl', 'jonathan', 'sydney', 'katie', 'shared', 'tj', 'helper', 'nullRole', 'unknown'].forEach(k => check('paperwork: ' + k, ['NYC', 'NJ', 'FL', null].filter(m => P[k].mayOpenPaperwork({ id: 'x', market: m })),
+  { matt: ['NYC', 'NJ', 'FL'], ayuen: ['NYC'], james: ['NJ', 'FL'], karl: ['FL'] }[k] || []));
+check('paperwork: an ops manager with no market of their own gets none', ['NYC', 'NJ', 'FL'].filter(m => of({ name: 'x', role: 'ops' }, { roster }).mayOpenPaperwork({ id: 'x', market: m })), []);
 
 if (failures.length) {
   console.error('FAIL ' + failures.length + ' of ' + (pass + failures.length));

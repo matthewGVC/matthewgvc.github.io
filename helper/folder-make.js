@@ -103,10 +103,10 @@ const tidy = FR.tidy;
 const linkedAlready = FF.linked;
 
 /* a segment that must never reach a path: dot-dot, a separator, a drive letter, a control character, a name Windows
-   refuses, a trailing dot or space, a paperwork word */
-function unsafeSegment(seg) {
+   refuses, a trailing dot or space, a paperwork word. path and town: as GVC_FOLDER_REQUEST.paperPart takes them */
+function unsafeSegment(seg, path, town) {
   const s = String(seg);
-  return !s || s.indexOf('..') !== -1 || /[\\/:<>|*?"\x00-\x1f]/.test(s) || /[. ]$/.test(s) || /^\s/.test(s) || RULES.hasPaperworkWord(s) || RULES.isPaperworkFolder(s);
+  return !s || s.indexOf('..') !== -1 || /[\\/:<>|*?"\x00-\x1f]/.test(s) || /[. ]$/.test(s) || /^\s/.test(s) || FR.paperPart(s, path, town);
 }
 
 /* the folder is empty or holds only starter folders (a request interrupted after its mkdir finishes on its retry) */
@@ -274,7 +274,8 @@ function createMaker(o) {
     const rootSegs = (m.needsTownFolder && c.type === 'resale' ? m.folders.resale : plan.root).split('/').length;
     const segs = plan.path.split('/');
     // path safety, on the strings actually used to build the path
-    segs.slice(rootSegs).forEach(sg => { if (unsafeSegment(sg)) throw fail('"' + sg + '" can\'t be used in a folder name. Make this folder by hand.'); });
+    const byTown = m.needsTownFolder && c.type === 'resale';
+    segs.slice(rootSegs).forEach((sg, i) => { if (unsafeSegment(sg, plan.path, byTown && i === 0)) throw fail('"' + sg + '" can\'t be used in a folder name. Make this folder by hand.'); });
     const abs = path.resolve(root, ...segs), marketAbs = path.resolve(root, m.drive);
     if (abs.indexOf(marketAbs + path.sep) !== 0) throw fail('That folder would land outside ' + m.drive + '. Nothing was made.');
     if (!plan.rootThere) throw fail('The ' + plan.root + ' folder isn\'t on Drive, so nothing was made.');

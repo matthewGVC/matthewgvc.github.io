@@ -325,6 +325,12 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     check('...and its Asana label is the only thing it used', /can't be used in a folder name/.test(d.req.message || ''), true);
     const e = await run(root, T, { market: 'FL', address: 'Contract St Offer 5' });
     check('a paperwork word in the name is refused', e.req.status, 'failed');
+    const PP = (...x) => FR.paperPart(...x), SALE = 'GVC - New Jersey/1. Residential Sales/1. Resale/';
+    check('a street or the town of Deal is no paperwork; paperwork beside the address is', [PP('12 Lease St', SALE + 'Wall/12 Lease St'), PP('510 Deal Lake Dr', SALE + 'Asbury Park/510 Deal Lake Dr'), PP('12 Contract St', 'GVC - New York/Building Information/12 Contract St/4A'), PP('Deal', SALE + 'Deal/12 Elm St', true),
+      PP('Deal', SALE + 'Deal/12 Elm St'), PP('12 Elm St Offer', SALE + 'Wall/12 Elm St Offer'), PP('12 Lease St Lease', SALE + 'Wall/12 Lease St Lease'), PP('Offers', SALE + 'Wall/Offers', true), PP('12 Lease St')], [false, false, false, false, true, true, true, true, true]);
+    check('fits: the same, on the page', [['', 'Wall/12 Lease St'], ['Deal', 'Deal/12 Elm St'], ['', 'Wall/12 Elm St Offer'], ['', 'Offers/12 Elm St'], ['', 'Deal']].map(x => FR.fits({ market: 'NJ', type: 'resale', unit: '', town: x[0] }, SALE + x[1])), ['ok', 'ok', 'no', 'no', 'no']);
+    const ls = await run(root, T, { market: 'FL', address: '12 Lease St' });
+    check('a home on Lease St gets its folder', [ls.req.status, newOnes(before, tree(root)).some(x => /Florida\/Resale\/12 Lease St$/.test(String(x).replace(/\\/g, '/')))], ['done', true]);
   }
   {
     // a junction on the way is refused

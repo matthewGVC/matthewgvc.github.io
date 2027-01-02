@@ -110,6 +110,7 @@ const TWO = 'The development 9 Sample Ct still opens this house\'s earlier listi
   check('nor one that is over, whose task is gone or a duplicate, or another development\'s', [{ stage: 'Pitch' }, { stage: 'Sold' }, { stage: 'Off market' }, { stage: 'Archived' }, { asana: { name: 'x', gone: NOW } }, { asana: { name: '[Duplicate] 9 Sample Ct' } }, { dev_project_id: 'd2' }].map(o => f(dev(), o)), [[], [], [], [], [], [], []]);
   check('one the development hasn\'t joined is asked about, never taken', f(dev(), { dev_project_id: null }), [['h2', false]]);
   check('a finished or archived development, or one with no house listing, is left alone', [{ status: 'finished' }, { archived_at: NOW }, { house_listing_id: null }].map(o => f(dev(o), {})), [[], [], []]);
+  check('a sold house whose task is gone is still sold: left alone', f(dev(), {}, { stage: 'Sold', asana: { name: '9 Sample Ct', gone: NOW } }), []);
   const two = { facts: { kind: 'sfh', address: '9 Sample Ct', town: 'Rumson', homes: 2 } }, h = u => core('9 Sample Ct', u, 'Rumson');
   check('two homes on the lot: House 1 for House 1, never House 2, and no number is a question', [f(dev(two), h('House 1'), h('House 1')), f(dev(two), h('1'), h('House 1')), f(dev(two), h('House 2'), h('House 1')), f(dev(two), h(''), h(''))],
     [[['h2', true]], [['h2', true]], [], [['h2', false]]]);
@@ -118,7 +119,7 @@ const TWO = 'The development 9 Sample Ct still opens this house\'s earlier listi
   check('one home: "House 1" and no number are one house', [f(dev(), h('House 1'), h('')), f(dev(), h(''), h('House 1'))], [[['h2', true]], [['h2', true]]]);
   const plain = { slug: 'from-before', facts: { kind: 'sfh' } };
   check('a development that doesn\'t say how many homes it has: no number on both is it, "House 1" is a question', [f(dev(plain), h(''), h('')), f(dev(plain), h('House 1'), h(''))], [[['h2', true]], [['h2', false]]]);
-  check('the earlier listing names no town: the development\'s own town is asked', [f(dev(), core('9 Sample Ct', '', 'Brielle'), { core: { address: '9 Sample Ct', unit: '' } }), f(dev(), core('9 Sample Ct', '', 'Rumson'), { core: { address: '9 Sample Ct', unit: '' } })], [[], [['h2', true]]]);
+  check('the earlier listing names no town: the development\'s own town is asked', [f(dev(), core('9 Sample Ct', '', 'Brielle'), { core: { address: '9 Sample Ct', unit: '' }, asana: { name: '9 Sample Ct' } }), f(dev(), core('9 Sample Ct', '', 'Rumson'), { core: { address: '9 Sample Ct', unit: '' }, asana: { name: '9 Sample Ct' } })], [[], [['h2', true]]]);
 
   /* ---------- the line itself ---------- */
   const line = (p, d) => (M.check(p, { now: new Date(NOW), devs: [Object.assign(dev(), d)] }) || []).filter(x => x.code === 'M29');

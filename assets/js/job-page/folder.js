@@ -194,11 +194,18 @@
     }).join('') + '</span></div>';
   }
 
+  /* files were sorted by Add files a moment ago and Drive still lists one that went to Archive: its "2 current files" isn't so, and it is read once more */
+  function catchingUp(x, ctx) {
+    var m = (ctx.marks || [])[0], at = m && m.status === 'done' ? Date.parse(m.done_at) : NaN, went = (m && m.result && m.result.moved) || [];
+    if (isNaN(at) || Date.now() - at > 2 * 60e3 || !x.health.pieces) return '';
+    return (x.health.pieces[String(m.tool).replace(/-.*/, '')] || []).some(function (f) { return !f.archived && went.indexOf(f.name) >= 0; }) ? m.id : '';
+  }
+  var lookedAgain = {};   // a sort's id → the folder was read once more after it
   function liveBody(x, ctx) {
-    var t = x.tree, h = x.health;
+    var t = x.tree, h = x.health, late = catchingUp(x, ctx);
     // a folder made a moment ago isn't on this computer's Drive yet: it is not missing, and must not be linked again
     if (t.broken && justMade(ctx)) return notesHtml([{ code: 'settling', text: 'Drive hasn\'t brought the new folder to this computer yet. Reload the page in a minute.' }], ctx);
-    var out = notesHtml(h.notes, ctx);
+    var out = notesHtml(late ? h.notes.filter(function (n) { return n.code !== 'twoCurrent'; }) : h.notes, ctx);
     if (t.broken) return out;
     out += JP.files.html(t, ctx);
     var doc = (t.children || []).filter(function (c) { return c.kind === 'file' && global.GVC_DRIVE_RULES.of(ctx.row).allowedInJob(c.name); });
@@ -458,6 +465,16 @@
     folder(ctx).then(function (x) {
       var b = host.querySelector('#folderBody');
       if (b) { b.innerHTML = liveBody(x, ctx); if (!x.tree.broken) JP.files.wire(b, ctx, x.tree); }
+      var late = catchingUp(x, ctx);
+      if (!late || lookedAgain[late]) return;
+      lookedAgain[late] = true;
+      global.setTimeout(function () {
+        if (!host.isConnected) return;
+        again(ctx).then(function (y) {
+          var n = host.querySelector('#folderBody');
+          if (n) { n.innerHTML = liveBody(y, ctx); if (!y.tree.broken) JP.files.wire(n, ctx, y.tree); }
+        }, function () { /* what is drawn stays */ });
+      }, global.__jobPollMs ? global.__jobPollMs * 4 : 15000);
     }, function (e) {
       var b = host.querySelector('#folderBody');
       if (b) b.innerHTML = '<p class="fmsg" role="alert">' + ctx.esc(e.timeout ? FAIL : e.message) + '</p><button class="b sm" type="button" data-again>Try again</button>';

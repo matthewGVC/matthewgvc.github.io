@@ -285,6 +285,7 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
 /* facts table (mockup .ft) */
 .ft{width:100%;border-collapse:collapse;table-layout:fixed}
 .ft th{text-align:left;vertical-align:top;font-family:var(--sans-display);font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);padding:11px 8px 9px 0;border-bottom:1px solid var(--rule);width:36%}
+@media (max-width:640px){ .ft th{letter-spacing:0;text-transform:none} }   /* a long name stays clear of its value */
 .ft td{padding:8px 0;border-bottom:1px solid var(--rule);font-size:14px;overflow-wrap:anywhere;min-width:0}
 .ft .fe{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:4px;overflow-wrap:anywhere;max-width:100%}
 .ft .fe:hover{text-decoration-color:var(--gvc-link)}
@@ -311,6 +312,7 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
 .fmk-note{font-size:13px;color:var(--ink-soft)}
 .fmk .b,.fmk .seg button,.fmk .inp{min-height:44px}
 .fmk .b{height:44px}
+@media (min-width:721px){ .fmk .b[data-af-cancel]{height:28px;min-height:0} }   /* as tall as the two above it */
 /* a development's Finishes card (finishes.js): the sheet in Drive's viewer, and what is still to be confirmed */
 .fin-view{display:block;width:100%;height:640px;margin-top:12px;border:1px solid var(--rule);border-radius:12px;background:var(--paper)}
 .fin-tbc{background:var(--gvc-status-late-bg);box-shadow:inset 0 0 0 1px var(--gvc-status-late-line);border-radius:12px;padding:12px 16px;margin-bottom:12px}

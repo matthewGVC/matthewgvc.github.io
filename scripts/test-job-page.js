@@ -188,6 +188,7 @@ const FAKE_DRIVE = `(function () {
       if (cfg.noDoc) t.children = t.children.filter(function (c) { return !/docx$/.test(c.name); });
       if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
       if (window.__papers) t.papers = window.__papers;   // part 43
+      if (window.__sheets) t.children.filter(function (c) { return c.name === 'Showsheet'; })[0].children = window.__sheets.map(function (n, i) { return f(n, String(10 + i)); });   // part 38: Drive a moment behind
       if (window.__noPaper) t.children = t.children.filter(function (c) { return !c.skipped; });
       if (!cfg.treeHold) return Promise.resolve(t);
       return new Promise(function (res) {
@@ -5670,6 +5671,19 @@ function part(n) {
     [true, D + 'NEW/view', 'Making one here moves ' + B + '.pdf, ' + B + '.ai to Archive.', 0]);
   check('add: no page errors', x.errors, []);
   await x.ctx.close();
+
+  // Drive lists the old file for some seconds after it moved: no "2 current files" under "is current", and the folder is read once more
+  for (const moved of [['old sheet.pdf'], []]) {
+    x = await go(); q = x.page;
+    await q.evaluate(() => { window.__sheets = ['Showsheet - 100 Example St 4A - 2026-12-01.pdf', 'old sheet.pdf']; window.__jobPollMs = 100; });
+    const two = () => q.$$eval('#folderBody [data-note="twoCurrent"]', e => e.length), reads = () => q.evaluate(() => window.__driveLog.tree);
+    x.T.file_marks = [{ id: 'mk-' + moved.length, property_id: 'p1', tool: 'showsheet', folder_id: id('FOLDER'), status: 'done', asked_name: 'Avery Sample', asked_at: new Date().toISOString(), done_at: new Date().toISOString(), result: { moved, left: [], unnamed: [], gone: 0, newcomers: 0 } }];
+    await q.evaluate(f => { GVC_JP.drive.forget({ row: { drive_folder: f } }); return GVC_JP.reload(); }, x.T.properties[0].drive_folder); await settle(q);
+    const first = [await two(), await reads()];
+    await q.evaluate(() => { window.__sheets.pop(); }); await q.waitForTimeout(900);
+    check('add: ' + (moved.length ? 'Drive a moment behind: no false warning, and one more read' : 'two files that were never moved are still warned about'), [first[0], await reads() - first[1], await two()], moved.length ? [0, 1, 0] : [1, 0, 1]);
+    await x.ctx.close();
+  }
 
   // what stops it, each in words
   x = await go(); q = x.page;

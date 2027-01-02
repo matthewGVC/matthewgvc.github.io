@@ -24,7 +24,9 @@ const C = { navy: '#00273A', sky: '#53C7DC', cyan: '#00A1C4', paper: '#EFEDE8', 
 const SERIF = "Georgia,'Times New Roman',serif", SANS = "'Helvetica Neue',Helvetica,Arial,sans-serif";
 const T = '<table role="presentation" border="0" cellpadding="0" cellspacing="0" ', GAP = 28;
 
-const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const WORDS = require('../../assets/js/words.js');
+const esc = s => WORDS.named(s).replace(   // Le Rêve with its accent, in a step's name from Asana too
+  /[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 /* a date never breaks across two lines */
 const keep = s => esc(s).replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})\b(?:, (\d{4})\b)?/g, (m, mon, d, y) => mon + '&nbsp;' + d + (y ? ',&nbsp;' + y : ''));
 const cap = t => String(t).charAt(0).toUpperCase() + String(t).slice(1);

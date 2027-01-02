@@ -362,6 +362,28 @@ const rowOf = (page, slug) => page.evaluate(s => {
       await o.ctx.close();
     }
 
+    /* ---------- a rental building, and a name with its accent ---------- */
+    for (const phone of [false, true]) {
+      const rent = { id: 'd8', slug: 'rents', label: 'Rent Test', market: 'NJ', status: 'active', version: 1, folder_state: 'linked', facts: { kind: 'multi', units: 49 }, milestones: {}, overview: { units: { total: 49, typed: true, seen: 0, listed: 0, contract: 0, sold: 0, offElliman: 49, left: 49, rental: { rent: 2 } } }, match: { list: [], dismissed: {} } };
+      const r = await open(browser, { phone, houses: [], devs: [DEVS[0], Object.assign({}, DEVS[1], { label: 'Le Reve' }), rent], pipeline: [pl('31', { name: 'Le Reve', state: 'FL' })] });
+      await r.page.waitForFunction(() => window.__ndOut);
+      const said = await r.page.evaluate(() => [document.getElementById('ndHost').textContent, document.getElementById('ndHead').textContent]);
+      check('rental building' + (phone ? ', phone' : '') + ': its homes and how many are for rent, never "of 49 left", and none of them in the units left', [said[0].includes('49 homes, 2 for rent'), /of 49|49 left/.test(said.join(' ')), /12 units left across 2 developments, 2 for rent at Rent Test\./.test(said[1])], [true, false, true]);
+      check('Le Rêve' + (phone ? ', phone' : '') + ': the accent on its row and on its pipeline line, and the plain spelling nowhere', [(said[0].match(/Le Rêve/g) || []).length >= 2, said.join(' ').includes('Le Reve')], [true, false]);
+      if (!phone) await r.page.fill('#ndQ', 'le reve');   // a phone's New Dev has no search box of its own
+      if (!phone) check('Le Rêve: typed without the accent, it is found', await r.page.evaluate(() => [...document.querySelectorAll('.nd-row')].filter(x => x.getClientRects().length).map(x => x.dataset.slug)), ['reve']);
+      check('no page error', r.errs, []);
+      await r.ctx.close();
+    }
+
+    {
+      const full = { id: 'd8', slug: 'rents', label: 'Rent Test', market: 'NJ', status: 'active', version: 1, folder_state: 'linked', facts: { kind: 'multi', units: 49 }, milestones: {}, overview: { units: { total: 49, typed: true, seen: 0, listed: 0, contract: 0, sold: 0, offElliman: 49, left: 49, rental: { rent: 0 } } }, match: { list: [], dismissed: {} } };
+      const r = await open(browser, { houses: [], devs: [full], pipeline: [] });
+      await r.page.waitForFunction(() => window.__ndOut);
+      check('a rental building with every home rented: its homes, never that its units aren\'t set', await r.page.evaluate(() => { const t = document.getElementById('ndHead').textContent; return [/49 homes at Rent Test/.test(t), /not set/.test(t)]; }), [true, false]);
+      await r.ctx.close();
+    }
+
     /* ---------- a development with no town or number of homes of its own takes its pipeline line's; houses not listed yet are not units left ---------- */
     {
       const D = JSON.parse(JSON.stringify(DEVS.filter(d => d.id === 'd3' || d.id === 'd6')));

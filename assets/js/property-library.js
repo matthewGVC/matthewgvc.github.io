@@ -528,6 +528,29 @@
   var READ_MS = 15000;   // a read that hasn't started to answer by then won't: say so, never loading shapes for ever
   var READS_BY_POST = /^\/rest\/v1\/rpc\/(tv_board|site_board|my_roster_id|lead_door_names|contract_price)$/;   // questions asked as a POST: they change nothing
 
+  /* a development read by an agent or the shared sign-in comes from dev_projects_seen (0101): the same row without the steps for buying the land and
+     setting up the company, which the table itself doesn't give them. Everyone else reads the table. Somebody whose place on the team can't be read just
+     now gets the cleaned copy too: it is the whole row for the people who may see it. A save always goes to the table. */
+  var DEVS = /^\/rest\/v1\/dev_projects(?=\?)/;
+  function devsFor(path) {
+    var clean = path.replace(DEVS, '/rest/v1/dev_projects_seen');
+    return whoReally().then(function (w) { return w.role && !w.checkFailed && w.role !== 'team' && w.role !== 'shared' ? path : clean; }, function () { return clean; });
+  }
+
+  /* what a page reads of a development's name is spelled as the team spells it (GVC_WORDS.named: "Le Rêve"). The records keep the plain spelling, which Asana,
+     Drive and Elliman are matched by, so this is the one place a page's rows are given the other. A form that
+     saves a name it read asks for it `asStored` */
+  var NAMED = /^\/rest\/v1\/(dev_projects(_seen)?|dev_pipeline|dev_asks|dev_requests|piece_asks|rpc\/(tv_board|site_board|lead_door_names|ask_dev|ask_piece))(?=[?]|$)/;
+  function spelled(path, data, opts) {
+    var W = global.GVC_WORDS, m = NAMED.exec(path);
+    if (!m || (opts && opts.asStored) || !W || !W.named || !data || typeof data !== 'object') return data;
+    var keys = m[1] === 'dev_pipeline' ? ['label', 'name'] : ['label', 'job_name'];
+    var row = function (r) { if (r && typeof r === 'object') keys.forEach(function (k) { if (typeof r[k] === 'string') r[k] = W.named(r[k]); }); };
+    if (Array.isArray(data)) data.forEach(row);
+    else { row(data); Object.keys(data).forEach(function (k) { if (Array.isArray(data[k])) data[k].forEach(row); }); }   // an office screen's and TJ's page's lists
+    return data;
+  }
+
   function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
 
   function call(path, opts, attempt) {
@@ -543,7 +566,9 @@
       if (!s.unplaced || PLACING.test(path)) return s;
       return whoReally().then(function () { return s; }, function () { return s; });
     }).then(function (s) {
-      var headers = {
+      return reading && DEVS.test(path) ? devsFor(path).then(function (p) { return [s, p]; }) : [s, path];
+    }).then(function (sp) {
+      var s = sp[0], at = sp[1], headers = {
         apikey: CFG.publishableKey,
         authorization: 'Bearer ' + s.access_token
       };
@@ -552,7 +577,7 @@
       if (opts.contentType) headers['content-type'] = opts.contentType;
       opts.sent = navigator.onLine !== false;   // from here a lost answer may still have been saved; before it, or offline, nothing has gone out
 
-      return ask(path, {
+      return ask(at, {
         method: opts.method || 'GET',
         headers: headers,
         body: opts.body
@@ -562,7 +587,7 @@
       if (r.status >= 500 && canRetry()) return retry();
       var data = parsed(r.text);
       if (!r.ok) throw apiError(r.status, data);
-      return data;
+      return spelled(path, data, opts);
     }, function (e) {
       var unsent = function (x) { if (!opts.sent) x.unsent = true; return x; };   // a form then says it wasn't sent, never that it may have been
       if (e && e.signIn) throw unsent(e);

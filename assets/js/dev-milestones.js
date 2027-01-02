@@ -24,6 +24,7 @@
      GVC_DEVMS.asanaEntries(hints, early, proof)     → { entries, passedGids }: both, the better per key
      GVC_DEVMS.fromElliman(units)                    → listedUnits / contractsSales entries
      GVC_DEVMS.canBeLate(row)                        → may a step here be called late? Not on one that isn't active, nor on one whose Asana project was deleted
+     GVC_DEVMS.rentWord(units)                       → a rental building in words, "49 homes, 2 for rent"; '' for any other, or with no number of homes known
      GVC_DEVMS.unitsNow(row)                         → overview.units as its facts say now: the count is made each morning, so a number typed since
                                                        is the total at once, and one cleared since leaves no count (null) until the next morning
      GVC_DEVMS.phases(row)                           → [{ key, name, state: 'done'|'progress'|'not', keys }]
@@ -176,6 +177,12 @@
     return u.typed && f.sources ? null : u;   // (the office screens' short rows have no facts but the kind: their count stands)
   }
 
+  /* a rental building: how many homes, and how many are for rent. The ones with no listing may well be rented, so none is ever called left */
+  function rentWord(u) {
+    if (!u || !u.rental || !(+u.total > 0)) return '';
+    return u.total + (+u.total === 1 ? ' home' : ' homes') + (+u.rental.rent > 0 ? ', ' + u.rental.rent + ' for rent' : '');
+  }
+
   function phases(row) {
     var ms = (row && row.milestones) || {}, opt = OPTIONAL[kindOf(row)];
     var u = unitsNow(row) || {};
@@ -238,6 +245,6 @@
   }
 
   return { PHASES: PHASES, OPTIONAL: OPTIONAL, PROOF_KEYS: PROOF_KEYS, merge: merge, fromHints: fromHints, batchPassed: batchPassed,
-    asanaEntries: asanaEntries, fromElliman: fromElliman, unitsNow: unitsNow, canBeLate: canBeLate, phases: phases, currentPhase: currentPhase, stageWord: stageWord,
+    asanaEntries: asanaEntries, fromElliman: fromElliman, unitsNow: unitsNow, rentWord: rentWord, canBeLate: canBeLate, phases: phases, currentPhase: currentPhase, stageWord: stageWord,
     openIn: openIn, nextOf: nextOf, kindOf: kindOf };
 });

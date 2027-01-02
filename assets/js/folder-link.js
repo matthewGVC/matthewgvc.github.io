@@ -73,7 +73,8 @@
             return dirs(p + '/' + town).then(function (xs) { xs.filter(nameMatches).forEach(function (x) { out.push(p + '/' + town + '/' + x); }); });
           }));
         }
-        var hits = names.filter(table === 'dev_projects' ? function (n) { return n.replace(/^\d+\s*-\s*/, '').toLowerCase() === String(row.label).toLowerCase(); } : nameMatches);
+        var flat = function (s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };   // "Le Rêve" is the folder "3 - Le Reve"
+        var hits = names.filter(table === 'dev_projects' ? function (n) { return flat(n.replace(/^\d+\s*-\s*/, '')) === flat(row.label); } : nameMatches);
         var unitKey = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
         return Promise.all(hits.map(function (x) {
           // one address, several houses ("405 Old Bridge Rd/House 1"): the unit's own folder first (Matt, 10-30)

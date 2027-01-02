@@ -40,6 +40,7 @@ const NAME = require('../assets/js/naming.js');
 const GP = require('../assets/js/places.js');
 const MK = require('../assets/js/markets.js');
 const FR = require('../assets/js/folder-request.js');
+const NEAR = require('../assets/js/near-home.js');
 const CK = require('./backfill/check.js');
 
 const NYC_ROOT = WHERE.NYC_ROOT;
@@ -202,6 +203,40 @@ async function planPlace(D, o, mk) {
   return out;
 }
 
+/* the unit folders in a New York building's folder that may be this unit, without being named for it alone: "3G Smith" and "3G (rental 2025)" for 3G
+   (near-home.js). Never the exact one. → their paths */
+async function nearUnits(D, building, unit) {
+  if (!building || !tidy(unit)) return [];
+  const u = lc(tidy(unit)), starts = n => lc(n).indexOf(u) === 0 && !/[a-z0-9]/.test(lc(n).charAt(u.length));
+  return ((await dirsOf(D, building)) || []).filter(n => ADDR.unitKey(n) !== ADDR.unitKey(unit) && lc(n) !== u && (starts(n) || NEAR.unitNear(n, unit))).map(n => building + '/' + n);
+}
+/* the folders on the drive that may be this home's and aren't by the exact rule (near-home.js): a unit's in its building, a building spelled a way nobody has
+   listed, a house's in any town and under either root. o = { market, type, home: { address, unit, town }, rows: the listings and pitches with a folder }
+   → NEAR.folder rows, `same` on one that could be used for this home as it is. One that a listing of another home is on is left out: that listing is what is asked
+   about. Read-only */
+async function nearFolders(D, o) {
+  const m = MK.get(o.market), h = o.home, out = [];
+  if (!flagsOk(m)) return out;
+  const FF = require('./fresh-folder.js');   // here, not at the top: folder-make.js loads both
+  const on = p => (o.rows || []).filter(r => r.drive_folder && FF.under(r.drive_folder, p)).map(FF.homeOf);
+  const same = x => FF.sameHome(Object.assign({}, x, { town: '' }), Object.assign({}, h, { town: '' })), others = p => { const l = on(p); return l.length > 0 && !l.some(same); };
+  const add = (p, name, more) => { if (!others(p) && !out.some(x => lc(x.path) === lc(p))) out.push(Object.assign(NEAR.folder(p, name), more)); };
+  if (m.buildingFolders) {
+    const names = (await dirsOf(D, NYC_ROOT)) || [], name = h.address + (h.unit ? ' - ' + h.unit : ''), b = names.find(n => lc(n) === lc(WHERE.buildingFolder(name) || '')) || WHERE.buildingAmong(names, name);
+    if (b) { for (const p of await nearUnits(D, NYC_ROOT + '/' + b, h.unit)) add(p, p.split('/').pop(), { same: true }); return out; }
+    names.filter(n => NEAR.near({ address: h.address }, { text: n }) && !WHERE.sameBuilding([n], name).length).forEach(n => out.push(Object.assign(NEAR.folder(NYC_ROOT + '/' + n, n), { building: true })));
+    return out;
+  }
+  const look = async root => { for (const n of (await dirsOf(D, root)) || []) {
+    const p = root + '/' + n, f = FF.folderHome(o.market, p);
+    if (NEAR.near(h, { text: n }) && !(f && same(f))) add(p, n, { same: FR.fits({ market: o.market, type: o.type, unit: '', town: h.town }, p) === 'ok' });
+  } };
+  if (m.needsTownFolder) for (const town of (await dirsOf(D, m.folders.resale)) || []) await look(m.folders.resale + '/' + town);
+  else await look(m.folders.resale);
+  if (m.folders.rental !== m.folders.resale) await look(m.folders.rental);
+  return out;
+}
+
 /* decision 25, for one deal (never reads folder_requests). `place` is the deal's places row (or null), for its dev_project_id. */
 async function wouldGoFor(row, place, D, now, opts) {
   opts = opts || {};
@@ -232,6 +267,8 @@ async function wouldGoFor(row, place, D, now, opts) {
   if (exact) return info('A folder is already there: ' + exact + '.', plan, false);
   let ex;
   try { ex = await existingFolders(D, probeRow(row, o)); } catch (e) { return info('Drive couldn\'t be read for this listing.', plan, false); }
+  const like = m.buildingFolders ? await nearUnits(D, plan.buildingExists, WHERE.unitFolder(o.name)) : [];
+  if (like.length) return info('A folder that may be this home\'s is already on Drive: ' + like[0] + '.', plan, false);
   if (ex.capped) return info('There are several folders with similar names.', plan, false);
   if (ex.hits.length) return info('A folder that looks like this one is already on Drive: ' + ex.hits[0] + '.', plan, false);
   const sc = row.scan || {};
@@ -241,4 +278,4 @@ async function wouldGoFor(row, place, D, now, opts) {
   return info(null, plan, true);
 }
 
-module.exports = { driveLister, noFolder, AI_RETRY_DAYS, depthOk, addrOf, probeRow, existingFolders, resolveCI, planPlace, wouldGoFor };
+module.exports = { nearUnits, nearFolders, dirsOf, driveLister, noFolder, AI_RETRY_DAYS, depthOk, addrOf, probeRow, existingFolders, resolveCI, planPlace, wouldGoFor };

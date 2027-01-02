@@ -58,6 +58,8 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
 
 (async () => {
   // ---------- pure ----------
+  const gone = S.house(Object.assign({}, LATE2, { gone: true }), TODAY);
+  check('its Asana project was deleted: nothing is late, what was ahead still is (P2-9)', [S.house(LATE2, TODAY).lateCount, gone.lateCount, gone.late.length, gone.next.map(x => x.name)], [1, 0, 0, ['Roof']]);
   const h = S.house(ONE, TODAY);
   check('late: 3, the least late first, the 30-day edge in, 31 days out', h.late.map(x => [x.name, x.daysLate]), [['Rough plumbing', 3], ['Footings poured', 16], ['Lath', 30]]);
   check('older: 2 beyond 30 days plus the 31st (3), unticked', [h.older.map(x => x.name), h.lateCount], [['Old punch item', 'Older two', 'Older three'], 6]);

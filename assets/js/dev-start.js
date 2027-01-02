@@ -264,7 +264,8 @@
   function putAway(req) { return req.status === 'cleared' && req.step !== 'sending' && req.step !== 'making'; }
   var AT = { check: 0, development: 0, folder: 1, ready: 2, sending: 2, making: 2 };
   function steps(req) {
-    var n = AT[req.step] || 0, halted = req.status === 'failed' || putAway(req), over = req.status === 'done' || (req.status === 'cleared' && !halted), only = req.ask === 'project';
+    // tried again, the step goes back to the checks: what an earlier try made (GVC_DEV_ASK.get reads it) is still there, so never "Next" or "Not made"
+    var n = Math.max(AT[req.step] || 0, req.ask !== 'new' ? 0 : req.made != null ? req.made : req.dev_project_id ? 1 : 0), halted = req.status === 'failed' || putAway(req), over = req.status === 'done' || (req.status === 'cleared' && !halted), only = req.ask === 'project';
     return STEPS.map(function (name, i) {
       if (only && i < 2) return null;
       var s = i === 2 && !req.start_on && (i > n || over) ? 'later' : over && req.status === 'cleared' && i === 2 ? 'stop' : over || i < n ? 'done' : halted && i > n ? 'not' : i > n || req.status === 'waiting' ? 'wait' : halted ? (mayExist(req) ? 'maybe' : 'stop') : i === 2 && !req.start_on ? 'later' : 'doing';

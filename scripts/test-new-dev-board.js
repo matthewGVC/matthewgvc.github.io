@@ -485,7 +485,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
       check('homes: an ops manager elsewhere sees the same as the owner', [(await slugs(h.page)).sort(), (await listedOf(h.page)).length], [['304-union-ln', '610-agnes'], 1]);
       await h.ctx.close();
       h = await at({ homesFail: true });
-      check('homes: their read failing takes no development out', [(await slugs(h.page)).length, await listedOf(h.page), h.errs], [4, [], []]);
+      check('homes: their read failing takes no development out, and the page says so (P2-11)', [(await slugs(h.page)).length, await listedOf(h.page), await h.page.$eval('#ndHost .nd-stall', e => e.textContent), h.errs], [4, [], 'The listings couldn\'t be read, so some homes and their links may be missing', []]);
       await h.ctx.close();
       /* a link to one pipeline line */
       const here = page => page.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(); return [a.id.slice(-2), r.top >= 0 && r.bottom <= innerHeight, !a.closest('details') || a.closest('details').open]; });

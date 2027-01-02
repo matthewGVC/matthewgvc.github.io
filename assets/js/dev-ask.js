@@ -11,7 +11,7 @@
                                   makes nothing for a dated ask without that yes. o = { after: what it takes the place of, kind, go: the button's
                                   words, yes(), no() } → { close() }. Nothing is sent by drawing it, by Go back, or by a page loaded again
      GVC_DEV_ASK.forDev(id)       → Promise<[ask] | null>: every ask about one development, newest first; null when they can't be read
-     GVC_DEV_ASK.sendProject(dev, day, agreed) → Promise<ask>: Make its Asana project; the one already open when there is one
+     GVC_DEV_ASK.sendProject(dev, day, agreed) → Promise<{ req, joined }>: Make its Asana project; joined when one was already open, and joinedSay(req, day, me) says whose and for which day
      GVC_DEV_ASK.press(what, id, agreed) → Promise<true | false>: 'retry' · 'check' · 'clear' · 'away' (put it away); false when it had already moved
      GVC_DEV_ASK.open(req)        → true while something is still to happen (waiting, working, or a check asked for)
      GVC_DEV_ASK.card(host, req, o) draws how it is going, and changes only what moved when drawn again, so a screen reader hears it.
@@ -31,7 +31,14 @@
     return P().call('/rest/v1/sync_state?kind=eq.' + F().SWITCH_KIND + '&select=kind,checked_at,ok,detail&limit=1').then(function (r) { return F().switchOf(r && r[0]); }, function () { return F().switchOf(null); });
   }
   function rows(q) { return P().call('/rest/v1/dev_requests?' + q + '&select=*').then(function (r) { return r || []; }); }
-  function get(id) { return rows('id=eq.' + encodeURIComponent(id) + '&limit=1').then(function (r) { return r[0] || null; }, function () { return null; }); }
+  /* one ask. made: how much of a new development is there already, whatever its step says (0 nothing, 1 its page, 2 its folder too); left out when that can't be read */
+  function get(id) {
+    return rows('id=eq.' + encodeURIComponent(id) + '&limit=1').then(function (r) {
+      var q = r[0]; if (!q) return null;
+      if (q.ask !== 'new' || !q.dev_project_id || q.status === 'done') return q;
+      return P().call('/rest/v1/dev_projects?id=eq.' + encodeURIComponent(q.dev_project_id) + '&select=drive_folder&limit=1').then(function (d) { q.made = d && d[0] ? (d[0].drive_folder ? 2 : 1) : 0; return q; }, function () { return q; });
+    }, function () { return null; });
+  }
   function unfinished() {
     return rows('status=in.(waiting,working,failed)&order=asked_at.desc&limit=30').then(function (list) {
       if (!list.some(function (a) { return a.status === 'failed' && !F().mayExist(a); })) return list;
@@ -75,13 +82,18 @@
   }
   function forDev(id) { return rows('dev_project_id=eq.' + encodeURIComponent(id) + '&order=asked_at.desc&limit=20').then(null, function () { return null; }); }
   function sendProject(d, startOn, agreed) {
-    return P().call('/rest/v1/dev_requests', { method: 'POST', prefer: 'return=representation', body: JSON.stringify(Object.assign({ ask: 'project', market: d.market, dev_project_id: d.id, start_on: startOn, name: d.label }, agreed === true ? { notices_ok: true } : {})) }).then(function (r) { return r[0]; }, function (e) {
+    return P().call('/rest/v1/dev_requests', { method: 'POST', prefer: 'return=representation', body: JSON.stringify(Object.assign({ ask: 'project', market: d.market, dev_project_id: d.id, start_on: startOn, name: d.label }, agreed === true ? { notices_ok: true } : {})) }).then(function (r) { return { req: r[0], joined: false }; }, function (e) {
       if (!e || e.status !== 409) throw plain(e);
-      return forDev(d.id).then(function (list) { var q = (list || []).filter(function (x) { return x.status === 'waiting' || x.status === 'working'; })[0]; if (!q) throw plain(null); return q; });
+      return forDev(d.id).then(function (list) { var q = (list || []).filter(function (x) { return x.status === 'waiting' || x.status === 'working'; })[0]; if (!q) throw plain(null); return { req: q, joined: true }; });
     });
   }
   function press(what, id, agreed) {
     return P().call('/rest/v1/rpc/' + { retry: 'retry_dev_request', check: 'check_dev_request', clear: 'clear_dev_request', away: 'put_away_dev_request' }[what], { method: 'POST', body: JSON.stringify(Object.assign({ p_id: id }, what === 'retry' && agreed === true ? { p_notices_ok: true } : {})) }).then(function (r) { return r === true; }, function (e) { throw plain(e); });
+  }
+  /* someone had asked first: who, and for which day, since theirs is the one being made and the day just typed isn't used */
+  function joinedSay(req, startOn, me) {
+    var W = global.GVC_WORDS, mine = !!me && me === req.asked_name, who = mine ? 'You' : req.asked_name || 'Someone';
+    return who + ' already asked for this' + (req.start_on ? ', with construction starting ' + W.date(req.start_on, { year: true }) : '') + '.' + (req.start_on && req.start_on !== startOn ? ' That is the day it will use, not ' + W.date(startOn, { year: true }) + '.' : '') + ' Here is how it is going.';
   }
   /* which template the desktop app will copy for a development already here (dev-make.js kindOf); null when its own facts don't say, and then the notices can't be counted */
   function kindOf(d) {
@@ -133,7 +145,7 @@
     var at = function (k) { return host.querySelector('[data-p="' + k + '"]'); };
     host.setAttribute('data-state', v.state);
     put(at('title'), esc(v.title));
-    put(at('lead'), v.lead.map(function (t, i) { return '<p class="' + (i === 0 && /maybe|refused|stopped/.test(v.state) ? 'ds-first' : 'ds-lead') + '">' + esc(t) + '</p>'; }).join(''));
+    put(at('lead'), (o.note ? '<p class="ds-lead" data-joined>' + esc(o.note) + '</p>' : '') + v.lead.map(function (t, i) { return '<p class="' + (i === 0 && /maybe|refused|stopped/.test(v.state) ? 'ds-first' : 'ds-lead') + '">' + esc(t) + '</p>'; }).join(''));
     var ol = at('steps');
     ol.hidden = !v.steps;
     (v.steps || []).forEach(function (s, i) {
@@ -155,5 +167,5 @@
     return v;
   }
 
-  global.GVC_DEV_ASK = { readSwitch: readSwitch, get: get, unfinished: unfinished, forDev: forDev, send: send, sendProject: sendProject, press: press, kindOf: kindOf, warn: warn, open: open, card: card, NOT_YOURS: NOT_YOURS };
+  global.GVC_DEV_ASK = { readSwitch: readSwitch, get: get, unfinished: unfinished, forDev: forDev, send: send, sendProject: sendProject, joinedSay: joinedSay, press: press, kindOf: kindOf, warn: warn, open: open, card: card, NOT_YOURS: NOT_YOURS };
 })(window);

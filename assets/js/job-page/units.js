@@ -93,7 +93,7 @@
   /* the nightly count (helper/dev-overview.js unitsOf): "8 units: 2 sold, 1 in contract, 5 left. 1 has no listing yet, so it isn't shown." The homes that aren't are named
      in the list below, so only those with no line there are counted here ("2 have no listing yet, so they aren't shown."). */
   function now(ctx) { return global.GVC_DEVMS.unitsNow(ctx.row); }   // the morning's count, by the number of units its facts say now
-  function line(u, rows) {
+  function line(u, rows, unread) {
     if (!u || !(u.total > 0)) return '';
     var parts = [];
     if (u.sold) parts.push(u.sold + ' sold');
@@ -101,7 +101,7 @@
     parts.push((u.left != null ? u.left : Math.max(0, u.total - (u.sold || 0) - (u.contract || 0))) + ' left');
     var once = {}; (rows || []).forEach(function (r, i) { if (r.inCount) once[key(r.unit) || '#' + i] = true; });   // a unit for sale and for rent is one unit
     var named = Object.keys(once).length, rest = Math.max(0, (u.offElliman || 0) - named);
-    return u.total + ' unit' + (u.total === 1 ? '' : 's') + ': ' + parts.join(', ') + '.' + (rest ? ' ' + rest + (rest === 1 ? ' has no listing yet, so it isn\'t shown.' : ' have no listing yet, so they aren\'t shown.') : '');
+    return u.total + ' unit' + (u.total === 1 ? '' : 's') + ': ' + parts.join(', ') + '.' + (rest && !unread ? ' ' + rest + (rest === 1 ? ' has no listing yet, so it isn\'t shown.' : ' have no listing yet, so they aren\'t shown.') : '');
   }
 
   function money(n) { return n ? '$' + Number(n).toLocaleString('en-US') : ''; }
@@ -113,13 +113,16 @@
 
   function short(s, n) { return s.replace(new RegExp('^' + n + ' units?: '), '').replace(/\.$/, ''); }   // the rows below, when all are there, are the count
   function html(ctx) {
-    var esc = ctx.esc, I = ctx.I, units = ctx.units || [], counted = line(now(ctx), units);
+    var esc = ctx.esc, I = ctx.I, units = ctx.units || [], unread = !!ctx.unitsUnread, counted = line(now(ctx), units, unread);
+    // a read that failed is said, and never taken for "none listed"
+    var miss = unread ? '<p class="soft" data-unread>' + (units.length ? 'Some listings couldn\'t be read, so units may be missing here. ' : 'The listings couldn\'t be read. ') + 'Reload the page to try again.</p>' : '';
+    if (!units.length && unread && (counted || global.GVC_DEVMS.kindOf(ctx.row) !== 'sfh')) return '<div class="card" id="unitsCard"><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(short(counted, 0)) + '</span></div>' + miss + '</div>';
     if (!units.length && !counted) return '';
     if (!units.length) return '<div class="card" id="unitsCard"><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(short(counted, 0)) + '</span></div><p class="soft">None listed on Elliman yet.</p></div>';
     var count = {}; units.forEach(function (u) { count[u.word] = (count[u.word] || 0) + 1; });
     var rowLine = Object.keys(count).sort(function (a, b) { return (ORDER[a] == null ? 3 : ORDER[a]) - (ORDER[b] == null ? 3 : ORDER[b]); })
       .map(function (w) { return count[w] + ' ' + w.toLowerCase().replace('elliman', 'Elliman'); }).join(', ');
-    if (global.matchMedia && global.matchMedia('(max-width:720px)').matches) return phoneHtml(ctx, units, counted, rowLine);
+    if (global.matchMedia && global.matchMedia('(max-width:720px)').matches) return phoneHtml(ctx, units, counted, rowLine, miss);
     return '<div class="card" id="unitsCard" data-open><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(counted ? short(counted, units.length) : rowLine) + '</span></div>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Unit</th><th class="u-wide">Beds / baths</th><th class="r u-wide">Size</th><th class="r">Price</th><th>Status</th><th></th></tr></thead><tbody>' +
       units.map(function (u) {
@@ -131,11 +134,11 @@
           '<td class="r">' + esc(priced(u)) + '</td><td>' + esc(u.word) + (u.off ? '<small>' + esc(u.off) + '</small>' : '') + '</td>' +
           '<td>' + (u.jobUrl ? '<a href="' + esc(u.jobUrl) + '">' + I('arrow') + ' Open</a>'
             : u.listingUrl && /^https:\/\//.test(u.listingUrl) ? '<a href="' + esc(u.listingUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Elliman</a>' : '') + '</td></tr>';
-      }).join('') + '</tbody></table></div></div>';
+      }).join('') + '</tbody></table></div>' + miss + '</div>';
   }
 
   /* a phone's: a row each with its photo, all of it one tap; the same words as the table */
-  function phoneHtml(ctx, units, counted, rowLine) {
+  function phoneHtml(ctx, units, counted, rowLine, miss) {
     var esc = ctx.esc, ov = now(ctx) || {}, note = ov.total === units.length && counted.indexOf('. ') === -1 ? '' : counted;   // with every home a row, the rows are the count
     return '<div class="card" id="unitsCard" data-open><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(ov.total > 0 && ov.left != null ? ov.left + ' of ' + ov.total + ' left' : rowLine) + '</span></div><div class="u-rows">' +
       units.map(function (u) {
@@ -144,7 +147,7 @@
         return '<' + (href ? 'a href="' + esc(href) + '"' + (web ? ' target="_blank" rel="noopener"' : '') : 'div') + ' class="rs">' + global.GVC_PHOTO.html({ name: /^Residence \S/.test(home) ? n : home, cover: u.cover }, { w: 240 }) +
           '<span class="rs-b"><span class="rs-n"><b data-raw>' + esc(home) + '</b><span>' + esc(priced(u)) + '</span></span><small>' + esc([u.word, u.off].filter(Boolean).join('. ')) + '</small>' + (rooms ? '<small>' + esc(rooms) + '</small>' : '') +
           (web ? '<small class="u-go">Opens Elliman</small>' : '') + '</span></' + (href ? 'a' : 'div') + '>';
-      }).join('') + '</div>' + (note ? '<p class="soft u-note">' + esc(note) + '</p>' : '') + '</div>';
+      }).join('') + '</div>' + (note ? '<p class="soft u-note">' + esc(note) + '</p>' : '') + miss + '</div>';
   }
 
   JP.units = { of: of, houses: houses, withOff: withOff, html: html, line: line };

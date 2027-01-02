@@ -60,12 +60,11 @@
     // an optional step ("… (if applicable)") is never overdue and never what's next (as GVC_WS.devJob)
     var open = (ov.open || []).filter(function (x) { return x && x.on && x.label && !/\bif applicable\b/i.test(x.label); });
     var ahead = open.filter(function (x) { return day(x.on) >= today; })[0];
-    // paused, finished or archived: nothing is late there, as the headline and the emails have it
-    var still = !!row.archived_at || !!j.status && j.status !== 'active';
+    // paused, finished, archived, or its Asana project deleted: nothing is late there, as the headline and the emails have it (GVC_DEVMS.canBeLate)
     return Object.assign(j, {
       status: row.archived_at ? 'archived' : j.status, closed: false, phases: M.phases(row),
       town: (row.facts || {}).town || '', unitsWord: unitsWord(row, j.units),
-      overdue: still ? 0 : open.length ? open.filter(function (x) { return day(x.on) < today; }).length : j.next && j.next.overdue ? 1 : 0,
+      overdue: !M.canBeLate(row) ? 0 : open.length ? open.filter(function (x) { return day(x.on) < today; }).length : j.next && j.next.overdue ? 1 : 0,
       upcoming: ahead ? { label: String(ahead.label).trim(), on: day(ahead.on) } : j.next && j.next.on && !j.next.overdue ? j.next : null
     });
   }
@@ -88,7 +87,7 @@
   function mount(host) {
     var P = global.GVC_PROPS, W = global.GVC_WS, SK = global.GVC_SKEL;
     var PL = global.GVC_PIPELINE, MK = global.GVC_MARKETS;
-    var today = W.today(), f = Object.assign({ market: '', q: '', archived: false }, global.GVC_SEEK.kept()), S = null, rows = [], houses = [], jobs = [], listed = [], leads = null, pipe = [], pipeFailed = false, startIn = [], covers = {}, E = null, me = null, own = {};   // own: the pipeline lines that are a listing's own task
+    var today = W.today(), f = Object.assign({ market: '', q: '', archived: false }, global.GVC_SEEK.kept()), S = null, rows = [], houses = [], jobs = [], listed = [], leads = null, pipe = [], pipeFailed = false, homesFailed = false, startIn = [], covers = {}, E = null, me = null, own = {};   // own: the pipeline lines that are a listing's own task
     var PHONE = global.matchMedia('(max-width:720px)');
     host.classList.add('nd');
     host.innerHTML = '<div class="ph-only" id="ndPhone" hidden><div class="ov-chips" id="ndTabs" role="group" aria-label="Show"></div>' +
@@ -186,9 +185,12 @@
       if (!w || group === 'paused' || (SAME[group] || []).indexOf(w.toLowerCase()) !== -1) return '';
       return '<span class="nd-from" title="' + esc('Pipeline list: ' + w) + '">' + esc(w) + '</span>';
     }
+    /* what the pipeline says of a development comes from its lines still open there: a house that closed adds no word, but keeps its number and its Edit */
+    var allLines = false;   // Archived is on
+    function saying(lines) { return allLines ? lines || [] : (lines || []).filter(function (r) { return PL.sectionKind(r.section) !== 'archived'; }); }
     /* a development the pipeline also lists: its section word, its target when the workspace has no next step, how fresh the line is */
     function feedHtml(j, lines, group) {
-      lines = lines || [];
+      lines = saying(lines);
       var ahead = !j.next && j.homeEst ? PL.windowWords({ est_listing: j.homeEst }, today) : '';
       if (!lines.length) return ahead ? '<p class="nd-feed"><span class="nd-win">' + esc(ahead) + '</span></p>' : '';
       var lead = lines.slice().sort(function (a, b) { return String(b.touched_at || '') < String(a.touched_at || '') ? -1 : 1; })[0];
@@ -232,8 +234,8 @@
     /* ---------- a phone's list ---------- */
     function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
     function phoneRow(j, lines, group) {
-      var e = S.errors !== 'none' ? errN(j) : 0, n = j.next, lead = lines.slice().sort(function (a, b) { return String(b.touched_at || '') < String(a.touched_at || '') ? -1 : 1; })[0];
-      var wins = n ? [] : [j.homeEst ? PL.windowWords({ est_listing: j.homeEst }, today) : ''].concat(lines.map(function (r) { return PL.windowWords(r, today); })).filter(Boolean), win = wins.filter(function (x) { return x !== 'Target passed'; })[0] || wins[0] || '';
+      var said = saying(lines), e = S.errors !== 'none' ? errN(j) : 0, n = j.next, lead = said.slice().sort(function (a, b) { return String(b.touched_at || '') < String(a.touched_at || '') ? -1 : 1; })[0];
+      var wins = n ? [] : [j.homeEst ? PL.windowWords({ est_listing: j.homeEst }, today) : ''].concat(said.map(function (r) { return PL.windowWords(r, today); })).filter(Boolean), win = wins.filter(function (x) { return x !== 'Target passed'; })[0] || wins[0] || '';
       var when = n ? n.label + (n.on ? (n.overdue ? ', overdue since ' : ', ') + fmt(n.on) : '') : win ? cap(win) : j.stageIdx < 0 && !j.work && group === 'under' ? 'No phase set yet' : '';
       var units = j.unitsWord || (j.lineHomes ? j.lineHomes + (j.lineHomes === 1 ? ' home' : ' homes') : 'Units not set');
       var lot = lotHtml(j, lines), under = lot.indexOf('<div') === 0, from = lead ? String(lead.section || '').trim() : ''; if ((SAME[group] || []).indexOf(from.toLowerCase()) !== -1) from = '';
@@ -340,7 +342,9 @@
       global.GVC_SEEK.keep(f);
       var phone = PHONE.matches, arch = f.archived || (phone && S.archived);   // on a phone Archived is a fold of its own, for whoever may show it
       var shown = jobs.filter(function (j) { return (arch || !j.archived) && pass(j); });
+      var here = {}; shown.forEach(function (j) { here[j.id] = true; }); allLines = arch;
       var live = pipe.filter(function (r) {
+        if (r.dev_project_id && here[r.dev_project_id]) return !S.devStates || S.devStates.indexOf(r.state) !== -1;   // its development is on the page, so the line is too, whatever its section and whatever was searched for
         return (arch || PL.sectionKind(r.section) !== 'archived') && (!S.devStates || S.devStates.indexOf(r.state) !== -1) &&
           (!f.market || r.state === f.market) && (phone || !f.q || global.GVC_SEEK.match(f.q, r.name + ' ' + (r.town || '')));
       });
@@ -348,7 +352,8 @@
       $('ndHead').innerHTML = headline(jobs.filter(function (j) { return !f.market || j.market === f.market; }));
       var G = PL.group(shown, live, { order: MK.devOrder(), first: S.markets || [], sort: byNext, listed: listed.filter(pass) });
       var oneState = !!S.devStates && S.devStates.length === 1;
-      var note = pipeFailed ? 'The pipeline list couldn\'t be read' : stall ? 'The pipeline list hasn\'t been read since ' + stall.since : '';
+      var note = [pipeFailed ? 'The pipeline list couldn\'t be read' : stall ? 'The pipeline list hasn\'t been read since ' + stall.since : '',
+        homesFailed ? 'The listings couldn\'t be read, so some homes and their links may be missing' : ''].filter(Boolean).join('. ');
       var fed = !!live.length && 'Gray words such as Imminent are copied from the team\'s pipeline list, not from the building work.';
       $('ndPhone').hidden = false;
       if (phone) {
@@ -425,7 +430,7 @@
       var ids = function (list) { return '(' + list.map(encodeURIComponent).join(',') + ')'; };
       var lots = rows.filter(function (x) { return W.homesOf(x); }).map(function (x) { return x.id; }), own = rows.map(function (x) { return x.house_listing_id; }).filter(Boolean);
       var asks = [lots.length ? 'dev_project_id.in.' + ids(lots) : '', own.length ? 'id.in.' + ids(own) : ''].filter(Boolean);
-      return Promise.all([asks.length ? rest('/properties?select=' + HOME_COLS + '&or=(' + asks.join() + ')&stage=not.is.null').then(null, function () { return []; }) : [], readLeads(), readStart(),
+      return Promise.all([asks.length ? rest('/properties?select=' + HOME_COLS + '&or=(' + asks.join() + ')&stage=not.is.null').then(null, function () { homesFailed = true; return []; }) : [], readLeads(), readStart(),
         // the photos: the open homes' that have one, for sale before the rest; a read that fails leaves the tiles
         rows.length ? rest('/properties?select=dev_project_id,id,slug,stage,cover:de->>cover&de->>cover=not.is.null&stage=in.(' + encodeURIComponent('Prep,Live,"Accepted offer","In contract"') + ')&or=(dev_project_id.in.' + ids(rows.map(function (x) { return x.id; })) + (own.length ? ',id.in.' + ids(own) : '') + ')&order=slug').then(null, function () { return []; }) : [],
         S.can('startDev') && pipe.length ? rest('/properties?select=asana_gid&asana_gid=in.' + ids(pipe.map(function (x) { return x.asana_gid; }))).then(null, function () { return null; }) : []]);
@@ -436,6 +441,7 @@
       if (global.GVC_PIPE_EDIT && global.GVC_DEV_EDIT && S.can('startDev')) {
         E = global.GVC_PIPE_EDIT.make({ see: S, me: me, call: function (path, init) { return P.call(path, init); }, esc: esc, today: today, rows: function () { return pipe; }, listing: function (gid) { return own[gid] || houses.some(function (p) { return String(p.asana_gid || '') === String(gid); }) || (own.failed ? 'maybe' : false); },
           devs: function () { return rows.filter(function (x) { return (x.status === 'active' || x.status === 'dormant') && !x.archived_at; }).map(function (x) { var k = x.facts || {}, A = global.GVC_DEV_ADDRESSES; return { names: [x.label].concat(A ? A.ofDev(x) : k.address || []), name: x.label, town: k.town, market: x.market }; }); },
+          devOf: function (id) { return jobs.filter(function (j) { return j.id === id && S.inScope(j); })[0] || null; },
           changed: function (row, fresh) { if (fresh) pipe.push(row); build(); }, redraw: redraw });
         E.wire(host); E.load();
       }

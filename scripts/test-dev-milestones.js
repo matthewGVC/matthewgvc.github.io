@@ -167,6 +167,12 @@ check('phases: no units known, Selling done on a contract', M.phases({ milestone
 check('phases: a permit applied is progress, not done', M.phases({ milestones: { permits: { done: false, inProgress: true, seen: '2026-12-10' } }, facts: { kind: 'sfh' } })[0].state, 'progress');
 check('phases: six of them', M.PHASES.map(p => p.name), ['Land & plans', 'Design', 'Launch', 'Selling', 'Build', 'Done']);
 
+/* ---------- canBeLate: the one rule for late (P2-9) ---------- */
+{ const m47 = v => ({ match: { list: [{ code: 'M47', key: 'M47', values: v }] } });
+  check('late: an active development\'s steps, and one with no status yet', [{ status: 'active' }, {}, Object.assign({ status: 'active' }, m47({ lost: 'moved' }))].map(M.canBeLate), [true, true, true]);
+  check('never late: paused, finished, archived, its Asana project deleted (as its page reads it, and as TJ\'s page is told), or nothing at all',
+    [{ status: 'dormant' }, { status: 'finished' }, { status: 'active', archived_at: '2026-06-01' }, Object.assign({ status: 'active' }, m47({ lost: 'deleted' })), { status: 'active', gone: true }, null].map(M.canBeLate), [false, false, false, false, false, false]); }
+
 if (failures.length) {
   console.log('FAIL ' + failures.length + ' of ' + (pass + failures.length));
   failures.forEach(f => console.log('  ✗ ' + f));

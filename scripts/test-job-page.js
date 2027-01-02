@@ -1358,6 +1358,11 @@ function part(n) {
     (await text(t.page, '.hd .sub')).includes('Building in Boca Raton, Florida'), t.errors],
     ['2 for sale, 1 in contract', ['B $4,799,000 For sale', 'E $5,550,000 For sale', 'C $4,499,000 In contract'], true, []]);
   await t.ctx.close();
+  // P2-11: a read that fails is said, never taken for "none listed"
+  for (const phone of [false, true]) {
+    const x = await open(browser, { rows: RU, path: '/workspace/job/?dev=le-reve', refuseTables: ['de_listings'], phone });
+    check('units: Elliman\'s listings can\'t be read: said, never "none listed"' + (phone ? ', on a phone' : ''), [await text(x.page, '#unitsCard [data-unread]'), /None listed|no listing yet/.test(await text(x.page, '#unitsCard'))], ['The listings couldn\'t be read. Reload the page to try again.', false]); await x.ctx.close();
+  }
   // decision 71: a development opens onto its units; a unit with a deal (helper/dev-units.js) opens that deal
   RU.properties.push({ id: 'u3', slug: '200-e-boca-raton-rd-residence-b', label: '200 E Boca Raton Rd, Residence B, Boca Raton, FL', stage: 'Live', stage_source: 'DE',
     kind: 'sale', market: 'FL', dev_project_id: 'd2', de_listing_id: '3', asana_gid: null, core: { address: '200 E Boca Raton Rd', unit: 'B' } });

@@ -82,7 +82,8 @@ language sql immutable parallel safe set search_path = public as $$
 $$;
 
 -- a milestone's entry (or a line of its history) that names a hidden step: by its id, its words, or its name. An Asana id that isn't a step shown today
--- counts too: the step may have been deleted since, and nothing says any more where it sat
+-- counts too: the step may have been deleted since, and nothing says any more where it sat. One our copy of Asana has as another kind of task (a post, a
+-- listing, a marketing task) was never a step: the view and the history below hand those in with the shown ones, so what they filled still shows
 create or replace function public.names_land(p jsonb, p_names text[], p_gids text[], p_shown text[]) returns boolean
 language sql immutable parallel safe set search_path = public as $$
   select case when jsonb_typeof(p) is distinct from 'object' then false else
@@ -161,7 +162,7 @@ select
   d.market,
   d.size_band,
   d.unit_count,
-  case when w.narrow then public.seen_milestones(d.milestones, public.texts(k.h -> 'names'), public.texts(k.h -> 'gids'), public.texts(k.h -> 'shown')) else d.milestones end as milestones,
+  case when w.narrow then public.seen_milestones(d.milestones, public.texts(k.h -> 'names'), public.texts(k.h -> 'gids'), public.texts(k.h -> 'shown') || k.others) else d.milestones end as milestones,
   d.drive_folder,
   d.folder_state,
   d.pipeline_slug,
@@ -185,7 +186,9 @@ select
 from public.dev_projects d
 cross join (select coalesce(public.member_role(), '') in ('team', 'shared') as narrow, public.is_member() as member) w
 -- once a row, and only for the two who get the cleaned copy
-cross join lateral (select case when w.narrow then public.hidden_steps(d.schedule -> 'tasks') end as h offset 0) k
+cross join lateral (select case when w.narrow then public.hidden_steps(d.schedule -> 'tasks') end as h,
+  case when w.narrow then coalesce((select array_agg(a.gid) from public.asana_tasks a where a.kind in ('post', 'listing', 'loose')
+    and a.gid in (select x from jsonb_each(case when jsonb_typeof(d.milestones) = 'object' then d.milestones else '{}'::jsonb end) e, unnest(array[e.value ->> 'asanaGid', e.value ->> 'evidence']) x)), '{}') end as others offset 0) k
 where w.member;
 comment on view public.dev_projects_seen is 'dev_projects as the person asking may read it (0101). Read only.';
 -- a new view comes with every right for everybody, and one like this could be written through, past the table's rules
@@ -225,14 +228,16 @@ language sql stable security definer set search_path = public as $$
     from (select p.id, public.hidden_steps(p.schedule -> 'tasks') as h from public.dev_projects p where public.is_member() offset 0) h),
   -- the few lines worth reading first (138 of 13,159 on 2027-01-02): without this, Postgres looks for the words in every line
   few as materialized (select c.id, c.dev_project_id, c.field, c.note, c.old_value, c.new_value from public.changes c
-    where c.dev_project_id is not null and coalesce(c.field, '') not in ('milestone_hints', 'match', 'scan', 'ssdg_folder') and (c.field is distinct from 'milestones' or c.note is not null))
-  select c.id from few c join d on d.id = c.dev_project_id
+    where c.dev_project_id is not null and coalesce(c.field, '') not in ('milestone_hints', 'match', 'scan', 'ssdg_folder') and (c.field is distinct from 'milestones' or c.note is not null)),
+  others as materialized (select coalesce(array_agg(a.gid), '{}') as gids from public.asana_tasks a where a.kind in ('post', 'listing', 'loose') and a.gid in
+    (select x from few f, unnest(array[f.old_value ->> 'asanaGid', f.old_value ->> 'evidence', f.new_value ->> 'asanaGid', f.new_value ->> 'evidence']) x where f.field = 'milestones'))
+  select c.id from few c join d on d.id = c.dev_project_id cross join others o
    where (c.field is distinct from 'milestones' or c.note !~* '^\s*land closed')
      and not public.land_words(c.note) and not public.land_words(c.old_value::text) and not public.land_words(c.new_value::text)
      -- names_land, written out: a call for each of a line's three parts was most of the time this took
      and not exists (select 1 from (values (jsonb_build_object('note', c.note)), (c.old_value), (c.new_value)) v(p)
                       where jsonb_typeof(v.p) = 'object' and (v.p ->> 'asanaGid' = any (d.gids) or v.p ->> 'evidence' = any (d.gids) or public.land_words(v.p ->> 'note')
-                            or (v.p ->> 'asanaGid' ~ '^\d{10,}$' and not (v.p ->> 'asanaGid' = any (d.shown))) or (v.p ->> 'evidence' ~ '^\d{10,}$' and not (v.p ->> 'evidence' = any (d.shown)))
+                            or (v.p ->> 'asanaGid' ~ '^\d{10,}$' and not (v.p ->> 'asanaGid' = any (d.shown || o.gids))) or (v.p ->> 'evidence' ~ '^\d{10,}$' and not (v.p ->> 'evidence' = any (d.shown || o.gids)))
                             or exists (select 1 from unnest(d.names) x where btrim(x) <> '' and strpos(v.p ->> 'note', x) > 0)))
 $$;
 revoke execute on function public.dev_lines_seen() from public, anon;

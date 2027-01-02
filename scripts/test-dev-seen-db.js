@@ -172,6 +172,14 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
     const land = T(G, 'Quiet title', 'Purchase'), work = T(S, 'Frame');
     const keeps = [null, '2026-01-02', 'Asana: Frame', ['Agreement: Filled from Asana: Frame']];
     check('a land step\'s name stays hidden, in the milestone and the history, after the step is deleted in Asana', [await tell([land, work]), await tell([work])], [keeps, keeps]);
+    // one our copy of Asana has as a marketing task, a post or a listing was never a step: what it filled shows, name and all. As a step that is gone, it doesn't
+    const asKind = {}; for (const k of ['loose', 'post', 'listing', 'dev']) { await q("insert into public.asana_tasks (gid, project_gid, kind, name) values ($1, 'p', $2, 'Quiet title')", [G, k]); asKind[k] = await tell([work]); await q('delete from public.asana_tasks where gid = $1', [G]); }
+    const told = ['Asana: Quiet title', '2026-01-02', 'Asana: Frame', ['Agreement: Filled from Asana: Frame', 'Agreement: Filled from Asana: Quiet title']];
+    check('a milestone filled from a task that was never a step of the schedule is read by an agent', asKind, { loose: told, post: told, listing: told, dev: keeps });
+    await q('delete from public.changes'); await q("insert into public.changes (dev_project_id, field, old_value, new_value, note, source) values ($1, 'milestones', $2, $3, 'Website live: Filled from Asana: Frame', 'Asana')", [nj, JSON.stringify({ note: 'Asana: Site', asanaGid: G }), JSON.stringify({ note: 'Asana: Frame', asanaGid: S })]);
+    await q("insert into public.asana_tasks (gid, project_gid, kind, name) values ($1, 'p', 'loose', 'Site')", [G]);
+    check('so is one that took over from such a task', (await tell([work]))[3], ['Website live: Filled from Asana: Frame']);
+    await q('delete from public.asana_tasks where gid = $1', [G]);
     await q('delete from public.changes'); await q('update public.dev_projects set milestones = $1, schedule = $2 where id = $3', [JSON.stringify(was.milestones), JSON.stringify(was.schedule), nj]);
   }
 

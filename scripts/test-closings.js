@@ -237,13 +237,12 @@ const why = b => b.held.map(h => h.why);
 
   b = story('one deal spelled two ways after the list ends', { list: TOWNS, tasks: [task('12 Exampel St - 4A', '2026-11-01', 'List Side', { gid: 900 }), task('12 Example St - 4A', '2026-11-03', 'Buy Side', { gid: 901 })] });
   check('...one row, the other held and pointed at it', [b.own.length, b.held], [1, [{ gid: '901', why: 'much like another deal', with: ['900'] }]]);
-  /* one street and number in two New Jersey towns, sold in the same two months: two deals */
-  { const two = (a, b, more) => story('two towns', Object.assign({ list: TOWNS, tasks: [task('12 Example St, Brielle', '2026-05-01', a, { m: 'NJ', gid: 900 }), task('12 Example St, Red Bank', b, 'List Side', { m: 'NJ', gid: 901 })] }, more));
-    const x = two('List Side', '2026-05-20');
-    check('two towns, one street and number, sold weeks apart: both are in the record', [x.own.map(r => r.town).sort(), x.held], [['Brielle', 'Red Bank'], []]);
-    check('...on one day, or one of them a buyer\'s: one waits for a look', [two('List Side', '2026-05-01'), two('Buy Side', '2026-05-20')].map(y => [y.own.length, why(y)]), [[1, ['much like another deal']], [1, ['much like another deal']]]);
-    const y = story('two towns, two spellings', { list: TOWNS, tasks: [task('12 Example St, Brielle', '2026-05-01', 'List Side', { m: 'NJ', gid: 900 }), task('12 Exampel St, Red Bank', '2026-05-20', 'List Side', { m: 'NJ', gid: 901 })] });
-    check('...and a street spelled two ways still waits', [y.own.length, why(y)], [1, ['much like another deal']]); }
+  /* one street and number in two New Jersey towns, sold in the same two months: two deals, when everything says so; else one waits, since a doubled deal is worse than a missing one */
+  { const at = (name, on, side, zip, gid) => task(name, on, side, { m: 'NJ', gid, fields: zip ? { '📍 Zip': zip } : {} }), two = (a, b) => { const x = story('two towns', { list: TOWNS, tasks: [a, b] }); return [x.own.length, why(x)]; }, ONE = [1, ['much like another deal']];
+    const A1 = at('12 Example St, Brielle', '2026-05-01', 'List Side', '08730', 900), B1 = (on, side, zip, name) => at(name || '12 Example St, Red Bank', on, side, zip, 901);
+    check('two towns, two zips, one street and number, sold weeks apart by us: both are in the record', two(A1, B1('2026-05-20', 'List Side', '07701')), [2, []]);
+    check('...a day apart, a buyer\'s, no zip, one zip for both, a rental, a street spelled two ways, a unit on one: one waits for a look',
+      [B1('2026-05-02', 'List Side', '07701'), B1('2026-05-20', 'Buy Side', '07701'), B1('2026-05-20', 'List Side', null), B1('2026-05-20', 'List Side', '08730'), B1('2026-05-20', 'List Side', '07701', '12 Exampel St, Red Bank'), B1('2026-05-20', 'List Side', '07701', '12 Example St Unit 4, Red Bank')].map(b => two(A1, b)).concat([two(at('12 Example St, Brielle', '2026-05-01', 'Landlord', '08730', 900), B1('2026-05-20', 'Landlord', '07701'))]), Array(7).fill(ONE)); }
 
   b = story('a misspelled street, dated and undated', { list: [line('12 Example Street', '4A', '2025-03-01')], tasks: [task('12 Exmple St - 4A', '2025-03-01'), task('12 Exampl St - 4A', null)] });
   check('...both held', [b.own.length, b.held.length], [1, 2]);

@@ -271,7 +271,7 @@
   // the newest earlier listing of this kind is only off the market: it may be the same one coming back. Or it is a pitch we didn't win, and may have now
   function backHtml(s) {
     var kind = f.type === 'rental' ? 'rental' : 'sale', last = s ? null : earlierHere().filter(function (r) { return (r.kind || 'sale') === kind; })[0];
-    if (last && last.asana_gid && GVC_PLACES.lostPitch(last) && !GVC_PLACES.mistaken(last) && !GVC_PLACES.pitchRemoved(last)) return 'We pitched this home before and didn\'t win it. ' + (pitching() ? 'If you are pitching it again, ' : 'If we have it now, ') +
+    if (last && last.asana_gid && last.stage_source === 'Asana' && GVC_PLACES.lostPitch(last) && !GVC_PLACES.mistaken(last) && !GVC_PLACES.pitchRemoved(last)) return 'We pitched this home before and didn\'t win it. ' + (pitching() ? 'If you are pitching it again, ' : 'If we have it now, ') +
       (backOn.indexOf(f.market) !== -1 ? 'open it and bring the pitch back' : 'bring the pitch back in Asana') + ' instead, so its dates stay on one page. <a class="tap" href="' + esc(jobHref(last)) + '">Open ' + esc(last.label || 'the pitch') + '</a>';
     return last && last.stage === 'Off market' ? 'The earlier listing is off the market. If this is the same listing coming back, ' + (backOn.indexOf(f.market) !== -1 ? 'bring it back' : 'move it back in Asana') + ' instead. <a class="tap" href="' + esc(jobHref(last)) + '">Open ' + esc(last.label || 'the listing') + '</a>' : '';
   }

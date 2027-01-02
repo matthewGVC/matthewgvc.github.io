@@ -345,10 +345,10 @@ function build(o) {
     r.tasks = r.tasks.filter(t => odd.indexOf(t) === -1);
   });
 
-  /* two houses, never one deal: one street and number in two towns that are both named, each sold by us as the listing side, on two days. A listing side task and a
-     buyer's may be one deal with its town said two ways, and so may two on one day, so those still wait for a look */
-  const twoHomes = (a, b) => { const ta = a.tasks, tb = b.tasks; return a.spot.market !== 'NYC' && !!a.on && !!b.on && a.on !== b.on && A.sameStreet(a.spot.address, b.spot.address) && ta.concat(tb).every(t => t.side !== 'buy') &&
-    ta.every(x => tb.every(y => named(x.spot.town) && named(y.spot.town) && !GP.sameTown(x.spot.town, y.spot.town))); };
+  /* two houses, never one deal: one street, number and unit in two towns that are both named, with two zips, each sold by us as the listing side, more than a week
+     apart. Without all of that it may be one deal whose town was said two ways (Lincroft is in Middletown) or whose date was put right, so one waits for a look */
+  const twoHomes = (a, b) => { const all = a.tasks.concat(b.tasks), five = t => String(t.zip || '').slice(0, 5); return a.spot.market !== 'NYC' && a.kind === 'sale' && !!a.on && !!b.on && Math.abs(daysFrom(a.on, b.on)) > 7 && a.spot.unit === b.spot.unit &&
+    A.sameStreet(a.spot.address, b.spot.address) && named(a.spot.town) && named(b.spot.town) && !GP.sameTown(a.spot.town, b.spot.town) && all.every(t => t.side !== 'buy' && five(t)) && a.tasks.every(x => b.tasks.every(y => five(x) !== five(y))); };
 
   /* rows made from tasks alone: of two that look like one deal spelled two ways, one stays */
   const first = r => r.tasks.map(t => t.gid).sort(byGid)[0], kept = [];

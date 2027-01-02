@@ -753,7 +753,7 @@ function part(n) {
     await at({ there: [LOST()] });
     check('a pitch we lost: the page says so, with its link, and the form can still go', [await text(p, '#apBack'), await p.$eval('#apBack a', a => a.getAttribute('href')), (await goState(p))[0]], ['We pitched this home before and didn\'t win it. If we have it now, open it and bring the pitch back instead, so its dates stay on one page. Open 1 Test St - 4A', '../job/?listing=slug-O1', false]);
     await t.ctx.close();
-    for (const [what, x] of [['added by mistake', { off_why: 'mistake' }], ['whose Asana task is gone', { gone: '2026-01-01' }], ['with no Asana task', { asana_gid: null }], ['that was listed after all', { milestones: { pitchedOn: { on: '2019-01-01' }, listedOn: { on: '2019-02-01' } } }]]) {
+    for (const [what, x] of [['added by mistake', { off_why: 'mistake' }], ['whose Asana task is gone', { gone: '2026-01-01' }], ['with no Asana task', { asana_gid: null }], ['archived by hand, which its page doesn\'t bring back', { stage_source: 'Matt' }], ['that was listed after all', { milestones: { pitchedOn: { on: '2019-01-01' }, listedOn: { on: '2019-02-01' } } }]]) {
       await at({ there: [LOST(x)] }); check('a pitch ' + what + ': nothing is said', await text(p, '#apBack'), ''); await t.ctx.close();
     }
     await at({ there: [OLD({ id: 'O2', created_at: '2024-01-01T00:00:00Z' }), OLD({ stage: 'Off market' })] });

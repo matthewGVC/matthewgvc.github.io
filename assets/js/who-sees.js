@@ -314,7 +314,7 @@
     /* may this person write a listing's footage and OK: may_note_video() (0087). A suggested agent isn't on the listing yet.
        house: the listing is the home of a one-house development */
     function mayNoteVideo(row, house) {
-      if (!row || !can(who, 'noteVideo')) return false;
+      if (!row || !can(who, 'noteVideo') || !seesDeal(row)) return false;
       if (everyState) return true;
       if (view === 'ops') return marketOk(row.market);
       return !!myId && has((row.core || {}).agentIds, myId) && (!!row.dev_project_id || !!house || (marketOk(row.market) && !has(NOT_LIVE, row.stage || 'Archived')));

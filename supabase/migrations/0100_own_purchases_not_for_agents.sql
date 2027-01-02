@@ -27,6 +27,21 @@ begin
 end $$;
 revoke execute on function public.may_ask_on(uuid, uuid, uuid) from public, anon, authenticated;
 
+-- ...nor write on one: its video, a showing, a showing's feedback. Those go through functions that don't ask the read rule, and an agent can be named on it
+create or replace function public.own_purchase_not_agents() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.member_role() = 'team' and exists (select 1 from public.properties where id = new.property_id and side = 'buy') then raise exception 'Not allowed.' using errcode = '42501'; end if;
+  return new;
+end $$;
+revoke execute on function public.own_purchase_not_agents() from public, anon, authenticated;
+do $$ declare t text; begin
+  foreach t in array array['job_video', 'typed_showings', 'showing_feedback'] loop
+    execute format('drop trigger if exists own_purchase_not_agents on public.%I', t);
+    execute format('create trigger own_purchase_not_agents before insert or update on public.%I for each row execute function public.own_purchase_not_agents()', t);
+  end loop;
+end $$;
+
 -- Add files and "the current one" are for a listing still on the books: the page shows neither on an archived one, and now the database refuses it too
 create or replace function public.file_marks_not_archived() returns trigger
 language plpgsql security definer set search_path = public as $$

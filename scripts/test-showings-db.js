@@ -72,6 +72,16 @@ const STUBS = `
 
   const a = await add('sug80', p, 'Liked the light.');
   check('suggested, nobody confirmed: adds a showing with its line, and feedback on it and on the calendar\'s, in their own initials', [ok(a), a.by_initials, await fb('sug80', a.event_key), await fb('sug80', 'cal80')], [true, 'SU', 'SU', 'SU']);
+  {
+    // our own purchase (0100): nobody named on it writes on it as an agent; ops and admins still do
+    const ours = await prop('80-bought', { agentIds: ['agent-81'], suggestedAgentIds: ['agent-80'] }, { dev }); await db.query("update public.properties set side = 'buy' where id = $1", [ours]); await ev('cal80x', ours);
+    const video = who => as(who, "select public.set_job_video($1, 'https://drive.google.com/drive/folders/abc', null, null, null, null) r", [ours]).then(r => r.rows[0].r && r.rows[0].r.ok === true, e => e.message);
+    check('our own purchase: no showing, no feedback and no video from an agent named on it', [await add('con80', ours), await add('sug80', ours), await fb('con80', 'cal80x'), await video('con80')], ['Not allowed.', NOT, 'Not allowed.', 'Not allowed.']);   // agent-80 is only suggested beside a confirmed agent, so 0093 refuses it first
+    await db.query("update public.properties set core = '{\"suggestedAgentIds\": [\"agent-80\"]}' where id = $1", [ours]); check('...nor from one suggested alone', await add('sug80', ours), 'Not allowed.');
+    await db.query("update public.properties set core = '{\"agentIds\": [\"agent-81\"]}' where id = $1", [ours]);
+    await db.query("update public.properties set side = 'list' where id = $1", [ours]); check('...the same home for sale: all of them', [ok(await add('con80', ours)), await fb('con80', 'cal80x'), await video('con80')], [true, 'CO', true]);
+    await db.query('delete from public.job_video where property_id = $1', [ours]);
+  }
   check('a development\'s unit and its house, in another market', [ok(await add('sug80', unit)), await fb('sug80', 'cal80u'), ok(await add('sug80', house))], [true, 'SU', true]);
   check('once someone is confirmed the suggestion counts for nothing; the confirmed one adds as before', [await add('sug80', both), await fb('sug80', 'cal80b'), ok(await add('con80', both)), await fb('con80', 'cal80b')], [NOT, NOTF, true, 'CO']);
   check('not suggested, or a listing in another market', [await add('out80', p), await fb('out80', 'cal80'), await add('sug80', fl), await add('far80', p), await fb('far80', 'cal80')], [NOT, NOTF, NOT, NOT, NOTF]);

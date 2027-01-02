@@ -17,5 +17,9 @@ begin
     and (v_all or (v_role = 'ops' and d.market = any (v_mine)) or (v_role = 'team' and d.status = 'active' and d.archived_at is null)));
 end $$;
 revoke execute on function public.may_ask_on(uuid, uuid, uuid) from public, anon, authenticated;
+drop trigger if exists own_purchase_not_agents on public.job_video;
+drop trigger if exists own_purchase_not_agents on public.typed_showings;
+drop trigger if exists own_purchase_not_agents on public.showing_feedback;
+drop function if exists public.own_purchase_not_agents();
 drop trigger if exists file_marks_not_archived on public.file_marks;
 drop function if exists public.file_marks_not_archived();

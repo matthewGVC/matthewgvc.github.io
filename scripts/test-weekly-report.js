@@ -36,6 +36,24 @@ const errs = R.build({ properties: [prop({ match: { list: [{ code: 'M3', key: 'M
 check('one error count: the head figure and the agenda line agree', [errs.counts.errors, /1 of the 2 on the Errors page/.test(errs.html)], [2, true]);
 const m34 = R.build({ properties: [prop({ match: { list: [{ code: 'M34', key: 'M34', text: 'x', since: '2026-10-30' }] } })] }, { today: '2026-11-02' });
 check('an M34 line is on the agenda, by its short name', [m34.counts.agenda, /Contract closing passed/.test(m34.html)], [1, true]);
+/* what Elliman shows, by the Errors page's own lines: on the row of a home the email names, and in a group of its own for one it only counts */
+{
+  const words = h => h.replace(/<(style|title)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+  const line = (code, values, o) => Object.assign({ code, key: code, text: 'x', since: '2026-10-01', values }, o), T = { today: '2026-11-02' };
+  const at = (id, o) => prop(Object.assign({ id, slug: 's-' + id, label: id + ' Sample St', core: { address: id + ' Sample St' }, milestones: {}, stage: 'Live' }, o));
+  const say = (ps, changes) => R.build({ properties: ps, changes }, T);
+  const sold = o => at('1', Object.assign({ stage: 'In contract', milestones: { ccOn: { on: '2026-10-20' } }, match: { list: [line('M34', { ccOn: '2026-10-20' }), line('M1', { asana: 'In contract', de: 'Sold' }, { fixAt: 'Asana' })] } }, o));
+  const read = [{ property_id: '1', field: 'de_stage', old_value: 'Live', new_value: 'In contract', at: '2026-10-05T14:00:00Z', source: 'DE' }, { property_id: '1', field: 'de_stage', old_value: 'In contract', new_value: 'Sold', at: '2026-10-31T02:00:00Z', source: 'DE' }];
+  const a = words(say([sold()], read).html);
+  check('a closing past due that Elliman shows as Sold: its row says so, with New York\'s day it was first read', /1 Sample St Was due Oct 20 Elliman shows it as Sold, first seen Oct 30/.test(a), true);
+  check('and it is said once, with no group of its own', [a.split('Elliman shows it').length - 1, /Different on Elliman/.test(a)], [1, false]);
+  check('with no reading of that stage to go by, no day is said, and not the line\'s own', [/shows it as Sold(?!, first seen)/.test(words(say([sold()], []).html)), /first seen/.test(words(say([sold()], read.slice(0, 1)).html))], [true, false]);
+  check('dismissed on the Errors page: nothing is said', /on Elliman|Elliman shows/.test(words(say([sold({ match: { list: [line('M1', { asana: 'In contract', de: 'Sold' }, { fixAt: 'Asana' })], dismissed: { M1: { values: { asana: 'In contract', de: 'Sold' } } } } })], read).html)), false);
+  const gone = say([at('2', { match: { list: [line('M44', { lastSeen: '2026-10-23' })] } }), at('3')], []), g = words(gone.html);
+  check('one counted as Active that Elliman no longer shows is named, and the count is still Asana\'s', [gone.counts.live, /Different on Elliman The figures above go by the stage in Asana\. 2 Sample St Not on Elliman since Oct 23/.test(g), /3 Sample St/.test(g)], [2, true, false]);
+  check('an ended exclusive that has left Elliman says both on one row', /2 Sample St Ended Oct 20 Not on Elliman since Oct 23/.test(words(say([at('2', { match: { list: [line('M9', { exclusiveExpiresOn: '2026-10-20', lastSeen: '2026-10-23' })] } })], []).html)), true);
+  check('Elliman behind Asana, in the team\'s words', /4 Sample St Elliman still shows it as Active/.test(words(say([at('4', { stage: 'In contract', milestones: { ccOn: { on: '2026-12-20' } }, match: { list: [line('M1', { asana: 'In contract', de: 'Live' }, { fixAt: 'DE' })] } })], []).html)), true);
+}
 check('another market\'s edition leaves it out', R.build({ properties: [prop()] }, { today: '2026-11-02', market: 'NYC' }).counts.contract, 0);
 check('no banned words', /\bDE\b|helper/.test(R.build({ properties: [prop({ match: { list: [{ code: 'M3', key: 'M3', text: 'Asana says $1; DE says $2.' }] } })] }, { today: '2026-11-02' }).html), false);
 /* a new development whose every home is a listing (D169): counted once, as that listing */

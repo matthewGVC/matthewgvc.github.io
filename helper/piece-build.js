@@ -59,13 +59,14 @@ function createBuilder(o) {
   }
 
   /* files in the folder the person wasn't shown: why that may be, and what to do */
-  function unseen(w, seen, spec) {
+  function unseen(w, seen, spec, pressed) {
     const own = (spec.prefix + ' - ').toLowerCase(), id = n => { try { return (o.idOf || require('./file-marks.js').idOf)(path.join(w.dir, n), false); } catch (e) { return null; } };
     const news = w.left.filter(l => l.why === 'new');
     // made and saved, then the office computer stopped before it could say so
-    if (news.every(l => l.name && l.name.toLowerCase().indexOf(own) === 0)) return 'There\'s a ' + spec.words + ' in the folder you weren\'t shown. It may be the one you asked for, saved just before the office computer stopped. Look at it first, then press Make if you still need one.';
+    const since = n => { try { return pressed !== null && fs.statSync(path.join(w.dir, n)).mtimeMs >= pressed; } catch (e) { return false; } };
+    if (news.every(l => l.name && l.name.toLowerCase().indexOf(own) === 0 && since(l.name))) return 'There\'s a ' + spec.words + ' in the folder you weren\'t shown. It may be the one you asked for, saved just before the office computer stopped. Look at it first, then press Make if you still need one.';
     const ids = new Set(seen.map(f => f.id));
-    if (seen.length && !fs.readdirSync(w.dir).some(n => ids.has(id(n)))) return 'The ' + path.basename(w.dir) + ' folder isn\'t the one you looked at, so nothing was made. The job\'s folder may have moved. Look again, then press Make.';
+    if (seen.length && !fs.readdirSync(w.dir).some(n => ids.has(id(n)))) return 'None of the files you were shown are in the ' + path.basename(w.dir) + ' folder now, so nothing was made. Look again, then press Make.';
     return 'A file was added to the ' + path.basename(w.dir) + ' folder after you looked. Look again, then press Make.';
   }
 
@@ -86,7 +87,7 @@ function createBuilder(o) {
     const seen = Array.isArray(req.seen) ? req.seen : null;
     if (seen) {
       const w = wouldMove({ jobAbs, spec, tool: req.tool, row, doc, shared: await sharedFolder(db, row, !!req.pitch_id), seen, pressed, idOf: o.idOf });
-      if (w.left.some(l => l.why === 'new')) throw fail(409, unseen(w, seen, spec));
+      if (w.left.some(l => l.why === 'new')) throw fail(409, unseen(w, seen, spec, pressed));
     }
     const tree = o.treeOf(jobAbs, 4, row);
 

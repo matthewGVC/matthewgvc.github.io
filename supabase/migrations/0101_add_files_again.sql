@@ -49,7 +49,8 @@ begin
    where id = p_id and status = 'waiting' and auth.uid() is not null and (asked_by = auth.uid() or public.member_role() = 'owner');
   if found then return true; end if;
   -- the office computer went off half way: whoever asked can stop waiting for it. It checks before each file it moves, so it stops there too
-  update public.file_marks set status = 'failed', done_at = now(), error = 'Stopped part way. Some files may have moved: look in the folder and its Archive.'
+  update public.file_marks set status = 'failed', done_at = now(), error = 'Stopped partway. Some files may have moved: look in the folder and its Archive.'
    where id = p_id and status = 'working' and coalesce(beat_at, asked_at) < now() - interval '5 minutes' and auth.uid() is not null and (asked_by = auth.uid() or public.member_role() = 'owner');
   return found;
 end $$;
+notify pgrst, 'reload schema';

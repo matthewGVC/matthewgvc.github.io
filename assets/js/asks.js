@@ -75,7 +75,7 @@
     return !p ? '' : sending(a) ? p.by + ' pressed ' + did + '. Sending it to Asana.' : p.state === 'failed' && p.say && Date.now() - Date.parse(p.at) < 36e5 ? p.say : '';
   }
   function unwanted(a) { return going(a) && a.unwanted_at ? 'No longer needed, says ' + a.unwanted_name + ' on ' + day(a.unwanted_at) + '.' : ''; }
-  function said(e) { var m = (e && e.message) || ''; return SAID[m] || (e && (e.status === 401 || e.status === 403) ? SAID['not allowed'] : m || 'It didn\'t go through. Try again.'); }
+  function said(e) { var m = (e && (e.hint === 'late' ? 'late' : e.message)) || ''; return SAID[m] || (e && (e.status === 401 || e.status === 403) ? SAID['not allowed'] : m || 'It didn\'t go through. Try again.'); }
 
   return { WHAT: WHAT, label: label, title: title, line: line, ended: ended, day: day, today: today, going: going, late: late, order: order, at: at, sending: sending, where: where, pressed: pressed, unwanted: unwanted, said: said };
 });

@@ -213,9 +213,11 @@ function fakeDb(T, o) {
     check('one marked current, then changed after the press: it stays, and is said', [g.r.status, g.out.left], ['done', [{ name: '510 Deal Lake Drive flyer.pdf', why: 'new' }]]);
     // the office computer stopped just after it saved one; a folder that isn't the one they looked at; the system's own words
     g = await go(ALL8, { before: () => file(PDFNAME, 'made-before') });
+    check('one named the workspace\'s way but older than the press: a file they weren\'t shown, no more', g.r.message, 'A file was added to the Showsheet folder after you looked. Look again, then press Make.');
+    g = await go(ALL8, { age: 60, before: () => fresh8(PDFNAME) });
     check('made and saved before the computer stopped: says to look at it, and makes no second', [g.r.status, /^There's a \w+ in the folder you weren't shown\. It may be the one you asked for, saved just before the office computer stopped\./i.test(g.r.message), g.laid, g.old], ['failed', true, 0, []]);
     g = await go([{ id: 'elsewhere-1', name: 'a.pdf' }, { id: 'elsewhere-2', name: 'b.pdf' }]);
-    check('not one of the files they saw is there: the folder moved, not "a file was added"', [g.r.status, g.r.message, g.laid], ['failed', 'The Showsheet folder isn\'t the one you looked at, so nothing was made. The job\'s folder may have moved. Look again, then press Make.', 0]);
+    check('not one of the files they saw is there: it says so, not "a file was added"', [g.r.status, g.r.message, g.laid], ['failed', 'None of the files you were shown are in the Showsheet folder now, so nothing was made. Look again, then press Make.', 0]);
     g = await go(ALL8, { during: () => { throw Object.assign(new Error('EPERM: operation not permitted, scandir C:\\secret'), { code: 'EPERM' }); } });
     check('the system\'s own words never reach the page', [g.r.status, /EPERM|scandir|secret/.test(g.r.message), /^The office computer couldn't finish the \w+\. Press Make again in a few minutes\.$/i.test(g.r.message)], ['failed', false, true]);
     g = await go(ALL8, { may: false });

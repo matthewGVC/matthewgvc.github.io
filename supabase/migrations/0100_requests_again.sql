@@ -3,7 +3,7 @@
 --   ask_piece        the same request on the pitch a listing came from, or on a house and its development, is "already requested"; no sign for a
 --                    New York home; the rental of a home that is for sale too is called that
 --   work_piece_ask   told how the page showed the request, so a page left open never acts over a teammate
---   press_ask        says 'late' when the office computer isn't answering, and 'off' only when sending is off
+--   press_ask        says 'off', with the hint 'late' when it is the office computer that isn't answering
 --   copy_ask         a task marked a duplicate closes the request and never says it was done; one moved out of Creative Requests is said
 -- Needs 0098. Safe to run more than once. The way back is supabase/undo/0100_undo.sql, once the pages and the app are back.
 -- ============================================================
@@ -98,7 +98,7 @@ begin
   select * into v from public.piece_asks where id = p_id for update;
   if v.id is null then raise exception 'not allowed'; end if;
   select * into t from public.piece_ask_tasks where ask_id = p_id for update;
-  if public.asks_word() <> 'on' then raise exception '%', public.asks_word(); end if;   -- 'off', or 'late': the office computer isn't answering
+  if public.asks_word() <> 'on' then raise exception 'off' using hint = public.asks_word(); end if;   -- the hint is 'late' when the office computer isn't answering; a page opened before this reads only 'off'
   update public.piece_ask_presses set state = 'failed', ended_at = now(),
          say = case state when 'waiting' then 'This didn''t go to Asana. Press again.' else 'Asana hasn''t confirmed this. Look before you press again.' end
    where ask_id = p_id and state in ('waiting', 'working') and asked_at < now() - interval '10 minutes';

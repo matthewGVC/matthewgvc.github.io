@@ -170,7 +170,7 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
   check('the name they saw is kept; a page that sends none is served; one far too long isn\'t', [(await row(named.id)).label, await (async () => { await wipe(); return (await row((await mark('opsnj')).id)).label; })(), await (async () => { await wipe(); return mark('opsnj', { label: 'x'.repeat(121) }); })()], ['1 Sample Ln', null, 'bad value']);
   await wipe(); const stop = await mark('opsnj'); await call('helper', 'claim_file_mark'); await call('helper', 'note_file_mark', [stop.id, { a: 1 }]);
   const fresh = await call('opsnj', 'cancel_file_mark', [stop.id]); await db.query("update public.file_marks set beat_at = now() - interval '6 minutes'");
-  check('half done and quiet for five minutes: whoever asked can end it, nobody else, and not while it is worked on', [fresh, await call('admin', 'cancel_file_mark', [stop.id]), await call('opsnj', 'cancel_file_mark', [stop.id]), (await row(stop.id)).status, (await row(stop.id)).error], [false, false, true, 'failed', 'Stopped part way. Some files may have moved: look in the folder and its Archive.']);
+  check('half done and quiet for five minutes: whoever asked can end it, nobody else, and not while it is worked on', [fresh, await call('admin', 'cancel_file_mark', [stop.id]), await call('opsnj', 'cancel_file_mark', [stop.id]), (await row(stop.id)).status, (await row(stop.id)).error], [false, false, true, 'failed', 'Stopped partway. Some files may have moved: look in the folder and its Archive.']);
   check('then the app stops too, and the listing is free', [await call('helper', 'note_file_mark', [stop.id, null]), ok(await mark('admin'))], [false, 'ok']);
 
   /* ---------- the undo ---------- */

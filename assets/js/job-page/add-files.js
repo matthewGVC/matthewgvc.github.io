@@ -145,7 +145,7 @@
     var own = mine(ctx, m), who = m.asked_name && !(ctx.me && ctx.me.name === m.asked_name) ? ' ' + esc(m.asked_name) + ' asked.' : '';
     var stop = function (label) { return own ? '<div><button class="b sm" type="button" data-af-cancel="' + esc(m.id) + '"' + (preview(ctx) ? ' disabled' : '') + '>' + label + '</button></div>' : ''; };
     if (m.status === 'waiting') return say('waiting', '<b>Waiting for the office computer.</b> The ' + esc(name) + ' is next.' + who + ' You can leave this page. If the computer stays off for an hour, nothing moves.', stop('Cancel'));
-    if (m.halted) return say('halted', '<b>The office computer stopped part way.</b> Some of the ' + esc(name) + '\'s files may have moved.' + who + ' It goes on by itself when it\'s back.' + (own ? ' Cancel to sort the files yourself.' : ''), stop('Cancel'));
+    if (m.halted) return say('halted', '<b>The office computer stopped partway.</b> Some of the ' + esc(name) + '\'s files may have moved.' + who + ' It goes on by itself when it\'s back.' + (own ? ' Cancel to sort the files yourself.' : ''), stop('Cancel'));
     if (m.status === 'working') return say('working', '<b>Sorting the ' + esc(name) + '\'s files.</b>' + who + ' You can leave this page.');
     return ended(ctx, m, name);
   }

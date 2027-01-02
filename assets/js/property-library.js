@@ -581,6 +581,7 @@
     if (status >= 500) msg = 'The workspace isn\'t answering right now. It\'s usually back within a minute, so try again shortly.';
     var e = new Error(msg);
     e.status = status;
+    if (data && data.hint) e.hint = data.hint;
     return e;
   }
 

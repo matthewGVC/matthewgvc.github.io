@@ -15,7 +15,7 @@
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {}, A = global.GVC_ASKS, SHOW = 14 * 24 * 3600 * 1000, AGAIN = 5000, TIMES = { slow: 5000, wait: 20000 }, kept = {}, now = null, timer = null;
 
-  function st(ctx) { var k = ctx.kind + ctx.row.id; return kept[k] || (kept[k] = { rows: null, bad: '', open: false, what: '', change: false, note: '', need: '', id: null, busy: false, sending: false, slow: false, doing: '', unsure: null, msg: '', already: null, end: null, older: false, wrote: 0, word: '', alone: null }); }
+  function st(ctx) { var k = ctx.kind + ctx.row.id; return kept[k] || (kept[k] = { rows: null, bad: '', open: false, what: '', change: false, note: '', need: '', id: null, busy: false, sending: false, slow: false, doing: '', maybe: [], msg: '', already: null, end: null, older: false, wrote: 0, word: '', alone: null }); }
   function may(ctx) { return !!(A && ctx.see && ctx.see.mayAsk(ctx.kind, ctx.row, !!ctx.dev)); }
   function preview(ctx) { return !!(ctx.me && ctx.me.preview); }
   function owner(ctx) { var r = ctx.row.id; return { p_property: ctx.kind === 'listing' ? r : null, p_pitch: ctx.kind === 'pitch' ? r : null, p_development: ctx.kind === 'dev' ? r : null }; }
@@ -113,22 +113,26 @@
     if (box && box.validity && !box.validity.valid) { S.msg = box.validity.badInput ? 'The day isn\'t finished. Finish it, or clear it.' : 'Pick a day from today to a year from today, or clear it.'; paint('#askNeed'); return; }
     S.id = S.id || newId();   // kept until it is in, so pressing again after a dropped line is the same ask
     S.busy = S.sending = true; S.slow = false; S.msg = ''; S.already = null; paint();
-    var id = S.id, was = S.unsure && S.unsure !== id ? S.unsure : null, slow = function () { S.slow = true; paint(); }, stop = function () { S.sending = S.slow = false; done(ctx, S); };
-    var come = function (x) { if (S.unsure === id) S.unsure = null; put(S, x.ask); };
+    // S.maybe: the requests that were sent and never answered. One leaves it only when it's known to be in, or not
+    var id = S.id, others = S.maybe.filter(function (x) { return x !== id; }), before = S.maybe.indexOf(id) !== -1, gaveUp = false, slow = function () { S.slow = true; paint(); }, stop = function () { S.sending = S.slow = false; done(ctx, S); };
+    var known = function (ids) { S.maybe = S.maybe.filter(function (x) { return ids.indexOf(x) === -1; }); }, come = function (x) { known([id]); put(S, x.ask); };
     // one sent before had no answer and was then changed: if it is there after all, the person hears so before a second one goes
-    var first = was ? rpc('asks_of', owner(ctx)).then(function (rows) { var got = (rows || []).filter(function (a) { return a.id === was; })[0]; S.unsure = null; if (got) return { before: got }; }) : Promise.resolve();
-    within(first.then(function (b) { return b || rpc('ask_piece', Object.assign({ p_id: id, p_what: S.what, p_change: S.change, p_note: S.note.trim(), p_need_by: S.need || null }, owner(ctx))); }), function (x, e) {
-      stop();
+    var first = others.length ? rpc('asks_of', owner(ctx)).then(function (rows) {
+      if (gaveUp) return { before: null };   // they were told it wasn't sent: nothing goes behind their back
+      var got = (rows || []).filter(function (a) { return others.indexOf(a.id) !== -1; }); known(others); if (got.length) return { before: got };
+    }) : Promise.resolve();
+    within(first.then(function (b) { if (b) return b; if (!before) S.maybe.push(id); return rpc('ask_piece', Object.assign({ p_id: id, p_what: S.what, p_change: S.change, p_note: S.note.trim(), p_need_by: S.need || null }, owner(ctx))); }), function (x, e) {
+      gaveUp = !!(e && e.late); stop();
       if (e) {
-        if (!e.unsent && (e.late || !(e.status < 500))) S.unsure = id;   // it may have been saved all the same
+        if (e.unsent ? !before : e.status < 500) known([id]);   // otherwise it may have been saved all the same
         S.msg = e.late ? 'No answer yet, so it may not have been sent. Press Send again. It won\'t be sent twice.' : A.said(e); paint('#askSend'); return;
       }
-      if (x.before) { put(S, x.before); S.msg = 'The request you sent before this one did arrive. It\'s in the list below. To send this one too, press Send again.'; paint('#askSend'); return; }
+      if (x.before) { x.before.forEach(function (a) { put(S, a); }); S.msg = 'The request you sent before this one did arrive. It\'s in the list below. To send this one too, press Send again.'; paint('#askSend'); return; }
       come(x);
       if (x.already) { S.already = x.ask; paint('#askForm [data-ask-do]'); return; }
       S.alone = S.word && S.word !== 'off' && !x.ask.task ? x.ask.id : null;
       clear(S); paint('[data-ask-row="' + x.ask.id + '"]'); follow(ctx);
-    }, slow, function (x) { if (x.before) return; come(x); if (S.id === id && !S.sending) { if (x.already) S.already = x.ask; else clear(S); } paint(); follow(ctx); });
+    }, slow, function (x) { if ('before' in x) return; come(x); if (S.id === id && !S.sending) { if (x.already) S.already = x.ask; else clear(S); } paint(); follow(ctx); });
   }
   function clear(S) { S.open = false; S.what = S.note = S.need = S.msg = ''; S.change = false; S.id = null; }
   /* act: work_piece_ask's own, 'press-' and press_ask's, or 'want' / 'unwant' */
@@ -151,6 +155,7 @@
   function open(ctx, what, note) {
     if (!may(ctx)) return;
     var S = st(ctx); now = ctx;
+    if (S.sending) { var f0 = document.getElementById('askForm'); if (f0) f0.scrollIntoView({ block: 'center' }); return; }   // what is on its way isn't changed under it
     S.open = true; S.msg = ''; S.alone = S.already = null;
     rpc('asks_word', {}).then(function (w) { if (w !== S.word) { S.word = w; if (S.open) paint(); } }, function () { /* the line is left out */ }); if (what) { S.what = what; S.change = true; S.id = null; if (note && !S.note.trim()) S.note = note; }
     paint(what ? '#askNote' : '#askWhat');
@@ -172,7 +177,7 @@
       var b = e.target.closest('button'), act = b && b.getAttribute('data-ask-do'), id = b && b.getAttribute('data-ask');
       if (!b || b.disabled) return;
       if (b.id === 'askOpenForm') open(ctx);
-      else if (b.id === 'askShut') { S.open = false; S.msg = ''; S.already = null; paint('#askOpenForm'); if (S.unsure) read(ctx); }
+      else if (b.id === 'askShut') { S.open = false; S.msg = ''; S.already = null; paint('#askOpenForm'); if (S.maybe.length) read(ctx); }
       else if (b.id === 'askSend') send(ctx);
       else if (b.id === 'askOld') { S.older = !S.older; paint(); }
       else if (b.hasAttribute('data-ask-new')) { if (S.change !== (b.getAttribute('data-ask-new') === '1')) { S.change = !S.change; S.id = null; other(S); } paint(); }

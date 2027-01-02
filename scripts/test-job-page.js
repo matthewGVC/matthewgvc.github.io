@@ -323,7 +323,7 @@ async function open(browser, opts) {
       const body = JSON.parse(r.request().postData() || '{}'), all = T.file_marks = T.file_marks || [];
       writes.push('POST ' + table + ' ' + JSON.stringify(body));
       if (opts.markFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.markFail }) });
-      if (table === 'cancel_file_mark') { const c = all.find(x => x.id === body.p_id); if (c.status === 'working') Object.assign(c, { status: 'failed', done_at: new Date().toISOString(), error: 'Stopped part way. Some files may have moved: look in the folder and its Archive.' }); else c.status = 'cancelled'; return r.fulfill({ status: 200, contentType: 'application/json', body: 'true' }); }
+      if (table === 'cancel_file_mark') { const c = all.find(x => x.id === body.p_id); if (c.status === 'working') Object.assign(c, { status: 'failed', done_at: new Date().toISOString(), error: 'Stopped partway. Some files may have moved: look in the folder and its Archive.' }); else c.status = 'cancelled'; return r.fulfill({ status: 200, contentType: 'application/json', body: 'true' }); }
       const row = { id: 'fm' + (all.length + 1), property_id: body.p_property, tool: body.p_tool, status: 'waiting', result: null, error: null, asked_name: 'Matt Bloomfield', asked_at: new Date().toISOString(), done_at: null };
       all.unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
@@ -333,6 +333,7 @@ async function open(browser, opts) {
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(me.drive_folder && o ? o.label : null) });
     }
     if (table === 'asks_of' && opts.asksWait) await opts.asksWait;
+    if (table === 'asks_of' && opts.asksDown && opts.asksDown()) return r.abort('failed');
     if (table === 'asks_of') return r.fulfill({ status: opts.asksFail ? 500 : 200, contentType: 'application/json', body: JSON.stringify(opts.asksFail ? { message: 'down' } : T.piece_asks || []) });   // 0097: a POST that is no write
     if (table === 'asks_word') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.askWord || 'off') });   // 0098: a POST that is no write
     if (table === 'press_ask' || table === 'want_ask') {
@@ -5691,10 +5692,10 @@ function part(n) {
   for (const [by, can] of [['Somebody Else', true], ['Matt Bloomfield', true]]) {
     x = await go({ rows: marked({ status: 'working', tries: 1, asked_at: iso(Date.now() - 900e3), beat_at: iso(Date.now() - 600e3), asked_name: by }) }); q = x.page; await x.set(ONE(BASEF));
     const line = await text(q, '[data-af-state="halted"]');
-    check('add: off half way, asked by ' + by, [line, !!(await q.$('[data-af-cancel]'))], ['The office computer stopped part way. Some of the Showsheet\'s files may have moved.' + (by === 'Somebody Else' ? ' Somebody Else asked.' : '') + ' It goes on by itself when it\'s back. Cancel to sort the files yourself.', can]);
+    check('add: off half way, asked by ' + by, [line, !!(await q.$('[data-af-cancel]'))], ['The office computer stopped partway. Some of the Showsheet\'s files may have moved.' + (by === 'Somebody Else' ? ' Somebody Else asked.' : '') + ' It goes on by itself when it\'s back. Cancel to sort the files yourself.', can]);
     if (process.env.SHOTS && by === 'Somebody Else') await q.screenshot({ path: process.env.SHOTS + '/add-halted.png', fullPage: true });
     await q.click('[data-af-cancel]'); await q.waitForSelector('[data-af-state="failed"]');
-    check('add: ...and cancelled, it says what to look at', [await text(q, '[data-af-state="failed"]'), x.errors], ['The Showsheet\'s files weren\'t sorted. Stopped part way. Some files may have moved: look in the folder and its Archive.', []]);
+    check('add: ...and cancelled, it says what to look at', [await text(q, '[data-af-state="failed"]'), x.errors], ['The Showsheet\'s files weren\'t sorted. Stopped partway. Some files may have moved: look in the folder and its Archive.', []]);
     await x.ctx.close();
   }
   x = await go({ rows: marked({ status: 'waiting', asked_at: iso(Date.now()) }) }); check('add: waiting, it says who asked', /is next\. Somebody Else asked\. You can leave/.test(await text(x.page, '[data-af-state="waiting"]')), true); await x.ctx.close();
@@ -6220,6 +6221,15 @@ function part(n) {
       hold = false; await q.fill('#askNote', 'Lobby card, in blue'); await q.click('#askSend'); await settle(q);
       check('asks: changed after no answer: told that the first did arrive, before a second goes', [/did arrive/.test(await text(q, '#askForm')), x.writes.filter(w => /ask_piece /.test(w)).length, (await q.$$('.ask')).length, await q.$eval('#askNote', n => n.value)], [true, 1, 1, 'Lobby card, in blue']);
       await q.click('#askSend'); await settle(q); check('asks: and Send again sends the second', [x.writes.filter(w => /ask_piece /.test(w)).length, !!(await q.$('#askForm'))], [2, false]); check('asks: slow: no page error', x.errors, []); await x.ctx.close(); }
+    // no answer, the words changed, and then the look for the first one fails too: still looked for the next time, never two
+    { let stall = true, down = false; const held = []; x = await go(AGENT, { askHold: () => (stall ? new Promise(ok => held.push(ok)) : null), asksDown: () => down }); q = x.page; await q.evaluate(() => { GVC_JP.asks.times.slow = 100; GVC_JP.asks.times.wait = 300; });
+      const sentN = () => x.writes.filter(w => /ask_piece /.test(w)).length, quiet = async () => { await q.waitForFunction(() => !document.querySelector('[data-ask-sending]')); };
+      await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'other'); await q.fill('#askNote', 'Lobby card'); await q.click('#askSend');
+      await q.evaluate(() => { const b = document.createElement('button'); b.setAttribute('data-ask-for', 'showsheet'); document.body.append(b); b.click(); }); const under = await q.$eval('#askWhat', s => s.value);
+      await quiet(); held.forEach(ok => ok()); await settle(q); stall = false; down = true;
+      await q.evaluate(() => { GVC_JP.asks.times.wait = 5000; }); await q.fill('#askNote', 'Lobby card, blue'); await q.click('#askSend'); await quiet(); const n1 = sentN();
+      down = false; await q.click('#askSend'); await quiet(); const said1 = /did arrive/.test(await text(q, '#askForm'));
+      check('asks: the look for the first one fails: nothing is sent, and it is looked for again', [under, n1, sentN(), said1], ['other', 1, 1, true]); await x.ctx.close(); }
     // "already requested" is about one piece
     x = await go(AGENT); q = x.page; for (const note of ['One', 'Two']) { await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'brochure'); await q.fill('#askNote', note); await q.click('#askSend'); await settle(q); }
     const told = async () => !!(await q.$('[data-ask-already]')), t0 = await told(); await q.selectOption('#askWhat', 'video'); const t1 = await told(); await q.selectOption('#askWhat', 'brochure'); await q.click('#askSend'); await settle(q); const t2 = await told(); await q.click('[data-ask-new="1"]'); const t3 = await told();

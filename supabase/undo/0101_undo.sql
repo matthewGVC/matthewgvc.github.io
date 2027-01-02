@@ -36,3 +36,4 @@ begin
    where id = p_id and status = 'waiting' and auth.uid() is not null and (asked_by = auth.uid() or public.member_role() = 'owner');
   return found;
 end $$;
+notify pgrst, 'reload schema';

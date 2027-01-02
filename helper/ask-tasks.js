@@ -160,10 +160,12 @@ function createWorker(o) {
     return fields;
   }
   const keep = gid => { try { const v = readFile(file(IDS), []); if (v.indexOf(gid) === -1) writeFile(file(IDS), v.concat(gid).slice(-5000)); } catch (e) { log('requests in Asana: a task\'s number could not be kept here'); } };
+  // a list that can't be read is started again: each of its requests is still marked as being sent, so halfDone looks for it in Asana
+  function kept() { let v = null; try { v = readFile(file(KEPT), {}); } catch (e) { log('requests in Asana: the list of tasks not saved yet could not be read, so they are looked for in Asana'); try { writeFile(file(KEPT), {}); } catch (x) { /* the next minute */ } } return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
   async function saveSent(ask, gid) {
     keep(gid);
     try { await db.rpc('sent_ask', { p_ask: ask, p_gid: gid }); return true; }
-    catch (e) { const v = readFile(file(KEPT), {}); v[ask] = gid; writeFile(file(KEPT), v); return false; }
+    catch (e) { const v = kept(); v[ask] = gid; writeFile(file(KEPT), v); return false; }
   }
   const writeBack = at => { try { writeFile(file(MADE), { at }); } catch (e) { /* counted: the limit is only reached sooner */ } };   // nothing was made, so it doesn't count
   const row = (ask, state, patch) => db.update('piece_ask_tasks', { ask_id: ask, state }, patch);
@@ -199,8 +201,8 @@ function createWorker(o) {
     return hit ? String(hit.gid) : null;
   }
   async function halfDone() {
-    const unsaved = readFile(file(KEPT), {});
-    for (const id of Object.keys(unsaved)) { await db.rpc('sent_ask', { p_ask: id, p_gid: unsaved[id] }); const v = readFile(file(KEPT), {}); delete v[id]; writeFile(file(KEPT), v); }
+    const unsaved = kept();
+    for (const id of Object.keys(unsaved)) { await db.rpc('sent_ask', { p_ask: id, p_gid: unsaved[id] }); const v = kept(); delete v[id]; writeFile(file(KEPT), v); }
     const h = await db.rpc('asks_half_done') || {};
     for (const x of h.tasks || []) {
       if (x.state === 'sending') await row(x.ask_id, 'sending', { state: 'unsure' });

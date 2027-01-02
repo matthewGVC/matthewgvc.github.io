@@ -713,7 +713,7 @@ a.ov-more{display:flex;align-items:center}
   }
   var roomsOf = W.roomsOf;
   // a unit Elliman has stopped showing says so, and never says Active
-  function goneWord(j) { return 'Not on Elliman since ' + W.fmtDay(j.goneSince); }
+  function goneWord(j) { return 'Last seen on Elliman ' + W.fmtDay(j.goneSince); }
   function kindWord(j) { return j.type === 'rental' ? 'Rental' : 'Sale'; }
   function goneChip(j, kind) { return '<span class="chip stale">' + esc((kind ? kind + ' · ' : '') + goneWord(j)) + '</span>'; }
   function row(j, g, under, card) {   // under: the heading it stands beneath, which says its stage; card: a phone's photo card, '' for a row

@@ -102,11 +102,17 @@ const lc = s => String(s == null ? '' : s).toLowerCase();
 const tidy = FR.tidy;
 const linkedAlready = FF.linked;
 
+/* a town's own name as the US Census has it (the Track record map's outlines), or null: what a new town folder may be called */
+function officialTown(market, town) {
+  const areas = (require('../assets/js/deal-map-data.js')[market] || {}).areas || [], key = CK.townLetters(town), hit = key ? areas.find(a => a.n && CK.townLetters(a.n) === key) : null;
+  return hit ? hit.n : null;
+}
+
 /* a segment that must never reach a path: dot-dot, a separator, a drive letter, a control character, a name Windows
-   refuses, a trailing dot or space, a paperwork word */
-function unsafeSegment(seg) {
+   refuses, a trailing dot or space, a paperwork word. path and town: as GVC_FOLDER_REQUEST.paperPart takes them */
+function unsafeSegment(seg, path, town) {
   const s = String(seg);
-  return !s || s.indexOf('..') !== -1 || /[\\/:<>|*?"\x00-\x1f]/.test(s) || /[. ]$/.test(s) || /^\s/.test(s) || RULES.hasPaperworkWord(s) || RULES.isPaperworkFolder(s);
+  return !s || s.indexOf('..') !== -1 || /[\\/:<>|*?"\x00-\x1f]/.test(s) || /[. ]$/.test(s) || /^\s/.test(s) || FR.paperPart(s, path, town);
 }
 
 /* the folder is empty or holds only starter folders (a request interrupted after its mkdir finishes on its retry) */
@@ -268,13 +274,26 @@ function createMaker(o) {
     const m = mkt.get(c.market);
     if (!m || typeof m.needsTownFolder !== 'boolean' || typeof m.buildingFolders !== 'boolean') throw fail('The folder rule for ' + (c.market || 'this market') + ' isn\'t known here. Nothing was made.');
     if (!fs.existsSync(path.join(root, m.drive))) throw fail('Google Drive isn\'t there (no ' + m.drive + '), so nothing was made.');
-    const plan = await FW.planPlace(D, { market: c.market, type: c.type, name: c.name, town: c.town }, mkt);
+    let plan = await FW.planPlace(D, { market: c.market, type: c.type, name: c.name, town: c.town }, mkt);
     if (!plan.ok) throw fail(/town/i.test(plan.why || '') ? 'This listing has no town (Asana\'s City/Hood), and a New Jersey resale is filed under its town. Nothing was made.' : (plan.why || 'The folder can\'t be told.') + ' Nothing was made.');
-    if (plan.townMissing) throw fail('There\'s no ' + plan.town + ' folder under Resale yet. Make the town folder first.');
+    let newTown = null;
+    if (plan.townMissing) {   // the town's folder under another spelling ("Wall Township" for Wall), else a new one, for a real town only: a typing slip never makes a folder
+      if (!plan.rootThere || !plan.rootCount) throw fail('The ' + plan.root + ' folder looks empty, so Drive may still be loading. Nothing was made. Try again in a few minutes.');
+      const key = CK.townLetters(plan.town), there = !key ? [] : fs.readdirSync(path.resolve(root, ...m.folders.resale.split('/')), { withFileTypes: true }).filter(e => e.isDirectory() && CK.townLetters(e.name) === key).map(e => e.name);
+      // two towns of one name (Chatham Borough and Chatham Township): which one is never guessed, and neither goes in the other's folder
+      if (key && CK.sharedName(plan.town)) throw fail('New Jersey has more than one town called ' + officialTown(c.market, plan.town) + ', and there\'s no folder named ' + plan.town + '. Nothing was made. Ask Matt to make the town\'s folder, or to say which one to use.');
+      if (there.length > 1) throw fail('There is more than one folder for ' + plan.town + ': ' + there.join(' and ') + '. Nothing was made. Ask Matt which one to use.');
+      if (!there.length) newTown = officialTown(c.market, plan.town);
+      if (!there.length && !newTown) throw fail('There\'s no ' + plan.town + ' folder yet, and it isn\'t on the list of ' + (c.market === 'NJ' ? 'New Jersey' : c.market) + ' towns. Nothing was made. Check the town\'s spelling. If it is right, ask Matt to make the folder.');
+      plan = await FW.planPlace(D, { market: c.market, type: c.type, name: c.name, town: there[0] || newTown }, mkt);
+      if (!plan.ok || (!newTown && plan.townMissing)) throw fail('The town\'s folder can\'t be told. Nothing was made.');
+      plan.newTown = newTown;
+    }
     const rootSegs = (m.needsTownFolder && c.type === 'resale' ? m.folders.resale : plan.root).split('/').length;
     const segs = plan.path.split('/');
     // path safety, on the strings actually used to build the path
-    segs.slice(rootSegs).forEach(sg => { if (unsafeSegment(sg)) throw fail('"' + sg + '" can\'t be used in a folder name. Make this folder by hand.'); });
+    const byTown = m.needsTownFolder && c.type === 'resale';
+    segs.slice(rootSegs).forEach((sg, i) => { if (unsafeSegment(sg, plan.path, byTown && i === 0)) throw fail('"' + sg + '" can\'t be used in a folder name. Make this folder by hand.'); });
     const abs = path.resolve(root, ...segs), marketAbs = path.resolve(root, m.drive);
     if (abs.indexOf(marketAbs + path.sep) !== 0) throw fail('That folder would land outside ' + m.drive + '. Nothing was made.');
     if (!plan.rootThere) throw fail('The ' + plan.root + ' folder isn\'t on Drive, so nothing was made.');
@@ -305,6 +324,7 @@ function createMaker(o) {
       if (finalPath !== bReal) mkdir(finalAbs);
     } else {
       if (!plan.parentOk && !plan.rootThere) throw fail('The folder this goes in isn\'t on Drive. Nothing was made.');
+      if (plan.newTown) mkdir(path.dirname(finalAbs));
       mkdir(finalAbs);
     }
     return finalPath;

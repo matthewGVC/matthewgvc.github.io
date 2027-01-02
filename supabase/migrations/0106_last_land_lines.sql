@@ -1,5 +1,5 @@
--- 0103: the last places an agent ('team') or the shared sign-in ('shared') could read about land we bought (after 0100 and 0101; every table looked at 2027-01-02).
--- Nothing stored changes; running it twice is fine. After 0101 is ever run again, run this again: 0101 puts back its own rule for the photo files. The way back: supabase/undo/0103_undo.sql.
+-- 0106: the last places an agent ('team') or the shared sign-in ('shared') could read about land we bought (after 0100 and 0101; every table looked at 2027-01-02).
+-- Nothing stored changes; running it twice is fine. After 0101 is ever run again, run this again: 0101 puts back its own rule for the photo files. The way back: supabase/undo/0106_undo.sql.
 
 -- 1. Who claimed or fixed a line on the Errors page (0011). Neither has that page, and a fixed line keeps the values it was fixed with: a land date could be one.
 drop policy if exists "error claims stay with the office" on public.match_claims;

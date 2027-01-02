@@ -85,6 +85,7 @@ list, never in the table. A home sold and put back on the market on its old task
 `node helper/deals/closings.js --list "<workbook>"` is a dry run, `--apply` writes after a fresh backup. Tests: `node scripts/test-closings.js`, `node scripts/test-mls-sales.js`,
 `node scripts/test-track-record.js`, `node scripts/test-deals-page.js`.
 The page opens with every year folded (**Expand all** / **Collapse all**) and a map above the list; a place chosen on the map narrows the list, and a search clears it.
+**Copy the addresses** copies the homes in view for a pitch, one a line, each once, with no price, date, agent or client (`addresses` in `track-record.js`; Ayuen listed about forty by hand for one, 2026-12-09); Map Studio reads that list as it is, and still reads the older four-line way (`oneLine` in `tools/map-studio/index.html`).
 The map is our own drawing (`assets/js/track-map.js`, outlines in `assets/js/deal-map-data.js`, made by `scripts/destination-map/mkdealmap.py`): no map service is called.
 Each address's point is looked up once by `helper/deals/points.js` (free: New York City's address service and the US Census; 700 a hand run, 25 a morning) and kept in
 `deal_points` (migration 0056). Only a plain number and street, with its town and zip, is ever sent out, never a unit, a name or a price, and an address it can't be sure of is left

@@ -25,7 +25,7 @@
    ============================================================ */
 'use strict';
 
-const RULES = require('../assets/js/drive-rules.js');
+const FR = require('../assets/js/folder-request.js');
 
 const MODEL = 'claude-haiku-5-5';
 const MAX_PATHS = 3000;
@@ -45,7 +45,7 @@ async function folderNames(D, row, opts) {
   async function walk(p, left) {
     for (const n of await dirs(p)) {
       if (out.length >= MAX_PATHS) return;
-      if (n.startsWith('.') || SSDG.test(n) || RULES.isPaperworkFolder(n) || RULES.hasPaperworkWord(n)) continue;
+      if (n.startsWith('.') || SSDG.test(n) || FR.paperPart(n, p + '/' + n, /\/1\. Resale$/.test(p))) continue;
       const q = p + '/' + n;
       if (!taken.has(q)) out.push(q);
       if (left > 1) await walk(q, left - 1);

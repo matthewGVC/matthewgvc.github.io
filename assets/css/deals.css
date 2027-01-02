@@ -132,6 +132,7 @@ a.tr-row b{color:var(--gvc-link)}   /* the ones that open a deal sheet */
   .tm[data-shape="tall"] .tm-credit{align-self:end}
 }
 .tm-credit{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--gvc-text-2)}
+.tr-copy{height:44px;padding:0 18px;font-size:14px;margin-top:14px}
 .tr-listbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:32px}
 .tr-listbar[hidden],.tm[hidden]{display:none}
 .tr-group{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--gvc-text-2)}

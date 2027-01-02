@@ -15,7 +15,7 @@
 (function (global) {
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
-  var STEP = 12, AGAIN_MS = 10 * 60 * 1000;
+  var STEP = 12, AGAIN_MS = 10 * 60 * 1000, RECONNECT = /needs one click/;
   var kept = {};   // drive_folder → what this page remembers about its folder
   var RULES = function () { return global.GVC_DRIVE_RULES; };
 
@@ -32,7 +32,7 @@
     list.forEach(function (d) { many[d.name] = (many[d.name] || 0) + 1; });
     return list.map(function (d) {
       var n = seen[d.name] = (seen[d.name] || 0) + 1, k = (key ? key + '/' : '') + d.name.replace(/\//g, '\u2215') + (n > 1 ? ' \u00d7' + n : '');
-      return (S.at[k] = { d: d, path: (path ? path + '/' : '') + d.name, key: k, odd: !!(up && up.odd) || many[d.name] > 1 || d.name.indexOf('/') !== -1 });
+      return (S.at[k] = { d: d, path: (path ? path + '/' : '') + d.name, key: k, nth: many[d.name] > 1 ? n + ' of ' + many[d.name] : '', odd: !!(up && up.odd) || many[d.name] > 1 || d.name.indexOf('/') !== -1 });
     });
   }
   /* what the rules kept back before it got here, and the private folders in this one: { files, dirs } */
@@ -84,7 +84,7 @@
   function inside(at, ctx, S) {
     var esc = ctx.esc, d = at.d, path = at.path, key = at.key;
     var url = d.url ? ' <a class="link" href="' + esc(global.GVC_PROPS && global.GVC_PROPS.asMe ? global.GVC_PROPS.asMe(d.url) : d.url) + '" target="_blank" rel="noopener" aria-label="Open ' + esc(d.name) + ' in Drive">Open in Drive</a>' : '';
-    if (S.bad[key]) return '<p class="fmsg" role="alert">' + esc(S.bad[key]) + '</p><button class="b sm" type="button" data-ff-again="' + esc(key) + '">Try again</button>';
+    if (S.bad[key]) return '<p class="fmsg" role="alert">' + esc(S.bad[key]) + '</p>' + (RECONNECT.test(S.bad[key]) ? '<button class="b sm primary" type="button" data-connect-drive>Connect Drive</button> ' : '') + '<button class="b sm" type="button" data-ff-again="' + esc(key) + '">Try again</button>';
     if (unread(S, key, d)) return at.odd ? '<p class="troff">Not shown here.' + url + '</p>' : '<p class="soft" data-ff-reading>Reading the folder…</p>';
     var here = kids(S, key, d), named = [], held = 0;
     here.forEach(function (c) { if (isDir(c)) return; var p = path + '/' + c.name; if (S.R.showable(p)) named.push({ f: c, p: p }); else held++; });
@@ -98,7 +98,7 @@
   function folders(node, path, key, ctx, S) {
     return dirs(S, node, path, key).map(function (x) {
       var k = ctx.esc(x.key), open = !!S.open[x.key];
-      return '<details class="trd" data-ff-dir="' + k + '"' + (open ? ' open' : '') + '><summary data-ff-sum="' + k + '"><i class="ph ph-caret-right" aria-hidden="true"></i><span class="x" data-raw>' + ctx.esc(x.d.name) + '</span><span class="k">' + ctx.esc(count(S, x)) + '</span></summary>' +
+      return '<details class="trd" data-ff-dir="' + k + '"' + (open ? ' open' : '') + '><summary data-ff-sum="' + k + '"><i class="ph ph-caret-right" aria-hidden="true"></i><span class="x" data-raw>' + ctx.esc(x.d.name) + (x.nth ? ' (' + x.nth + ')' : '') + '</span><span class="k">' + ctx.esc(count(S, x)) + '</span></summary>' +
         '<div class="tri">' + (open ? inside(x, ctx, S) : '') + '</div></details>';
     }).join('');
   }
@@ -116,7 +116,7 @@
     if (!words(S.q).length) return '';
     var a = found(S, tree), n = a.files.length;
     return (n ? n + ' file' + (n === 1 ? '' : 's') + ' found.' : 'No file found.') +
-      (a.unread ? ' ' + a.unread + ' folder' + (a.unread === 1 ? ' hasn\'t' : 's haven\'t') + ' been searched yet. Open ' + (a.unread === 1 ? 'it' : 'them') + ' to include ' + (a.unread === 1 ? 'it' : 'them') + '.' : '');
+      (a.unread ? ' ' + a.unread + ' folder' + (a.unread === 1 ? ' hasn\'t' : 's haven\'t') + ' been searched yet. To include ' + (a.unread === 1 ? 'it' : 'them') + ', clear the box and open ' + (a.unread === 1 ? 'it' : 'them') + ', then search again.' : '');
   }
   function html(tree, ctx) {
     var S = st(ctx), box = S.q || all(S, tree).files.length > STEP;
@@ -150,6 +150,8 @@
       });
     };
     area.__ff = fill;
+    // Drive is connected again: what couldn't be read for that reason is read now
+    if (JP.drive.mode(ctx) === 'live') Object.keys(S.bad).forEach(function (k) { if (RECONNECT.test(S.bad[k]) && S.open[k] && S.at[k]) { read(k); fill(k); } });
     // toggle doesn't bubble, so it is caught on the way down; setting innerHTML with an open folder fires it too, and then nothing is new
     area.addEventListener('toggle', function (e) {
       var d = e.target, key = d.getAttribute && d.getAttribute('data-ff-dir');

@@ -221,7 +221,7 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   const aw = {}; for (const w of ['agentnj', 'agentfl', 'shared', 'mktg', 'opsnj', 'matt', 'helper']) aw[w] = (await as(w, 'select task_gid g from public.asana_writes order by 1')).map(r => r.g).join();
   check('a listing\'s ticked step is read by whoever opens the listing; a development\'s is not the two\'s', aw, { agentnj: 'Z9', agentfl: '', shared: 'Z9', mktg: 'L2,Z9', opsnj: 'L2,Z9', matt: 'L2,Z9', helper: 'L2,Z9' });
 
-  /* ---------- 0103: Errors lines, our own purchases, the South Street folders ---------- */
+  /* ---------- 0106: Errors lines, our own purchases, the South Street folders ---------- */
   await q("insert into public.match_claims (owner_table, owner_id, key, fixed_at, fixed_values) values ('dev_projects', $1, 'M1:land', now(), '{\"landClosed\": \"2026-01-02\"}'), ('properties', $2, 'M7:elliman', null, null)", [nj, live]);
   const mc = {}; for (const w of ['agentnj', 'agentfl', 'shared', 'mktg', 'opsnj', 'admin', 'matt', 'helper']) mc[w] = (await as(w, 'select count(*)::int n from public.match_claims'))[0].n;
   check('who claimed or fixed an Errors line is the office\'s: none for an agent or the shared sign-in', mc, { agentnj: 0, agentfl: 0, shared: 0, mktg: 2, opsnj: 2, admin: 2, matt: 2, helper: 2 });

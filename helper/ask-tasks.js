@@ -28,13 +28,13 @@ const KIND = 'ask-tasks', OFF_FILE = 'ask-tasks-off.json', MADE = 'ask-tasks-mad
 const HOUR = 36e5, DAY = 24 * HOUR, MINUTE = 6e4;
 const MOST = { hour: 10, day: 30, presses: 60 };
 const SITE = 'https://matthewgvc.github.io/workspace/job/';
-const READ = '?opt_fields=name,completed,completed_at,completed_by.gid,completed_by.name,assignee.gid,assignee.name,assignee.email,due_on';
+const READ = '?opt_fields=completed,completed_at,completed_by.gid,completed_by.name,assignee.gid,assignee.name,assignee.email,due_on,name,memberships.project.gid';
 const SETTINGS = ['gid', 'name', 'resource_subtype', 'enum_options.gid', 'enum_options.name', 'enum_options.enabled'].map(k => 'custom_field.' + k).join(',');
 const SAY = {
   twice: 'This is marked as a duplicate in Asana, so it was left alone.',
   changed: 'Somebody changed this in Asana. Here is how it stands now.', unsent: 'This didn\'t reach Asana. Press again.', off: 'Sending to Asana is off for now.',
   person: 'You can\'t do that on this request any more.', account: 'Your Asana account wasn\'t found. Ask Matt.', cap: 'That\'s 60 changes to Asana today, the most there can be. Change this one in Asana.',
-  refused: 'Asana didn\'t take this.', gone: 'This was deleted in Asana.', lost: 'It may not be in Asana. Ask Matt or Sydney to look.'
+  refused: 'Asana didn\'t take this.', refusedPress: 'Asana didn\'t take this. Change it in Asana.', gone: 'This was deleted in Asana.', lost: 'It may not be in Asana. Ask Matt or Sydney to look.'
 };
 /* [Request type, Graphics Type]: only a choice that is there and plainly means the same. null: left empty for a person */
 const SORT = {
@@ -87,15 +87,19 @@ function createWorker(o) {
     if (!me) me = await W.accountOf(o.call);
     const t = r.t, by = t.completed_by || {};
     return db.rpc('copy_ask', { p_ask: ask, p_read_at: r.at, p_press: press || null, p_state: state || null, p_say: say || null,
-      p_task: { completed: t.completed, completed_at: t.completed_at || null, completed_by: by.name || null, by_app: String(by.gid || '') === me, assignee_gid: r.gid, assignee_name: (t.assignee && t.assignee.name) || null, assignee_email: (t.assignee && t.assignee.email) || null, due_on: t.due_on || null } });
+      p_task: { completed: t.completed, completed_at: t.completed_at || null, completed_by: by.name || null, by_app: String(by.gid || '') === me, assignee_gid: r.gid, assignee_name: (t.assignee && t.assignee.name) || null, assignee_email: (t.assignee && t.assignee.email) || null, due_on: t.due_on || null,
+        duplicate: t.completed && /^\s*\[duplicate\]/i.test(t.name || ''), elsewhere: Array.isArray(t.memberships) && !t.memberships.some(m => m && m.project && String(m.project.gid) === String(project)) } });
   }
   const gone = (ask, from, say) => db.rpc('lose_ask', { p_ask: ask, p_from: from, p_say: say });
 
   /* ---------- a press ---------- */
   const met = (want, r) => (Object.prototype.hasOwnProperty.call(want, 'gid') ? r.gid === want.gid : r.completed === want.completed);
-  function takePress() {
+  /* a count that can't be read (an empty file after a power cut): taken from the database, so the day's limit holds and nothing waits for a person to mend a file */
+  async function fromDb(table, col, when) { log('requests in Asana: a count kept here could not be read, so it is taken from the database'); return (await db.select(table, {}, col, { where: [col + '=gte.' + new Date(+clock() - DAY).toISOString()] })).map(r => r[col] && new Date(r[col]).toISOString()).filter(x => x && when(x)); }
+  async function takePress() {
     let c; const day = iso().slice(0, 10);
-    try { c = readFile(file(PRESSED), { day, n: 0 }); if (typeof c.n !== 'number') throw new Error('not a count'); } catch (e) { throw stop(SAY.unsent); }
+    try { c = readFile(file(PRESSED), { day, n: 0 }); if (!c || typeof c.n !== 'number') throw new Error('not a count'); }
+    catch (e) { c = { day, n: await fromDb('piece_ask_presses', 'asked_at', x => x.slice(0, 10) === day).then(a => a.length, () => { throw stop(SAY.unsent); }) }; }
     if (c.day !== day) c = { day, n: 0 };
     if (c.n >= MOST.presses) throw stop(SAY.cap);
     try { writeFile(file(PRESSED), { day, n: c.n + 1 }); } catch (e) { throw stop(SAY.unsent); }
@@ -117,7 +121,7 @@ function createWorker(o) {
       if (isOff()) throw stop(SAY.off);
       if (!p.may) throw stop(SAY.person);
       want = await wanted(p);
-      takePress();
+      await takePress();
       const last = async () => {
         if (isOff()) throw stop(SAY.off);
         if (+clock() > late) throw stop(SAY.unsent);
@@ -131,7 +135,7 @@ function createWorker(o) {
         await db.update('piece_ask_presses', { id: p.id }, { want });   // from here on a restart knows something may have been sent
         await W.lastLook(NT.telling(o.call, NT.press('a marketing request', { extra: want.gid ? 1 : 0 })), 'PUT', taskAt(p.task_gid), { data: Object.prototype.hasOwnProperty.call(want, 'gid') ? { assignee: want.gid } : { completed: want.completed } }, last);
       }
-    } catch (e) { if (e.say) say = e.say; else if (e.said) say = e.said; log('requests in Asana: a press was not sent, or had no answer: ' + (e.say || e.message)); }
+    } catch (e) { if (e.say) say = e.say; else if (e.said) say = e.said; else if (refused(e) && [401, 404, 429].indexOf(e.status) === -1) say = SAY.refusedPress; log('requests in Asana: a press was not sent, or had no answer: ' + (e.say || e.message)); }
     await settled(p, want, say);
   }
   /* read again whatever happened: what Asana says is what the ask says. A read that fails leaves the press working, for settle() */
@@ -144,8 +148,11 @@ function createWorker(o) {
   }
 
   /* ---------- a new task ---------- */
-  function room() {
-    const t = +clock(), v = readFile(file(MADE), { at: [] }), at = (Array.isArray(v.at) ? v.at : []).filter(x => t - x < DAY && x <= t);
+  async function room() {
+    const t = +clock(); let v = null;
+    try { v = readFile(file(MADE), { at: [] }); } catch (e) { /* below */ }
+    if (!v || !Array.isArray(v.at)) v = { at: (await fromDb('piece_ask_tasks', 'sent_at', () => true)).map(x => Math.min(Date.parse(x), t)) };   // the database's clock may be ahead of this one: what it just made still counts
+    const at = v.at.filter(x => t - x < DAY && x <= t);
     return at.length < MOST.day && at.filter(x => t - x < HOUR).length < MOST.hour ? at : null;
   }
   async function settings() {
@@ -155,17 +162,19 @@ function createWorker(o) {
     return fields;
   }
   const keep = gid => { try { const v = readFile(file(IDS), []); if (v.indexOf(gid) === -1) writeFile(file(IDS), v.concat(gid).slice(-5000)); } catch (e) { log('requests in Asana: a task\'s number could not be kept here'); } };
+  // a list that can't be read is started again: each of its requests is still marked as being sent, so halfDone looks for it in Asana
+  function kept() { let v = null; try { v = readFile(file(KEPT), {}); } catch (e) { log('requests in Asana: the list of tasks not saved yet could not be read, so they are looked for in Asana'); try { writeFile(file(KEPT), {}); } catch (x) { /* the next minute */ } } return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
   async function saveSent(ask, gid) {
     keep(gid);
     try { await db.rpc('sent_ask', { p_ask: ask, p_gid: gid }); return true; }
-    catch (e) { const v = readFile(file(KEPT), {}); v[ask] = gid; writeFile(file(KEPT), v); return false; }
+    catch (e) { const v = kept(); v[ask] = gid; writeFile(file(KEPT), v); return false; }
   }
   const writeBack = at => { try { writeFile(file(MADE), { at }); } catch (e) { /* counted: the limit is only reached sooner */ } };   // nothing was made, so it doesn't count
   const row = (ask, state, patch) => db.update('piece_ask_tasks', { ask_id: ask, state }, patch);
   /* → true when the next one may follow */
   async function make() {
     if (isOff() || +clock() < rest) return false;
-    const at = room();
+    const at = await room();
     if (!at) return false;
     const has = await settings(), c = await db.rpc('claim_ask_task');
     if (!c || !c.ask) return false;
@@ -194,8 +203,8 @@ function createWorker(o) {
     return hit ? String(hit.gid) : null;
   }
   async function halfDone() {
-    const unsaved = readFile(file(KEPT), {});
-    for (const id of Object.keys(unsaved)) { await db.rpc('sent_ask', { p_ask: id, p_gid: unsaved[id] }); const v = readFile(file(KEPT), {}); delete v[id]; writeFile(file(KEPT), v); }
+    const unsaved = kept();
+    for (const id of Object.keys(unsaved)) { await db.rpc('sent_ask', { p_ask: id, p_gid: unsaved[id] }); const v = kept(); delete v[id]; writeFile(file(KEPT), v); }
     const h = await db.rpc('asks_half_done') || {};
     for (const x of h.tasks || []) {
       if (x.state === 'sending') await row(x.ask_id, 'sending', { state: 'unsure' });

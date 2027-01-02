@@ -138,7 +138,7 @@ function wanted(deRows, jobs, now) {
     else if (job && CLOSED.indexOf(job.stage) !== -1) off = job.stage.toLowerCase() + ' in the workspace';
     else if (old && ends && ends.on && ends.on < today) off = 'its exclusive ended ' + ends.on + ', and Elliman has dropped it';
     else if (old && job && shown.has(job.id)) off = 'an older Elliman copy of a listing already shown';
-    else if (old && !job) doubt = 'gone from Elliman since ' + day(d) + ', and not a listing in the workspace';
+    else if (old && !job) doubt = 'last seen on Elliman ' + day(d) + ', and not a listing in the workspace';
     else if (!txt(raw.street) || !h.location) doubt = 'Elliman\'s read has no address for it';
     else if (SHOWN.indexOf(raw.status) === -1) doubt = 'Elliman gives it a status the site doesn\'t show';
     else if (slugs.has(h.slug)) doubt = 'the same address twice on Elliman';

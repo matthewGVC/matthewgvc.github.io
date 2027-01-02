@@ -73,7 +73,7 @@ function capped(p, ms, msg) {
   return Promise.race([p, new Promise((res, rej) => { t = setTimeout(() => rej(fail(504, msg)), ms); })]).finally(() => clearTimeout(t));
 }
 
-function fail(status, msg) { return Object.assign(new Error(msg), { status }); }
+function fail(status, msg) { return Object.assign(new Error(msg), { status, plain: true }); }   // plain: words written for a person
 /* the day a piece is made, for its file's name: the team's day, New York's, wherever this PC is */
 function localDay(d) { return require('../assets/js/markets.js').nyDay(d); }
 /* a ready-made map: a PNG data URL, checked by its first bytes */

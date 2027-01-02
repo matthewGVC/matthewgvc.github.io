@@ -73,9 +73,9 @@
   // a last word shaped like a unit, never an ordinal ("200 E 57th"), nor a road's own number ("123 Route 35N"); digits alone only after a street word
   var LAST = /^(\d\S*\s+\S.*?)\s+(\d{1,3}[A-Z]{1,2}|[PT]H[A-Z0-9]{0,3}|(?:PH|[A-Z])-[A-Z0-9]{1,4}|\d{1,4})$/i, ORDINAL = /^\d+(ST|ND|RD|TH)$/i, ROAD = /\b(route|rt|rte|highway|hwy|us|state|county|road no|(?:state|county)\s+(?:road|rd))\.?$/i;
   var STREET_WORD = /\b(st|street|ave|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|ter|terrace|way|cir|circle|pkwy|parkway|sq|square|plaza|plz|trail|trl|broadway)\.?(?:\s+(?:[nsew]|north|south|east|west))?$/i;
-  // more that only may be a unit: "45 A" (a letter on its own, so after a street name only: "200 E 57 N" is a street), "5C East", "18/19E" (two homes joined), "Garden"
+  // more that only may be a unit: "45 A" (a letter on its own, so after a street name only: "200 E 57 N" is a street), "5C East", "18/19E" or "18 & 19E" (two homes joined), "Garden"
   var APART = /^(\d\S*\s+\S.*?),?\s+#?(\d{1,3})\s+([A-Z])$/i, SIDE = /^(\d\S*\s+\S.*?),?\s+#?(\d{1,3}[A-Z]{1,2}\s+(?:east|west|north|south|front|rear))$/i;
-  var JOINED = /^(\d\S*\s+\S.*?)\s+(\d{1,3}[A-Z]?[\/-]\d{1,3}[A-Z]{0,2})$/i, GARDEN = /^(\d\S*\s+\S.*?)\s+(garden(?:\s+(?:apt|apartment|unit|level))?\.?)$/i, NUMBERED = /\d(?:st|nd|rd|th)?$/i;
+  var JOINED = /^(\d\S*\s+\S.*?)\s+(\d{1,3}[A-Z]?(?:[\/-]|\s*&\s*|\s+and\s+)\d{1,3}[A-Z]{0,2})$/i, TWO = /&|\sand\s/i, GARDEN = /^(\d\S*\s+\S.*?)\s+(garden(?:\s+(?:apt|apartment|unit|level))?\.?)$/i, NUMBERED = /\d(?:st|nd|rd|th)?$/i;
   // a street's name may also end in its side or a letter: "Central Park West", "Avenue U", "Hudson Yards"
   var NAMED = /^\d\S*\s+(?:\S.*\s(?:east|west|north|south)|ave(?:nue)?\.?\s+[A-Z]|\S.*\syards)$/i;
   function aStreet(s) { return STREET_WORD.test(s) || NUMBERED.test(s) || NAMED.test(s); }
@@ -84,7 +84,9 @@
     if (m) return aStreet(m[1]) ? out(m[1], m[2] + m[3]) : null;
     if ((m = SIDE.exec(s))) return ORDINAL.test(m[2].split(' ')[0]) ? null : out(m[1], m[2]);
     if ((m = GARDEN.exec(s))) return aStreet(m[1]) ? out(m[1], m[2]) : null;
-    m = LAST.exec(s) || JOINED.exec(s);
+    m = JOINED.exec(s);
+    if (!(m && TWO.test(m[2]) && !/\d(?:st|nd|rd|th)$/i.test(m[2]) && aStreet(m[1]))) m = LAST.exec(s) || m;
+    if (m && /(?:&|\sand)$/i.test(m[1])) return null;   // the street can't end there: nothing is suggested
     return m && !ORDINAL.test(m[2]) && (/[A-Z]/i.test(m[2]) || STREET_WORD.test(m[1])) ? out(m[1], m[2]) : null;
   }
   /* an address pasted with its city, state and zip: they come off, and the city is the town where nobody typed one (never New York City's or
@@ -167,7 +169,8 @@
     var p = pasted(raw), typed = tidy(o.town), state = p.state || '';
     var out = { address: p.address, unit: plainUnit(tidy(o.unit)), town: typed || p.town, clash: '', townClash: '', extra: '', mixed: false, maybe: null, state: state, city: p.address !== raw.replace(/[\s,;]+$/, '') };
     var asTyped = function (x) { return Object.assign(out, { address: raw, town: typed, maybe: null }, x); };
-    out.address = plainDash(out.address).replace(/\bresidence\b(?=\s+#?\d)/i, 'Apt').replace(/\b((?:apt|apartment|unit|suite|ste)\b\.?\s*#?|#)\s*(\d{1,4}|PH)\s+([A-Z])(?=\s*(?:,|$))/i, '$1 $2$3');   // "Apt 12 A"
+    out.address = plainDash(out.address).replace(/\b(route|rte|rt|highway|hwy)(\.?)\s*#\s*(?=\d+(?:[NSEW])?(?![\w-]))/i, '$1$2 ')   // "1500 Route #35" is a road's number
+      .replace(/\bresidence\b(?=\s+#?\d)/i, 'Apt').replace(/\b((?:apt|apartment|unit|suite|ste)\b\.?\s*#?|#)\s*(\d{1,4}|PH)\s+([A-Z])(?=\s*(?:,|$))/i, '$1 $2$3');   // "Apt 12 A"
     var s = addr().splitName(out.address.replace(/\bste\b\.?(?=\s*#?\s*\d)/i, 'Suite')), m, unit = s.unit, street = s.street, left = s.town;
     // two different towns: the page and the desktop app both ask for one. "Astoria, Queens" with Astoria typed is one
     if (twoTowns(p.town, typed) && (!p.borough || twoTowns(left || p.town, typed))) return asTyped({ townClash: p.town });
@@ -219,15 +222,18 @@
 
   function rules() { return inNode ? require('./drive-rules.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_DRIVE_RULES; }
   function places() { return inNode ? require('./places.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_PLACES; }
+  /* is a part of a home's folder path named like paperwork? The home's own address is left out first ("12 Lease St"), and Deal is a town in New Jersey.
+     path: the whole path the part is in; town: this part is the town's folder */
+  function paperPart(part, path, town) { return !(town && /^deal$/i.test(tidy(part))) && rules().isPaperwork(part, rules().homeOf(path)); }
   function fits(o, folder) {
     var m = mk().get(o.market), R = rules(), p = R.freshBase(String(folder || '').replace(/[\\/]+/g, '/').replace(/^\/|\/$/g, ''));
     if (!m) return 'no';
     var below = function (root) { return root && p.toLowerCase().indexOf(root.toLowerCase() + '/') === 0 ? p.slice(root.length + 1).split('/') : null; };
     var rental = o.type === 'rental', mine = below(rental ? m.folders.rental : m.folders.resale);
     if (!mine) return m.folders.rental !== m.folders.resale && below(rental ? m.folders.resale : m.folders.rental) ? 'other' : 'no';
-    if (mine.some(R.isPaperwork)) return 'no';
     // exactly as deep as the home's own folder: a building's or a town's is not the home's, nor is one inside it (…/12 Elm St/Photos)
     var byTown = m.needsTownFolder && !rental;
+    if (mine.some(function (s, i) { return paperPart(s, p, byTown && i === 0 && mine.length > 1); })) return 'no';
     if (mine.length !== (byTown || (m.buildingFolders && tidy(o.unit)) ? 2 : 1)) return 'no';
     return byTown && o.town && !places().sameTown(mine[0], o.town) ? 'no' : 'ok';
   }
@@ -298,5 +304,5 @@
   var STILL_OFF = 'Matt\'s computer is still off, or only just back on. Try again in a few minutes.';   // the old ask holds this home's place until it is
   var ANOTHER = 'Another folder is being made for this address. Try again in a few minutes.';
   return { STILL_OFF: STILL_OFF, ANOTHER: ANOTHER, tidy: tidy, rowOf: rowOf, unsure: unsure, isHouse: isHouse, houseOf: houseOf, extraSay: extraSay, homeTyped: homeTyped, readsBack: readsBack, readings: readings, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
-    fits: fits, nyYear: nyYear, tooLate: tooLate, lapsed: lapsed, lapsedSay: lapsedSay, onThisYears: onThisYears, PITCH_KIND: PITCH_KIND, STEPS: STEPS, PITCH_STEPS: PITCH_STEPS, stepsOf: stepsOf, isPitch: isPitch, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
+    fits: fits, paperPart: paperPart, nyYear: nyYear, tooLate: tooLate, lapsed: lapsed, lapsedSay: lapsedSay, onThisYears: onThisYears, PITCH_KIND: PITCH_KIND, STEPS: STEPS, PITCH_STEPS: PITCH_STEPS, stepsOf: stepsOf, isPitch: isPitch, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
 });

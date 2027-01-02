@@ -24,7 +24,8 @@
     if (!f || !f.modified || !(nyDay(f.modified) > on)) return false;
     if (f.clock !== 'google') return true;
     var same = (((ctx.row.scan || {}).pieces || {}).video || []).filter(function (x) { return x && x.name === f.name && !x.archived; });
-    return same.length === 1 && !!same[0].modified && nyDay(same[0].modified) > on;
+    if (!same.length) return !!f.created && nyDay(f.created) > on;   // not there last night: put in Drive since the OK, or only renamed
+    return same.some(function (x) { return !!x.modified && nyDay(x.modified) > on; });   // two cuts of one name: either may be the new one
   }
   function nyDay(v) { return global.GVC_WS.apptOf({ starts_at: v, market: 'NYC', all_day: true }).day; }
   /* when the listing's fresh folder began: a home back on the market. What was written before it was about the last time */
@@ -39,7 +40,7 @@
     var old = !!(v && v.ok_on && fromDay && v.ok_on < fromDay);
     if (v && v.ok_by) {
       out += '<div class="d">' + esc((person(v.ok_by) || {}).name || 'Someone no longer on the team') + ' OK\'d the video on ' + esc(ctx.W.fmtDay(v.ok_on)) + (v.ok_noted_by ? ', noted by ' + esc(v.ok_noted_by) : '') + '.' + (old ? last : '') + '</div>';
-      if (!old && changedAfter(ctx, file, v.ok_on)) out += '<div class="d soon">The video changed after that OK.</div>';
+      if (!old && cuts(ctx).some(function (f) { return changedAfter(ctx, f, v.ok_on); })) out += '<div class="d soon">The video changed after that OK.</div>';
     }
     if (file && !(v && v.ok_by && !old) && !ctx.W.isArchived(ctx.row)) out += '<div class="d">No OK noted' + (old ? ' for this video' : '') + '.</div>';
     return out;
@@ -56,6 +57,8 @@
       '<div class="fbtn vl-wide"><button class="b primary" type="button" id="vlSave"' + (off ? ' disabled' : '') + '>Save</button><button class="b" type="button" id="vlShut"' + held + '>Cancel</button>' + (preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : '') + '</div></div>';
   }
   function videoOf(ctx) { return file.id === ctx.row.id ? file.cur : null; }
+  /* every current video there: the newest by Google's date may be the old cut, if that one was touched last */
+  function cuts(ctx) { return file.id === ctx.row.id ? (file.all && file.all.length ? file.all : [file.cur]) : []; }
   function inner(ctx, key) {
     if (!on(ctx) || !here(ctx)) return '';
     var shoot = (S.shoots || {})[key], out = shoot ? '<div class="d">' + ctx.esc(shoot) + '</div>' : '';
@@ -65,10 +68,10 @@
     if (S.form) return out + formHtml(ctx);
     return out + savedHtml(ctx) + (may(ctx) ? '<div class="kt-menu"><button class="b sm ghost" type="button" id="vlOpenForm">' + (S.saved ? 'Change' : 'Add footage or OK') + '</button></div>' : '');
   }
-  /* cur: the current video, as the row knows it */
-  function tail(ctx, key, cur) {
+  /* cur: the current video, as the row knows it; all: every current one */
+  function tail(ctx, key, cur, all) {
     if (KEYS.indexOf(key) === -1 || !on(ctx)) return null;
-    if (key === 'video') file = { id: ctx.row.id, cur: cur || null };
+    if (key === 'video') file = { id: ctx.row.id, cur: cur || null, all: all || null };
     var h = inner(ctx, key);
     return { html: '<div class="kt-body vl" data-slot="vl-' + key + '">' + h + '</div>', opens: !!h || (key === 'video' && may(ctx)) };
   }
@@ -143,8 +146,8 @@
       ['footage', 'note'].forEach(function (k) { if (f[k] === was[k]) f[k] = theirs[k]; });
       if (f.who === was.who && f.day === was.day) { f.who = theirs.who; f.day = theirs.day; }
       S.was = theirs;
-      var t = r.row || {};
-      S.msg = 'Someone changed this while you had it open. It now says: ' + ([t.footage && 'footage, ' + t.footage, t.note && 'note, ' + t.note, t.ok_by && ((person(t.ok_by) || {}).name || 'someone') + ' OK\'d it on ' + ctx.W.fmtDay(t.ok_on)].filter(Boolean).join('; ') || 'nothing') + '. The boxes you hadn\'t changed now show theirs. Save again to add yours, or Cancel to keep theirs.';
+      var t = r.row || {}, mine_ = [f.footage !== theirs.footage && 'footage', f.note !== theirs.note && 'note', (f.who !== theirs.who || f.day !== theirs.day) && 'OK'].filter(Boolean);
+      S.msg = 'Someone changed this while you had it open. It now says: ' + ([t.footage && 'footage, ' + t.footage, t.note && 'note, ' + t.note, t.ok_by && ((person(t.ok_by) || {}).name || 'someone') + ' OK\'d it on ' + ctx.W.fmtDay(t.ok_on)].filter(Boolean).join('; ') || 'nothing') + '. ' + (mine_.length ? 'The boxes still hold your ' + mine_.join(' and ') + '. Save again to put yours in place of theirs, or Cancel to keep theirs.' : 'The boxes say the same now.');
       paint('#vlSave');
     }, function (e) {
       if (S.id !== mine.id) return;

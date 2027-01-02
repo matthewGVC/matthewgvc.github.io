@@ -138,6 +138,7 @@ const { openOf, stepsOf, lastDoneOf } = require('../dev-overview.js');
 const { DEV_LABEL } = require('../../assets/js/workspace-data.js');
 const { nameFlow } = require('../name-flow.js');
 const AF = require('../../assets/js/address-fix.js');
+const MOVES = require('../../assets/js/stage-moves.js');
 
 const ACTIVE = L.ACTIVE;
 const WON = ACTIVE.concat(['Sold', 'Rented']);
@@ -310,6 +311,12 @@ async function writeRun(o, sr, out, now) {
     where: ['asked_at=gt.' + new Date(Date.parse(now) - AF.DAY_MS - AF.WAIT_MS).toISOString()] }) || []).forEach(w => {
     const sent = w.status === 'done' || w.status === 'working' || (w.status === 'failed' && (w.error === AF.SAY.maybe || w.error === AF.SAY.unsure));
     if (sent && Date.parse(now) - Date.parse(w.done_at || w.asked_at) < AF.DAY_MS && !nameAsks.has(String(w.task_gid))) nameAsks.set(String(w.task_gid), w);
+  });
+  // a day given with a stage move made here, Asana's own day or not: it is the deal on now, so it is never said to be the last one's (MAP.datesOf, opts.said)
+  const dayGiven = new Map();
+  (await client.select('asana_writes', { field: 'stage', status: 'done' }, 'property_id,task_gid,value,stage_on,done_at', { order: 'done_at.desc', limit: 300, where: ['stage_on=gte.2026-01-01'] }) || []).forEach(w => {
+    const key = (MAP.DATE_FIELDS.find(d => d[1] && d[1] === MOVES.dateField(w.value)) || [])[0], id = w.property_id + ' ' + w.task_gid;
+    if (key && w.done_at) { if (!dayGiven.has(id)) dayGiven.set(id, {}); if (!dayGiven.get(id)[key]) dayGiven.get(id)[key] = { on: String(w.stage_on).slice(0, 10), at: w.done_at }; }
   });
   const askOf = (p, t) => { const w = nameAsks.get(String(t.gid)); return w && w.property_id === p.id && w.value && w.value.to === t.name && !(p.asana && p.asana.gid === t.gid && String(p.asana.nameAsk || '') === String(w.id)) ? w : null; };
   // what ops or an admin answered about a Buy Side task: our own purchase (true) or a client's (false). When it can't be read, every one is taken for a client's,
@@ -727,7 +734,7 @@ async function writeRun(o, sr, out, now) {
     const a = L.addrOf(t.name);
     if (a.town && !core.city && !core.neighborhood) core.city = a.town;
     // another task behind this listing: what it had stays until the new task has its own (D167)
-    const ms = MAP.datesOf(t, t.history, now), old = p.milestones || {};
+    const ms = MAP.datesOf(t, t.history, now, { said: dayGiven.get(p.id + ' ' + t.gid) }), old = p.milestones || {};
     const kept = settleKept(keptOf(p, t, homes), t, patch.stage || p.stage, ms, now);
     const agents = kept.agents || MAP.agentsOf(t, initials, roster).ids;
     if (!eq(agents, core.suggestedAgentIds || [])) {

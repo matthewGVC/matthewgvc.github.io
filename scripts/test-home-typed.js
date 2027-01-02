@@ -31,6 +31,8 @@ check('a unit with a dash, or after a direction, is asked about', ['3000 S Ocean
 check('the same unit in both boxes is one unit', T('1 Test St #12B', '12b'), ['1 Test St', '12b', '']);
 check('a dash with no spaces after a street known by its letters', ['565 WEA-3G', '100 CPW-4A', '40 PAS-12'].map(a => T(a).slice(0, 2).join('|')), ['565 WEA|3G', '100 CPW|4A', '40 PAS|12']);
 check('what a paste carries unseen, and emoji, go', [T('\u200E565 W\u200BEA \uD83C\uDFE0 - 3G\u200F').slice(0, 2), T('565 WEA', '3\u00ADG').slice(0, 2), FR.tidy('12 #3 \u00A0St')], [['565 WEA', '3G'], ['565 WEA', '3G'], '12 #3 St']);
+check('two homes joined by "&" or "and": both asked about, never the last one alone', ['1 Test St 18 & 19E', '1 Test St 18 and 19E', '435 E57 18&19E', '12 Oak & Elm St', '200 E 57 and 58th'].map(maybe), [['1 Test St', '18 & 19E'], ['1 Test St', '18 and 19E'], ['435 E57', '18&19E'], null, null]);
+check('a road\'s number typed with a #', [X('1500 Route #35', '', 'Wall'), T('1500 Route #35 #4'), T('1500 Hwy. # 35'), T('12 Elm St #35')], [['1500 Route 35', '', 'Wall', ''], ['1500 Route 35', '4', ''], ['1500 Hwy. 35', '', ''], ['12 Elm St', '35', '']]);
 const two = FR.homeTyped({ address: '1 Test St #12B', unit: '8F' });
 check('two different units: said, and nothing is changed', [two.clash, two.address, two.unit], ['12B', '1 Test St #12B', '8F']);
 check('left as typed: nothing in them is a unit', ['153 E57', '200 E 57th', '200 E 57', '123 Route 35', '123 Route 35N', '5 Avenue B', '12 Elm St, Brick', '12 Elm St (House 1)', '12 Elm St'].map(a => T(a)[0] + '|' + T(a)[1] + '|' + maybe(a)),

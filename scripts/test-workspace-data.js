@@ -893,6 +893,24 @@ check('a one-house development that is a possible return keeps its house as its 
   const L = (stage, ms, since) => Object.keys(W.leftOver(stage, ms, since));
   check('Accepted offer with the last contract day still there: a closing after this offer could be either\'s', W.leftOver('Accepted offer', { acceptedOfferOn: '2026-12-20', contractOn: '2026-09-01', boardInterviewOn: '2026-10-01', ccOn: '2027-02-15' }), { contractOn: 1, boardInterviewOn: 1, ccOn: 2 });
   check('an offer on the day it came back is the new one', L('Live', { acceptedOfferOn: '2026-12-20', ccOn: '2027-02-15' }, '2026-12-20'), []);
+  // by the day each was typed (`old`, asana-map.js), which beats the days themselves, in every market
+  const M = o => { const m = {}; Object.keys(o).forEach(k => { m[k] = { on: o[k][0], planned: false, old: o[k][1] }; }); return m; };
+  ['NYC', 'NJ', 'FL'].forEach(market => {
+    const go = (stage, ms, since) => W.buildJobs({ properties: [{ id: 'x', slug: 'x', label: 'x', kind: 'sale', market, stage, core: {}, milestones: M(ms), asana: { statusSince: since } }] }, '2026-11-20')[0].dates.map(d => d.label);
+    check(market + ': a closing typed for the last deal is its own, even after this offer', go('Accepted offer', { acceptedOfferOn: ['2026-11-18', false], ccOn: ['2026-12-15', true] }, '2026-11-18'), ['Accepted offer', 'Contract closing (earlier deal)']);
+    check(market + ': typed again for this one, the same day as before, it shows', go('Accepted offer', { acceptedOfferOn: ['2026-11-18', false], contractOn: ['2026-09-01', true], ccOn: ['2026-11-19', false] }, '2026-11-18'), ['Contract signed (earlier deal)', 'Accepted offer', 'Contract closing']);
+    check(market + ': in contract, with the last deal\'s board day and offer still there', go('In contract', { acceptedOfferOn: ['2026-07-01', true], contractOn: ['2026-11-10', false], boardApprovedOn: ['2026-08-01', true] }, '2026-11-10'), ['Accepted offer (earlier deal)', 'Board approved (earlier deal)', 'Contract signed']);
+    check(market + ': no record of when it was typed: as it was before', go('Accepted offer', { acceptedOfferOn: ['2026-11-18', undefined], ccOn: ['2026-11-19', undefined] }, '2026-11-18'), ['Accepted offer', 'Contract closing']);
+  });
+  check('this deal\'s own first day not typed again: the same deal may be back, so each old one is to be checked', [W.leftOver('Accepted offer', M({ acceptedOfferOn: ['2026-07-01', true], ccOn: ['2026-12-15', true] })), W.leftOver('In contract', M({ contractOn: ['2026-07-20', true], ccOn: ['2026-12-15', true], closedOn: ['2025-01-01', true] }))], [{ acceptedOfferOn: 2, ccOn: 2 }, { contractOn: 2, ccOn: 2, closedOn: 1 }]);
+  check('active again: a new offer typed before its stage is moved shows, the last deal\'s don\'t', W.leftOver('Live', M({ acceptedOfferOn: ['2026-11-01', false], ccOn: ['2026-12-15', true] })), { ccOn: 1 });
+  {
+    const go = (kind, stage) => W.buildJobs({ properties: [{ id: 'x', slug: 'x', label: 'x', kind, market: 'NYC', stage, core: {}, milestones: { acceptedOfferOn: { on: '2026-11-01' }, contractOn: { on: '2026-12-01', planned: true }, closedOn: { on: '2026-11-10' } } }] }, '2026-11-20')[0];
+    check('a rental\'s dates go by a rental\'s words, a sale\'s as they were', ['rental', 'sale'].map(k => go(k, 'In contract').dates.map(d => d.label)), [['Application accepted', 'Rented', 'Lease signing'], ['Accepted offer', 'Closed', 'Contract']]);
+    check('and so does what is coming up', [W.comingUp([go('rental', 'In contract')], '2026-11-20', 60).soon.map(l => l.label), W.aheadWords('Lease signing', '2026-12-01', '2026-11-20')], [['Lease signing'], 'Lease signing Dec 1']);
+  }
+  check('a closing day from before it came back is the earlier sale\'s, even typed afterwards; one on the day or later is this one\'s', ['2026-05-01', '2026-11-01', '2026-11-20'].map(on => W.leftOver('Live', { closedOn: { on, old: false } }, '2026-11-01')), [{ closedOn: 1 }, {}, {}]);
+  check('sold keeps them all', W.leftOver('Sold', M({ acceptedOfferOn: ['2026-07-01', true], closedOn: ['2026-11-01', false] })), {});
   check('a relisted home\'s old closing is the earlier sale\'s; a later one isn\'t; with no day known nothing is said', [L('Live', { closedOn: '2025-06-09' }, '2026-10-01'), L('In contract', { closedOn: '2026-12-01' }, '2026-10-01'), L('Live', { closedOn: '2025-06-09' })], [['closedOn'], [], []]);
 }
 
@@ -963,14 +981,14 @@ check('a one-house development that is a possible return keeps its house as its 
   { const u = W.comingUp([J({ name: 'Ex', match: m9 })], T, 14); check('comingUp: it is among the late ones, marked as ended', u.late.map(l => [l.job.name, l.label, l.on, l.ended]), [['Ex', 'Exclusive ended', '2026-09-20', true]]); }
   { const v = { exclusiveExpiresOn: '2026-12-01', lastSeen: '2026-12-10' };
     const [ended] = W.buildJobs({ properties: [{ id: 'q9', slug: 'q9', label: '9 Gone St - 1A', market: 'NYC', stage: 'Live', core: {}, match: { list: [{ code: 'M9', key: 'M9', text: 'x', values: v }], dismissed: { M9: { values: v, reason: 'signed' } } } }], pitches: [], devProjects: [], changes: [] }, '2026-12-28');
-    check('offElliman: an ended exclusive answered on Errors still says the listing has left Elliman', [ended.match.length, /^Not on Elliman since /.test(W.offElliman(ended))], [0, true]);
+    check('offElliman: an ended exclusive answered on Errors still says the listing has left Elliman', [ended.match.length, /^Last seen on Elliman /.test(W.offElliman(ended))], [0, true]);
     const row = { id: 'q9', slug: 'q9', label: '9 Gone St', market: 'NJ', stage: 'Live', core: {}, dev_project_id: 'dq', match: { list: [{ code: 'M9', key: 'M9', text: 'x', values: v }], dismissed: { M9: { values: v, reason: 'signed' } } } };
     const [folded] = W.buildJobs({ properties: [row], pitches: [], devProjects: [{ id: 'dq', slug: 'dq', label: '9 Gone St', market: 'NJ', status: 'active', house_listing_id: 'q9', facts: {} }], changes: [] }, '2026-12-28').filter(j => j.type === 'development');
-    check('offElliman: a development that shows its house says so too', /^Not on Elliman since /.test(W.offElliman(folded)), true);
+    check('offElliman: a development that shows its house says so too', /^Last seen on Elliman /.test(W.offElliman(folded)), true);
     const m = l => ({ list: [{ code: 'M9', key: 'M9', text: 'x', values: l }], dismissed: { M9: { values: v } } });
     check('an ended exclusive answered while off Elliman stays answered once it is back; a new end date asks again', [{ exclusiveExpiresOn: '2026-12-01' }, { exclusiveExpiresOn: '2026-12-20' }].map(l => [W.activeMatch(m(l)).length, MC.applyDismissed(m(l).list, m(l).dismissed).length]), [[0, 0], [1, 1]]); }
   check('offElliman: the sentence for the listing\'s page, from its Errors line', [W.offElliman(J({ match: [{ code: 'M44', values: { lastSeen: '2026-12-10' } }] })), W.offElliman(J({ match: [{ code: 'M44', values: { lastSeen: '2025-12-10' } }] })), W.offElliman(J({})), W.offElliman(null)],
-    ['Not on Elliman since Dec 10', 'Not on Elliman since Dec 10, 2025', '', '']);
+    ['Last seen on Elliman Dec 10', 'Last seen on Elliman Dec 10, 2025', '', '']);
   check('lateDevs: only developments whose next step is overdue', W.lateDevs([J({ name: 'l', match: m9 }), J({ name: 'a', type: 'development', next: { overdue: true } }), J({ name: 'b', type: 'development', next: { overdue: false } }), J({ name: 'c', type: 'development' })]).map(j => j.name), ['a']);
   check('keyDate: a pitch says when it was pitched', kd({ type: 'pitch', stage: 'Pitch', pitchedOn: '2026-08-04' }), ['soft', 'Pitched Aug 4']);
   check('keyDate: a pitch still to come is not said as done', kd({ type: 'pitch', stage: 'Pitch', pitchedOn: '2026-12-30' }), ['soft', 'Pitch Dec 30']);

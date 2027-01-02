@@ -23,12 +23,17 @@
     if (!check && makes(ctx, p.tool)) return '<button class="b sm ghost" type="button" data-oldprice-row="' + ctx.esc(p.tool) + '" aria-label="Update the ' + ctx.esc(p.label) + '">Update</button>';
     return asks(ctx) ? '<button class="b sm ghost" type="button" data-oldprice-ask="' + ctx.esc(p.tool) + '" aria-label="Request a new ' + ctx.esc(p.label) + '">Request a new one</button>' : '';
   }
+  /* the home's other listing, open and with the same folder: a sale's rental, or the other way round */
+  function shares(ctx) {
+    var at = function (r) { return String(r.drive_folder || '').replace(/\\/g, '/').replace(/^[\s/]+|[\s/]+$/g, '').toLowerCase(); }, mine = at(ctx.row);
+    return !!mine && (ctx.deals || []).some(function (d) { return d.id !== ctx.row.id && d.side !== 'buy' && (d.kind === 'rental') !== (ctx.row.kind === 'rental') && at(d) === mine && ['Sold', 'Rented', 'Archived'].indexOf(d.stage) === -1; });
+  }
   function html(ctx, x, failed) {
     last = null;
     if (!global.GVC_OLD_PRICE || ctx.kind !== 'listing' || ctx.slim || ctx.shared) return '';
     var m = JP.drive.mode(ctx), r = null;
     try {
-      r = global.GVC_OLD_PRICE.list(Object.assign({ row: ctx.row, changes: ctx.changes, posts: ctx.posts, docsUnread: ctx.docsUnread,
+      r = global.GVC_OLD_PRICE.list(Object.assign({ row: ctx.row, changes: ctx.changes, posts: ctx.posts, shares: shares(ctx), docsUnread: ctx.docsUnread,
         failed: !!failed, noFolder: m === 'none' || !!x.lost, pending: !x.live && !x.lost && !failed && (m === 'checking' || m === 'live') }, x));
     } catch (e) { return ''; }   // a record it can't read never takes the card down
     last = x;
@@ -40,7 +45,7 @@
     var group = function (title, items) { return items.length ? '<h3>' + title + '</h3><ul>' + items.join('') + '</ul>' : ''; };
     var said = [];
     if (r.unread && n) said.push('We couldn\'t check the ' + (ctx.docsUnread ? 'pieces\' records' : 'folder') + ', so there may be more.');
-    if (r.lastNight && !r.unread) said.push('As of last night.');
+    if (r.lastNight && !r.unread) { var read = Date.parse((ctx.row.scan || {}).scannedAt); said.push(read && Date.now() - read > 36 * 3600 * 1000 ? 'As of ' + day(ctx, new Date(read).toISOString()) + ', when the folder was last read.' : 'As of last night.'); }
     if (r.posts) said.push((r.posts === 1 ? '1 social post' : r.posts + ' social posts') + ' went out before ' + when + '.');
     if (r.differ) said.push('Elliman and Asana have different prices.' + (r.website ? ' The team\'s website uses Elliman\'s price, read each morning.' : ''));
     if (!asks(ctx) && !ctx.canAsk && n) said.push('If one is old, ask Matt for a new one.');   // who can put it right, for somebody with no button

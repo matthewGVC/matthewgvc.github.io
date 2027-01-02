@@ -125,7 +125,7 @@ async function devStreet(db, p, home, props) {
 /* the listings and pitches here, every stage, sale and rental both: this listing alone is left out */
 function ourHome(p, v, home, rows) {
   const byTown = MK.townMatters(p.market);
-  return rows.some(r => {
+  return rows.find(r => {
     if (r.id === p.id) return false;
     const h = FF.homeOf(r), town = LINK.rowTown(r) || h.town;
     if (byTown && !GP.sameTown(town, home.town)) return false;
@@ -138,7 +138,7 @@ function ourHome(p, v, home, rows) {
 async function askedFor(db, p, home) {
   const rows = (await db.select('folder_requests', { market: p.market }, 'id,property_id,address,unit,town,type,status', { where: ['status=in.(waiting,working)'], limit: REQUESTS_CAP })) || [];
   if (rows.length >= REQUESTS_CAP) throw stop(F.SAY.many);
-  return rows.some(r => {
+  return rows.find(r => {
     if (r.property_id && r.property_id === p.id) return false;
     const t = FR.homeTyped(r), x = t.clash || t.townClash ? r : t;
     return FF.sameHome(FF.homeOf({ address: x.address, unit: x.unit || '', city: x.town || '' }), home);
@@ -202,7 +202,8 @@ async function writeNameRow(w, x) {
     .filter(r => here(r) && r.won_property_id !== p.id && String(r.asana_gid || '') !== gid);
   if (props.length >= HOMES_CAP || pitches.length >= HOMES_CAP) throw stop(S.many);
   if (await devStreet(db, p, home, props)) throw stop(S.dev);
-  if (ourHome(p, v, home, props.concat(pitches)) || await askedFor(db, p, home)) throw stop(S.taken);
+  const ours = ourHome(p, v, home, props.concat(pitches.map(r => Object.assign({ stage: 'Pitch' }, r)))), asked = ours ? null : await askedFor(db, p, home);
+  if (ours || asked) throw stop(F.takenBy(ours || Object.assign({ asked: true }, asked)));
   const there = await inAsana(x.call, project, p, gid, home);
   if (there) throw stop(there);
 
@@ -216,17 +217,17 @@ async function writeNameRow(w, x) {
     if (now !== v.from && now !== v.to) throw stop(S.renamed);
     return now === v.to;
   };
-  let answer = null;
+  let answer = null, lost = false;
   try {
     const put = await AW().lastLook(x.call, 'PUT', at, { data: { name: v.to } }, look);
     if (put.there) return { wrote: false };
     answer = put.data;
-  } catch (e) { if (e.notSent || e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
+  } catch (e) { if (e.notSent || e.status >= 400 && e.status < 500) throw e; lost = true; }   // refused: nothing was written. Anything else may have landed, or may still
   if (answer && answer.name === v.to) return { wrote: true };
   let back;
   try { back = await x.call('GET', at); } catch (e) { throw stop(S.maybe); }
   if (back && back.name === v.to) return { wrote: true };
-  throw stop(back && back.name === v.from ? S.unsaved : S.maybe);
+  throw stop(!lost && back && back.name === v.from ? S.unsaved : S.maybe);
 }
 
 /* one waiting name row: claimed, written, marked → 'done' | 'failed' | null (someone else had it)
@@ -243,7 +244,7 @@ async function runNameRow(w, x) {
   } catch (e) {
     if (!res) x.sent(w);   // it may have landed, or a person changed it: read what Asana says now
     if (res) return 'failed';   // Asana has it and only our own row could not be marked: it stays half-done, and the next run finds it there
-    const said = e && e.said && Object.values(F.SAY).indexOf(e.said) !== -1 ? e.said : AW().fixReason(e);
+    const said = e && e.said && F.isSaid(e.said) ? e.said : AW().fixReason(e);
     const patch = { status: 'failed', done_at: x.clock().toISOString(), error: said };
     if (x.fullReason(e) !== said) { try { x.log('A change of address failed (' + said + '): ' + x.fullReason(e)); } catch (y) { /* the log is never why a row is left working */ } }
     await db.update('asana_writes', { id: w.id }, patch).catch(() => db.update('asana_writes', { id: w.id }, patch)).catch(() => {});

@@ -149,6 +149,10 @@ const modelOf = (jobs) => R.model(boardOf(jobs), jobs, '2026-12-14');
   const a = R.loop(m, cur), b = R.loop(m, cur), c = R.loop(m, cur);
   const pick = (l, k) => l.filter((s) => s.kind === k).map((s) => s.from + '-' + s.to + '/' + s.total);
   check('8 developments: 4 and 4, one page a pass', [pick(a, 'devs'), pick(b, 'devs'), pick(c, 'devs')], [['1-4/8'], ['5-8/8'], ['1-4/8']]);
+  {
+    const ms = { acceptedOfferOn: '2026-10-01', contractOn: '2026-12-15', ccOn: '2026-12-16' }, at = stage => R.model({ properties: [raw('a', { stage, milestones: ms })] }, [job('a', 'A St', stage)], '2026-12-14').dates.map((d) => d.what);
+    check('a deal that fell through leaves no date on the board', [at('Live'), at('In contract')], [[], ['Contract signing', 'Contract closing']]);
+  }
   check('a Closing Date ahead is never a date on the board', m.dates.map((d) => d.what).filter((w) => /^Clos/.test(w)), []);
   check('5 dates: 3 and 2, one page a pass', [pick(a, 'dates'), pick(b, 'dates'), pick(c, 'dates')], [['1-3/5'], ['4-5/5'], ['1-3/5']]);
   check('the reel ends with developments, then dates', kinds(a).slice(-2), ['devs', 'dates']);

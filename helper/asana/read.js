@@ -9,6 +9,7 @@
        since       the start of the last good run (ISO), or null on the first run
        lastOpen    { NYC: 40, … } open tasks per listing project at the last good
                    full run; a full read under half of that aborts (plan §8a)
+       notLoose    { gids, names }: tasks the workspace made from its own asks (ask-tasks.js known), never a sign of progress
        looseNames  lower-case names / streets of the linked developments; loose
                    tasks (Creative Requests etc.) naming none of them are dropped
                    before anything is kept (D65). Empty → loose projects not read.
@@ -37,6 +38,8 @@
              (subtasks, three levels down) through allow.keepScheduleTask, read on
              every run (a work item's change doesn't touch its parent's modified_at);
              null when a work item failed to read (the writer keeps the last one)
+   devsLost  { [project gid]: 'deleted' | 'shut' } for a 🚧 project Asana says is gone (404) or won't open for
+             us (403); any other failure is a warning only, and says nothing about the project
    loose     allow.keepLoose rows that name a linked development
    people    allow.keepPerson rows, or null when not asked
    missing   kept field names no listing task has (a renamed field), judged on a
@@ -239,6 +242,7 @@ async function readRun(o) {
         return null;
       }
     }
+    out.devsLost = {};
     for (const gid of devGids) {
       try {
         let name = null;
@@ -256,6 +260,7 @@ async function readRun(o) {
         out.devs.push({ project: { gid, name }, tasks, schedule });
       } catch (e) {
         if (stopFor(e)) throw e;
+        if (e.status === 404 || e.status === 403) out.devsLost[gid] = e.status === 404 ? 'deleted' : 'shut';
         out.warnings.push('a development project (' + gid + ') could not be read: ' + e.message);
       }
     }
@@ -265,7 +270,7 @@ async function readRun(o) {
       for (const gid of a.loose || []) {
         try {
           const raw = await asana.get('/projects/' + gid + '/tasks', { opt_fields: LOOSE_FIELDS });
-          raw.filter(r => namesOne(r.name, o.looseNames)).forEach(r => out.loose.push(allow.keepLoose(r, gid)));
+          raw.filter(r => namesOne(r.name, o.looseNames) && !(o.notLoose && (o.notLoose.gids.has(String(r.gid)) || o.notLoose.names.has(String(r.name))))).forEach(r => out.loose.push(allow.keepLoose(r, gid)));
         } catch (e) {
           if (stopFor(e)) throw e;
           out.warnings.push('a loose-task project (' + gid + ') could not be read: ' + e.message);

@@ -19,7 +19,7 @@
      isOn(sw, market, now), isAway(sw, market, now)   the switch's row (kind 'name-write'), as GVC_ASANA_FIX's
      lineOf(rows, row, now) → the status line { kind, text } or null, newest row first
      unread(rows, row, now) → a landed ask the sync hasn't used yet: the next has to wait for it
-     SAY what a failed row stores; SAID the database's refusals; said(e)
+     SAY what a failed row stores (takenBy(row): `taken` with the address and stage that has it; isSaid(e): one of them); SAID the database's refusals; said(e)
    ============================================================ */
 (function (global, factory) {
   'use strict';
@@ -105,6 +105,12 @@
   }
 
   function isOn(sw, market, now) { return lib('FX').isOn(sw, market, now); }
+  /* whose the address is already, by its address and stage alone (a label can hold a seller's name): the same sentence as `taken`, with more in it */
+  function takenBy(r) {
+    var at = nameFrom({ address: tidy(r && r.address), unit: tidy(r && r.unit), kind: r && r.kind }), what = { Pitch: 'a pitch', Prep: 'a listing in Prep', Live: 'an Active listing', 'Accepted offer': 'a listing with an accepted offer', 'In contract': 'a listing in contract' }[r && r.stage] || 'an old deal';
+    return r && tidy(r.address) ? 'we already have that address, on ' + at + ' (' + (r.asked ? 'asked for and not made yet' : r.side === 'buy' ? 'our own purchase' : what) + '). Ask Matt' : SAY.taken;
+  }
+  function isSaid(e) { return Object.keys(SAY).some(function (k) { return SAY[k] === e; }) || /^we already have that address, on .+ \([a-z ]+\)\. Ask Matt$/i.test(String(e || '')); }
   function isAway(sw, market, now) { return lib('FX').isAway(sw, market, now); }
 
   /* shown after "Not changed to <the new name>: " */
@@ -148,6 +154,6 @@
     return say('failed', w.error === SAY.old ? OLD : 'Not changed to ' + ((w.value || {}).to || 'the new address') + ': ' + String(w.error || SAY.wrong).replace(/[.\s]+$/, '') + '.');
   }
 
-  return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, DAY_MS: DAY_MS, NO: NO, FOLDER: FOLDER, SAY: SAY, SAID: SAID, tidy: tidy, nameFrom: nameFrom, partsOf: partsOf,
+  return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, DAY_MS: DAY_MS, NO: NO, FOLDER: FOLDER, SAY: SAY, SAID: SAID, takenBy: takenBy, isSaid: isSaid, tidy: tidy, nameFrom: nameFrom, partsOf: partsOf,
     readsBack: readsBack, fits: fits, refuse: refuse, valueOf: valueOf, partsChanged: partsChanged, folderLine: folderLine, isOn: isOn, isAway: isAway, said: said, newest: newest, unread: unread, lineOf: lineOf };
 });

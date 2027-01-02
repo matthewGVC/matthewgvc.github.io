@@ -56,7 +56,7 @@ function fakeDb(seed) {
 }
 
 /* a fake Asana: tasks by gid, each call recorded; fail: gids that answer 500 */
-function fakeAsana(tasks, fail) {
+function fakeAsana(tasks, fail, lostPut) {
   const calls = [];
   const fetch = async (url, init) => {
     const p = String(url).replace('https://app.asana.com/api/1.0', '');
@@ -70,6 +70,7 @@ function fakeAsana(tasks, fail) {
     const ok = data => ({ ok: true, status: 200, json: async () => ({ data }) });
     if (init.method === 'GET') return ok(JSON.parse(JSON.stringify(t)));
     if (init.method === 'PUT') {
+      if (lostPut) return { ok: false, status: lostPut };
       if (body.data.name) t.name = body.data.name;
       Object.keys(body.data.custom_fields || {}).forEach(g => { const f = t.custom_fields.find(x => x.gid === g); if (f) f.display_value = body.data.custom_fields[g]; });
       return ok({ gid });
@@ -281,6 +282,10 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     const failRow = db.T.changes.find(c => c.property_id === 'p-h1');
     check('fixNames: a failure is logged', [r, failRow && failRow.source, failRow && failRow.field, failRow && failRow.note],
       [{ done: 1, failed: 1, skipped: 0 }, 'Helper', 'asana name', 'Not renamed in Asana: Asana answered 500']);
+    for (const [status, says] of [[500, 'Asana may or may not have the new name: '], [400, 'Not renamed in Asana: ']]) {
+      const d2 = fakeDb({ properties: [deal('300 E 57 - 2A', { gid: 'lost' + status })] }), q = await NF.fixNames({ db: d2, cfg: ON, fetch: fakeAsana({ ['lost' + status]: task('300 E 57 - 2A') }, [], status).fetch, now: NOW });
+      check('fixNames: a rename sent and answered ' + status + ' says what is known', [q.failed, d2.T.changes.map(c => c.note.indexOf(says))], [1, [0]]);
+    }
     const n = fa.calls.length;
     const r2 = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: new Date('2026-11-06T20:00:00Z') });
     // h2 was renamed and the snapshot not yet re-read: skipped, never renamed twice
@@ -293,6 +298,9 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     db.T.changes.push({ property_id: 'p-h1', field: 'asana name', old_value: '200 E 57 - 17A', note: 'Not renamed in Asana: another reason', source: 'Helper', at: '2026-11-08T16:00:00Z' });
     await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: new Date('2026-11-09T15:00:00Z') });
     check('fixNames: after another reason, it is written down again', said(), 3);
+    const sel = db.select; db.select = async (t, m, c, o) => { if (t === 'changes' && o && o.limit === 1) throw new Error('away'); return sel.call(db, t, m, c, o); };
+    const r4 = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: new Date('2026-11-10T15:00:00Z') });
+    check('fixNames: what was said before can\'t be read: nothing is written twice, and the run goes on', [r4.failed, said()], [1, 3]);
   }
   {
     const tasks = {}, rows = [];

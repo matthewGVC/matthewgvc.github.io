@@ -181,7 +181,10 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
     const src = fs.readFileSync(path.join(helperDir, f), 'utf8');
     return /app\.asana\.com|asanaCall/.test(src) && writeVerb(src);
   });
-  check('only asana-backfill.js, asana-name-fix.js and asana-write.js write to Asana', writers, ['asana-backfill.js', 'asana-name-fix.js', 'asana-write.js']);
+  check('only asana-backfill.js, asana-name-fix.js, asana-write.js and ask-tasks.js write to Asana', writers, ['asana-backfill.js', 'asana-name-fix.js', 'asana-write.js', 'ask-tasks.js']);
+  // ask-tasks.js (0098): one new task in Creative Requests, and one field of one it made; nothing else, ever
+  { const src = fs.readFileSync(path.join(helperDir, 'ask-tasks.js'), 'utf8');
+    check('ask-tasks.js makes a task and changes one, never deletes, comments, follows or moves', [(src.match(/'(POST|PUT|PATCH|DELETE)'/g) || []).sort(), /\/stories|addFollowers|followers|setParent|addProject|addTask/.test(src), /app\.asana\.com|\bfetch\(/.test(src)], [["'POST'", "'PUT'"], false, false]); }
   // talk-write.js writes too (an assignee, a comment), through the labelled caller asana-write.js hands it: it makes none of its own, and only these two files load it
   check('talk-write.js has no writing caller of its own', /app\.asana\.com|asanaCall\(|asanaCaller\(/.test(fs.readFileSync(path.join(helperDir, 'talk-write.js'), 'utf8')), false);
   check('only the writer and the runner load talk-write.js', fs.readdirSync(helperDir).filter(f => f.endsWith('.js') && /require\('\.\/talk-write\.js'\)/.test(fs.readFileSync(path.join(helperDir, f), 'utf8'))), ['asana-write.js', 'runner.js']);
@@ -272,14 +275,15 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
       ]
     };
     const k = allow.keepPipelineTask(task, 'PIPE', PF), kd = JSON.stringify(k);
-    check('keepPipelineTask shape', Object.keys(k), ['gid', 'name', 'completed', 'modifiedAt', 'startOn', 'dueOn', 'section', 'town', 'state', 'units', 'company', 'estListing', 'listing']);
+    check('keepPipelineTask shape', Object.keys(k), ['gid', 'name', 'completed', 'modifiedAt', 'startOn', 'dueOn', 'section', 'town', 'state', 'units', 'company', 'estListing', 'listing', 'side']);
+    check('its Deal Side, by name, for pipeline.js to ask whose it is', [k.side, allow.keepPipelineTask({ gid: 'g3', custom_fields: [{ gid: 'z', name: ' Deal  Side ', display_value: 'Tenant' }] }, 'PIPE', PF).side], [undefined, 'Tenant']);
     check('keepPipelineTask takes the pipeline section of a task in two projects', k.section, 'Imminent');
     check('keepPipelineTask values', [k.town, k.state, k.units, k.company, k.estListing, k.listing, k.startOn, k.dueOn, k.modifiedAt, k.completed],
       ['Madeup Town', 'New Jersey', 12, 'Made Up Homes', '2027-01-15', null, '2027-01-01', '2027-02-01', '2026-12-01T10:00:00.000Z', false]);
     ['987654', '555-0100', 'Pat Madeup', 'SECRET', 'example.com'].forEach(w => check('keepPipelineTask drops: ' + w, kd.indexOf(w) === -1, true));
     check('keepPipelineTask: a task in no pipeline membership has no section', allow.keepPipelineTask({ gid: 'g2', memberships: [{ project: { gid: 'NJL' }, section: { name: 'Active' } }], custom_fields: [] }, 'PIPE', PF).section, null);
     check('PIPELINE_FIELDS is its own narrow list, exactly', allow.PIPELINE_FIELDS.split(','), ['name', 'completed', 'modified_at', 'start_on', 'due_on', 'memberships.section.name', 'memberships.project.gid',
-      'custom_fields.display_value', 'custom_fields.number_value', 'custom_fields.date_value', 'custom_fields.enum_value.name', 'custom_fields.multi_enum_values.name']);
+      'custom_fields.name', 'custom_fields.display_value', 'custom_fields.number_value', 'custom_fields.date_value', 'custom_fields.enum_value.name', 'custom_fields.multi_enum_values.name']);
     check('PIPELINE_FIELDS asks for no assignee, link, created or completed time, notes or attachments', /assignee|permalink|created_at|completed_at|notes|html_text|\btext\b|attachments/.test(allow.PIPELINE_FIELDS), false);
   }
 

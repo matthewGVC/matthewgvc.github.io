@@ -26,6 +26,8 @@ function check(name, got, want) {
 const NOW = Date.now();
 const DRAW_LIMIT_MS = 2000;   // 5x or more over what a redraw of 3,000 events measures here
 const DAY = 864e5;
+const saidDay = at => { const y = x => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric' }).format(x);   // the year only when it isn't this one
+  return new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: 'America/New_York', month: 'short', day: 'numeric' }, y(at) === y(NOW) ? {} : { year: 'numeric' })).format(at); };
 const iso = d => new Date(d).toISOString();
 
 /* a wall-clock time in New York, `days` from today, as an ISO string (works in and out of daylight time) */
@@ -253,11 +255,11 @@ function part(n) {
   check('market tabs come from the markets list, and start on the member\'s own market',
     await p.$$eval('#mkt button', bs => bs.map(b => [b.textContent, b.getAttribute('aria-pressed')])), [['All', 'false'], ['NYC', 'true'], ['NJ', 'false'], ['FL', 'false']]);
   check('NYC tab: the NYC dates ahead, soonest first, and no earlier ones',
-    await titles(p), ['JG - Showing Client: Smith', 'KC - Showing - 100 Example St 4A [DE - John]', 'Open house - 100 Example St', 'Hostile <img src=x onerror="window.__xss=1"> title']);
+    await titles(p), ['JG - Showing Client: Smith', 'KC - Showing - 100 Example St 4A [Elliman - John]', 'Open house - 100 Example St', 'Hostile <img src=x onerror="window.__xss=1"> title']);
   check('times are in Eastern, with the zone', await p.$$eval('.cal-time', els => els.map(e => e.textContent)), ['11:00 AM ET', '2:30 PM ET', 'All day', '10:00 AM ET']);
   check('days are headings in the market\'s zone, one per day', await p.$$eval('.cal-day h3', els => els.length), 3);
-  check('a title is shown exactly as written, [DE - John] and all; a row linked to its listing does not repeat the address beside the link',
-    [await text(p, '.cal-row[data-key="k1"] .cal-ttl'), await p.$$eval('.cal-row[data-key="k1"] .cal-loc', e => e.length), await p.$$eval('.cal-row[data-key="k1"] a.cal-place', e => e.length)], ['KC - Showing - 100 Example St 4A [DE - John]', 0, 1]);
+  check('a title is shown as written, but for DE, which reads Elliman; a row linked to its listing does not repeat the address beside the link',
+    [await text(p, '.cal-row[data-key="k1"] .cal-ttl'), await p.$$eval('.cal-row[data-key="k1"] .cal-loc', e => e.length), await p.$$eval('.cal-row[data-key="k1"] a.cal-place', e => e.length)], ['KC - Showing - 100 Example St 4A [Elliman - John]', 0, 1]);
   check('the page\'s own words never say DE or helper (what the team typed is left out)', await p.evaluate(() => {
     const c = document.body.cloneNode(true); c.querySelectorAll('[data-words="raw"]').forEach(e => e.remove());
     return GVC_WORDS.BANNED.filter(b => b.test(c.innerText || c.textContent)).map(String);
@@ -276,7 +278,7 @@ function part(n) {
   check('NYC: the lead counts showings and open houses only', await text(p, '#lead'), 'None today, 4 showings and open houses this week.');
   await p.click('#mkt button[data-v=""]');
   check('All tab adds the NJ meeting, which sits in Meetings after the showings and open houses', await titles(p),
-    ['JG - Showing Client: Smith', 'KC - Showing - 100 Example St 4A [DE - John]', 'Open house - 100 Example St', 'Hostile <img src=x onerror="window.__xss=1"> title', 'Photographer at 5 Shore Rd']);
+    ['JG - Showing Client: Smith', 'KC - Showing - 100 Example St 4A [Elliman - John]', 'Open house - 100 Example St', 'Hostile <img src=x onerror="window.__xss=1"> title', 'Photographer at 5 Shore Rd']);
   check('Meetings holds the NJ meeting, and counts it', [await inMeet(p), await text(p, '#meetN')], [['Photographer at 5 Shore Rd'], '(1)']);
   check('a cancelled date is not drawn at all: no row, no Cancelled chip', [await p.$$eval('.cal-row[data-key="k3"]', e => e.length), await p.$$eval('.chip.stale', e => e.length)], [0, 0]);
   check('the agent list holds only people with a date that stands, by name (a cancelled date\'s agent is left out)', await p.$$eval('#agent option', os => os.map(o => o.textContent)),
@@ -298,13 +300,15 @@ function part(n) {
   await p.click('#earlier');
   await p.waitForTimeout(300);
   check('then more: the next 30 days brings the older one', await p.$$eval('#pastDays .cal-ttl', e => e.map(x => x.textContent)), ['GK: Showing 10 days ago', 'GK: Showing 45 days ago']);
+  { const year = at => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric' }).format(at);
+    check('an earlier day says its year when it is another one', await p.$$eval('#pastDays .cal-mon', e => e.map(x => (/\d{4}$/.exec(x.textContent) || [''])[0])), [10, 45].map(n => year(NOW - n * DAY)).map(y => (y === year(Date.now()) ? '' : y))); }
 
   // opening a row: the calendar's note, the workspace line, the add box
   await p.click('.cal-row[data-key="k1"] .cal-t');
   check('a row opens to its feedback, the calendar\'s note marked',
     await p.$$eval('.cal-row[data-key="k1"] .cal-fl li', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim())),
-    ['Liked the light; wants a second look.From the calendar · ' + new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }).format(NOW - DAY),
-      'Buyer wants the floorplan. [DE says helper]KC · ' + new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }).format(NOW - 3600e3) + ' Remove']);
+    ['Liked the light; wants a second look.From the calendar · ' + saidDay(NOW - DAY),
+      'Buyer wants the floorplan. [DE says helper]KC · ' + saidDay(NOW - 3600e3) + ' Remove']);
   check('feedback text is as typed, whatever it says', await text(p, '.cal-row[data-key="k1"] .cal-fl li:nth-child(2) .cal-fbt'), 'Buyer wants the floorplan. [DE says helper]');
   check('the owner may remove another person\'s line', await p.$$eval('.cal-row[data-key="k1"] [data-rm]', e => e.length), 1);
   await p.fill('.cal-row[data-key="k1"] [data-fbtext]', 'They put in an offer [DE]');
@@ -326,7 +330,7 @@ function part(n) {
   check('Removed from the calendar: the last 90 days, never matched, no row any more; raw text',
     [await p.$eval('#removedCard', e => !e.hidden), await p.$$eval('#removedList .cal-fbt', e => e.map(x => x.textContent)), await p.$eval('#removedList .cal-fbt', e => e.getAttribute('data-words') === 'raw' || !!e.closest('[data-words="raw"]'))],
     [true, ['Feedback on a removed date [DE - John]'], true]);
-  check('lines past 90 days, and ones kept with their deal, are not in it', await text(p, '#removedCard'), 'Removed from the calendarFeedback on dates that are no longer on the calendar, from the last 90 days. Feedback on a removed date [DE - John]JG · ' + new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }).format(NOW - 5 * DAY));
+  check('lines past 90 days, and ones kept with their deal, are not in it', await text(p, '#removedCard'), 'Removed from the calendarFeedback on dates that are no longer on the calendar, from the last 90 days. Feedback on a removed date [DE - John]JG · ' + saidDay(NOW - 5 * DAY));
 
   // Matt's list
   check('owner on a paired computer: the review link counts the events and the new calendars', await text(p, '#reviewBtn'), '2 calendar events to check');
@@ -335,7 +339,7 @@ function part(n) {
   await p.click('#reviewBtn');
   check('the list: the title as written (inert), its calendar, and the buttons',
     [await text(p, '#reviewList li:nth-child(1) .cal-ttl'), await p.$$eval('#reviewList [data-rv]', e => e.map(b => b.textContent)), await p.$$eval('#reviewList b', e => e.length)],
-    ['Lunch with <b>Sam</b> [DE]', ['Work', 'Personal', 'Read', 'Skip'], 0]);
+    ['Lunch with <b>Sam</b> [Elliman]', ['Work', 'Personal', 'Read', 'Skip'], 0]);
   if (process.env.SHOT) {
     await p.click('.cal-row[data-key="k1"] .cal-t');
     await p.evaluate(() => window.scrollTo(0, 0));

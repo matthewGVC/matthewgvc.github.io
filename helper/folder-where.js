@@ -39,6 +39,7 @@ const WHERE = require('../assets/js/place-folder.js');
 const NAME = require('../assets/js/naming.js');
 const GP = require('../assets/js/places.js');
 const MK = require('../assets/js/markets.js');
+const FR = require('../assets/js/folder-request.js');
 const CK = require('./backfill/check.js');
 
 const NYC_ROOT = WHERE.NYC_ROOT;
@@ -106,7 +107,9 @@ async function looseHits(D, row) {
   if (!m) return [];
   const au = addrOf(row), want = cleanName(au.street);
   if (!want) return [];
-  const match = n => { const c = cleanName(n); return !!c && (ADDR.same(c, want) || ADDR.startsWithAddress(c, want)); };
+  // a unit written another way in the folder's own name: "9 Palm Way 2B", "#2B", "Unit 2B"
+  const sameUnit = n => { const sp = ADDR.splitName(n); return FR.readings({ address: sp.street, unit: sp.unit }).some(h => ADDR.sameStreet(h.address, au.street) && ADDR.unitKey(h.unit) === ADDR.unitKey(au.unit)); };
+  const match = n => { const c = cleanName(n); return !!c && (ADDR.same(c, want) || ADDR.startsWithAddress(c, want) || (!m.buildingFolders && !!au.unit && sameUnit(n))); };
   const out = [];
   const inRoot = async root => { for (const n of (await dirsOf(D, root)) || []) if (match(n)) out.push(root + '/' + n); };
   if (m.buildingFolders) {

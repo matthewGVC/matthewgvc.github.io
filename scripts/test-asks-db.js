@@ -159,7 +159,7 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
 
   /* ---------- working one ---------- */
   const fresh = async w => { await wipe(); return (await ask(w || 'agent')).ask.id; }, work = async (w, x, a, t) => { const r = await call(w, 'work_piece_ask', [x, a, t === undefined ? null : t]); return r && r.ask ? [r.ok, r.ask.status] : r; };
-  for (const a of ['take', 'done', 'close']) check(a + ': the owner and marketing', await tally(async w => work(w, await fresh(), a, 'We have no photos yet')), only(['matt', 'mktg'], [true, { take: 'taken', done: 'done', close: 'closed' }[a]], NO));
+  for (const a of ['take', 'done', 'close']) check(a + ': the owner, admins and marketing', await tally(async w => work(w, await fresh(), a, 'We have no photos yet')), only(['matt', 'admin', 'mktg'], [true, { take: 'taken', done: 'done', close: 'closed' }[a]], NO));
   check('cancel: the asker alone', [await work('matt', await fresh(), 'cancel'), await work('agent2', await fresh(), 'cancel'), await work('agent', await fresh(), 'cancel'), await work('opsnj', await fresh('opsnj'), 'cancel')], [NO, NO, [true, 'cancelled'], [true, 'cancelled']]);
   let x = await fresh();
   check('take, by one person; then back, by either', [await work('mktg', x, 'take'), await work('matt', x, 'take'), (await q('select taken_name from public.piece_asks'))[0].taken_name, await work('matt', x, 'back'), (await q('select taken_name, taken_by, taken_at from public.piece_asks'))[0], await work('matt', x, 'back')],
@@ -201,7 +201,8 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
   {
     let err = null; const undo = fs.readFileSync(path.join(UNDO, file.slice(0, 4) + '_undo.sql'), 'utf8');
     await wipeR(); await make('opsnj'); await make('matt', { tool: 'brochure' });
-    try { await db.exec(undo); await db.exec(undo); } catch (e) { err = e.message; }
+    const later = files.filter(f => f > file && fs.existsSync(path.join(UNDO, f.slice(0, 4) + '_undo.sql')) && /piece_asks/.test(sqlOf(f))).reverse();   // what was built on it goes back first
+    try { for (const f of later) await db.exec(fs.readFileSync(path.join(UNDO, f.slice(0, 4) + '_undo.sql'), 'utf8')); await db.exec(undo); await db.exec(undo); } catch (e) { err = e.message; }
     const left = await q("select (select count(*)::int from pg_proc where proname in ('piece_request_age', 'may_make_piece', 'may_make_piece_as', 'may_make_piece_for', 'piece_requests_ended', 'ask_piece', 'work_piece_ask', 'asks_of', 'may_ask_on')) f, to_regclass('public.piece_asks') t, (select count(*)::int from information_schema.columns where table_name = 'piece_requests' and column_name = 'seen') c");
     check('the undo runs, twice, and leaves nothing behind', [err, left[0]], [null, { f: 0, t: null, c: 0 }]);
     check('a waiting request of somebody else\'s is closed, the owner\'s is not', (await q('select tool, status from public.piece_requests order by tool')), [{ tool: 'brochure', status: 'waiting' }, { tool: 'showsheet', status: 'failed' }]);

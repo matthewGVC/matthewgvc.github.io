@@ -33,7 +33,7 @@ const TEAM = /@gvcrealestateteam\.com$/i;
 const STATE = { assign: { at: 0 }, comment: { at: 0 }, me: null, empty: false };   // me: our own Asana account, asked once a run
 const COUNT = { assign: 'assign-write-count.json', comment: 'comment-write-count.json' };
 const TASK_READ = '?opt_fields=name,completed,assignee.gid,memberships.project.gid,memberships.section.name';
-const STEP_READ = '?opt_fields=completed,resource_subtype,parent.gid,assignee.gid,memberships.project.gid';
+const STEP_READ = '?opt_fields=name,completed,resource_subtype,parent.gid,assignee.gid,memberships.project.gid';
 const STORY_READ = '?limit=100&opt_fields=type,text,created_at,created_by.gid';
 const taskPath = gid => '/tasks/' + encodeURIComponent(gid);
 
@@ -125,6 +125,7 @@ async function writeAssignRow(w, x) {
     if (step) fitTask(await x.call('GET', taskPath(now.p.asana_gid) + TASK_READ), now.p, x.listings);   // the listing's own task first: still live, in its market's project
     const task = await x.call('GET', at);
     if (!step) fitTask(task, now.p, x.listings);
+    else if (LINK.isDuplicate(task && task.name)) throw stop(S.duplicate);
     else if (String((task && task.parent && task.parent.gid) || '') !== String(now.p.asana_gid) || task.completed || task.resource_subtype === 'approval' || (task.memberships || []).some(m => m && m.project)) throw stop(S.step);
     const has = holds(task);
     if (has === undefined) throw stop(S.wrong);
@@ -135,17 +136,17 @@ async function writeAssignRow(w, x) {
   if (await look()) return { wrote: false };
 
   const giveBack = take(x);
-  let answer = null;
+  let answer = null, lost = false;
   try {
     const put = await AW().lastLook(x.call, 'PUT', at, { data: { assignee: v.to } }, look);
     if (put.there) { giveBack(); return { wrote: false }; }
     answer = put.data;
-  } catch (e) { if (e.notSent) giveBack(); if (e.notSent || e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
+  } catch (e) { if (e.notSent) giveBack(); if (e.notSent || e.status >= 400 && e.status < 500) throw e; lost = true; }   // refused: nothing was written. Anything else may have landed, or may still
   if (holds(answer) === v.to) return { wrote: true };
   let back;
   try { back = await x.call('GET', at); } catch (e) { throw stop(S.maybe, { later: true }); }   // the row stays half-done, and is looked up (never sent)
   if (holds(back) === v.to) return { wrote: true };
-  throw stop(holds(back) === v.from ? S.unsaved : S.maybe);
+  throw stop(!lost && holds(back) === v.from ? S.unsaved : S.maybe);
 }
 
 /* one comment row, already claimed → { wrote } once the comment is in Asana; throws a stop otherwise. x: as writeAssignRow's */

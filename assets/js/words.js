@@ -19,8 +19,9 @@
      GVC_WORDS.kind(k)        → a calendar event's kind in words: 'listing_showing' → 'Showing' (stage 10)
      GVC_WORDS.KINDS          → those words by kind
      data-raw                 an element with this attribute, and everything inside it, is never rewritten:
-                                what the team typed (a seller, a firm, a fact's value, a calendar event's title,
-                                its location, showing feedback) shows exactly as written, "[DE - John]" and all.
+                                what the team typed (a seller, a firm, a fact's value, a calendar event's location,
+                                showing feedback) shows exactly as written, "[DE - John]" and all. An event's title goes
+                                through GVC_WORDS.title(t) first: as typed, but for DE, which reads Elliman.
                                 data-words="raw" (stage 10's first spelling) means the same and is still honoured
      GVC_WORDS.BANNED         → what must never show (scripts/test-workspace.js)
      GVC_WORDS.REFUSED        → the one plain sentence for a change the database refused for the person's
@@ -97,7 +98,7 @@
     M40: 'Unlinked showing',
     /* M41 and M42 (stage 11d): leads gone quiet, and leads from a place nobody has named; drawn by the Errors page itself, as M40 is */
     M41: 'Leads gone quiet', M42: 'Leads from somewhere new',
-    M43: 'No zip code', M44: 'Gone from Elliman', M45: 'Doesn\'t match its source'
+    M43: 'No zip code', M44: 'Gone from Elliman', M45: 'Doesn\'t match its source', M46: 'Section agents don\'t see', M47: 'Asana project gone', M48: 'Asana section renamed'
   };
 
   // why the daily read of the lead counts failed (stage 11d); the codes are fixed, never the service's own text
@@ -122,6 +123,8 @@
     SWAPS.forEach(function (w) { s = s.replace(w[0], w[1]); });
     return s;
   }
+  /* a calendar event's title as a page shows it: as typed, but for DE, which reads Elliman (the calendar itself is never changed) */
+  function title(t) { return String(t == null ? '' : t).replace(/\bDE\b/g, 'Elliman'); }
   function check(code) { return CHECK[code] || code; }
   /* the same checks as the question each one asks, in the order a phone's Errors page goes through them */
   var ASK = {
@@ -129,7 +132,7 @@
     M23: 'When did it happen?', M5: 'Which closing date is right?', M24: 'Did the deal fall through?', M7: 'Is this the right link?', M35: 'Should it have a folder?',
     M1: 'Which stage is right?', M3: 'Which price is right?', M22: 'Which first price is right?', M28: 'Is the deal finished?', M21: 'Where does the deal stand?', M44: 'Should it be back on Elliman?',
     M2: 'Where did it go?', M10: 'What is missing in Asana?', M8: 'Is the piece done?', M15: 'When will it be listed?', M16: 'Who is the new Point Person?', M11: 'Who are the agents?',
-    M4: 'Which size is right?', M17: 'Which value is right?', M45: 'Is Asana right?', M31: 'What type of property is it?', M14: 'Which Asana section is right?', M13: 'Are the steps done?', M12: 'Is this step done?',
+    M4: 'Which size is right?', M17: 'Which value is right?', M45: 'Is Asana right?', M46: 'May agents see these steps?', M48: 'What is the section called?', M31: 'What type of property is it?', M14: 'Which Asana section is right?', M13: 'Are the steps done?', M12: 'Is this step done?', M47: 'Where is its Asana project?',
     M6: 'Where is its folder?', M18: 'Is this the right folder?', M32: 'Is the folder name right?', M30: 'Is the name right?', M19: 'Is it the same listing?', M29: 'Is it one home or two?', M20: 'Is this an old record?'
   };
   function ask(code) { return ASK[code] || check(code); }
@@ -142,7 +145,7 @@
   }
 
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, CODE: 1 };
-  // text the team typed (a seller, a firm, a fact's value, a calendar event's title) is marked data-raw (or data-words="raw")
+  // text the team typed (a seller, a firm, a fact's value, a calendar event's title after title()) is marked data-raw (or data-words="raw")
   // and left exactly as written: the element and all it holds, whether tidyNode starts at the page or the observer hands it a node inside one
   function inRaw(node) {
     var el = node && node.nodeType === 1 ? node : node && node.parentNode;
@@ -185,5 +188,5 @@
     }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'] });
   }
 
-  return { date: date, MONTHS: MONTHS, plain: plain, check: check, ask: ask, ASK: ASK, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
+  return { date: date, MONTHS: MONTHS, plain: plain, title: title, check: check, ask: ask, ASK: ASK, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
 });

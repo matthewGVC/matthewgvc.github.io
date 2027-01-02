@@ -156,7 +156,7 @@
   }
   /* somebody who can't open the tool, after a showsheet that couldn't be made: who answers it, and the way to ask for it instead */
   function sheetAsk(ctx, why) {
-    return (/^Is "/.test(why) ? ' <span>Matt answers that.</span>' : '') + (JP.asks.may(ctx) ? ' <button class="linkb" type="button" data-ask-for="showsheet">Ask for a change</button>' : '');
+    return (/^Is "/.test(why) ? ' <span>Matt answers that.</span>' : '') + (JP.asks.may(ctx) ? ' <button class="linkb" type="button" data-ask-for="showsheet">Request a change</button>' : '');
   }
   // a request's time of day (named apart from clockOf: a second declaration would replace it)
   function timeOf(v) {
@@ -175,7 +175,7 @@
     else if (r) out.line = 'The helper couldn\'t make it: ' + (r.message || 'it stopped.');
     if (out.line) out.line = '<div class="d" data-build-state="' + esc(tool) + '">' + esc(out.line) + '</div>';
     if (s.state !== 'stale' && s.state !== 'none' && s.state !== 'added') {
-      if (!ctx.canAsk && JP.asks.may(ctx)) out.btn = '<button class="b sm ghost" type="button" data-ask-for="' + esc(tool) + '">Ask for a change</button>';
+      if (!ctx.canAsk && JP.asks.may(ctx)) out.btn = '<button class="b sm ghost" type="button" data-ask-for="' + esc(tool) + '">Request a change</button>';
       return out;
     }
     var never = ctx.canAsk ? '' : JP.makeSheet.never(ctx);
@@ -187,7 +187,7 @@
     var label = open ? (open.status === 'working' ? 'Making…' : 'Waiting for the helper') : s.state === 'stale' ? 'Update ' + (name || 'showsheet') : 'Make ' + (name || 'showsheet');
     // a file a person added is replaced when one is made here: said before the press, by name
     if (s.state === 'added' && ctx.canAsk) out.line += '<div class="d" data-build-moves="' + esc(tool) + '">' + esc('Making one here moves ' + addedFiles(doc).join(', ') + ' to Archive.') + '</div>';
-    out.btn = '<button class="b sm ' + (s.state === 'added' ? 'ghost' : 'primary') + '" type="button" data-build="' + esc(tool) + '"' + (open ? ' disabled' : '') + (ctx.canAsk ? '' : ' aria-expanded="' + JP.makeSheet.isOpen(ctx) + '"') + '>' + esc(label) + '</button>';
+    out.btn = '<button class="b sm ' + (s.state === 'added' || (!ctx.canAsk && JP.makeSheet.isOpen(ctx)) ? 'ghost' : 'primary') + '" type="button" data-build="' + esc(tool) + '"' + (open ? ' disabled' : '') + (ctx.canAsk ? '' : ' aria-expanded="' + JP.makeSheet.isOpen(ctx) + '"') + '>' + esc(label) + '</button>';
     if (!ctx.canAsk && !open) out.line += JP.makeSheet.html(ctx);
     return out;
   }
@@ -566,7 +566,7 @@
     var unfinished = x.key === 'photos' && !has && !ctx.slim && JP.photos.any(ctx, live ? lastTree : null);
     var into = !ctx.slim && (x.key === 'floorplan' ? ctx.canAsk || JP.floorplans.known(ctx.row) : unfinished || (x.key === 'photos' && !!(ctx.row.photo_hero || (ctx.row.photo_order || []).length)));
     return { title: x.label, done: x.state === 'done' && !side, has: has, html: function (slot) { return row(ctx, { key: x.key, pic: has ? picOf(ctx, x.key, live) : '', title: x.label, stale: (x.state === 'fileOpen' || x.state === 'tickedNoFile') && !ctx.slim, off: !has,
-      val: !has ? (x.key === 'photos' && JP.photos.selectsOnly(ctx, live ? lastTree : null) ? 'Selects only' : unfinished && !(!live && usableIn(ctx)) ? 'None finished' : 'None yet') : val || (cur || x.file ? dayWord(ctx, (cur || x.file).modified) : 'Older only'), acts: ctx.slim && !has ? '' : lv + acts, slot: slot, into: into, tail: JP.videoLine ? JP.videoLine.tail(ctx, x.key, x.file || cur) : null,   // the shoot, the footage and the OK: for an agent too, file or not
+      val: !has ? (x.key === 'photos' && JP.photos.selectsOnly(ctx, live ? lastTree : null) ? 'Selects only' : unfinished && !(!live && usableIn(ctx)) ? 'None finished' : moved(ctx, live) ? (ctx.row.folder_state === 'broken' ? 'Folder moved' : 'Can\'t be read') : 'None yet') : val || (cur || x.file ? dayWord(ctx, (cur || x.file).modified) : 'Older only'), acts: ctx.slim && !has ? '' : lv + acts, slot: slot, into: into, tail: JP.videoLine ? JP.videoLine.tail(ctx, x.key, x.file || cur) : null,   // the shoot, the footage and the OK: for an agent too, file or not
       body: ctx.slim && !has ? '' : (x.state === 'notHere' ? '<div class="d kt-st">Not in this folder yet</div>' : '') + (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + asanaLines(ctx, x, has) }); } };
   }
 
@@ -624,8 +624,16 @@
     var pics = PICS.filter(isPic).map(function (k) { return by[k]; }).join('');
     var lost = live && !!lastTree && !!lastTree.broken, read = live && !lost;   // the linked folder isn't there any more: nothing was read, which is not the same as an empty folder
     var old = JP.oldPrice ? JP.oldPrice.html(ctx, { pieces: pieces, live: read, lost: lost, withDev: !!withDev(ctx), judge: function (tool) { return judgeTool(ctx, tool, pieces, read); }, docOf: function (tool) { return docOf(ctx, tool); } }) : '';
-    return { html: old + (pics ? '<div class="kit-pics">' + pics + '</div>' : '') + columns(Object.keys(ICON).filter(function (k) { return by[k] && !isPic(k); }).map(function (k) { return by[k]; })) + (last.length ? '<div class="kit-last">' + last.join('') + '</div>' : ''),
+    var gone = moved(ctx, live) ? '<p class="soft kit-note" data-moved>' + (ctx.row.folder_state === 'broken' ? 'The Drive folder was moved or renamed, so its files can\'t be read here.' + (ctx.slim ? ' Ask Matt to link it again.' : '')
+      : 'The Drive folder can\'t be found with your Google account. It may have been moved, or not shared with you.' + (ctx.slim ? ' Ask Matt.' : '')) + '</p>' : '';
+    return { html: old + gone + (pics ? '<div class="kit-pics">' + pics + '</div>' : '') + columns(Object.keys(ICON).filter(function (k) { return by[k] && !isPic(k); }).map(function (k) { return by[k]; })) + (last.length ? '<div class="kit-last">' + last.join('') + '</div>' : ''),
       made: made, all: judgeAll(ctx, pieces, live) };
+  }
+
+  /* the linked folder isn't where it was: what it holds can't be read, which is not "None yet". One made a moment ago is only on its way */
+  function moved(ctx, live) {
+    var r = ctx.row;
+    return !!r.drive_folder && (r.folder_state === 'broken' || (live && !!lastTree && !!lastTree.broken)) && !JP.drive.justMade(ctx);
   }
 
   /* a development's home with no folder of its own: its pieces are the development's, so the card says that and links there (ctx.parent: { slug, label }) */
@@ -719,9 +727,9 @@
       if (kept.files) words.filesWord = says('files');
       var out = rowsHtml(x.health.pieces, ctx, true, words);
       var at = global.document.activeElement, slot = at && at.closest && body.contains(at) ? at.closest('[data-slot]') : null;
-      remember();   // focus goes back to the same row, or to the same button of the old-price line
-      var onOld = at && at.closest && at.closest('#oldPrice') ? JP.held.of(at) : null;
-      if (onOld) pending = null;
+      remember();   // focus goes back to the same row, or to the same button: of the old-price line, a piece's Make, or the showsheet's confirm
+      var onBtn = at && at.closest && at.closest('#oldPrice, #makeSheet, #kitBody [data-build]') ? JP.held.of(at) : null;
+      if (onBtn) pending = null;
       body.innerHTML = out.html;
       body.querySelectorAll('[data-slot]').forEach(function (s) { if (kept[s.dataset.slot]) s.replaceWith(kept[s.dataset.slot]); });
       if (JP.videoLine) JP.videoLine.drawn();   // Drive may know a newer video than last night's scan did
@@ -731,7 +739,7 @@
       if (madeN) madeN.textContent = countWords(out.made);
       var reading = host.querySelector('.card > [data-reading]');
       if (reading) reading.remove();
-      if (onOld) JP.held.back(onOld);
+      if (onBtn) JP.held.back(onBtn);
       if (ctx.onSheet && body.isConnected) ctx.onSheet(out.all);   // a read that lands after a redraw paints nothing
       hook();
     }, function (e) {

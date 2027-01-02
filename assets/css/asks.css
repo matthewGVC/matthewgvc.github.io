@@ -23,5 +23,7 @@ a.ask-j:hover b{text-decoration:underline}
 @media (max-width:720px){
   .ask-f{grid-template-columns:minmax(0,1fr)}
   .ask .fbtn .b,.asks-c .card-h .b,.ask-f .fbtn .b,.ask-f .seg button{min-height:44px}
-  .ask-old{padding:12px 0;margin-top:4px}
+  .ask-old{min-height:44px;margin-top:4px}
+  a.ask-j{min-height:44px;align-content:center;align-items:center}
+  .ask-w a{display:inline-block;padding:12px 0;margin:-10px 0}   /* a thumb's height, and no taller to look at */
 }

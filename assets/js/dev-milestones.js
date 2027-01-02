@@ -192,6 +192,7 @@
   // the furthest phase with something done or under way: one old blank must not hold a house being built at "Design".
   // Once that phase is all done, the one after it; Done only when the job is closed out.
   function currentPhase(row) {
+    if (row && row.status === 'finished') return PHASES.length - 1;   // marked Finished by Matt: whatever step was never filled in
     if (!anyEntry(row)) return -1;
     if (isDone(((row && row.milestones) || {}).closedOut)) return PHASES.length - 1;
     var ps = phases(row);

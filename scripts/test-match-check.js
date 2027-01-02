@@ -412,6 +412,22 @@ check('M13: ticked ahead of its date on a batch day', has(M.check(Object.assign(
   { gid: 't4', key: 'groundbreaking', name: 'Groundbreaking', dueOn: '2026-11-01', tickedOn: '2026-03-25' }] } }), ctx({ asana: { tasks: [] } })), 'M13').map(m => m.text),
   ['\'Groundbreaking\' was marked done on Mar 25, before it was due (Nov 1). If it isn\'t done, untick it in Asana. If it is, there is nothing to do.']);
 
+/* ---------- M46: a section of a schedule the workspace doesn't know ---------- */
+{
+  const st = (gid, section, parentGid) => ({ gid, name: 'Step ' + gid, section, parentGid: parentGid || null, completed: false }), run = tasks => has(M.check(dev, ctx({ asana: { tasks } })), 'M46').map(m => [m.key, m.values, m.fixAt]);
+  check('M46: the usual sections and the land\'s own raise nothing, however they are numbered or spaced', run([st('a', '1. Purchase / Acquisition'), st('b', '2. Planning / Zoning / Design'), st('c', '3. Construction'), st('d', '4) Post-Construction'), st('e', 'ADVISORY'), st('f', 'Asset  Generation'), st('g', 'Ongoing'), st('h', 'Planning & Zoning')]), []);
+  check('M46: one line a section, counting its top steps', run([st('a', '1. Pre-Development'), st('b', '1. Pre-Development'), st('b1', null, 'b'), st('c', 'Construction Loan'), st('d', '3. Construction')]), [['M46:1. Pre-Development', { section: '1. Pre-Development', steps: 2 }, 'Asana'], ['M46:Construction Loan', { section: 'Construction Loan', steps: 1 }, 'Asana']]);
+  check('M46: what it says', has(M.check(dev, ctx({ asana: { tasks: [st('a', 'Site Work'), st('b', null)] } })), 'M46').map(m => m.text), ['The section \'Site Work\' isn\'t one of a schedule\'s usual ones, so agents don\'t see its 1 step. If they should, give it a usual name in Asana (Planning / Zoning / Design, Construction, Post-Construction, Advisory, Asset Generation, Ongoing). If it is about buying the land, call it Purchase / Acquisition.',
+    '1 step is in no section, so agents don\'t see it. If they should, move it to a usual one in Asana (Planning / Zoning / Design, Construction, Post-Construction, Advisory, Asset Generation, Ongoing). If it is about buying the land, call it Purchase / Acquisition.']);
+}
+
+/* ---------- M48: a listing's section renamed in Asana ---------- */
+{
+  const at = (section, stageFromSection, more) => has(M.check(job(Object.assign({ stage: 'Prep', market: 'NJ', dev_project_id: 'd1', asana_gid: '9000000000001', asana: { status: 'TJ New Dev', section, stageFromStatus: 'Prep', stageFromSection } }, more)), ctx()), 'M48').map(m => [m.key, m.values.section, m.fixAt]);
+  check('M48: the usual names raise nothing, nor a listing with no section', [at('🏗️TJ New Dev', 'Prep'), at('🟡  In Prep to List', 'Prep'), at(null, null), at('🏗️TJ New Dev', undefined)], [[], [], [], []]);
+  check('M48: a name nobody knows, and TJ New Dev written another way', [at('New Dev (TJ)', null), at('🏗️TJ  New Dev', 'Prep')], [[['M48', 'New Dev (TJ)', 'Asana']], [['M48', '🏗️TJ  New Dev', 'Asana']]]);
+}
+
 /* ---------- M14: section vs Listing Status ---------- */
 const totm = { stage: 'Off market', de_stage: null, de_listing_id: null, de: null,
   asana: { status: 'TOTM', section: '🪦 Graveyard', stageFromStatus: 'Off market', stageFromSection: 'Off market' } };
@@ -446,6 +462,8 @@ check('M15: not yet', has(M.check(prep('2026-10-25'), ctx()), 'M15').length, 0);
 check('M16: past initials', has(M.check(job({ asana: { pointPerson: 'AE/PX' } }), ctx()), 'M16').map(m => [m.text, m.values]),
   [['Asana\'s Point Person PX is Pat Former, who has left the team. Pick someone else in Asana.', { initials: 'PX', name: 'Pat Former' }]]);
 check('M16: a roster agent People marks as past', has(M.check(job(), ctx({ people: [{ name: 'Ann Example', past: true }] })), 'M16').length, 1);
+{ const gone = { code: 'M16', key: 'M16:AE', text: 'Asana\'s Point Person AE is Ann Example, who has left the team. Pick someone else in Asana.', fixAt: 'Asana', who: [], values: { initials: 'AE', name: 'Ann Example' } }, held = o => job(Object.assign({ match: { list: [gone], dismissed: {} } }, o));
+  check('M16: the People list not read: a line already there stays, none is made, and it goes once somebody else has the task', [has(M.check(held(), ctx({ people: null })), 'M16').length, has(M.check(job(), ctx({ people: null })), 'M16').length, has(M.check(held({ asana: { pointPerson: 'ZZ' } }), ctx({ people: null })), 'M16').filter(m => m.key === 'M16:AE').length, has(M.check(held(), ctx({ people: [] })), 'M16').length], [1, 0, 0, 0]); }
 check('M16: current member → nothing', has(M.check(job(), ctx({ people: [{ name: 'Ann Example', past: false }] })), 'M16').length, 0);
 
 /* ---------- M17: Matt's value vs DE / Asana (GVC_FACTS.warnOf) ---------- */
@@ -690,6 +708,15 @@ check('M24: both dates kept', has(M.check(fellBack({ '🗓️ AO Date': '2026-08
 check('M24: back to Live 5 days ago: grace', has(M.check(fellBack({ '🗓️ AO Date': '2026-08-19' }, '2026-10-15'), ctx()), 'M24').length, 0);
 check('M24: an AO Date after the move to Live: not this check', has(M.check(fellBack({ '🗓️ AO Date': '2026-10-01' }), ctx()), 'M24').length, 0);
 check('M24: no status date: nothing', has(M.check(job({ asana: { statusSince: null, fields: Object.assign({}, job().asana.fields, { '🗓️ AO Date': '2026-08-19' }) } }), ctx()), 'M24').length, 0);
+
+{
+  const f = { '🗓️ AO Date': '2026-08-19', '🗓️ CS Date': '2026-09-01' }, x = fellBack(f);
+  x.milestones = Object.assign({}, x.milestones, { acceptedOfferOn: { on: '2026-08-19' }, contractOn: { on: '2026-09-01' }, ccOn: { on: '2026-12-15' } });
+  check('M24: the closing day is named too', has(M.check(x, ctx()), 'M24').map(m => [m.text, m.values.also]), [['Asana still has an AO Date of Aug 19, a CS Date of Sep 1 and a CC Date of Dec 15, but the listing went back to Live on Sep 16. Clear them if the deal fell through. Fix it here clears the AO and CS Dates only. Clear the CC Date in Asana.', { ccOn: '2026-12-15' }]]);
+  const y = job({ stage: 'Accepted offer', asana: { statusSince: '2026-10-05', fields: Object.assign({}, job().asana.fields, f) } });
+  const late = ao => { y.milestones = { acceptedOfferOn: { on: ao }, contractOn: { on: '2026-09-01' }, ccOn: { on: '2026-10-01' } }; return has(M.check(y, ctx()), 'M34').length; };
+  check('M34: a new offer is not late for the last deal\'s closing day; a deal of its own is', [late('2026-10-05'), late('2026-08-19')], [0, 1]);
+}
 
 /* ---------- M43: an open listing with a blank Zip in Asana (R10) ---------- */
 {
@@ -986,8 +1013,8 @@ check('deZip: the listing\'s own zip, else its link\'s, else none', [M.deZip({ z
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});
 const want = []; for (let n = 1; n <= 35; n++) if (n !== 25) want.push('M' + n);
-want.push('M43', 'M44', 'M45');
-check('key: one plain line for every code M1 to M35 except the retired M25, and M43 to M45', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 37, false]);
+want.push('M43', 'M44', 'M45', 'M46', 'M47', 'M48');
+check('key: one plain line for every code M1 to M35 except the retired M25, and M43 to M48', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 40, false]);
 check('key: plain sentences, no em or en dashes', keyCodes.some(c => /[–—]/.test(M.KEY[c])), false);
 
 Promise.all(pending).catch(e => failures.push('threw: ' + (e && e.stack || e))).then(() => {

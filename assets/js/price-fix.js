@@ -117,7 +117,7 @@
     if (o.to !== null && o.to !== undefined) say('change', 'Asana\'s ' + NAME[f] + ' goes from ' + (num(o.from) === null ? 'blank' : money(o.from)) + ' to ' + money(o.to) + '.');
     if (f === 'current' && num(o.from) === null && held(row, 'original') !== null) say('blank', 'Asana\'s Current Price is blank. Its Original Price is ' + money(held(row, 'original')) + '.');
     if (deal) say('deal', rent ? 'This is the asking rent. The whole team sees it.' : 'This is the asking price. The whole team sees it.' + (o.contract ? ' The agreed price goes under Contract price.' : ''));
-    if (de !== null && num(o.to) !== null && o.to !== de) say('elliman', 'Elliman last showed ' + money(de) + '. If it is listed there, change it there too' + (!rent ? ': our website and the pieces follow Elliman.' : o.typedRent ? '.' : ': the pieces follow Elliman.'));
+    if (de !== null && num(o.to) !== null && o.to !== de) say('elliman', 'Elliman last showed ' + money(de) + '. If it is listed there, change it there too' + (!rent ? ': our website and the pieces follow Elliman.' : o.typedRent ? '.' : ': the pieces follow Elliman.') + ' The Overview and the office screens keep Elliman\'s price.');
     say('tell', steps || (f === 'current' && lib('MK').priceNone(row)) || FOLLOW);
     if (steps && asks(o.rows).some(function (w) { return w.status === 'done' && w.value.field === 'current' && age(w.done_at || w.asked_at, o.now) < DAY_MS; })) say('typo', 'Fixing a typo? Any steps from the first change stay in Asana.');
     if (de === null && row.stage !== 'Pitch') say('screen', 'An office screen that shows this listing shows the new price too.');
@@ -197,7 +197,9 @@
     if (!w) return null;
     f = w.value.field;
     if (w.status === 'done') return landed(w, now) && isOld(list, row, now) ? { kind: 'done', text: 'Asana has ' + money(w.value.to) + '. This page catches up in a minute or two.', act: null, row: w } : null;
-    if (w.status === 'failed' && held(row, f) === w.value.to) return null;   // Asana says it already
+    // Asana says it already. Not for an unanswered one when an earlier save landed minutes ago as another price: our copy may be from before that one
+    var e = String(w.error || '').trim().replace(/[.\s]+$/, ''), behind = (e === SAY.maybe || e === SAY.unsure) && list.slice(1).some(function (r) { return landed(r, now) && r.value.field === f && r.value.to !== w.value.to; });
+    if (w.status === 'failed' && !behind && held(row, f) === w.value.to) return null;
     l = tryLine({ status: w.status, error: w.error, to: w.value.to, seen: w.seen, asked_at: w.asked_at, done_at: w.done_at }, NAME[f], now, false);
     if (!l) return null;
     if (l.act && (fieldFor(row) !== f || held(row, f) !== l.act.from)) l.act = null;   // offered only once our copy holds what Asana had

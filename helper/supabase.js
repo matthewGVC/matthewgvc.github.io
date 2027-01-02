@@ -28,7 +28,8 @@
          → where: extra filters that aren't "equals", each '<column>=<gt|gte|lt|lte>.<value>'
      await db.select('asana_tasks', {}, 'gid,name', { where: ['name=ilike.12 %'], limit: 200 })
          → where also takes '<column>=ilike.<digits>%' or '<digits> %' (a street number, then anything), on a plain column or on
-           core->>address, and nothing else: the value is digits, at most one space and one trailing %
+           core->>address, and nothing else: the value is digits, at most one space and one trailing %; or '% <digits> %', the number
+           after a name or an emoji
 
    Everything in one running program shares one sign-in, renewed once for all of them, and the program ends that one sign-in as it
    closes (sign-out.js), however many jobs it ran. A job that finishes ends nothing: others may still be using it.
@@ -119,9 +120,9 @@ function createClient(cfg, opts) {
       if (w === 'or=(field.neq.step,asked_by.not.is.null)') return w;   // what people asked for: it goes on while the app's own work waits (notices.js)
       // a name or an address that starts with these digits: the one pattern search, `<target>=ilike.<digits>[ ]%` (R6). The
       // target is a plain column or the one json path core->>address, and the value is only digits, at most one space, one
-      // trailing % (sent as *): nothing a person typed can widen it
-      const l = /^(core->>address|[a-z_][a-z0-9_]*)=ilike\.([0-9]+ ?%)$/.exec(String(w));
-      if (l) return encodeURIComponent(l[1]) + '=ilike.' + encodeURIComponent(l[2].replace('%', '*'));
+      // trailing % (sent as *), or the same number between spaces anywhere in it (`% 12 %`): nothing a person typed can widen it
+      const l = /^(core->>address|[a-z_][a-z0-9_]*)=ilike\.([0-9]+ ?%|% [0-9]+ %)$/.exec(String(w));
+      if (l) return encodeURIComponent(l[1]) + '=ilike.' + encodeURIComponent(l[2].replace(/%/g, '*'));
       const m = /^([a-z_][a-z0-9_]*)=(gt|gte|lt|lte)\.(.+)$/.exec(String(w));
       if (!m) throw new Error('Not a filter the helper knows: ' + w);
       return m[1] + '=' + m[2] + '.' + encodeURIComponent(m[3]);
@@ -131,7 +132,7 @@ function createClient(cfg, opts) {
   /* pages are read in key order: without an order, Postgres may hand rows back
      in a different order per page and a long read could skip or repeat rows */
   const KEY = { members: 'user_id', de_listings: 'de_listing_id', documents: 'property_id,pitch_id,tool', asana_tasks: 'gid', asana_people: 'gid',
-    dev_budgets: 'dev_project_id', streeteasy: 'property_id', deal_sellers: 'property_id', sync_state: 'kind', lead_days: 'door_id,day', deal_points: 'key', job_video: 'property_id', asana_users: 'gid' };
+    dev_budgets: 'dev_project_id', streeteasy: 'property_id', deal_sellers: 'property_id', sync_state: 'kind', lead_days: 'door_id,day', deal_points: 'key', job_video: 'property_id', asana_users: 'gid', buy_side_answers: 'task_gid', piece_ask_tasks: 'ask_id' };   // scripts/test-migrations.js fails on a table with no id that isn't here
   /* opts.keep: a table read again and again (the Asana sync, every half hour) is kept here, and only what changed is asked for. First
      each row's key and version (xmin: Postgres gives a row a new one at every write, whoever makes it), then the rows whose version is new;
      a key that has gone is a row that was deleted. So the answer is the table as it is now, at about a tenth of the traffic. A copy is

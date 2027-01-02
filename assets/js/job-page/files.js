@@ -67,7 +67,7 @@
     var esc = ctx.esc, f = x.f, url = f.url || '', shot = /\.(mp4|mov|m4v|jpe?g|png|webp|gif|hei[cf]|tiff?|dng)$/i.test(f.name);
     var pic = f.thumb && !S.noPic[f.thumb] ? '<img src="' + esc(f.thumb.replace(/=s\d+[^=]*$/, '') + '=s160') + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-ff-pic="' + esc(f.thumb) + '">' : ctx.I(shot ? 'photo' : 'file');
     var said = [JP.drive.day(f.modified), /(^|\/)floor ?plans?\/design\//i.test(x.p) ? 'Reference' : '', where ? x.p.split('/').slice(0, -1).join(', ') : ''].filter(Boolean).join(' · ');
-    return '<li class="ff"><span class="ff-pic">' + pic + '</span><span class="ff-t"><span class="ff-n">' + esc(f.name) + '</span>' + (said ? '<span class="ff-k">' + esc(said) + '</span>' : '') + '</span>' +
+    return '<li class="ff" data-raw><span class="ff-pic">' + pic + '</span><span class="ff-t"><span class="ff-n">' + esc(f.name) + '</span>' + (said ? '<span class="ff-k">' + esc(said) + '</span>' : '') + '</span>' +
       (url ? '<span class="ff-b"><a class="b sm" data-ff-open="' + esc(url) + '" href="' + esc(global.GVC_PROPS && global.GVC_PROPS.asMe ? global.GVC_PROPS.asMe(url) : url) + '" target="_blank" rel="noopener" aria-label="Open ' + esc(f.name) + '">' + ctx.I('arrow') + 'Open</a>' +
         '<button class="b sm" type="button" data-ff-copy="' + esc(url) + '" aria-label="Copy link to ' + esc(f.name) + '">' + ctx.I('copy') + 'Copy link</button></span>' : '') + '</li>';
   }
@@ -90,7 +90,7 @@
   function folders(node, path, key, ctx, S) {
     return dirs(S, node, path, key).map(function (x) {
       var k = ctx.esc(x.key), open = !!S.open[x.key];
-      return '<details class="trd" data-ff-dir="' + k + '"' + (open ? ' open' : '') + '><summary data-ff-sum="' + k + '"><i class="ph ph-caret-right" aria-hidden="true"></i><span class="x">' + ctx.esc(x.d.name) + '</span><span class="k">' + ctx.esc(count(S, x)) + '</span></summary>' +
+      return '<details class="trd" data-ff-dir="' + k + '"' + (open ? ' open' : '') + '><summary data-ff-sum="' + k + '"><i class="ph ph-caret-right" aria-hidden="true"></i><span class="x" data-raw>' + ctx.esc(x.d.name) + '</span><span class="k">' + ctx.esc(count(S, x)) + '</span></summary>' +
         '<div class="tri">' + (open ? inside(x, ctx, S) : '') + '</div></details>';
     }).join('');
   }

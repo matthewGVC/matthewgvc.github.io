@@ -1,7 +1,7 @@
 /* ============================================================
    ARCHIVE MOVE: only the current version stays at a piece folder's top (spec S18; D124, Matt 2026-11-02, kept 2026-12-31).
 
-     plan({ jobAbs, dir, keep, spec, outputs, allowed, before?, tool?, home?, seen? })   reads only
+     plan({ jobAbs, dir, keep, spec, outputs, allowed, before?, tool?, home?, seen?, shared? })   reads only
        → { move: [name], left: [{ name, why }] }
      archiveOld({ the same })
        → { moved: [{ from, to }], left: [{ name, why }] }   (paths relative to the job folder, '/')
@@ -19,6 +19,8 @@
      - anything named like paperwork or something private ("passport.jpg", "W9.pdf": held in file-marks.js), never moved and never named. An address can hold such a word ("510 Deal Lake
        Drive"), so this piece's own file moves when its record (documents.outputs, via 'helper') has that name, size and
        date and allowed(name) says the address may carry it (piece.js)
+     - in a folder another open listing of this home shares (shared: its sale and its rental), everything but this listing's own
+       earlier pieces, as its record has them: a rental's showsheet never archives the sale's
    A file a person added and marked as current (documents.outputs, via 'added') is known by its Drive id and goes whatever its
    date, ending or address, unless it has since been given a paperwork or private name: then it stays ('private', never named).
    left: a file that should have gone and didn't, always said. 'stuck' (open on a computer, no permission, no usable Archive)
@@ -81,6 +83,8 @@ function plan(o) {
       if (isPrivate(name)) left.push({ name: null, why: 'private' }); else if (since(name)) left.push({ name, why: 'new' }); else move.push(name);
       return;
     }
+    const mineHere = ours.filter(x => same(lastPart(x.path), name));
+    if (o.shared && !mineHere.length) return;
     if (same(name, 'Archive') || others.some(x => low.indexOf(x) === 0)) return;
     // named like paperwork, or like something private ("passport.jpg"): only this piece's own, by its record, on an address that may carry the word
     const paper = hasPaperworkWord(name) || isPrivate(name);
@@ -88,8 +92,10 @@ function plan(o) {
     if (paper && !mine.length) return;
     let st;
     try { st = fs.statSync(path.join(o.dir, name)); } catch (e) { if (e.code !== 'ENOENT') left.push({ name, why: 'stuck' }); return; }   // ENOENT: gone since the folder was read
+    const asMade = l => l.some(x => st.size === x.size && Math.abs(st.mtimeMs - ms(x.modified)) <= SAME_MS);
+    if (o.shared && !asMade(mineHere)) return;   // the other listing's may have taken this name since
     if (paper) {
-      if (mine.some(x => st.size === x.size && Math.abs(st.mtimeMs - ms(x.modified)) <= SAME_MS)) move.push(name);
+      if (asMade(mine)) move.push(name);
       else left.push({ name, why: 'changed' });
     } else if (st.mtimeMs < before) { if (since(name) && !madeHere(low)) left.push({ name, why: 'new' }); else move.push(name); }
   });

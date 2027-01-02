@@ -220,7 +220,7 @@
       // a site lead (0041) has one page: any other address takes him there, not to a refusal
       if (sees.view === 'site') { global.location.replace(root + 'site/'); return; }
       refuse = doc.createElement('div'); refuse.className = 'wrap ws-refuse'; refuse.setAttribute('role', 'status');
-      refuse.innerHTML = '<div class="card empty"><p><b>This page isn\'t part of your workspace.</b></p><p>If you need it, ask Matt.</p><p><a class="b" href="' + root + '">Go to the Overview</a></p></div>';
+      refuse.innerHTML = '<div class="card empty"><p><b>This page isn\'t part of your workspace.</b></p><p>' + (pageKey === 'add-place' ? 'Matt, admins and the ops managers add properties and pitches. Ask one of them to add yours.' : 'If you need it, ask Matt.') + '</p><p><a class="b" href="' + root + '">Go to the Overview</a></p></div>';
       main.after(refuse);
     }
     var searchBtn = doc.getElementById('wsSearchBtn');
@@ -490,7 +490,7 @@
       }, function () { return { rows: [], withB: false }; });
       searchRows = Promise.all([
         whoP,
-        ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source,asana_section:asana->>section,sale_rent:asana->fields->>Sale/Rent,gone:asana->>gone,off_why:asana->>offWhy&stage=not.is.null').then(function (rows) {
+        ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source,asana_section:asana->>section,sale_rent:asana->fields->>Sale/Rent,gone:asana->>gone,off_why:asana->>offWhy,status_since:asana->>statusSince&stage=not.is.null').then(function (rows) {
           // the few homes for sale or rent under a development: whether Elliman still shows each (M44). Without it they are found as before
           if (!rows.some(function (x) { return x.dev_project_id && x.stage === 'Live'; })) return rows;
           return ask('/properties?select=id,match&dev_project_id=not.is.null&stage=eq.Live&limit=300').then(function (ms) {
@@ -519,7 +519,7 @@
         var out = found.map(function (j) {
           var p = raw[j.house ? j.house.id : j.id], c = (p && p.core) || {}, stage = j.goneSince && j.stage === 'Live' ? 'Not on Elliman' : j.stage;   // a unit Elliman has stopped showing is not said to be Active
           var o = { href: j.href, market: j.market, town: j.type === 'development' ? (j.facts && j.facts.town) || '' : c.town || c.city || '' };
-          if (j.type === 'development') { o.name = j.name || 'Development'; o.meta = [j.market, 'Development', j.archived ? 'Archived' : j.status === 'dormant' ? 'Possible return' : j.status === 'finished' ? 'Finished' : j.stage]; o.hay = [j.name, j.market, 'development', j.place, c.address, c.city, c.town].concat((j.homes || []).map(function (h) { return h.name; })).join(' '); }
+          if (j.type === 'development') { o.name = j.name || 'Development'; o.meta = [j.market, 'Development', j.archived ? 'Archived' : j.status === 'dormant' ? 'Paused' : j.status === 'finished' ? 'Finished' : j.stage]; o.hay = [j.name, j.market, 'development', j.place, c.address, c.city, c.town].concat((j.homes || []).map(function (h) { return h.name; })).join(' '); }
           else if (j.type === 'pitch') { o.name = j.name || 'Pitch'; o.meta = [j.market, 'Pitch']; o.hay = [j.name, j.market, 'pitch'].join(' '); }
           else { o.name = j.name || c.address || 'Untitled listing'; o.meta = [j.market, j.type === 'rental' ? 'Rental' : '', stage]; o.hay = [(p && p.label) || j.name, c.address, c.unit, c.city, c.town, j.market, stage].concat(small() && global.GVC_AGENT ? (c.agentIds || []).map(function (id) { return (global.GVC_AGENT(id) || {}).name; }) : []).join(' '); }   // on a phone it stands in for Resell's own search, which finds a home by its agent
           // what it goes by: the name it is drawn with and its own address. The rest of `hay` (town, state, a lot's houses) is found but ranks below
@@ -532,6 +532,9 @@
         found.forEach(function (j) { (j.homes || []).forEach(function (h) {
           if (!h.gone && (!j.house || j.house.id !== h.id)) out.push({ href: h.href, market: h.market, town: (j.facts && j.facts.town) || '', name: h.name, meta: [h.market, 'Part of ' + j.name], names: h.name.toLowerCase(), hay: [h.name, h.market].join(' ').toLowerCase() });
         }); });
+        // two places with one number and street name say which town each is in
+        var byStreet = {}; out.forEach(function (x) { var k = x.town && /^\d/.test(x.name) && x.name.toLowerCase().split(/\s+/).slice(0, 2).join(' '); if (k) (byStreet[k] = byStreet[k] || []).push(x); });
+        Object.keys(byStreet).forEach(function (k) { var l = byStreet[k]; if (l.some(function (x) { return x.town.toLowerCase() !== l[0].town.toLowerCase(); })) l.forEach(function (x) { x.meta = [x.town].concat(x.meta); }); });
         var asRows = function (list) { return list.filter(function (b) { return b && b.id; }).map(function (b) { var nm = b.label || b.key || 'Building'; return { building: true, href: 'building/?id=' + encodeURIComponent(b.id), name: nm, meta: ['Building'], hay: nm.toLowerCase() }; }); };
         out = asRows(bs).concat(out); out.withBuildings = withB;
         // what is coming to market near a place (nearby.js): the states this person's New Dev board shows, and the developments they were just offered
@@ -692,6 +695,24 @@
     /* coming back to a page (Back button, a restored tab): the browser may hand over the old, frozen copy, so
        re-read it. Only when it really was restored from history, never on a normal load. */
     global.addEventListener('pageshow', function (e) { if (e.persisted) { drawnFor = undefined; global.location.reload(); } });   // its panel is as old as it is: not kept
+    /* ...and put it back where the person was: what is on the page is drawn after the browser has tried. Once the real rows are drawn and the page is tall enough again, or 8
+       seconds, or the person scrolls, types or taps first. Kept for this tab only, one place for each address */
+    (function () {
+      var KEY = 'gvc.at', here = global.location.pathname + global.location.search, at = null, was = global.performance && global.performance.getEntriesByType ? (global.performance.getEntriesByType('navigation')[0] || {}).type : '';
+      function all() { try { return JSON.parse(global.sessionStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+      global.addEventListener('pagehide', function () { try { var a = all(); a[here] = Math.round(at === null ? global.scrollY : at); global.sessionStorage.setItem(KEY, JSON.stringify(a)); } catch (e) { /* nothing kept: the top, as before */ } });
+      if ((was !== 'back_forward' && was !== 'reload') || global.location.hash) return;
+      if (global.history.state && global.history.state.track) return;   // the track record puts itself back: its list may have been narrowed by a search it doesn't keep (deals-page.js)
+      at = +all()[here] || null;
+      if (at === null) return;
+      var end = Date.now() + 8000, held = 0, stops = ['wheel', 'touchstart', 'keydown', 'mousedown'];
+      function stop() { at = null; clearInterval(timer); stops.forEach(function (n) { global.removeEventListener(n, stop, true); }); }
+      var timer = setInterval(function () {
+        if (!doc.querySelector('main .skel, main [aria-busy="true"]') && doc.documentElement.scrollHeight - global.innerHeight >= at - 2) { if (Math.abs(global.scrollY - at) > 1) { global.scrollTo({ top: at, behavior: 'instant' }); held = 0; } else if (++held >= 10) stop(); }
+        if (Date.now() > end) stop();   // held for a second: a line drawn late above it, or the fonts, would move it
+      }, 100);
+      stops.forEach(function (n) { global.addEventListener(n, stop, true); });
+    })();
 
     /* ---------- who is signed in ---------- */
     var me = doc.getElementById('wsMe');

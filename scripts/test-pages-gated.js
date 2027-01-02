@@ -55,6 +55,7 @@ const WHO = {
   site: { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'], site: true }   // 0041: the members read is empty for him, my_member answers
 };
 const REFUSAL = 'This page isn\'t part of your workspace. If you need it, ask Matt. Go to the Overview';
+const ADD = 'This page isn\'t part of your workspace. Matt, admins and the ops managers add properties and pitches. Ask one of them to add yours. Go to the Overview';
 
 async function openPage(browser, who, p) {
   const ctx = await browser.newContext();
@@ -85,7 +86,7 @@ const state = page => page.evaluate(() => ({
   for (const who of ['agent', 'shared']) {
     for (const p of REFUSED_PAGES) {
       const t = await openPage(browser, who, p);
-      check(who + ' on ' + p + ': refused, main hidden', await state(t.page), { hidden: true, refusal: REFUSAL });
+      check(who + ' on ' + p + ': refused, main hidden', await state(t.page), { hidden: true, refusal: /add-place/.test(p) ? ADD : REFUSAL });
       await t.ctx.close();
     }
   }
@@ -131,7 +132,7 @@ const state = page => page.evaluate(() => ({
   check('admin on /workspace/add-place/: allowed', await state(t.page), { hidden: false, refusal: null });
   await t.ctx.close();
   t = await openPage(browser, 'marketing', '/workspace/add-place/');
-  check('marketing on /workspace/add-place/: refused, main hidden', await state(t.page), { hidden: true, refusal: REFUSAL });
+  check('marketing on /workspace/add-place/: refused, main hidden', await state(t.page), { hidden: true, refusal: ADD });
   await t.ctx.close();
   for (const p of PAGES) {
     t = await openPage(browser, 'owner', p);

@@ -99,6 +99,19 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
     ['bad value', 'ok', 'bad value', 'bad value', 'bad value', 'bad value', 'bad value', 'bad value', 'bad value', 'bad value', 'bad value', 'ok', 'bad value', 'bad value', 'ok']);
   check('a listing with no folder, or one it shares with another live listing', [await bad({ p: bare }), await (async () => { const a = await mk({ folder: 'GVC - New Jersey/Same' }), b = await mk({ folder: 'gvc - new jersey\\same/' }), c = await mk({ folder: 'GVC - New Jersey/Was' }); await mk({ folder: 'GVC - New Jersey/Was', stage: 'Sold' });
     return [await bad({ p: a }), await bad({ p: b }), await bad({ p: c })]; })()], ['no folder', ['shared folder', 'shared folder', 'ok']]);
+  {
+    // the same answers as the app's own rule (sharedFolder in helper/piece.js), so what a person is shown is what a make does
+    const { sharedFolder } = require('../helper/piece.js'), L = 'GVC - New Jersey/Both', s = await mk({ folder: L }), P = async () => (await q('select * from public.properties where id = $1', [s]))[0];
+    const client = { select: async (t, w) => q('select * from public.' + t + ' where drive_folder = $1', [w.drive_folder]) };
+    const both = async () => [ok(await mark('matt', { p: s })), await call('matt', 'folder_also', [s]) !== null, await sharedFolder(client, await P(), false)].concat((await wipe(), []));
+    const other = async (o, sql) => { const x = await mk(Object.assign({ folder: L }, o)); if (sql) await db.query(sql, [x]); const r = await both(); await q('delete from public.properties where id = $1', [x]); return r; };
+    const NOT = ['ok', false, false], YES = ['shared folder', true, true];
+    check('shared: a rental off the market counts for the sale, a sale off the market does not; over, a purchase: no', [await other({ kind: 'rental', stage: 'Off market' }), await other({ stage: 'Off market' }), await other({ kind: 'rental', stage: 'Rented' }), await other({ side: 'buy' }), await other({ kind: 'rental' })], [YES, NOT, NOT, NOT, YES]);
+    const pitch = async (o, gid) => { await q("insert into public.pitches (slug, label, market, outcome, drive_folder, asana_gid) values ('fm-p', 'A pitch', 'NJ', $1, $2, $3)", [o, L, gid || null]); const r = await both(); await q("delete from public.pitches where slug = 'fm-p'"); return r; };
+    await q("update public.properties set asana_gid = '77001' where id = $1", [s]);
+    check('shared: an open pitch counts, a won one and the listing\'s own do not', [await pitch('open'), await pitch('won'), await pitch('open', '77001')], [YES, NOT, NOT]);
+    check('whose folder it is: only who may mark files, and the inner function is nobody\'s', [await call('agent', 'folder_also', [s]), await call('opsny', 'folder_also', [s]), await call('opsnj', 'folder_also', [s]), /permission denied/.test(await call('matt', 'folder_also_of', [s]))], [NO, NO, null, true]);
+  }
 
   /* ---------- one at a time ---------- */
   const a1 = await mark('matt');
@@ -153,9 +166,10 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
 
   /* ---------- the undo ---------- */
   {
-    let err = null; const undo = fs.readFileSync(path.join(UNDO, file.slice(0, 4) + '_undo.sql'), 'utf8');
+    let err = null; for (const l of fs.readdirSync(UNDO).filter(x => x > file.slice(0, 4) + '_undo.sql').sort().reverse()) await db.exec(fs.readFileSync(path.join(UNDO, l), 'utf8'));   // the later ones call this one's functions, so they go back first
+    const undo = fs.readFileSync(path.join(UNDO, file.slice(0, 4) + '_undo.sql'), 'utf8');
     try { await db.exec(undo); await db.exec(undo); } catch (e) { err = e.message; }
-    const left = await q("select (select count(*)::int from pg_proc where proname like '%file_mark%' or proname in ('mark_files', 'may_mark_files', 'may_mark_files_as', 'piece_requests_marks')) f, to_regclass('public.file_marks') t");
+    const left = await q("select (select count(*)::int from pg_proc where proname like '%file_mark%' or proname in ('mark_files', 'may_mark_files', 'may_mark_files_as', 'piece_requests_marks', 'folder_also', 'folder_also_of')) f, to_regclass('public.file_marks') t");
     check('the undo runs, twice, and leaves nothing behind but the records', [err, left[0].f, left[0].t, 'marks' in (await call('helper', 'helper_look')), await makes('matt', nj), (await q("select output ->> 'via' v from public.documents where property_id = $1", [nj]))[0].v], [null, 0, null, false, 'ok', 'added']);
     try { await db.exec(sqlOf(file)); } catch (e) { err = e.message; }
     await db.exec('delete from public.piece_requests'); check('and the migration can run again after it', [err, ok(await mark('matt'))], [null, 'ok']);

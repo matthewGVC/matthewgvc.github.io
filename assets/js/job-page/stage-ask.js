@@ -116,7 +116,8 @@
       rental: { label: 'It\'s rented, not all done', small: 'We\'re still waiting on commission or a review. It goes to Post-Closing in Asana.', says: function (n) { return n + ' is rented, and we\'re still waiting on commission or a review. It goes to Post-Closing in Asana.'; }, day: 'The day it was rented', yes: 'Yes, it\'s rented', did: 'said it\'s rented' } },
     'finished':  { label: 'Everything is done', trigger: 'Is everything done?', says: function (n) { return 'Everything is done for ' + n + '. It goes to Complete in Asana.'; }, yes: 'Yes, everything is done', did: 'said everything is done' },
     'lost':      { label: 'We lost it',             small: 'It\'s no longer ours.', says: function (n) { return 'We lost ' + n + '.'; },             yes: 'Yes, we lost it',             did: 'marked it lost' },
-    'withdrawn': { label: 'The seller withdrew it', small: 'They don\'t want it listed, and there\'s no plan to relist it.', says: function (n) { return 'The seller withdrew ' + n + '.'; }, yes: 'Yes, the seller withdrew it', did: 'marked it withdrawn' },
+    'withdrawn': { label: 'The seller withdrew it', small: 'They don\'t want it listed, and there\'s no plan to relist it.', says: function (n) { return 'The seller withdrew ' + n + '.'; }, yes: 'Yes, the seller withdrew it', did: 'marked it withdrawn',
+      rental: { label: 'The landlord withdrew it', small: 'They don\'t want it listed, and there\'s no plan to relist it.', says: function (n) { return 'The landlord withdrew ' + n + '.'; }, yes: 'Yes, the landlord withdrew it', did: 'marked it withdrawn' } },
     'paused':    { label: 'Off the market for now', small: 'It should come back later. We aren\'t preparing it yet.', says: function (n) { return n + ' is off the market for now.'; }, yes: 'Yes, off the market for now', did: 'took it off the market for now',
       // an In Prep listing was never on the market: the words only, the move and what is saved are the same
       prep: { label: 'On hold for now', small: 'It should come back later. We aren\'t preparing it yet.', says: function (n) { return n + ' is on hold for now.'; }, yes: 'Yes, on hold for now', did: 'put it on hold for now' } },
@@ -139,6 +140,7 @@
       rental: { label: 'Application fell through', small: 'It goes back to Active.', trigger: 'Did the application fall through?', yes: 'Yes, it fell through', did: 'marked the application as fallen through',
         says: function (n) { return 'The application on ' + n + ' fell through. It goes back to Active.'; } } }
   };
+  var CLOSES = ['closed-done', 'closed-open', 'finished'], OVER = ' It can\'t be undone from here, only in Asana.';   // a deal that is over has no move back (stage-moves.js)
   var TWO_SETS = ' It still has open steps from the old checklist, so there will be two checklists. Nothing here removes the old one.';
   var WILL = ' The workspace moves the task in Asana.', QUIET = ' Nobody is emailed.';
   var NOTE = 'Elliman\'s site is not changed by this.';
@@ -155,6 +157,7 @@
   var MAYBE = 'Asana did not answer. Check Asana';              // a move that may have landed (STAGE_SAY.awayMaybe)
   var ONLYDATE = 'the date was saved, but the listing was not moved';   // a forward move's date landed and its move did not (STAGE_SAY.dateOnly)
   var DATEMAYBE = 'the date was saved, then Asana did not answer. Check Asana';   // the same, and its move may have landed (STAGE_SAY.dateAway)
+  var DATELOST = 'Asana did not answer when the date was sent. Check Asana';   // the date may have landed, and the move was never sent (STAGE_SAY.dateMaybe)
   var NEWER = 'Asana has a different date for this now';                 // (STAGE_SAY.dateNewer; the row's `seen` says which)
   var BOTH = 'It\'s for sale and for rent. If this is the rental, ';   // then the link: Asana keeps one task for both, as a sale
   var UNSURE = / Check Asana$/;
@@ -166,6 +169,7 @@
     'not from this stage': 'This listing has moved on since the page loaded. Reload the page.',
     'not this listing': 'This listing cannot be changed here. Change it in Asana.',
     'bad move': 'This listing cannot be changed here. Change it in Asana.',
+    'marked duplicate': 'This listing\'s Asana task is marked as a duplicate, so its stage can\'t be changed from here. Tell Matt.',
     'changed': 'Asana has changed since this page loaded. Reload the page and look again.',
     'bad date': 'Pick a day that has already happened.',
     'no field': 'Asana has no place for that date on this listing. Change it in Asana.',
@@ -190,7 +194,9 @@
   /* the listing this control is for at all (before the switch and the person are asked) */
   function fits(ctx) { return ours(ctx) && hasTask(ctx.row); }
   function ours(ctx) { var r = ctx.row; return !!(SM() && r && ctx.kind === 'listing' && SM().switchKind(r.market) && (houseCard(ctx) || houseBox(ctx)) && r.side !== 'buy'); }
-  function hasTask(r) { return !!r.asana_gid && !(r.asana && r.asana.gone); }
+  function hasTask(r) { return !!r.asana_gid && !(r.asana && r.asana.gone) && !marked(r); }
+  /* its task is marked [Duplicate] in Asana, as last read (0094 and the desktop app refuse the same) */
+  function marked(r) { var a = r.asana; return !!(a && r.asana_gid && (!a.gid || String(a.gid) === String(r.asana_gid)) && (a.goneWhy === 'duplicate' || /\[\s*duplicate\s*\]/i.test(String(a.name || '')))); }
   /* a development's one house: its row may leave the development unsaid */
   function built(ctx) { return !!SM() && SM().beingBuilt(ctx.dev && !ctx.row.dev_project_id ? Object.assign({}, ctx.row, { dev_project_id: ctx.dev.id }) : ctx.row); }
   /* does this listing's page have the Stages and dates card: always, but on the page of a development that is one house only where its market has one
@@ -209,7 +215,7 @@
     return !see.markets || see.markets.indexOf(r.market) !== -1;   // an ops manager: their own markets only (the database says the same)
   }
   /* a move's words, with the rental ones for a rental listing */
-  function wordOf(move, ctx) { var w = own(WORDS, move) ? WORDS[move] : null; var r = ctx && ctx.row; return !w || !r ? w : w.prep && r.stage === 'Prep' ? w.prep : w.rental && (r.kind === 'rental' || (isForward(move) && saleRent(r) === 'For Rent')) ? w.rental : w; }
+  function wordOf(move, ctx) { var w = own(WORDS, move) ? WORDS[move] : null; var r = ctx && ctx.row; return !w || !r ? w : w.prep && r.stage === 'Prep' ? w.prep : w.rental && (r.kind === 'rental' || saleRent(r) === 'For Rent') ? w.rental : w; }
   function saleRent(r) { return String(((r.asana && r.asana.fields) || {})['Sale/Rent'] || '').trim(); }
   function own(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }
   function loud(move) { return !!(SM() && SM().of(move) && SM().of(move).loud); }
@@ -287,6 +293,7 @@
     if (raw === NOTGRAVE) return 'It is not in Asana\'s Graveyard any more. Nothing changed. Check where it is in Asana.';
     if (raw === ONLYDATE) return 'The date was saved in Asana, but the listing was not moved.';
     if (raw === DATEMAYBE) return 'The date was saved in Asana, but the move may or may not have happened. Check Asana before trying again.';
+    if (raw === DATELOST) return 'We can\'t tell if Asana took the date, so the listing was not moved from here. Check Asana before trying again.';
     if (newer(w)) { var s = w.seen || {}, k = Object.keys(s)[0], d = k && global.GVC_ASANA_FIX.label(k, st.row && st.row.kind); return 'Asana\'s ' + (d ? d.toLowerCase() + ' date' : 'date') + (k && s[k] ? ' is ' + dayOf(s[k]) : ' is blank') + ', not what the page showed. Nothing changed.'; }
     if (raw === MAYBE) return 'Asana did not answer, so the move may or may not have happened. Check Asana before trying again.';
     var t = global.GVC_WORDS ? global.GVC_WORDS.plain(raw) : raw;
@@ -360,7 +367,7 @@
     var w = wordOf(move, ctx), text = w.says(ctx.job.name);
     if (isForward(move)) {
       var add = MK().moveWords(ctx.row, move, dayChanges(ctx, move));
-      return text + (add ? ' ' + add : '');
+      return text + (add ? ' ' + add : '') + (CLOSES.indexOf(move) !== -1 ? OVER : '');
     }
     // back to In Prep to relist: never quietOff's words, which are about the Graveyard
     if (move === 'to-prep') return text + (MK().relistReady(ctx.row) !== 'ok' ? WILL + ' If its Exclusive Date is blank there, nothing is moved and this page says so.' :
@@ -475,14 +482,14 @@
     if (!SM() || !fits(ctx) || !may(ctx) || completed(ctx) || built(ctx) || !held(ctx) || s === 'Archived' || !moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1) return '';
     return '<p class="sa-line sa-quiet" id="stagePipeline">This listing is on the new development pipeline too, so it can\'t be moved from here. ' + (s === 'Pitch' ? 'When it\'s won or lost, ' : s === 'Sold' || s === 'Rented' ? 'When everything is done, ' : 'To change its stage, ') + asanaLink(ctx, s === 'Sold' || s === 'Rented' ? 'move it to Complete in Asana' : 'move it in Asana') + '.</p>';
   }
-  /* a listing whose stage could be changed here but for its Asana task: none linked, or the one it had is gone. Why there is no control, and who puts it right */
+  /* a listing whose stage could be changed here but for its Asana task: none linked, or the one it had is gone or marked as a duplicate. Why there is no control, and who puts it right */
   /* a building's unit never has one: its stage comes from Elliman at every sync (helper/dev-units.js), until a task or a person takes it over */
   function byElliman(r) { return !r.asana_gid && !!r.dev_project_id && !!r.de_listing_id && r.stage_source === 'DE'; }
   function noTaskHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
     if (!ours(ctx) || hasTask(ctx.row) || !may(ctx) || built(ctx) || s === 'Archived' || !(moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
     if (byElliman(ctx.row)) return '<p class="sa-line sa-quiet" id="stageNoTask">This unit\'s stage follows Elliman. Change it there, and it shows here after the next Elliman sync.</p>';
-    return '<p class="sa-line sa-quiet" id="stageNoTask">' + (ctx.row.asana_gid ? 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + '\'s Asana task is gone' : 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + ' has no Asana task') + ', so its stage can\'t be changed from here. ' +
+    return '<p class="sa-line sa-quiet" id="stageNoTask">' + (ctx.row.asana_gid ? 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + '\'s Asana task is ' + (marked(ctx.row) ? 'marked as a duplicate' : 'gone') : 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + ' has no Asana task') + ', so its stage can\'t be changed from here. ' +
       (ctx.see.can('editJob') ? 'Press Link Asana at the top of the page. It may be under More.' : 'Ask Matt to link its task.') + '</p>';
   }
   /* Try again, one rule set (R3c): a failed take-off, while the stage is Prep, Live or Off market (ask_stage's retry door) and the switch allows it; a

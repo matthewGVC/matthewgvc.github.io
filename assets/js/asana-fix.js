@@ -92,8 +92,8 @@
     old: 'it waited too long', dark: 'this is switched off right now. Change it in Asana', gone: 'the step is gone from Asana',
     wrong: 'this step isn\'t where it was. Change it in Asana', approval: 'this step needs an approval. Answer it in Asana',
     open: 'a smaller step under it is still open', hand: 'someone has changed it in Asana since. Change it there',
-    cap: 'that is all the changes for today. Change it in Asana', count: 'today\'s count of changes could not be read. Tell Matt',
-    refused: 'Asana refused the change. Tell Matt', no: 'Asana did not accept the change', busy: 'Asana is busy. Try again in a few minutes',
+    cap: 'that is all the changes for today. Try again tomorrow, or change it in Asana', count: 'today\'s count of changes could not be read. Tell Matt',
+    duplicate: 'the Asana task is marked as a duplicate. Tell Matt', refused: 'Asana refused the change. Tell Matt', no: 'Asana did not accept the change', busy: 'Asana is busy. Try again in a few minutes',
     away: 'Asana couldn\'t be reached. Try again', unsaved: 'Asana did not save it. Try again', maybe: 'Asana did not answer. Check Asana'
   }, SAID: {   // the database's refusals (ask_step, undo_step)
     'switched off': 'This is switched off right now. Change it in Asana instead.', 'busy': 'This step is on its way to Asana already.',
@@ -258,10 +258,14 @@
       case 'M5': return one({ id: 'closed', label: label('closedOn', kind), input: 'closedOn', use: realDay(v.de) && v.de <= today ? { label: 'Use Elliman\'s date, ' + words(v.de), value: v.de } : null });
       case 'M23': { var m = own(BY_FIELD, v.missing) ? BY_FIELD[v.missing] : null; return m ? one({ id: 'date', label: label(m, kind), input: m }) : null; }
       case 'M24': {
-        var set = {}, names = [];
-        if (v.aoDate) { set.acceptedOfferOn = null; names.push(label('acceptedOfferOn', kind)); }
-        if (v.csDate) { set.contractOn = null; names.push(label('contractOn', kind)); }
-        return names.length ? one({ id: 'clear', label: 'Clear ' + names.join(' and ') + ' in Asana', set: set }) : null;
+        // every date the line names, the closing and board dates too (v.also, by our own keys). One changed in Asana since the line was written may be the new deal's: then nothing is offered until the next check
+        var set = {}, left = Object.assign({}, v.also, v.aoDate ? { acceptedOfferOn: v.aoDate } : {}, v.csDate ? { contractOn: v.csDate } : {});
+        var ks = DATES.filter(function (k) { return own(left, k) && realDay(left[k]) && T[k].clear && !(T[k].sale && kind === 'rental'); });
+        if (ks.some(function (k) { return now[k] && now[k] !== left[k]; })) return null;
+        ks = ks.filter(function (k) { return now[k] || !own(v.also || {}, k); });   // one of those cleared there already isn't named
+        ks.forEach(function (k) { set[k] = null; });
+        var names = ks.map(function (k) { return label(k, kind); }), last = names.pop();
+        return last ? one({ id: 'clear', label: 'Clear ' + (names.length ? names.join(', ') + ' and ' : '') + last + ' in Asana', set: set }) : null;
       }
       case 'M26': return /^\d{5}$/.test(String(v.de || '')) ? one({ id: 'zip', label: 'Use Elliman\'s zip, ' + v.de, set: { zip: String(v.de) } }) : null;
       case 'M43': return v.disagree ? one({ id: 'zip', label: 'Zip', input: 'zip' }, { note: 'Our records disagree about this zip, so the box is blank. Check which one is right before you type it.' })
@@ -340,6 +344,7 @@
   /* none of our own refusals: not sent at all (property-library.js says why), refused, or sent with its answer lost on the way, when it may be saved all the same */
   function unsaid(e) {
     if (e && e.unsent) return e.reach || e.signIn ? e.message : NOT_SENT;
+    if (e && e.status === 401) return 'Your sign-in has ended. Reload the page, sign in, and try again.';
     return e && e.status && e.status < 500 ? NOT_SENT : LOST;
   }
   function stepSaid(e) { return said(e, STEP.SAID); }
@@ -410,10 +415,13 @@
     if (w.status !== 'failed' || stale(w, now)) return null;
     var e = String(w.error || '').trim().replace(/[.\s]+$/, '');
     if (e === SAY.changed) return say('newer', newerText(w, kind), 'look');
+    var c = changes(w.value);
+    // Asana says it already, an unanswered one that landed after all too. Not when an earlier save of the same date landed minutes ago as something else:
+    // the stored copy may still be from before that one, and says nothing about Asana yet
+    var behind = (e === SAY.maybe || e === SAY.unsure) && Object.keys(c).some(function (k) { return rows.slice(1).some(function (r) { var p = landed(r, now) && pair(r, k); return !!p && !same(p.to, c[k]); }); });
+    if (!behind && Object.keys(c).every(function (k) { return same(held[k], c[k]); })) return null;
     if (e === SAY.maybe) return say('unsure', 'Asana did not answer. Check Asana before trying again.');
     if (e === SAY.unsure) return say('unsure', UNSURE);
-    var c = changes(w.value);
-    if (Object.keys(c).every(function (k) { return same(held[k], c[k]); })) return null;   // Asana says it already
     if (e === SAY.old) return say('old', OLD, 'look');
     return say('failed', 'Asana could not be updated: ' + (e || SAY.wrong) + '. Nothing changed.', 'look');
   }

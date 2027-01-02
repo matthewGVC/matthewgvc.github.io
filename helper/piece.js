@@ -125,16 +125,27 @@ function labelOf(o) {
 function archiveArgs(o, dir) {
   const core = o.row.core || {}, doc = o.doc || {};
   return { jobAbs: o.jobAbs, dir, spec: o.spec, tool: o.tool, home: { address: core.address, unit: core.unit, label: labelOf(o) }, outputs: [doc.output].concat(doc.outputs || []),
-    allowed: n => labelAllowed(n, o.row.drive_folder), seen: o.seen || null, idOf: o.idOf, pressed: o.pressed || null };
+    allowed: n => labelAllowed(n, o.row.drive_folder), seen: o.seen || null, idOf: o.idOf, pressed: o.pressed || null, shared: !!o.shared };
 }
 function wouldMove(o) {
   const dir = findPieceDir(o.jobAbs, o.spec);
   if (!dir) return { dir: null, move: [], left: [] };
   return Object.assign({ dir }, plan(Object.assign(archiveArgs(o, dir), { keep: path.join(dir, 'the new one'), before: Date.now() })));
 }
+/* Is this folder another open listing's too? A home with one Asana task for its sale and one for its rental has one folder for both, and each keeps
+   its own current pieces there. When it can't be told, it counts as shared: then only this listing's own earlier pieces are moved. */
+const OVER = ['Sold', 'Rented', 'Archived'];   // off the market counts as open when it is the other kind: it may come back, its pieces with it
+async function sharedFolder(client, row, pitch) {
+  if (!row || !row.drive_folder) return false;
+  try {
+    if ((await client.select('properties', { drive_folder: row.drive_folder }, 'id,kind,stage,side')).some(p => p.id !== row.id && p.id !== row.won_property_id && p.side !== 'buy' && OVER.indexOf(p.stage) === -1 && !(p.stage === 'Off market' && p.kind === row.kind))) return true;
+    return (await client.select('pitches', { drive_folder: row.drive_folder }, 'id,outcome,asana_gid')).some(p => p.id !== (pitch ? row.id : null) && p.outcome === 'open' && !(p.asana_gid && p.asana_gid === row.asana_gid));   // a listing's own pitch is no other job
+  } catch (e) { return true; }
+}
 
 /* A drawn piece written into its folder (never overwriting), every older file there moved into
-   Archive\ (archive.js), and its Drive link looked up. file = { pdf, label? }; doc = the piece's record { output, outputs }. */
+   Archive\ (archive.js), and its Drive link looked up. file = { pdf, label? }; doc = the piece's record { output, outputs };
+   shared = sharedFolder(): a rental's file then says it is the rental's, as the two stand side by side. */
 async function writePiece(o) {
   const { jobAbs, spec } = o;
   const { dir, made } = pieceDir(jobAbs, spec);
@@ -145,7 +156,7 @@ async function writePiece(o) {
   }
   const rel = abs => path.relative(jobAbs, abs).split(path.sep).join('/');
   if (rel(dir).split('/').some(s => isPaperworkFolder(s) || hasPaperworkWord(s))) throw fail(403, 'The workspace doesn\'t write into that folder.');
-  const label = labelOf(o);
+  const label = labelOf(o) + (o.shared && o.row.kind === 'rental' ? ' rental' : '');
   if (!labelAllowed(label, o.row.drive_folder)) throw fail(403, 'The workspace doesn\'t write a file with that name.');
   const file = await savePdf(o.file.pdf, dir, spec.prefix, label, o.today(), spec.ext);
   if (!insideJobPiece(file, jobAbs, dir)) throw fail(500, 'The helper wrote somewhere it shouldn\'t have: ' + file);
@@ -194,7 +205,7 @@ function pieceRoute(o) {
     const client = db(cfg);
     if (client.ready && !client.ready()) throw fail(503, 'The helper has no account yet, so it can\'t read the job.');
 
-    const row = (await client.select(table, { id: hasQ ? body.pitchId : body.propertyId }, 'id,drive_folder,label,market,core'))[0];
+    const row = (await client.select(table, { id: hasQ ? body.pitchId : body.propertyId }, 'id,drive_folder,label,market,core,asana_gid,' + (hasQ ? 'won_property_id' : 'kind')))[0];
     const noun = table === 'pitches' ? 'pitch' : 'listing';
     if (!row) throw fail(404, 'No ' + noun + ' with that id.');
     const jobAbs = jobFolderOf(row, root, noun);
@@ -218,10 +229,10 @@ function pieceRoute(o) {
     }
     await filing();
     // checked again: drawing takes minutes, and the folder may lead elsewhere by now
-    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, tool: body.tool, row, file: r, doc, pressed, today, sleep, driveLink: o.driveLink });
+    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, tool: body.tool, row, file: r, doc, shared: await sharedFolder(client, row, hasQ), pressed, today, sleep, driveLink: o.driveLink });
     return { ok: true, path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url, pages: r.pages,
       archived: w.archived, moved: w.moved, left: w.left, leftMore: w.leftMore, folderMade: w.folderMade };
   };
 }
 
-module.exports = { pieceRoute, labelAllowed, safeLabel, jobFolderOf, wouldMove, writePiece, capped, fail, localDay, RENDER_MS };
+module.exports = { sharedFolder, pieceRoute, labelAllowed, safeLabel, jobFolderOf, wouldMove, writePiece, capped, fail, localDay, RENDER_MS };

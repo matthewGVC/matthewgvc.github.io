@@ -48,6 +48,8 @@ check('paperwork names', ['Docs', 'Offers', 'Contracts', 'Contract', 'Deal Sheet
 check('not paperwork', R.isPaperworkFolder('Photos'), false);
 check('paper word: mid-name', ['Signed Contract Floorplan.pdf', 'Showsheet - Offer from Buyer.pdf', 'Lease agreement.pdf', 'exclusive.pdf', 'Deals.pdf'].every(R.hasPaperworkWord), true);
 check('paper word: whole words only', ['Dealer.pdf', 'Floorplan v2.pdf', 'Listing details doc.docx', 'Offering plan.pdf', 'Photos'].some(R.hasPaperworkWord), false);
+check('paper word: run together with another word or a figure', ['ContractSigned.pdf', 'Offer2.pdf', 'CommissionBill.pdf', '1ALease.pdf', 'JonesContract.pdf', 'BP2.pdf'].map(R.hasPaperworkWord), Array(6).fill(true));
+check('paper word: ...and never one that only looks it', ['OfferingPlan.pdf', 'Dealer2.pdf', 'FloorplanV2.pdf', 'JustListed2.png', 'StreetEasy3.jpg', 'Designed2.pdf', 'AssignedSeats.pdf', 'Foreclosing1.jpg'].some(R.hasPaperworkWord), false);
 check('paper word: empty', [R.hasPaperworkWord(''), R.hasPaperworkWord(null)], [false, false]);
 check('paper word: co-op paperwork', ['4th floor - Graff to Kraus BP Cover.doc', '115 Fourth Ave - Board Package.pdf', 'BP Fillers.max', 'Sellers Disclosure', 'Bona Fide Offer Form.tif', 'Boardpackage.pdf'].every(R.hasPaperworkWord), true);
 check('paper word: co-op words are whole words only', ['BPM Photos', 'Board Room.jpg', 'Bpo.pdf', 'Package Room.jpg'].some(R.hasPaperworkWord), false);

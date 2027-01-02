@@ -23,6 +23,9 @@
                                          development is done (done: those rows); one that may have made a project always stays
      GVC_DEV_START.stateOf(req, o)       everything the page draws for a request (below); o = { now, owner, mine: they asked for it, away: Matt's
                                          computer isn't running, behind: another is being made, since: when it was last sent, in ms }
+     GVC_DEV_START.noticesOf(row, kind, now)  sync_state's `start-dev-notices` row (helper/dev-notices.js) for what is being started: { n, who: [[name, n]] }, or null when it
+                                         isn't known or is over a week old
+     GVC_DEV_START.warning(count)        what is said before a start that copies Asana's template: { title, lines }; with no count it says so, and no number
      GVC_DEV_START.SAY                   the sentences the app stops with
 
    Loads in the browser (window.GVC_DEV_START) and in Node (require). Needs address-aliases.js, places.js, markets.js, naming.js,
@@ -43,7 +46,7 @@
   function DA() { return inNode ? require('./dev-addresses.js') : global.GVC_DEV_ADDRESSES; }
 
   var KINDS = [{ id: 'house', label: 'One house' }, { id: 'two', label: 'Two houses on one lot' }, { id: 'building', label: 'A building' }];
-  var SWITCH_KIND = 'start-dev', FRESH_MS = 15 * 60 * 1000, SLOW_MS = 2 * 60 * 1000, CLEAR_MS = 60 * 60 * 1000, SOON_MS = 90 * 1000;
+  var SWITCH_KIND = 'start-dev', FRESH_MS = 15 * 60 * 1000, NOTICES_MS = 7 * 864e5, SLOW_MS = 2 * 60 * 1000, CLEAR_MS = 60 * 60 * 1000, SOON_MS = 90 * 1000;
   var LISTING_COLS = 'id,slug,label,stage,side,market,version,dev_project_id,place_id,drive_folder,folder_state,address:core->>address,unit:core->>unit,city:core->>city,section:asana->>section,gone:asana->>gone';
   var LISTING_CAP = 200;
 
@@ -83,9 +86,11 @@
   function day(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !isNaN(Date.parse(s)) && new Date(Date.parse(s)).toISOString().slice(0, 10) === s; }
   /* a start day no more than two years back or five ahead */
   function sensible(s, now) {
-    var t = new Date(now == null ? Date.now() : now).toISOString().slice(0, 10), y = +t.slice(0, 4), rest = t.slice(4);
+    var t = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now == null ? Date.now() : now)), y = +t.slice(0, 4), rest = t.slice(4);
     return s >= (y - 2) + rest && s <= (y + 5) + rest;
   }
+  /* "12 Sample St 4B": a unit straight after the street's ending */
+  var UNIT_AFTER = /^\S+\s+\S.*\s(?:street|st|avenue|ave|road|rd|lane|ln|drive|dr|court|ct|place|pl|terrace|ter|boulevard|blvd|way|circle|cir|parkway|pkwy)\.?\s+(?:\d+[a-z]?|[a-z]\d+|ph[a-z\d]*)$/i;
   function problem(f, now) {
     f = f || {};
     var address = clean(f.address);
@@ -94,11 +99,11 @@
     if (!address) return 'Type its street address.';
     if (!hasNumber(address) || !/\s\S/.test(address)) return 'Start the address with its number, like 12 Main St.';
     var a = A().splitName(address);
-    if (a.unit || a.house || a.town || /[#,]|\b(apt|unit|suite)\b/i.test(address)) return 'Type the street address alone, like 12 Main St.';
+    if (a.unit || a.house || a.town || /[#,]|\b(apt|unit|suite)\b/i.test(address) || UNIT_AFTER.test(address) && !/\b(county|co|cty|state|old|township|twp)\.?\s+(road|rd|route|rte|rt|highway|hwy)\.?\s+\d+$/i.test(address)) return 'Type the street address alone, like 12 Main St.';
     if (badFolder(address) || badFolder(nameOf(f))) return 'That name can’t be used for a folder on Drive. Leave out signs like / : ? and words like contract or offer.';
     if (!tidy(f.town)) return 'Type its town.';
     if (address.length > 200 || nameOf(f).length > 200 || tidy(f.town).length > 80) return 'That is too long.';
-    if (f.kind === 'building' && tidy(f.units) && !(/^\d{1,4}$/.test(tidy(f.units)) && +f.units > 0)) return 'Type the number of units as a number, or leave it empty.';
+    if (f.kind === 'building' && tidy(f.units) && !(/^\d{1,9}$/.test(tidy(f.units)) && +f.units > 0)) return 'Type the number of units as a number, or leave it empty.';
     if (f.kind === 'building' && +tidy(f.units) > 5000) return 'Type a number of units up to 5,000, or leave it empty.';   // the database's own limit (0054)
     if (f.startOn && !day(f.startOn)) return 'Pick the day construction starts, or choose Not yet.';
     return f.startOn ? startProblem(f.startOn, now) : null;
@@ -143,7 +148,7 @@
       var street = !!address && streetsOf(d).some(function (s) { return A().sameStreet(s, address); });
       var here = d.market === f.market, named = here && !!name && plain(d.label) === name;
       if (here && (street || named) && there) { if (!stop) stop = { dev: d, say: hereSay(d) }; return; }
-      if (here && (street || named || (number(address) && streetsOf(d).some(function (s) { return number(s) === number(address); })))) near.push(d);
+      if (here && (street || named || (number(address) && streetsOf(d).some(function (s) { return number(s) === number(address); })) || (!!address && A().names(d.label, address, f.town)))) near.push(d);
     });
     return { stop: stop, near: near };
   }
@@ -157,7 +162,7 @@
       if (!free(l, f.market)) return;
       var n = bare(l.name);
       if ((hasNumber(n) && A().sameStreet(n, address)) && PL().sameTown(l.town, f.town)) out.same.push(l);
-      else if (hasNumber(n) ? number(n) === number(address) : plain(n) === name) out.like.push(l);
+      else if ((hasNumber(n) ? number(n) === number(address) : plain(n) === name) || A().names(n, address, f.town)) out.like.push(l);
     });
     return out;
   }
@@ -177,10 +182,14 @@
 
   /* ---------- the listings at the address ---------- */
   var ON_MARKET = ['Live', 'Accepted offer', 'In contract'];
+  /* where a listing at the address is looked for: "12 …", and " 12 …" after an emoji or a name. → patterns, * for anything */
+  function patterns(address) { var n = number(address), gap = /^\d+\s/.test(tidy(address)) ? ' ' : ''; return !n ? [] : gap ? [n + ' *', '* ' + n + ' *'] : [n + '*']; }
   function houses(f, rows, own) {
-    var at = (rows || []).filter(function (p) {
-      return p.side !== 'buy' && !p.gone && p.stage && p.market === f.market && A().sameStreet(p.address || p.label, f.address) && PL().sameTown(p.city, f.town);
-    }), mine = own ? at.filter(function (p) { return p.dev_project_id === own; }) : [];
+    var here = (rows || []).filter(function (p) { return p.side !== 'buy' && !p.gone && p.stage && p.market === f.market && PL().sameTown(p.city, f.town); });
+    var is = function (p) { return A().sameStreet(p.address || p.label, f.address); };
+    var may = here.filter(function (p) { return !is(p) && p.dev_project_id !== (own || '') && (p.stage === 'Prep' || ON_MARKET.indexOf(p.stage) !== -1) && (A().names(p.address, f.address, f.town) || A().names(p.label, f.address, f.town)); })[0];
+    if (may) return { stop: 'A listing here may be this address already: ' + (tidy(may.label) || tidy(may.address)) + '. Ask Matt.' };   // its name has more in it than the address, so nobody can be sure
+    var at = here.filter(is), mine = own ? at.filter(function (p) { return p.dev_project_id === own; }) : [];
     at = at.filter(function (p) { return !own || p.dev_project_id !== own; });
     if (at.some(function (p) { return ON_MARKET.indexOf(p.stage) !== -1; })) return { stop: 'This address is already a listing, on the market or under contract. Ask Matt.' };
     var prep = at.filter(function (p) { return p.stage === 'Prep'; });
@@ -197,6 +206,7 @@
   var SAY = {
     off: 'Starting developments is switched off right now.',
     notHere: function (code) { return 'Starting developments isn’t on for ' + marketName(code) + '.'; },
+    unwarned: 'Nothing was started. This page has to say first how many Asana notices it could send. Reload it, then try again.',
     notStartedHere: 'Projects can’t be made yet for developments that were here before.',
     deleted: 'This development was deleted after it was started. Start it again from the form.',
     notLive: 'This development isn’t active any more. Ask Matt.',
@@ -302,10 +312,24 @@
       });
     });
   }
+  /* ---------- the notices Asana could send ---------- */
+  function noticesOf(row, kind, now) {
+    var clock = now == null ? Date.now() : +new Date(now), at = row ? Date.parse(row.checked_at) : NaN, d = null;
+    if (!row || row.ok !== true || !(Math.abs(clock - at) < NOTICES_MS)) return null;
+    try { d = JSON.parse(row.detail)[kind === 'two' ? 'house' : kind]; } catch (e) { return null; }
+    if (!d || !(d.n > 0) || !Array.isArray(d.who) || !d.who.length) return null;
+    return { n: d.n, who: d.who.filter(function (w) { return Array.isArray(w) && tidy(w[0]) && w[1] > 0; }) };
+  }
+  function warning(c) {
+    var mail = 'Some may come as emails too, depending on each person’s Asana settings.';
+    if (!c) return { title: 'This could send a lot of Asana notices', lines: ['How many, and to whom, couldn’t be counted. Asana may tell people about every task in its template.', mail] };
+    return { title: 'This could send up to about ' + Math.ceil(c.n / 10) * 10 + ' Asana notices', who: c.who.map(function (w) { return [tidy(w[0]), 'up to ' + w[1]]; }),   // the total goes up to the next ten, never down; each person's own count is as counted
+      lines: ['Asana copies its template, and may tell people about each task in it. This is an estimate, counted from the last development made from the same template.', mail] };
+  }
   /* what the button will do, said above it */
-  function promise(f) { return f.startOn ? ['This makes its page, its Drive folder and its Asana project.', 'Asana may email people.'] : ['This makes its page and its Drive folder. Its Asana project waits for the construction schedule.']; }
+  function promise(f) { return f.startOn ? ['This makes its page, its Drive folder and its Asana project.', 'You’ll see how many Asana notices that could send before it starts.'] : ['This makes its page and its Drive folder. Its Asana project waits for the construction schedule.']; }
 
   return { KINDS: KINDS, SWITCH_KIND: SWITCH_KIND, LISTING_COLS: LISTING_COLS, LISTING_CAP: LISTING_CAP, SAY: SAY, CLEAR_MS: CLEAR_MS, tidy: tidy, clean: clean, plain: plain, bare: bare, hasNumber: hasNumber, number: number, offered: offered, defaultKind: defaultKind, marketName: marketName,
-    wordOf: wordOf, switchOf: switchOf, problem: problem, startProblem: startProblem, yearFirst: yearFirst, badFolder: badFolder, nameOf: nameOf, rowOf: rowOf, streetsOf: streetsOf, compare: compare, lines: lines, twin: twin, fromLine: fromLine, houses: houses, houseSay: houseSay,
-    mayExist: mayExist, checking: checking, stillOpen: stillOpen, stateOf: stateOf, promise: promise };
+    wordOf: wordOf, switchOf: switchOf, problem: problem, startProblem: startProblem, yearFirst: yearFirst, badFolder: badFolder, nameOf: nameOf, rowOf: rowOf, streetsOf: streetsOf, compare: compare, lines: lines, twin: twin, fromLine: fromLine, houses: houses, patterns: patterns, houseSay: houseSay,
+    mayExist: mayExist, checking: checking, stillOpen: stillOpen, stateOf: stateOf, promise: promise, NOTICE_KIND: 'start-dev-notices', noticesOf: noticesOf, warning: warning };
 });

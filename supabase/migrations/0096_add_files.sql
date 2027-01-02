@@ -1,5 +1,5 @@
 -- ============================================================
--- 0096 (a placeholder until go-live): A PERSON ADDS A FILE TO A LISTING'S PIECE (Matt, 2026-12-31: the workspace as the front end to Drive)
+-- 0096: A PERSON ADDS A FILE TO A LISTING'S PIECE (Matt, 2026-12-31: the workspace as the front end to Drive)
 --
 --   file_marks       one row an ask: "these files in the piece's own Drive folder are the current version; move these others to Archive".
 --                    Files are known by their Drive id. No file passes through the database.
@@ -82,6 +82,30 @@ begin
 end $$;
 revoke execute on function public.file_mark_list(jsonb, integer) from public, anon, authenticated;
 
+-- another open job that keeps its files in this listing's folder: its name, or null. The same rule as sharedFolder() in helper/piece.js, which keeps a
+-- rental's make off the sale's files: one off the market still counts when it is the other kind (it may come back), and so does an open pitch that isn't this listing's own
+create or replace function public.folder_also_of(p_property uuid) returns text
+language sql stable security definer set search_path = public as $$
+  with me as (select id, kind, asana_gid, lower(btrim(replace(drive_folder, '\', '/'), '/ ')) as f from public.properties where id = p_property and coalesce(btrim(drive_folder), '') <> '')
+  select x.label from (
+    select o.label from me join public.properties o on o.id <> me.id and lower(btrim(replace(o.drive_folder, '\', '/'), '/ ')) = me.f
+     where o.side is distinct from 'buy' and coalesce(o.stage, '') not in ('Archived', 'Sold', 'Rented') and not (o.stage is not distinct from 'Off market' and o.kind is not distinct from me.kind)
+    union all
+    select t.label from me join public.pitches t on lower(btrim(replace(t.drive_folder, '\', '/'), '/ ')) = me.f
+     where t.outcome = 'open' and not (t.asana_gid is not null and t.asana_gid is not distinct from me.asana_gid)
+  ) x order by x.label limit 1
+$$;
+revoke execute on function public.folder_also_of(uuid) from public, anon, authenticated;
+-- for the page, which says whose folder it is before anything is pressed
+create or replace function public.folder_also(p_property uuid) returns text
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not coalesce(public.may_mark_files((select market from public.properties where id = p_property)), false) then raise exception 'not allowed'; end if;
+  return public.folder_also_of(p_property);
+end $$;
+revoke execute on function public.folder_also(uuid) from public, anon;
+grant  execute on function public.folder_also(uuid) to authenticated;
+
 create or replace function public.mark_files(p_property uuid, p_tool text, p_folder text, p_keep jsonb, p_move jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_p public.properties%rowtype; v_keep jsonb; v_move jsonb; v_row jsonb;
@@ -97,8 +121,7 @@ begin
   if jsonb_array_length(v_keep) = 0
      or (select count(*) <> count(distinct x ->> 'id') from jsonb_array_elements(v_keep || v_move) x) then raise exception 'bad value'; end if;
   if coalesce(btrim(v_p.drive_folder), '') = '' then raise exception 'no folder'; end if;
-  if exists (select 1 from public.properties o where o.id <> v_p.id and o.side is distinct from 'buy' and o.stage not in ('Archived', 'Sold', 'Rented', 'Off market')
-               and lower(btrim(replace(o.drive_folder, '\', '/'), '/ ')) = lower(btrim(replace(v_p.drive_folder, '\', '/'), '/ '))) then raise exception 'shared folder'; end if;
+  if public.folder_also_of(v_p.id) is not null then raise exception 'shared folder'; end if;
 
   perform pg_advisory_xact_lock(hashtext('file-marks')); perform pg_advisory_xact_lock(hashtext('pieces:' || v_p.id));
   perform public.file_marks_tidy(v_p.id);
@@ -202,7 +225,7 @@ grant  execute on function public.note_file_mark(uuid, jsonb) to authenticated;
 grant  execute on function public.fail_file_mark(uuid, text) to authenticated;
 grant  execute on function public.finish_file_mark(uuid, jsonb, jsonb) to authenticated;
 
--- 0073's, with `marks`. At go-live: built again from whatever main has then
+-- 0073's, with `marks`
 create or replace function public.helper_look() returns json
 language sql stable security invoker set search_path = '' as $$
   select case when public.member_role() = 'helper' then json_build_object(

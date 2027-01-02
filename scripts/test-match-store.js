@@ -69,6 +69,14 @@ async function relist() {
     check('relist, a failed read keeps the stored line and logs nothing', [JSON.stringify(db.t.properties[0].match) === before, db.t.changes.length - n], [true, 0]);
     const none = base([listing()], [stored(day(1))]); none.fail = 'de_listings'; await asanaRun(none);
     check('relist, a failed read makes no line', m1(none), []); }
+  for (const [code, table, made] of [['M19', 'de_listings', db => { db.t.de_listings = [stored(day(1), { de_listing_id: '900002', property_id: null })]; }],
+    ['M29', 'dev_projects', db => { db.t.dev_projects = [{ id: 'd1', slug: 'made-up', label: '100 Example St', status: 'active', archived_at: null, house_listing_id: null, facts: {}, drive_folder: null }]; }]]) {
+    const db = base([listing({ de_listing_id: null, de_stage: null, core: { address: '100 Example St' } })], []), has = () => db.t.properties[0].match.list.filter(m => m.code === code).length;
+    made(db); await asanaRun(db); const first = has(), since = JSON.stringify(db.t.properties[0].match), n = db.t.changes.length;
+    db.fail = table; await asanaRun(db); const held = [has(), JSON.stringify(db.t.properties[0].match) === since, db.t.changes.length - n];
+    db.fail = null; db.t[table] = []; await asanaRun(db);
+    check(code + ': a failed read keeps the line and logs nothing; a read that finds nothing clears it', [first, held, has()], [1, [1, true, 0], 0]);
+  }
   { const db = base([listing()], [stored(day(1))]);
     await storeMatches(Object.assign({ client: db, rows: await db.select('properties'), now: NOW, runId: 'x', deListings: [stored(day(1))] }, people));
     check('relist, listings given with no last seen map: not known, so no line is made', m1(db), []); }
@@ -117,7 +125,7 @@ async function relist() {
   { const twin = stored(day(1), { de_listing_id: '900002', property_id: null }), db = base([listing({ stage: 'Live', kind: 'rental', asana: Object.assign(listing().asana, { relistAt: undefined }) })], [stored(day(1)), twin]);
     await asanaRun(db); const a = db.t.properties[0].match.list.filter(m => m.code === 'M19').length;
     db.fail = 'de_listings'; await asanaRun(db); const b = db.t.properties[0].match.list.filter(m => m.code === 'M19').length;
-    check('relist, M19 as before: found from the stored rows, left out when they can\'t be read', [a, b], [1, 0]); }
+    check('relist, M19: found from the stored rows, and kept when they can\'t be read', [a, b], [1, 1]); }
 }
 
 (async () => {

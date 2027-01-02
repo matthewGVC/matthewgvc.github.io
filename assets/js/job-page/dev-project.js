@@ -23,7 +23,7 @@
     if (!S.pageAllowed('start-dev') || !S.can('startDev', d.market) || F.offered([d.market]).length === 0) return;
     if (last && last.id === d.id && last.keep(d)) { if (last.host !== host) host.replaceWith(last.host); return last.again(); }
     mine = ++run;
-    var esc = ctx.esc, preview = !!(ctx.me && ctx.me.preview), sw = { markets: [] }, req = null, day = '', open = false, busy = false, err = '', year = {}, since = 0, swAt = 0, looking = false;
+    var esc = ctx.esc, preview = !!(ctx.me && ctx.me.preview), sw = { markets: [] }, req = null, day = '', open = false, busy = false, err = '', year = {}, since = 0, swAt = 0, looking = false, warned = null;
     last = { id: d.id, host: host, keep: function (row) { return open || busy || !!req && (row === d ? req.status !== 'cleared' : A.open(req) || req.status === 'done'); }, again: function () { if (req) { ask(); if (!looking) follow(); } } };
     var gone = function () { return mine !== run || !host.isConnected; };
     var pre = preview ? '<span class="ds-pre">Preview only</span>' : '', $ = function (k) { return host.querySelector('#' + k); };
@@ -38,9 +38,9 @@
       host.innerHTML = !open ? '<div class="ds-acts"><button class="b primary" type="button" id="dpOpen"' + (quiet() ? ' disabled aria-describedby="dpAway"' : preview ? ' disabled' : '') + '>Make its Asana project</button>' + pre + '</div>' +
             (quiet() ? '<p class="ds-hint" id="dpAway">Matt\'s computer hasn\'t checked in, so its Asana project can\'t be made right now. Reload this page in a few minutes.</p>' : '')
         : '<div class="ds-form"><label class="ds-row ds-short"><span class="lbl">The day construction starts</span><input class="inp" type="date" id="dpDate" value="' + esc(day) + '"></label>' +
-          '<div class="ds-end"><p id="dpNote">This makes its Asana project from the template. Asana may email people.</p><div class="ds-acts"><button class="b primary" type="button" id="dpGo" aria-describedby="dpWhy dpNote">Make the project</button><button class="b" type="button" id="dpNo">Cancel</button></div><p class="ds-hint" id="dpWhy"></p><p class="ds-err" id="dpErr" role="alert"></p></div></div>';
+          '<div class="ds-end"><p id="dpNote">This makes its Asana project from the template. You’ll see how many Asana notices that could send before it starts.</p><div class="ds-acts"><button class="b primary" type="button" id="dpGo" aria-describedby="dpWhy dpNote">Make the project</button><button class="b" type="button" id="dpNo">Cancel</button></div><p class="ds-hint" id="dpWhy"></p><p class="ds-err" id="dpErr" role="alert"></p></div></div>';
       if (!open) { $('dpOpen').onclick = function () { open = true; button(); $('dpDate').focus(); }; return; }
-      $('dpDate').oninput = function () { day = this.value; err = ''; year.key = null; fresh(); };
+      $('dpDate').oninput = function () { day = this.value; if (warned) { warned.close(); warned = null; } err = ''; year.key = null; fresh(); };
       $('dpNo').onclick = function () { open = false; err = ''; year.key = null; button(); $('dpOpen').focus(); };
       $('dpGo').onclick = go;
       fresh();
@@ -52,19 +52,28 @@
     function go() {
       if (busy || preview || !day || F.startProblem(day)) return;
       err = F.yearFirst(year, 'devStart', [['Construction starts', day]], global.GVC_ASANA_FIX.nyDay(Date.now()), 'Make the project'); if (err) return fresh();
+      err = ''; fresh();
+      warned = A.warn({ after: $('dpGo').closest('.ds-end'), kind: A.kindOf(d), go: 'Yes, make the project', yes: function () { warned = null; send(); }, no: function () { warned = null; $('dpGo').focus(); } });
+    }
+    function send() {
+      if (busy || !day || F.startProblem(day)) return;
       busy = true; err = ''; fresh();
-      A.sendProject(d, day).then(function (q) { busy = false; open = false; day = ''; since = Date.now(); req = q; if (gone()) return; var ok = free(); ask(); land(ok); follow(); }, function (e) { busy = false; err = e.message; if (!gone()) fresh(); });
+      A.sendProject(d, day, true).then(function (q) { busy = false; open = false; day = ''; since = Date.now(); req = q; if (gone()) return; var ok = free(); ask(); land(ok); follow(); }, function (e) { busy = false; err = e.message; if (!gone()) fresh(); });
     }
     function ask() {
       if (!host.hasAttribute('data-ask')) host.innerHTML = '';
       if (req.project_gid && host.previousElementSibling) host.previousElementSibling.hidden = true;   // "No Asana project is linked yet" is over
       A.card(host, req, { may: true, retry: on(), owner: S.view === 'owner', mine: !!(ctx.me && ctx.me.name && ctx.me.name === req.asked_name), away: sw.away, since: since, preview: preview, busy: busy, err: err });
-      host.querySelectorAll('[data-press]').forEach(function (b) { b.onclick = function () { press(b.getAttribute('data-press')); }; });
+      host.querySelectorAll('[data-press]').forEach(function (b) { b.onclick = function () {
+        var what = b.getAttribute('data-press'); if (busy || preview) return;
+        if (what !== 'retry' || !req.start_on) return press(what);
+        A.warn({ after: b.closest('.ds-acts'), kind: A.kindOf(d), go: 'Yes, try again', yes: function () { press('retry', true); }, no: function () { b.focus(); } });   // it copies the template again
+      }; });
     }
-    function press(what) {
+    function press(what, agreed) {
       if (busy || preview) return;
       busy = true; err = ''; ask();
-      A.press(what, req.id).then(function () { return A.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; }, function (e) { busy = false; err = e.message; })
+      A.press(what, req.id, agreed).then(function () { return A.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; }, function (e) { busy = false; err = e.message; })
         .then(function () { if (gone()) return; var ok = free(); ask(); land(ok); follow(); });
     }
     function follow() {

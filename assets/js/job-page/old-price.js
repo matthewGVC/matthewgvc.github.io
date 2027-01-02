@@ -24,7 +24,7 @@
   function go(ctx, p, check) {
     if (check && ctx.canAsk) return '<button class="b sm ghost" type="button" data-oldprice-row="' + ctx.esc(p.tool) + '" aria-label="Look at the ' + ctx.esc(p.label) + '">Look at it</button>';
     if (!check && makes(ctx, p.tool)) return '<button class="b sm ghost" type="button" data-oldprice-row="' + ctx.esc(p.tool) + '" aria-label="Update the ' + ctx.esc(p.label) + '">Update</button>';
-    return asks(ctx) ? '<button class="b sm ghost" type="button" data-oldprice-ask="' + ctx.esc(p.tool) + '" aria-label="Ask for a new ' + ctx.esc(p.label) + '">Ask for a new one</button>' : '';
+    return asks(ctx) ? '<button class="b sm ghost" type="button" data-oldprice-ask="' + ctx.esc(p.tool) + '" aria-label="Request a new ' + ctx.esc(p.label) + '">Request a new one</button>' : '';
   }
   function html(ctx, x, failed) {
     last = null;
@@ -32,7 +32,7 @@
     var m = JP.drive.mode(ctx), r = null;
     try {
       r = global.GVC_OLD_PRICE.list(Object.assign({ row: ctx.row, changes: ctx.changes, posts: ctx.posts, docsUnread: ctx.docsUnread,
-        noFolder: m === 'none' || !!x.lost, pending: !x.live && !x.lost && !failed && (m === 'checking' || m === 'live') }, x));
+        failed: !!failed, noFolder: m === 'none' || !!x.lost, pending: !x.live && !x.lost && !failed && (m === 'checking' || m === 'live') }, x));
     } catch (e) { return ''; }   // a record it can't read never takes the card down
     last = x;
     if (!r) return '<div id="oldPrice" hidden></div>';

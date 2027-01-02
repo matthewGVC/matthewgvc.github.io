@@ -164,11 +164,13 @@ function syncNow(opts) {
 /* Listings a person has put another task behind since the last sync: the stored link names a task the snapshot isn't of. A plain
    read asks only for tasks changed in Asana, so without this they would wait for the 03:00 full read. */
 const MAX_RELINKED = 20;
-async function relinked(client) {
+async function relinked(client, warnings) {
   const rows = await client.select('properties', null, 'asana_gid,was:asana->>gid', { order: 'updated_at.desc' });   // the newest first: one that can't be read never holds up the rest
   const has = new Set(rows.map(r => String(r.asana_gid || '')));
   // and a Buy Side task somebody has just said is our own purchase (0091): it has no listing until it is read again
-  const ours = (await client.select('buy_side_answers', { ours: true }, 'task_gid', { order: 'answered_at.desc', limit: MAX_RELINKED }).catch(() => []) || []).map(a => String(a.task_gid)).filter(g => !has.has(g));
+  const ours = (await client.select('buy_side_answers', { ours: true }, 'task_gid', { order: 'answered_at.desc', limit: MAX_RELINKED }).catch(e => {
+    const say = 'Buy Side tasks just answered couldn\'t be looked up, so they wait for the next read'; console.log('asana: ' + say + ' (' + e.message + ')'); if (warnings) warnings.push(say + '.'); return [];
+  }) || []).map(a => String(a.task_gid)).filter(g => !has.has(g));
   return rows.filter(r => /^\d+$/.test(String(r.asana_gid || '')) && String(r.asana_gid) !== String((r.asana ? r.asana.gid : r.was) || '')).map(r => String(r.asana_gid)).concat(ours).slice(0, MAX_RELINKED);
 }
 
@@ -201,7 +203,10 @@ async function syncOnce(o) {
     const live = linked.length ? await client.select('dev_projects', null, 'asana_project_gid,status,archived_at') : [];
     const full = !!(o.full || o.plan || !last);
     // since is only for the modified_since query; a full read asks for (and details) every task
-    run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked), devProjects: devProjectsOf(live), also: full ? [] : await relinked(client) });
+    const notLoose = linked.length ? await require('./ask-tasks.js').known(client, o.home || cfg.home || require('./config.js').home()) : null;
+    const unsaid = [];
+    run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked), notLoose, devProjects: devProjectsOf(live), also: full ? [] : await relinked(client, unsaid) });
+    if (unsaid.length) run.warnings = (run.warnings || []).concat(unsaid);
   }
   const res = await applyRun({ client, run, now, asana, home: o.home || cfg.home, plan: o.plan, asanaListings: cfg.asana && cfg.asana.listings, helperVersion: require('./package.json').version });
   if (res.asked && (res.asked.asked || res.asked.waiting)) console.log('asana: asked about ' + res.asked.asked + ' missing task' + (res.asked.asked === 1 ? '' : 's') + ', ' +

@@ -178,11 +178,11 @@
       return fr.stale ? '<span class="nd-fresh stale">' + esc(fr.text) + '</span>' : '';
     };
     /* the pipeline's own section word, as plain muted text ("Imminent"; the page says once whose word it is); nothing when it only repeats
-       the group the line sits in (the section Pause under Paused, Active under way). A paused development whose line says Imminent keeps it: that disagreement is meant to show */
-    var SAME = { under: ['active'], paused: ['pause', 'paused'], finished: ['finished'], archived: ['archived'] };
+       the group the line sits in (Active under way), and nothing under Paused, whatever the list says: paused is the workspace's own word (Matt, 2027-01-01) */
+    var SAME = { under: ['active'], finished: ['finished'], archived: ['archived'] };
     function fromHtml(section, group) {
       var w = String(section || '').trim();
-      if (!w || (SAME[group] || []).indexOf(w.toLowerCase()) !== -1) return '';
+      if (!w || group === 'paused' || (SAME[group] || []).indexOf(w.toLowerCase()) !== -1) return '';
       return '<span class="nd-from" title="' + esc('Pipeline list: ' + w) + '">' + esc(w) + '</span>';
     }
     /* a development the pipeline also lists: its section word, its target when the workspace has no next step, how fresh the line is */

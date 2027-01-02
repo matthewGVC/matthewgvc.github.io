@@ -92,7 +92,10 @@
      is paperwork; "Dealer.pdf" and "Floorplan v2.pdf" are not. NYC co-op paperwork too (12-01): a board
      package ("BP Cover.doc", "Board Package.pdf"), a seller's disclosure, a bona fide offer form */
   var PAPER_ANYWHERE = /\b(offers?|contracts?|exclusives?|commissions?|closings?|deals?|leases?|agreements?|signed|board\s*packages?|bp|disclosures?|bona\s*fide)\b/i;
-  function hasPaperworkWord(name) { return PAPER_ANYWHERE.test(String(name == null ? '' : name).replace(/_/g, ' ')); }   // "1A_Offer_Smith.pdf": an underscore parts words too
+  function hasPaperworkWord(name) {
+    var s = String(name == null ? '' : name).replace(/_/g, ' ');   // "1A_Offer_Smith.pdf": an underscore parts words too
+    return PAPER_ANYWHERE.test(s) || PAPER_ANYWHERE.test(s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').replace(/([A-Za-z])(\d)/g, '$1 $2').replace(/(\d)([A-Za-z])/g, '$1 $2'));   // and so do a capital and a figure: "ContractSigned.pdf", "Offer2.pdf"
+  }
 
   /* "2026 Sale", "2016 Purchase", "2025 - Rental": a deal's year folder inside a place, holding that deal's
      own pieces and paperwork. It is see-through: the pieces inside (Floorplan, Photos, Showsheet...) count

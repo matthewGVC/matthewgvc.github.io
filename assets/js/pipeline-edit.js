@@ -173,7 +173,7 @@
     function saveLine(key) {
       var d = st.draft[key], was = st.seen[key], v = {}, seen = {};
       ['section', 'est', 'units'].forEach(function (k) { if (!same(d[k], was[k])) { v[k] = d[k]; seen[k] = was[k]; } });
-      if (!Object.keys(v).length) return shut();
+      if (!Object.keys(v).length) { st.msg[key] = 'Nothing has changed.'; o.redraw(); return land(key, true); }
       if (/^(Closed|Graveyard)$/.test(v.section || '') && !st.sure) { st.sure = true; o.redraw(); return to('#peAsk'); }   // the question, not its Yes: a held Enter never answers it
       send(key, 'line', v, seen);
     }

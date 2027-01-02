@@ -375,6 +375,7 @@ async function open(browser, opts) {
       const body = JSON.parse(r.request().postData() || '{}');
       saves.push(body);
       if (opts.notAllowed) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'not allowed' }) });
+      if (opts.ranOut) return r.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST301', message: 'JWT expired' }) });
       if (typeof opts.conflict === 'function' ? opts.conflict(T, saves.length) : opts.conflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });   // a function: what the other person saved goes on the rows first
       const row = (T[body.p_table] || []).find(x => x.id === body.p_id) || {};
       if (opts.keepSaves) Object.assign(row, body.p_set, { version: row.version + 1 });   // the page's next read has what was saved
@@ -620,6 +621,12 @@ function part(n) {
   check('conflict keeps the typed value', [await text(p, '#fMsg'), await p.$eval('#fIn', i => i.value).catch(() => null)],
     ['This page changed a moment ago. Reloaded; try again.', '10009']);
   check('conflict: the job was read again', t.saves.length, 1);
+  await t.ctx.close();
+
+  /* a sign-in that ran out is said in words, and what was typed stays */
+  t = await open(browser, { path: LISTING, ranOut: true }); p = t.page;
+  await p.click('tr[data-fact="zip"] [data-edit]'); await p.fill('#fIn', '10009'); await p.click('#fSave'); await settle(p);
+  check('a save with the sign-in run out', [await text(p, '#fMsg'), await p.$eval('#fIn', i => i.value).catch(() => null)], ['Not saved: your sign-in had run out. Sign out, sign in again, then try once more.', '10009']);
   await t.ctx.close();
   }
 

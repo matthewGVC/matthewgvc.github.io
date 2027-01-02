@@ -6,6 +6,7 @@
                           subject's. from 1 leaves that one out, and the next names the home instead: what the inbox line adds to the subject.
                           Words no rule here knows are still said, after a colon
      counts(c)          → the subject's other parts, in the order they matter: ['2 homes are ready to make', ...]; c holds only numbers
+     line(says)         → 'Your week: 1 date is coming up, the price for 5 Wren St changed'
      ask(key, row, n)   → the inbox line's words for the first row of a group in "Needs you"
    ============================================================ */
 'use strict';
@@ -91,10 +92,13 @@ const updates = n => is(n, 'update came in', 'updates came in'), open = n => is(
 const ASK = {
   exclusive: x => 'The exclusive for ' + x.name + ' ' + x.side, closing: x => x.name + ' ' + x.side.replace('was due', 'was due to close'), undated: x => x.name + ' has no closing date',
   feedback: x => x.name + ' needs showing feedback', steps: x => x.name + ' has ' + x.late + ' building step' + (x.late === 1 ? '' : 's') + ' past due',
-  open: (x, n) => is(n, 'sold or rented home is still open in Asana', 'sold or rented homes are still open in Asana'),
+  open: (x, n) => x.name + (n > 1 ? ' and ' + (n - 1) + ' more are' : ' is') + ' still open in Asana',
   fix: x => x.name + ' has details to fix: ' + low(x.text), ready: x => x.name + ' is ready to make',
   sure: x => x.name + ' may be off the market: ' + low(x.why), wait: x => x.name + ' is waiting: ' + low(x.why)
 };
 const ask = (key, row, n) => ASK[key](Object.assign({}, row, { name: place(row.name) }), n);
 
-module.exports = { news, counts, updates, open, jobs, ask, ASK, low };
+/* the whole subject: two or so sentences in one line, so "The price for ..." and "A new piece ..." start small */
+const line = says => 'Your week: ' + says.map(t => t.replace(/^(The|A) /, x => x.toLowerCase())).join(', ');
+
+module.exports = { line, news, counts, updates, open, jobs, ask, ASK, low };

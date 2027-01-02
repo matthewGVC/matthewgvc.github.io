@@ -295,10 +295,10 @@ async function build(rows, who, o) {
   const says = SUBJECT.counts({ making, blocked, ending: ending.length, ended: size('exclusive') - ending.length, closing: size('closing'), shown, steps: size('steps'), ahead })
     .concat(fresh.length === 1 ? SUBJECT.news(fresh[0].name, fresh[0].says)[0] : fresh.length ? SUBJECT.updates(since.length) : size('open') ? SUBJECT.open(size('open')) : []).slice(0, 2);
   if (!says.length) says.push(SUBJECT.jobs(live.length));
-  const subject = 'Your week: ' + says.join(', ');
+  const subject = SUBJECT.line(says), told1 = x => says.indexOf(SUBJECT.news(x.name, x.says)[0]) !== -1;
   /* the inbox line: the first of each kind of ask, so it adds to the subject's counts */
   const lead = ((sections[0] || {}).groups || []).map(g => SUBJECT.ask(g.key, g.rows[0], g.rows.length + (g.over || 0))).filter(t => subject.indexOf(t) === -1)
-    .concat(fresh.map(x => SUBJECT.news(x.name, x.says, subject.indexOf(SUBJECT.news(x.name, x.says)[0]) === -1 ? 0 : 1).join('. ')).filter(Boolean));   // the subject's own sentence isn't said twice
+    .concat(fresh.map(x => SUBJECT.news(x.name, x.says, told1(x) ? 1 : 0).join('. ')).filter(Boolean));   // the subject's own sentence isn't said twice
   if (!lead.length && !groups.length && !marketing) lead.push('Nothing needs you this week');
   const needs = groups.reduce((n, g) => n + g.rows.length + g.over, 0), hm = making || blocked;
   const title = marketing ? (!hm ? 'Your week, ' + first : first + ', ' + (making ? count(making, 'home is', 'homes are') + ' ready to make' : count(blocked, 'home is', 'homes are') + ' waiting'))

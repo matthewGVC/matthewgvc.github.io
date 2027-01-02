@@ -334,7 +334,10 @@
      would read "Contract closing Dec 15". With no deal on, every one is left over, unless an offer or a contract is dated after the day the listing
      came back (since, asana.statusSince): then a new deal is being put in and its stage is a step behind. At Accepted offer, a contract signed
      before this offer was the last deal's, and so are the closing and board days up to this offer. A later one may be either's (2): it is listed as one to check, never as a plan. A
-     closing day from before the listing came back (since) is the earlier sale's. One closed keeps them all. */
+     closing day from before the listing came back (since) is the earlier sale's. One closed keeps them all.
+     Where Asana's history has when a date was typed (`old` on it, asana-map.js datesOf), that decides, in every market: true is the last deal's, false is this one's,
+     even on the same day. While this deal's own first date (the offer's, or the contract's once signed) is an old one too, either the same deal is back or nobody
+     has changed it yet, so each old one is 2. */
   var DEAL_DATES = ['acceptedOfferOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn', 'ccOn'];
   function leftOver(stage, ms, since) {
     var out = {}, at = function (k) { var m = (ms || {})[k]; return day(typeof m === 'string' ? m : m && m.on) || ''; };
@@ -343,6 +346,13 @@
     else if (['Prep', 'Live', 'Off market'].indexOf(stage) !== -1 && !(from && stage !== 'Off market' && (ao >= from || cs >= from))) gone = DEAL_DATES;
     if (from && at('closedOn') && at('closedOn') <= from && ['Prep', 'Live', 'Accepted offer', 'In contract', 'Off market'].indexOf(stage) !== -1) gone = gone.concat('closedOn');
     gone.forEach(function (k) { if (at(k)) out[k] = stage === 'Accepted offer' && k !== 'closedOn' && at(k) > ao ? 2 : 1; });
+    if (['Prep', 'Live', 'Off market', 'Accepted offer', 'In contract'].indexOf(stage) !== -1) {
+      var mark = function (k) { var m = (ms || {})[k]; return m && typeof m === 'object' && at(k) ? m.old : undefined; }, own = mark(stage === 'Accepted offer' ? 'acceptedOfferOn' : stage === 'In contract' ? 'contractOn' : '');
+      DEAL_DATES.concat('closedOn').forEach(function (k) {
+        if (mark(k) === true) out[k] = own === true && k !== 'closedOn' ? 2 : 1;
+        else if (mark(k) === false && stage !== 'Off market') delete out[k];
+      });
+    }
     return out;
   }
   function oldWord(n) { return n === 2 ? ' (maybe the earlier deal\'s, check Asana)' : n ? ' (earlier deal)' : ''; }

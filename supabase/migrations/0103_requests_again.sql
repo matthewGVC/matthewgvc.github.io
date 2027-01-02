@@ -1,11 +1,11 @@
 -- ============================================================
--- 0102: REQUESTS, AFTER A SECOND WALK THROUGH THEM (2027-01-02). The same functions as 0098, with these changed:
+-- 0103: REQUESTS, AFTER A SECOND WALK THROUGH THEM (2027-01-02). The same functions as 0098, with these changed:
 --   ask_piece        the same request on the pitch a listing came from, or on a house and its development, is "already requested"; no sign for a
 --                    New York home; the rental of a home that is for sale too is called that
 --   work_piece_ask   told how the page showed the request, so a page left open never acts over a teammate
 --   press_ask        says 'off', with the hint 'late' when it is the office computer that isn't answering
 --   copy_ask         a task marked a duplicate closes the request and never says it was done; one moved out of Creative Requests is said
--- Needs 0098. Safe to run more than once. The way back is supabase/undo/0100_undo.sql, once the pages and the app are back.
+-- Needs 0098. Safe to run more than once. The way back is supabase/undo/0103_undo.sql, once the pages and the app are back.
 -- ============================================================
 create or replace function public.ask_piece(p_id uuid, p_property uuid, p_pitch uuid, p_development uuid, p_what text, p_change boolean, p_note text, p_need_by date) returns jsonb
 language plpgsql security definer set search_path = public as $$

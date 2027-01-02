@@ -893,6 +893,18 @@ check('a one-house development that is a possible return keeps its house as its 
   const L = (stage, ms, since) => Object.keys(W.leftOver(stage, ms, since));
   check('Accepted offer with the last contract day still there: a closing after this offer could be either\'s', W.leftOver('Accepted offer', { acceptedOfferOn: '2026-12-20', contractOn: '2026-09-01', boardInterviewOn: '2026-10-01', ccOn: '2027-02-15' }), { contractOn: 1, boardInterviewOn: 1, ccOn: 2 });
   check('an offer on the day it came back is the new one', L('Live', { acceptedOfferOn: '2026-12-20', ccOn: '2027-02-15' }, '2026-12-20'), []);
+  // by the day each was typed (`old`, asana-map.js), which beats the days themselves, in every market
+  const M = o => { const m = {}; Object.keys(o).forEach(k => { m[k] = { on: o[k][0], planned: false, old: o[k][1] }; }); return m; };
+  ['NYC', 'NJ', 'FL'].forEach(market => {
+    const go = (stage, ms, since) => W.buildJobs({ properties: [{ id: 'x', slug: 'x', label: 'x', kind: 'sale', market, stage, core: {}, milestones: M(ms), asana: { statusSince: since } }] }, '2026-11-20')[0].dates.map(d => d.label);
+    check(market + ': a closing typed for the last deal is its own, even after this offer', go('Accepted offer', { acceptedOfferOn: ['2026-11-18', false], ccOn: ['2026-12-15', true] }, '2026-11-18'), ['Accepted offer', 'Contract closing (earlier deal)']);
+    check(market + ': typed again for this one, the same day as before, it shows', go('Accepted offer', { acceptedOfferOn: ['2026-11-18', false], contractOn: ['2026-09-01', true], ccOn: ['2026-11-19', false] }, '2026-11-18'), ['Contract signed (earlier deal)', 'Accepted offer', 'Contract closing']);
+    check(market + ': in contract, with the last deal\'s board day and offer still there', go('In contract', { acceptedOfferOn: ['2026-07-01', true], contractOn: ['2026-11-10', false], boardApprovedOn: ['2026-08-01', true] }, '2026-11-10'), ['Accepted offer (earlier deal)', 'Board approved (earlier deal)', 'Contract signed']);
+    check(market + ': no record of when it was typed: as it was before', go('Accepted offer', { acceptedOfferOn: ['2026-11-18', undefined], ccOn: ['2026-11-19', undefined] }, '2026-11-18'), ['Accepted offer', 'Contract closing']);
+  });
+  check('this deal\'s own first day not typed again: the same deal may be back, so each old one is to be checked', [W.leftOver('Accepted offer', M({ acceptedOfferOn: ['2026-07-01', true], ccOn: ['2026-12-15', true] })), W.leftOver('In contract', M({ contractOn: ['2026-07-20', true], ccOn: ['2026-12-15', true], closedOn: ['2025-01-01', true] }))], [{ acceptedOfferOn: 2, ccOn: 2 }, { contractOn: 2, ccOn: 2, closedOn: 1 }]);
+  check('active again: a new offer typed before its stage is moved shows, the last deal\'s don\'t', W.leftOver('Live', M({ acceptedOfferOn: ['2026-11-01', false], ccOn: ['2026-12-15', true] })), { ccOn: 1 });
+  check('sold keeps them all', W.leftOver('Sold', M({ acceptedOfferOn: ['2026-07-01', true], closedOn: ['2026-11-01', false] })), {});
   check('a relisted home\'s old closing is the earlier sale\'s; a later one isn\'t; with no day known nothing is said', [L('Live', { closedOn: '2025-06-09' }, '2026-10-01'), L('In contract', { closedOn: '2026-12-01' }, '2026-10-01'), L('Live', { closedOn: '2025-06-09' })], [['closedOn'], [], []]);
 }
 

@@ -1,12 +1,12 @@
 -- ============================================================
--- 0103: ADD FILES, TWO THINGS MORE (the second check of everything live, 2027-01-02)
+-- 0104: ADD FILES, TWO THINGS MORE (the second check of everything live, 2027-01-02)
 --
 --   file_marks.label                the listing's name as the person saw it in the new file names. When the address is corrected before the files are
 --                                   sorted, the app stops and says so instead of giving a name nobody saw (helper/file-marks-run.js)
 --   mark_files(…, p_label)          takes it; a page from before this sends none, and is served as before
 --   cancel_file_mark(id)            also ends one the office computer left half done more than five minutes ago, for whoever asked or the owner
 --
--- Needs 0096. Safe to run more than once. The way back is supabase/undo/0101_undo.sql, once the pages and the app are back.
+-- Needs 0096. Safe to run more than once. The way back is supabase/undo/0104_undo.sql, once the pages and the app are back.
 -- ============================================================
 alter table public.file_marks add column if not exists label text;
 

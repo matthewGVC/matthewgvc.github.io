@@ -165,7 +165,7 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
   check('an hour unstarted: the next ask closes it and goes ahead', [ok(await mark('admin')), (await row(old.id)).status], ['ok', 'failed']);
   check('a failure says why, and only a working one can fail', [await call('helper', 'fail_file_mark', [old.id, 'x']), await (async () => { const c = await call('helper', 'claim_file_mark'); return [await call('helper', 'fail_file_mark', [c.id, 'It was open on a computer.']), (await row(c.id)).error]; })()], [false, [true, 'It was open on a computer.']]);
 
-  /* ---------- 0103: the name they saw, and one the office computer left half done ---------- */
+  /* ---------- 0104: the name they saw, and one the office computer left half done ---------- */
   await wipe();
   const named = await mark('opsnj', { label: ' 1 Sample Ln ' });
   check('the name they saw is kept; a page that sends none is served; one far too long isn\'t', [(await row(named.id)).label, await (async () => { await wipe(); return (await row((await mark('opsnj')).id)).label; })(), await (async () => { await wipe(); return mark('opsnj', { label: 'x'.repeat(121) }); })()], ['1 Sample Ln', null, 'bad value']);

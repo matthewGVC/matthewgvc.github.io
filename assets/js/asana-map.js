@@ -41,6 +41,12 @@
          move to Active in the history; offMarketOn is offMarketMove's day.
          opts.tz (default America/New_York) decides which day a history
          timestamp falls on.
+         A deal's own date (DEAL_KEYS) also has `old` once a deal on this task has ended and Asana's history has the day it was typed: true when
+         that was before the last deal ended, false when it was after, so it is the deal on now, even on the same day as before. Left out when no
+         deal has ended, or the history has no line for that date (one set as the task was made): nothing is guessed. opts.said:
+         { key: { on, at } }, a date given with a stage move made here: Asana has no line when it held that day already.
+     dealEnded(history) → the moment the last deal (or sale) on the task was over and the home was not sold: back to an earlier stage, or off the market;
+         null when none was. Back in a deal within two hours was a wrong move put right (as in 0065).
      soldBefore(history, tz?) → [{ from, marked, to, slip }]: sold, then back on the market, on one task (the track record)
      offMarketMove(history, tz?) → { on: 'YYYY-MM-DD', before: stage | null } | null
          the start of the task's latest off-market stretch (TOTM, Listing
@@ -316,6 +322,33 @@
     ['offMarketOn', null]
   ];
 
+  var DEAL_KEYS = ['acceptedOfferOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn', 'ccOn', 'closedOn'], PUT_RIGHT = 2 * 3600000;
+
+  function dealEnded(history) {
+    var all = (history || []).filter(function (h) { return (h.type === 'status' || h.type === 'section') && h.at; }), kind = all.some(function (h) { return h.type === 'status'; }) ? 'status' : 'section';
+    var inDeal = false, before = null, ended = null, isDeal = function (s) { return s === 'Accepted offer' || s === 'In contract' || s === 'Sold'; };
+    all.filter(function (h) { return h.type === kind; }).sort(function (a, b) { return Date.parse(a.at) - Date.parse(b.at); }).forEach(function (h) {
+      var to = STAGES[norm(h.to)], was = STAGES[norm(h.from)];
+      if (!to) return;
+      if (isDeal(to)) { if (!inDeal && ended && Date.parse(h.at) - Date.parse(ended) <= PUT_RIGHT) ended = before; inDeal = true; }
+      else { if (inDeal || isDeal(was)) { before = ended; ended = h.at; } inDeal = false; }
+    });
+    return ended;
+  }
+
+  /* which of a task's deal dates are the last deal's, by when each was typed (see datesOf above) */
+  function markOld(out, hist, said) {
+    var ended = dealEnded(hist);
+    if (!ended) return;
+    DEAL_KEYS.forEach(function (k) {
+      if (!out[k]) return;
+      var line = hist.filter(function (h) { return h.type === 'date' && h.key === k && h.at; }).sort(function (a, b) { return Date.parse(a.at) - Date.parse(b.at); }).pop();
+      var typed = line && dayOf(line.to) === out[k].on ? line.at : null, s = said && said[k];
+      if (s && s.on === out[k].on && (!typed || Date.parse(s.at) > Date.parse(typed))) typed = s.at;
+      if (typed) out[k].old = Date.parse(typed) < Date.parse(ended);
+    });
+  }
+
   function moves(history, test) {
     return (history || []).filter(function (h) {
       return (h.type === 'status' || h.type === 'section') && h.at && test(norm(h.to));
@@ -335,6 +368,7 @@
     if (off) found.offMarketOn = off.on;
     var out = {};
     DATE_FIELDS.forEach(function (d) { if (found[d[0]]) out[d[0]] = { on: found[d[0]], planned: found[d[0]] > now }; });
+    markOld(out, hist, opts && opts.said);
     return out;
   }
 
@@ -694,7 +728,7 @@
     return { family: family, hints: hints, early: early, next: next, slips: slipsOf(list, ex.history), mapped: mapped };
   }
 
-  return { stageOf: stageOf, isGvcListing: isGvcListing, isClientSide: isClientSide, isBuySide: isBuySide, boughtFromUs: boughtFromUs, maybeOurs: maybeOurs, factsOf: factsOf, datesOf: datesOf, soldBefore: soldBefore, DATE_FIELDS: DATE_FIELDS, agentsOf: agentsOf, pointPersonOf: pointPersonOf, samePointPerson: samePointPerson,
+  return { stageOf: stageOf, isGvcListing: isGvcListing, isClientSide: isClientSide, isBuySide: isBuySide, boughtFromUs: boughtFromUs, maybeOurs: maybeOurs, factsOf: factsOf, datesOf: datesOf, dealEnded: dealEnded, DEAL_KEYS: DEAL_KEYS, soldBefore: soldBefore, DATE_FIELDS: DATE_FIELDS, agentsOf: agentsOf, pointPersonOf: pointPersonOf, samePointPerson: samePointPerson,
     checklistOf: checklistOf, devHints: devHints, batchDays: batchDays, milestoneOf: milestoneOf, familyOf: familyOf,
     localDay: localDay, offMarketMove: offMarketMove, MILESTONES: MILESTONES, FAMILY_RULES: FAMILY_RULES,
     // R3: the stage table and its key maker, for stage-moves.js's readers (the move table holds no copy of either)

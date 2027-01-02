@@ -2218,13 +2218,13 @@ function part(n) {
       const RD = Object.assign({}, RA, { calendar_events: [{ id: 'ev1', kind: 'open_house', starts_at: NYT(dayAt(2), 17), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] },
         { id: 'ev2', kind: 'listing_showing', starts_at: NYT(dayAt(3), 12), all_day: true, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] },
         { id: 'ev3', kind: 'open_house', starts_at: NYT(NYD(-1), 9), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }, { id: 'ev4', kind: 'buyer_showing', starts_at: NYT(NYD(0), 0), all_day: true, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] },
-        { id: 'ev5', kind: 'buyer_showing', starts_at: NYT(NYD(14), 21), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }, { id: 'ev6', kind: 'buyer_showing', starts_at: NYT(NYD(15), 8), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }] });
+        { id: 'ev5', kind: 'buyer_showing', starts_at: NYT(NYD(14), 20), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }, { id: 'ev6', kind: 'buyer_showing', starts_at: NYT(NYD(15), 8), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }] });
       tk = await open(browser, { rows: RD, members: [KATIE], timezone: 'America/Denver' });
       const at = (await upLines(tk.page)).map(x => x[1]).filter(x => /Open house|Showing/.test(x));
       check('Next two weeks, on a Denver device: a showing at its New York time, and an all-day one with no time', [at.length, /, 5:30 PM ET$/.test(at[0] || ''), /\d:\d\d|ET/.test(at[1] || 'none: 1:00'), tk.errors], [2, true, false, []]);
       const cu = decodeURIComponent(tk.urls.filter(u => /calendar_events/.test(u) && /agent_ids=cs/.test(u))[0] || ''), all = (await tk.page.$$eval('#up .ln-b', els => els.map(x => x.textContent)));
       check('and an all-day one today is there, saying today; yesterday\'s is not; the read starts early enough to have it', [all.filter(x => /^Buyer showing today$/.test(x.trim())).length, all.filter(x => /9:30/.test(x)).length, Date.parse((/starts_at=gte\.([^&]+)/.exec(cu) || [])[1]) <= Date.parse(NYT(NYD(0), 0)) - 18e5], [1, 0, true]);
-      check('the two weeks end with the fourteenth day, its evening in them, the morning after not', [all.filter(x => /, 9:30 PM ET$/.test(x)).length, all.filter(x => /, 8:30 AM ET$/.test(x)).length, Date.parse((/starts_at=lt\.([^&]+)/.exec(cu) || [])[1]) > Date.parse(NYT(NYD(14), 23))], [1, 0, true]);
+      check('the two weeks end with the fourteenth day, its evening in them, the morning after not', [all.filter(x => /, 8:30 PM ET$/.test(x)).length, all.filter(x => /, 8:30 AM ET$/.test(x)).length, Date.parse((/starts_at=lt\.([^&]+)/.exec(cu) || [])[1]) > Date.parse(NYT(NYD(14), 23))], [1, 0, true]);
       await tk.ctx.close();
       // 12:30 AM in New York is still the evening before in Denver: the day at the top is New York's, and so is what the page calls late
       for (const [iso, says] of [['2026-12-16T04:30:00Z', 'Tuesday, December 15'], ['2026-12-16T05:30:00Z', 'Wednesday, December 16']]) {

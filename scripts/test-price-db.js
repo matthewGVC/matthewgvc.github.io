@@ -125,7 +125,11 @@ const CUR = P.ASANA.current, ORI = P.ASANA.original;
     check('the offer\'s day: the same or earlier keeps the price, one still to come or no day at all too; a later one is a new deal\'s', got, [[1900000, null, false], [1900000, null, false], [1900000, null, false], [1900000, null, false], [null, null, true]]);
     const y = await home({ stage: 'In contract' }); await ok('opsnyc', y, 'contract', null, 1900000); await end(y, 'done', { ago: '20 minutes' });
     await db.query("insert into public.changes (property_id, field, old_value, new_value, source, at) values ($1, 'stage', '\"In contract\"', '\"Accepted offer\"', 'Asana', now() - interval '10 minutes')", [y]);
-    check('back from In contract to Accepted offer: an older deal\'s', await line(y), [null, null, true]); }
+    check('back from In contract to Accepted offer: an older deal\'s', await line(y), [null, null, true]);
+    for (const [st, mins, want] of [['In contract', 15, [1900000, null, false]], ['Sold', 15, [1900000, null, false]], ['In contract', 200, [null, null, true]]]) {
+      const z = await home({ stage: 'Accepted offer' }); await ok('opsnyc', z, 'contract', null, 1900000); await end(z, 'done', { ago: '5 hours' }); await stageLine(z, st, (mins + 10) + ' minutes');
+      await db.query("insert into public.changes (property_id, field, old_value, new_value, source, at) values ($1, 'stage', $2::jsonb, '\"Accepted offer\"', 'Asana', now() - interval '10 minutes')", [z, JSON.stringify(st)]);
+      check('back to Accepted offer after ' + mins + ' minutes at ' + st + (mins < 120 ? ': a wrong move put right, the price stays' : ': an older deal\'s'), await line(z), want); } }
   check('a fix of any length is not stored', await db.query("insert into public.asana_writes (property_id, task_gid, field, asana_field, value) values ($1, 'g', 'fix', 'x', jsonb_build_object('listingUrl', repeat('a', 2000)))", [c]).then(() => 'stored', e => /asana_writes_fix_length/.test(e.message)), true);
   for (const [e, older] of [[P.SAY.cap, false], [P.SAY.maybe, true], [P.SAY.unsure, true]]) { const x = await home({ stage: 'In contract' }); await ok('opsnyc', x, 'contract', null, 1900000); await end(x, 'failed', { error: e, seen: { v: 1 }, ago: '20 minutes' }); await stageLine(x, 'Live', '10 minutes'); check('an older try, its figure never shown: ' + e, await line(x), [null, null, older]); }
   await db.query("update public.properties set asana_gid = 'other', asana = asana || '{\"gid\":\"other\"}' where id = $1", [c]); check('on another task', await line(c), [null, null, false]);

@@ -175,7 +175,7 @@ function world(rows, o) {
     throw new Error('not a call this may make: ' + method + ' ' + p);
   };
   w.taken = []; w.db = {
-    rpc: async (f, a) => { if (w.stopped) return { ok: false, stopped: true }; w.taken.push(a.p_n); return { ok: true, stopped: false }; },
+    rpc: async (f, a) => { if (w.away) throw new Error('away'); if (w.stopped) return { ok: false, stopped: true }; w.taken.push(a.p_n); return { ok: true, stopped: false }; },
     select: async (table, match, cols, opt) => { if (table === 'places') return copy(o.places || []); const from = { properties: w.rows, asana_writes: w.writes, changes: w.past }[table];
       if (!from) throw new Error('not a table this may read: ' + table);
       if (!cols || cols === '*' || (table !== 'properties' && !Object.keys(match || {}).length)) throw new Error('a whole ' + table + ' is never read');
@@ -459,6 +459,8 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
       r = await c.go('rest NYC open'); check('  and the next run sends the rest', [r.err, c.puts.length, c.taken], [null, 60, [50, 5]]);
       c.stopped = true; const n = c.puts.length, ul = 'undo ' + c.logs(/^zip-fill-log/)[0]; r = await c.go(ul);
       check('stopped: undo sends nothing, and the pass still stands', [/Matt starts them again/.test(r.err), c.puts.length, c.events().some(x => x.event === 'unpass')], [true, n, false]);
+      require('../helper/notices.js').state.held = false; c.stopped = false; c.away = true; r = await c.go(ul);
+      check('the count can\'t be reached: it says so, never that Matt stopped it, and sends nothing', [/could not be looked up/.test(r.err), /stopped|Matt/.test(r.err), c.puts.length], [true, false, n]);
       const big = await ready(many(1)); big.tasks[big.rows[0].asana_gid].followers = Array.from({ length: 51 }, (_, i) => ({ gid: 'f' + i, name: 'N' + i })); r = await big.go(FNO);
       check('one task with 51 followers is refused, in words, and nobody else is stopped', [/tell 51 people at once, and the limit is 50/.test(r.err), big.puts.length, big.taken], [true, 0, []]);
     }

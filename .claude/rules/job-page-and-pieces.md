@@ -100,4 +100,6 @@ At the top of a listing's Marketing card, one line says which pieces still show 
 - It makes and sends nothing. The owner's button goes to the piece's own row, where Update is; everyone else is told to ask Matt. No price and no file name is on it.
 
 Only a finished piece counts as the newer one: nothing in the piece folder's Links, Design, Source, Photos or Old folder (only when the folder's whole name says so: "New Design" may hold the finished one; `inWorkFolder` in `drive-rules.js`, one rule for the Marketing rows, the Errors check, To make next and this line) and no picture further down. The nightly scan keeps no path, so it marks those (`work`, `under`) and says it does (`marks: 1`); from a scan without the marks the line says it can't tell.
+- The Postcard folder holds other cards too: a Just Sold, Coming Soon, open house or In Contract card never stands for the Just Listed one. A newer card whose name doesn't say which it is leaves ours to be checked.
+
 Tests: `test-old-price.js` and part 41 of `test-job-page.js`.

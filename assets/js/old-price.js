@@ -35,6 +35,10 @@
   function isPiece(f, key) {
     return candidate(f) && (/\.pdf$/i.test(f.name) || !below(f, key));
   }
+  /* the Postcard folder holds other cards too: a Just Sold, Coming Soon or open house card never stands for the Just Listed one, whoever made it */
+  var OTHER_CARD = /\b(just )?(sold|leased|rented)\b|\bcoming ?soon\b|\bopen ?house\b|\b(in|under) ?contract\b/i, THIS_CARD = /\b(just ?)?(listed|reduced)\b|\bnew ?price\b/i;
+  function cardName(f) { return String(f.name || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_.\s]+/g, ' '); }
+  function otherCard(f) { var n = cardName(f); return OTHER_CARD.test(n) && !THIS_CARD.test(n); }
   function candidate(f) { var R = rules(); return FILE.test(f.name || '') && !f.work && !(R && R.inWorkFolder && R.inWorkFolder(f.path)); }
   function below(f, key) {
     var up = String(f.path || '').split('/').slice(-2, -1)[0];
@@ -96,7 +100,7 @@
       if (!prints(tool, row) || (key === 'postcard' && rental(row))) return;
       var s = o.judge(tool), doc = o.docOf(tool), out = (doc && doc.output) || {}, rec = !!s && (s.state === 'fresh' || s.state === 'stale'), made = rec ? ms(out.madeAt || doc.built_at) : 0;
       var sold = key === 'postcard' ? ((o.docOf('postcard-sold') || {}).output || {}).name : null;
-      var there = ((o.pieces || {})[key] || []).filter(function (f) { return f && !f.archived && candidate(f) && f.name !== sold; }).sort(function (a, b) { return ms(b.modified) - ms(a.modified); });
+      var there = ((o.pieces || {})[key] || []).filter(function (f) { return f && !f.archived && candidate(f) && f.name !== sold && !(key === 'postcard' && otherCard(f)); }).sort(function (a, b) { return ms(b.modified) - ms(a.modified); });
       var files = there.filter(function (f) { return isPiece(f, key); });
       var f = files[0], other = !!s && (s.changes || []).some(function (x) { return (x.field === 'price' || x.field === 'rent') && num(x.was) !== null; });
       if (s && s.state === 'added') f = files.filter(function (x) { return x.name === out.name; })[0] || f;   // a file somebody added and marked current (0096) is the current one, whatever lies beside it
@@ -112,6 +116,8 @@
       if (!f) { if (blind && ((o.pieces || {})[key] || []).filter(function (x) { return x && !x.archived; }).length >= 5) check.push({ tool: tool, label: p[2], at: null }); return; }
       var d = handDate(f, end, ((scan && scan[key]) || []).filter(function (x) { return x && isPiece(x, key); }));
       if (d === undefined && blind && !f.top && !(rec && !other)) d = null;   // newer than the change, but it may only be a part of the old one
+      // a newer card whose name doesn't say which it is, beside our own card with the old price: ours may still be the one in use
+      if (d === undefined && key === 'postcard' && rec && !gone && other && !THIS_CARD.test(cardName(f))) d = null;
       if (d !== undefined) check.push({ tool: tool, label: p[2], at: d });
     });
     var differ = W.activeMatch(row.match).some(function (x) { return x.code === 'M3'; });

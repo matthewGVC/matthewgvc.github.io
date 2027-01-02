@@ -59,6 +59,12 @@ check('a design file saved later doesn\'t take its place', said(run({ docs: [mad
 check('a picture in the piece\'s own folder can be the piece; one further down can\'t', ['Marketing/Brochure/p.jpg', 'Brochure/Links/p.jpg', 'Brochure/Design/p.png'].map(p => !!run({ docs: [made('brochure', was)], pieces: { brochure: [f('brochure.pdf', BEFORE), f(p.split('/').pop(), AFTER, { path: p })] } })), [false, true, true]);
 check('Archive never counts', run({ pieces: { brochure: [f('mine.pdf', BEFORE, { archived: true })] } }), null);
 check('one postcard line, never the sold card\'s file', [said(run({ pieces: { postcard: [f('card.pdf', BEFORE)] } })).check, run({ docs: [made('postcard-sold', row({}, { closePrice: 950 }))], pieces: { postcard: [f('postcard-sold.pdf', BEFORE)] } })], [['postcard-listed'], null]);
+const cards = (o, ...names) => said(run(Object.assign({ pieces: { postcard: [f('postcard-listed.pdf', BEFORE)].concat(names.map(n => f(n, AFTER))) } }, o))), ourCard = { docs: [made('postcard-listed', was)] };
+check('our old card is there by its own name', cards(ourCard).old, ['postcard-listed']);
+['Just Sold.pdf', '1 Test St JustSold front.jpg', 'coming-soon.pdf', 'Open House Card.pdf', 'In_Contract.pdf', 'Just Leased.pdf'].forEach(x => check('a newer "' + x + '" never stands for the Just Listed card: ours, and a hand-made one', [cards(ourCard, x).old, cards({}, x).check], [['postcard-listed'], ['postcard-listed']]));
+check('a newer card that doesn\'t say which it is: ours may still be in use', cards(ourCard, 'card v2.pdf'), { old: [], check: ['postcard-listed ?'], unread: false });
+check('a newer Just Listed, Just Reduced or New Price card takes its place', ['Just Listed v2.pdf', 'JustReduced.pdf', 'New Price.pdf', 'Just Listed - Open House Sunday.pdf'].map(x => cards(ourCard, x)), [null, null, null, null]);
+check('other cards alone are no Just Listed card', run({ pieces: { postcard: [f('Just Sold.pdf', BEFORE), f('Coming Soon.pdf', BEFORE)] } }), null);
 check('a rental has no postcard', run({ pieces: { postcard: [f('card.pdf', BEFORE)] } }, rent(), [ch(AT, 5000, 4500)]), null);
 check('a sign prints no price', run({ pieces: { signage: [f('sign.pdf', BEFORE)] } }), null);
 

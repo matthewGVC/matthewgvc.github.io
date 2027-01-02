@@ -4,12 +4,18 @@ paths:
   - "helper/dev-make.js"
   - "helper/dev-prove.js"
   - "assets/js/dev-start.js"
+  - "assets/js/near-home.js"
+  - "assets/js/near-ask.js"
   - "assets/js/dev-addresses.js"
   - "assets/js/dev-pipeline.js"
   - "assets/js/job-page/dev-edit.js"
 ---
 
 ## Starting a development
+**May it be here already?** (0108.) A listing, a development, a pitch or an Asana task near the address ("12 Sample St Red Bank", "... NJ", "... Lot 2", "... House 2") is asked about on the form, and nothing starts until the person says it is a different one; the
+pipeline lines near it join the form's own question about the pipeline. `dev-make.js` asks again before it makes anything (`nearHere`), and of the folders and the Asana projects only it can see: what it stopped at is in `near_found`, drawn on the card, and "It's a different
+one: try again" sends the answers with `retry_dev_request(p_id, p_notices_ok, p_different)`. The rule itself: new-listings-and-folders.md.
+
 **Start a development** (R12, migration 0054; on for New Jersey and Florida since 2026-12-22) is `workspace/start-development/`, reached from New Dev and from a pipeline line there. For one house, two houses on one
 lot or a building in New Jersey or Florida it makes the development's page and Drive folder, and, once a construction start is given, its Asana project from the
 template; without a date the project waits, and **Make its Asana project** in the page's Schedule card asks for the day later.

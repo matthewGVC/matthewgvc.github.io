@@ -785,7 +785,7 @@ async function nowhereElse(p, gid, x, projectGid) {
   let there;
   try {
     if (!FR.tidy(c.address)) throw stop('The pitch has no address');
-    there = await openHere(x.call, { pitch: true, market: p.market || 'NYC', type: p.kind === 'rental' ? 'rental' : 'resale', address: c.address, unit: c.unit, town: c.city }, { sections: (x.sections || SECTIONS).get(String(projectGid)) });
+    there = await openHere(x.call, { pitch: true, market: p.market || 'NYC', type: p.kind === 'rental' ? 'rental' : 'resale', address: c.address, unit: c.unit, town: c.city, settled: true }, { sections: (x.sections || SECTIONS).get(String(projectGid)) });
   } catch (e) { if (e && (e.message === START_SAY.pitch || e.message === START_SAY.taken)) throw stop('The home is a pitch or a listing in Asana again', STAGE_SAY.again); throw stop('Asana could not say that the home has no other open task', STAGE_SAY.unsure); }
   if (there && String(there) !== String(gid)) throw stop('The home is a pitch again', STAGE_SAY.again);
 }
@@ -1710,11 +1710,12 @@ async function openHere(call, req, read, until) {
       }).filter(t => LINK.townsAgree(t, FR.tidy(req.town)) && (t.exact || FF.sameHome(FF.homeOf({ label: t.name, market: req.market }), home)) && LINK.saleRentOf(t) !== other && (MAP.isGvcListing(t) || !FR.tidy(t.fields['Deal Side'])));
       if (!near.length) {
         // a name that isn't this home's by the rule and may be all the same ("🏠 565 WEA - 3G", "Smith - 565 WEA 3G"): the person says (near-home.js)
+        if (req.settled) continue;   // a pitch that comes back: nobody is there to ask, and its own task is the one being moved
         const known = (req.judged || []).map(String), maybe = list.filter(t => t && t.gid && !t.completed && !LINK.isDuplicate(t.name) && known.indexOf(String(t.gid)) === -1).map(t => {
           const side = findField(t.custom_fields, 'Deal Side');
           return { gid: String(t.gid), name: t.name, fields: { 'Deal Side': (side && side.display_value) || '' } };
         });
-        nearStop(NEAR.found({ address: home.address, unit: home.unit }, { tasks: maybe }, { market: req.market, readings: FR.readings }), req);
+        nearStop(NEAR.found({ address: home.address, unit: home.unit }, { tasks: maybe }, { market: req.market, readings: FR.readings, covers: () => true }), req);   // by its exact name: looked at above
         continue;
       }
       // one with no Deal Side has no page here, so it is never called a pitch or a listing

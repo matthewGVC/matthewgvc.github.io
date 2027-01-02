@@ -628,6 +628,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
         check('pitch: another answer was done and not read back: a second one is not called done because the task is already gone; back in Leads, it goes', [await after('pitch-mistake', GRAVE, 'pitch-lost'), await after('won', { section: '🛠️ In Prep to List' }, 'pitch-lost'), await after('pitch-mistake', LEAD, 'pitch-lost')],
           [['failed', SAY.moved, []], ['failed', SAY.moved, []], ['done', null, ['POST /sections/s-grave/addTask']]]); }
       const two = (kind, stage) => mist({ stage: 'Archived', place_id: 'pl1' }, W).concat([{ id: 'other', place_id: 'pl1', side: 'list', kind, stage }]);
+      check('pitch back: a task that is only near its home never stops it, since nobody is there to answer', (await again([task('n1', 'Smith - 565 WEA 3G'), task('n2', '1 Test Streat - 1A')]))[0], 'done');
       check('pitch back: refused while its home is live again; a rental there, or one that ended, is no matter', [await full('pitch-back', GRAVE, BACK, two('sale', 'Pitch')), (await full('pitch-back', GRAVE, BACK, two('rental', 'Live')))[0], (await full('pitch-back', GRAVE, BACK, two('sale', 'Sold')))[0]], [['failed', SAY.again, [], 'mistake'], 'done', 'done']); }
     a = stageAsana(DEAL); r = await run(a, [stageRow('deal-fell-through')], ON);
     check('the deal move with the switch at "on": failed "switched off", no call', [r.row.status, r.row.error, a.calls], ['failed', SAY.dark, []]);

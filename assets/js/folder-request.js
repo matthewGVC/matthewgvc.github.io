@@ -62,7 +62,7 @@
   function rowOf(o) {
     o = o || {};
     var row = { market: o.market, type: o.type === 'rental' ? 'rental' : 'resale', address: tidy(o.address), unit: tidy(o.unit) || null, town: tidy(o.town) || null };
-    if ((o.differentFrom || []).length) row.different_from = o.differentFrom;   // what the person said this home isn't (near-home.js, 0108)
+    if ((o.differentFrom || []).length) row.different_from = o.differentFrom.slice(-40);   // what the person said this home isn't (near-home.js, 0108)
     if (o.sameFolder) row.same_folder = String(o.sameFolder);                    // and the folder they said is this home's
     if (o.propertyId) { row.property_id = o.propertyId; if (o.fresh === true) row.fresh_folder = true; }
     else if (o.startListing === true && tidy(o.pointPerson)) { row.start_listing = true; row.point_person = tidy(o.pointPerson); if (o.pitch === true) { row.pitch = true; if (o.pitchOn) row.pitch_on = String(o.pitchOn); } }

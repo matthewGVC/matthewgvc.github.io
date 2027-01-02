@@ -226,6 +226,8 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
     await c7.select('buy_side_answers', null, 'task_gid,ours');
     check('the answers about Buy Side tasks are read by their own key: they have no id', /order=task_gid(&|$)/.test(last('buy_side_answers')), true);
     check('ilike: the number between spaces, after a name or an emoji', /\/properties\?market=eq\.NJ&label=ilike\.\*%2012%20\*&select=id/.test(last('properties')), true);
+    await c7.select('asana_tasks', {}, 'gid', { where: ['property_id=is.null'] });
+    check('is.null: nothing in that column, and no other word', [/\/asana_tasks\?property_id=is\.null&select=gid/.test(last('asana_tasks')), await bad('property_id=is.true'), await bad('property_id=is.null&x=eq.1')], [true, 'Error', 'Error']);
     check('...and nothing looser', [await bad('name=ilike.% 12%'), await bad('name=ilike.%12 %'), await bad('name=ilike.% a %'), await bad('name=ilike.%  %'), await bad('name=ilike.% 12 %x')], Array(5).fill('Error'));
     check('ilike: a value with a second space, two %, a letter, a % in the middle or no % is refused',
       [await bad('name=ilike.12 3 %'), await bad('name=ilike.1%%'), await bad('name=ilike.a%'), await bad('name=ilike.1%2'), await bad('name=ilike.12'), await bad('name=ilike.%'), await bad('name=ilike.12  %')], ['Error', 'Error', 'Error', 'Error', 'Error', 'Error', 'Error']);

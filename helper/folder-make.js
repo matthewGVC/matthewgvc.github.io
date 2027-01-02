@@ -62,6 +62,8 @@ const DS = require('../assets/js/dev-start.js');
 const GP = require('../assets/js/places.js');
 const JOBF = require('../scripts/job-folders.js');
 const ADDR = require('../assets/js/address-aliases.js');
+const MAP = require('../assets/js/asana-map.js');
+const LINK = require('./asana/link.js');
 const NEAR = require('../assets/js/near-home.js');
 const { nearData, nearStop } = require('./near-check.js');
 const { knownHomes } = require('./asana/homes.js');
@@ -326,6 +328,8 @@ function createMaker(o) {
     return finalPath;
   }
   const nearOpts = market => ({ market, state: (mkt.get(market) || {}).name, readings: FR.readings, streetsOf: DS.streetsOf, sameTown: GP.sameTown });
+  // a task by this home's exact name that checkBefore takes or stops at; any other is asked about
+  const covers = (home, market) => t => LINK.sameHome(Object.assign({}, t, { market }), home, tidy(home.town)) && MAP.isGvcListing(t) && !!LINK.saleRentOf(t);
   const realPath = (D, p) => FW.resolveCI(D, path.posix.dirname(p), [path.posix.basename(p)]);
   const startersIn = p => onlyStarters(path.resolve(root, ...p.split('/')));
 
@@ -722,7 +726,7 @@ function createMaker(o) {
       }
       // near one of ours, and not by the exact rules above: asked about first, unless its own task is made or was adopted
       if (!task) {
-        nearStop(NEAR.found(home, await nearData(db, mine.market, all, project, read), nearOpts(mine.market)), mine);
+        nearStop(NEAR.found(home, await nearData(db, mine.market, all, project, read), Object.assign(nearOpts(mine.market), { covers: covers(home, mine.market) })), mine);
         mine.judged = all.props.map(p => String(p.asana_gid || '')).filter(Boolean);   // their tasks were asked about as listings, or are clearly other homes
       }
       const theirs = not(mine.task_gid);

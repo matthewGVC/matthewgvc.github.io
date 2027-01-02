@@ -25,7 +25,7 @@
      await db.remove('piece_requests', { id })          → the rows deleted (never without a match)
      await db.select('calendar_events', {}, 'event_key', { where: ['starts_at=gt.2027-12-13T00:00:00.000Z'] })
      await db.remove('calendar_events', {}, { where: ['starts_at=gt.2027-12-13T00:00:00.000Z'] })
-         → where: extra filters that aren't "equals", each '<column>=<gt|gte|lt|lte>.<value>'
+         → where: extra filters that aren't "equals", each '<column>=<gt|gte|lt|lte>.<value>' or '<column>=is.null'
      await db.select('asana_tasks', {}, 'gid,name', { where: ['name=ilike.12 %'], limit: 200 })
          → where also takes '<column>=ilike.<digits>%' or '<digits> %' (a street number, then anything), on a plain column or on
            core->>address, and nothing else: the value is digits, at most one space and one trailing %; or '% <digits> %', the number
@@ -113,21 +113,7 @@ function createClient(cfg, opts) {
     return q.concat(filters(where), extra || []).join('&');
   }
   /* opts.where: comparisons, and in.(a,b,…) over plain ids, so a typo can never widen a read or a delete into something else */
-  function filters(where) {
-    return (where || []).map(w => {
-      const i = /^([a-z_][a-z0-9_]*)=in\.\(([A-Za-z0-9_-]+(?:,[A-Za-z0-9_-]+)*)\)$/.exec(String(w));
-      if (i) return i[1] + '=in.(' + i[2] + ')';
-      if (w === 'or=(field.neq.step,asked_by.not.is.null)') return w;   // what people asked for: it goes on while the app's own work waits (notices.js)
-      // a name or an address that starts with these digits: the one pattern search, `<target>=ilike.<digits>[ ]%` (R6). The
-      // target is a plain column or the one json path core->>address, and the value is only digits, at most one space, one
-      // trailing % (sent as *), or the same number between spaces anywhere in it (`% 12 %`): nothing a person typed can widen it
-      const l = /^(core->>address|[a-z_][a-z0-9_]*)=ilike\.([0-9]+ ?%|% [0-9]+ %)$/.exec(String(w));
-      if (l) return encodeURIComponent(l[1]) + '=ilike.' + encodeURIComponent(l[2].replace(/%/g, '*'));
-      const m = /^([a-z_][a-z0-9_]*)=(gt|gte|lt|lte)\.(.+)$/.exec(String(w));
-      if (!m) throw new Error('Not a filter the helper knows: ' + w);
-      return m[1] + '=' + m[2] + '.' + encodeURIComponent(m[3]);
-    });
-  }
+  function filters(where) { return filtersOf(where); }
 
   /* pages are read in key order: without an order, Postgres may hand rows back
      in a different order per page and a long read could skip or repeat rows */
@@ -268,4 +254,21 @@ function createClient(cfg, opts) {
   return { schemaShut, ready, rowsRead: () => rowsRead, select, insert, upsert, update, remove, count, listBucket, download, upload, removeFiles, rpc };
 }
 
-module.exports = { createClient, ConflictError };
+/* the where lines as they are sent; also what the tests' made-up databases check a read against */
+function filtersOf(where) {
+  return (where || []).map(w => {
+    const i = /^([a-z_][a-z0-9_]*)=in\.\(([A-Za-z0-9_-]+(?:,[A-Za-z0-9_-]+)*)\)$/.exec(String(w));
+    if (i) return i[1] + '=in.(' + i[2] + ')';
+    if (/^[a-z_][a-z0-9_]*=is\.null$/.test(String(w))) return w;   // nothing in that column (near-check.js: a task with no page here)
+    if (w === 'or=(field.neq.step,asked_by.not.is.null)') return w;   // what people asked for: it goes on while the app's own work waits (notices.js)
+    // a name or an address that starts with these digits: the one pattern search, `<target>=ilike.<digits>[ ]%` (R6). The
+    // target is a plain column or the one json path core->>address, and the value is only digits, at most one space, one
+    // trailing % (sent as *), or the same number between spaces anywhere in it (`% 12 %`): nothing a person typed can widen it
+    const l = /^(core->>address|[a-z_][a-z0-9_]*)=ilike\.([0-9]+ ?%|% [0-9]+ %)$/.exec(String(w));
+    if (l) return encodeURIComponent(l[1]) + '=ilike.' + encodeURIComponent(l[2].replace(/%/g, '*'));
+    const m = /^([a-z_][a-z0-9_]*)=(gt|gte|lt|lte)\.(.+)$/.exec(String(w));
+    if (!m) throw new Error('Not a filter the helper knows: ' + w);
+    return m[1] + '=' + m[2] + '.' + encodeURIComponent(m[3]);
+  });
+}
+module.exports = { createClient, ConflictError, filtersOf };

@@ -17,7 +17,7 @@ async function nearData(db, market, all, project, race) {
     props: all.props, pitches: all.pitches,
     devs: await r(db.select('dev_projects', { market }, 'id,slug,label,market,status,archived_at,facts')),
     lines: await r(db.select('dev_pipeline', { state: market }, 'asana_gid,name,state,dev_project_id,gone_at')),
-    tasks: await r(db.select('asana_tasks', Object.assign({ kind: 'listing', ignored: false }, project ? { project_gid: String(project) } : {}), 'gid,name,fields,property_id,pitch_id,ignored', { where: ['property_id=is.null'] }))
+    tasks: await r(db.select('asana_tasks', Object.assign({ kind: 'listing', ignored: false }, project ? { project_gid: String(project) } : {}), 'gid,name,section,completed_at,fields,property_id,pitch_id,ignored', { where: ['property_id=is.null'] }))
   };
 }
 function nearStop(list, req, more, made) {

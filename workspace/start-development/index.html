@@ -118,7 +118,7 @@
     out.may = NEAR.left(may, x.differentFrom);
     if (!f.pipeline.length && !f.confirmedNew) {
       var l = F.lines(x, lines), had = l.same.concat(l.like);
-      out.ask = had.concat(NEAR.among([{ address: F.clean(x.address) }], lines.filter(function (y) { return y.state === f.market && had.indexOf(y) === -1; }).map(NEAR.line)).map(function (r) { return r.row; })).slice(0, 8);
+      out.ask = had.concat(NEAR.among([{ address: F.clean(x.address) }], lines.filter(function (y) { return y.state === f.market && had.indexOf(y) === -1; }).map(NEAR.line)).map(function (r) { return r.row; }));
     }
     return out;
   }
@@ -270,14 +270,14 @@
     $('dsAsk').addEventListener('click', function (e) {
       var b = e.target.closest('[data-press]');
       if (!b || busy || (me && me.preview) || !own(req)) return;
-      if (b.dataset.press !== 'retry' || !req.start_on) return pressed(b.dataset.press);
+      if (b.dataset.press !== 'retry' || !req.start_on) return pressed(b.dataset.press, false, b.dataset.different ? req.near_found : null);
       // it copies Asana's template again, and may be somebody else's ask by now: said again
-      ASK.warn({ after: b.closest('.ds-acts'), kind: req.kind || ASK.kindOf(devs.filter(function (d) { return d.id === req.dev_project_id; })[0]), go: 'Yes, try again', yes: function () { pressed('retry', true); }, no: function () { var r = $('dsAsk').querySelector('[data-press="retry"]'); if (r) r.focus(); } });
+      ASK.warn({ after: b.closest('.ds-acts'), kind: req.kind || ASK.kindOf(devs.filter(function (d) { return d.id === req.dev_project_id; })[0]), go: 'Yes, try again', yes: function () { pressed('retry', true, b.dataset.different ? req.near_found : null); }, no: function () { var r = $('dsAsk').querySelector('[data-press="retry"]'); if (r) r.focus(); } });
     });
-    function pressed(what, agreed) {
+    function pressed(what, agreed, different) {
       if (busy) return;
       busy = true; err = ''; paintAsk();
-      ASK.press(what, req.id, agreed, req.near_found).then(function () { return ASK.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; relist(); return findSlug(); }, function (x) { busy = false; err = x.message; })
+      ASK.press(what, req.id, agreed, different).then(function () { return ASK.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; relist(); return findSlug(); }, function (x) { busy = false; err = x.message; })
         .then(function () { paintAsk(); $('dsAsk').querySelector('.ds-title').focus(); follow(); });
     }
   }

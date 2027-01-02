@@ -160,8 +160,8 @@
     var btns = v.buttons.map(function (b) {
       if (b === 'open') return o.slug ? '<a class="b primary" href="../job/?dev=' + esc(encodeURIComponent(o.slug)) + '">' + LABEL.open + '</a>' : '';
       if (!o.may || (b === 'retry' && !o.retry)) return '';
-      var cls = first && b !== 'away' && !(b === 'retry' && (req.near_found || []).length) ? 'b primary' : 'b'; first = false;
-      return '<button class="' + cls + '" type="button" data-press="' + b + '"' + dis + '>' + (b === 'retry' && (req.near_found || []).length ? 'It’s a different one: try again' : LABEL[b]) + '</button>';
+      var near = b === 'retry' && (req.near_found || []).length, cls = first && b !== 'away' && !near ? 'b primary' : 'b'; first = false;
+      return '<button class="' + cls + '" type="button" data-press="' + b + '"' + dis + '>' + LABEL[b] + '</button>' + (near ? '<button class="b" type="button" data-press="retry" data-different="1"' + dis + '>It’s a different one: try again</button>' : '');   // the plain one is for after somebody has linked or renamed it
     }).join('');
     put(at('acts'), btns + (o.preview && /data-press/.test(btns) ? '<span class="ds-pre">Preview only</span>' : ''));
     put(at('err'), esc(o.err || ''));

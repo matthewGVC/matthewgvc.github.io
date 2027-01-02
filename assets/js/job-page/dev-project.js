@@ -66,14 +66,14 @@
       A.card(host, req, { may: true, retry: on(), owner: S.view === 'owner', mine: !!(ctx.me && ctx.me.name && ctx.me.name === req.asked_name), away: sw.away, since: since, preview: preview, busy: busy, err: err, note: note });
       host.querySelectorAll('[data-press]').forEach(function (b) { b.onclick = function () {
         var what = b.getAttribute('data-press'); if (busy || preview) return;
-        if (what !== 'retry' || !req.start_on) return press(what);
-        A.warn({ after: b.closest('.ds-acts'), kind: A.kindOf(d), go: 'Yes, try again', yes: function () { press('retry', true); }, no: function () { b.focus(); } });   // it copies the template again
+        if (what !== 'retry' || !req.start_on) return press(what, false, b.dataset.different ? req.near_found : null);
+        A.warn({ after: b.closest('.ds-acts'), kind: A.kindOf(d), go: 'Yes, try again', yes: function () { press('retry', true, b.dataset.different ? req.near_found : null); }, no: function () { b.focus(); } });   // it copies the template again
       }; });
     }
-    function press(what, agreed) {
+    function press(what, agreed, different) {
       if (busy || preview) return;
       busy = true; err = ''; note = ''; ask();
-      A.press(what, req.id, agreed, req.near_found).then(function () { return A.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; }, function (e) { busy = false; err = e.message; })
+      A.press(what, req.id, agreed, different).then(function () { return A.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; }, function (e) { busy = false; err = e.message; })
         .then(function () { if (gone()) return; var ok = free(); ask(); land(ok); follow(); });
     }
     function follow() {

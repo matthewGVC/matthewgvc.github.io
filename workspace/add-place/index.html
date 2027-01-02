@@ -602,6 +602,7 @@
   /* the same ask again, with what the person has now said about what it stopped at */
   function again(not, use) {
     var q = req, ask = { market: q.market, type: q.type, address: q.address, unit: q.unit, town: q.town, propertyId: q.property_id, differentFrom: (q.different_from || []).filter(function (k) { return !use || k !== use.key; }).concat(NA.keys(not)) };
+    if (q.fresh_folder === true) ask.fresh = true;
     if (use) ask.sameFolder = use.key.replace(/^folder:/, ''); else if (q.same_folder) ask.sameFolder = q.same_folder;
     if (q.start_listing === true) { ask.startListing = true; ask.pointPerson = q.point_person; }
     if (FR.isPitch(q)) { ask.pitch = true; ask.pitchOn = q.pitch_on; }

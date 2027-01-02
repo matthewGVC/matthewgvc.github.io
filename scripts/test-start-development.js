@@ -114,10 +114,14 @@ const FINE = { wide: false, small: [], narrow: [] };
     t = await open(browser, { asks: [ask({ status: 'failed', step: 'check', message: 'This may be here already: 12 Sampel St, a project in Asana. Nothing was made.', near_found: found })], q: '?ask=a1' });
     await t.page.waitForSelector('.near-ask');
     check('near: each one it stopped at is there to open', await t.page.$$eval('.near-ask li a', x => x.map(a => a.getAttribute('href'))), ['https://app.asana.com/0/88001', '../job/?dev=315-sample-ave']);
-    check('near: the button says what pressing it means', await text(t.page, '[data-press="retry"]'), 'It’s a different one: try again');
+    check('near: the button says what pressing it means', await t.page.$$eval('[data-press="retry"]', x => x.map(b => b.innerText)), ['Try again', 'It’s a different one: try again']);
     await shot(t, 'near-stopped');
-    await t.page.click('[data-press="retry"]'); await t.page.waitForTimeout(200);
+    await t.page.click('[data-different]'); await t.page.waitForTimeout(200);
     check('near: and the answers go with it', t.calls, [['retry_dev_request', 'a1', found.map(x => x.key)]]);
+    await t.ctx.close();
+    t = await open(browser, { asks: [ask({ status: 'failed', step: 'check', message: 'x', near_found: found })], q: '?ask=a1' });
+    await t.page.click('[data-press="retry"]:not([data-different])'); await t.page.waitForTimeout(200);
+    check('near: Try again on its own says nothing about them', t.calls, [['retry_dev_request', 'a1']]);
     await t.ctx.close();
   }
 

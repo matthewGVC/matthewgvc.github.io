@@ -6,6 +6,7 @@
      node scripts/test-dev-make.js
    ============================================================ */
 'use strict';
+const { filtersOf } = require('../helper/supabase.js');
 require('./pretend-clock.js').pin('2027-01-01T17:00:00Z');   // the start dates below are fixed ones, so the day is fixed too
 
 const fs = require('fs'), os = require('os'), path = require('path');
@@ -58,6 +59,7 @@ function fakeDb(D, o) {
       const want = !cols || cols === '*' ? null : cols.split(',').map(c => { const x = /^(?:(\w+):)?(\w+)(?:->>?(\w+))?$/.exec(c.trim()); return { as: x[1] || x[3] || x[2], col: x[2], key: x[3] }; });
       known(table, Object.keys(m || {}).concat((want || []).map(w => w.col)));
       let rows = (D[table] || []).filter(r => same(r, m));
+      filtersOf((opts && opts.where) || []);   // the real client's own rule
       ((opts && opts.where) || []).forEach(w => {
         const s = /^(\w+)=in\.\((.+)\)$/.exec(w), l = /^(.+)=ilike\.(% )?(\d+ ?)%$/.exec(w), g = /^(\w+)=gt\.(.+)$/.exec(w);
         if (l) rows = rows.filter(r => String((l[1] === 'label' ? r.label : (r.core || {}).address) || '')[l[2] ? 'includes' : 'startsWith']((l[2] ? ' ' : '') + l[3]));

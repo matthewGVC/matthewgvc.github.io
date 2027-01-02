@@ -6,6 +6,7 @@
      node scripts/test-folder-make.js
    ============================================================ */
 'use strict';
+const { filtersOf } = require('../helper/supabase.js');
 require('./pretend-clock.js').pin('2026-12-21T15:00:05Z');   // the words below hold fixed dates, so the day is fixed too
 
 const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
@@ -85,8 +86,10 @@ function fakeDb(T, o) {
       const want = !cols || cols === '*' ? null : cols.split(',').map(c => { const x = /^(?:(\w+):)?(\w+)(?:->>(\w+))?$/.exec(c.trim()); return { as: x[1] || x[3] || x[2], col: x[2], key: x[3] }; });
       known(table, Object.keys(m || {}).concat((want || []).map(w => w.col)));
       let rows = T[table].filter(r => match(r, m));
+      filtersOf((opts && opts.where) || []);   // the real client's own rule: a filter it would refuse is refused here too
       // a `where` line 'core->>address=ilike.1 %' (the real client turns the % into a *): the column's value starts as the pattern says
       ((opts && opts.where) || []).forEach(w => {
+        if (/=is\.null$/.test(w)) { rows = rows.filter(r => r[w.split('=')[0]] == null); return; }
         const x = /^([^=]+)=ilike\.(.*)$/.exec(w); if (!x) return;
         const col = x[1] === 'core->>address' ? 'address' : x[1], of = r => (col === 'address' && r.core && r.core.address) || r[col], re = new RegExp('^' + x[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') + '$', 'i');
         rows = rows.filter(r => re.test(String(of(r) == null ? '' : of(r))));
@@ -292,7 +295,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     check('NYC: a folder that may be another building, or two for one building, still stops and nothing is made', stops, ['1050 Park Place', '404 Park Avenue', '220 Madison Street', '59 Fourth Street', '565 West End Avenue', '238 East 58th Street', '30 West 60th Street', '115 4th Ave', '225 East 74th Street'].map(a => [a, 'failed', true, []]));
     // an apartment folder with a word after the unit, in a building found under another spelling: asked about, never doubled
     const near = [];
-    for (const [typed, there, unit] of [['565 West End Avenue', '565 WEA/3G Smith', '3G'], ['200 Riverside Boulevard', '200 RSB/35E - Smith', '35E'], ['565 West End Avenue', '565 WEA/3GH', '3G']]) {
+    for (const [typed, there, unit] of [['565 West End Avenue', '565 WEA/3G Smith', '3G'], ['200 Riverside Boulevard', '200 RSB/35E - Smith', '35E'], ['565 West End Avenue', '565 WEA/3GK', '3G']]) {
       const rs = drive([NYB + '/' + there + '/Photos']), bs = tree(rs), x = await run(rs, baseTables(), { market: 'NYC', address: typed, unit });
       near.push([x.req.status, x.req.status === 'done' || x.req.message.indexOf(NYB + '/' + there) !== -1, newOnes(bs, tree(rs)).filter(y => y.split('/').length <= 5).length]);
     }
@@ -1082,8 +1085,12 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const r = await go(REQ(), T, fake);
       check('cache: a live task at this address and unit that is no listing yet is adopted (looked at in Asana first, not made again)', [r.req.status, r.req.task_gid, fake.posts().length, r.req.result.usedTask], ['done', 'ct1', 0, true]);
       for (const [what, x] of [['finished', { completed: true }], ['marked [Duplicate]', { name: '1 Test St - 4A [Duplicate]' }]]) { const T4 = tables(), f4 = asanaFake(held('ct1', x)); T4.asana_tasks.push(ct()); const r4 = await go(REQ(), T4, f4); check('cache: one ' + what + ' in Asana since we last read it is not adopted: a new task is made', [r4.req.status, r4.req.task_gid, f4.posts().length], ['done', 'g-new', 1]); }
+      for (const [what, fields] of [['no sale or rent', { 'Deal Side': 'List Side', 'Listing Status': 'Active' }], ['no Deal Side', { 'Sale/Rent': 'For Sale', 'Listing Status': 'Active' }]]) {
+        const go1 = async more => { const Tq = tables(), fq = asanaFake(held('ct1')); Tq.asana_tasks.push(ct({ fields })); const rq = await go(REQ(more), Tq, fq); return [rq.req.status, fq.posts().length, ((rq.req.result || {}).near || []).map(n => n.key)]; };
+        check('cache: a task by this home\'s name with ' + what + ' is asked about, and a new one is made once the person says it is another home', [await go1(), await go1({ different_from: ['task:ct1'] })], [['failed', 0, ['task:ct1']], ['done', 1, []]]);
+      }
       for (const [what, x] of [['a closed-stage task', { fields: { 'Deal Side': 'List Side', 'Listing Status': 'Sold', 'Sale/Rent': 'For Sale' }, section: 'Sold' }], ['a buy-side task', { fields: { 'Deal Side': 'Buy Side', 'Listing Status': 'Active', 'Sale/Rent': 'For Sale' } }],
-        ['a rental task for a sale', { name: '1 Test St - 4A (Rental)' }], ['a task another listing already holds', { property_id: 'p9' }], ['a task of another unit', { name: '1 Test St - 9Z' }], ['a task with no sale or rent', { fields: { 'Deal Side': 'List Side', 'Listing Status': 'Active' } }], ['a task in another project', { project_gid: 'PRJ-NJ' }], ['a task marked as a duplicate', { name: '1 Test St - 4A, [Duplicate]' }]]) {
+        ['a rental task for a sale', { name: '1 Test St - 4A (Rental)' }], ['a task another listing already holds', { property_id: 'p9' }], ['a task of another unit', { name: '1 Test St - 9Z' }], ['a task in another project', { project_gid: 'PRJ-NJ' }], ['a task marked as a duplicate', { name: '1 Test St - 4A, [Duplicate]' }]]) {
         const T2 = tables(), f2 = asanaFake(); T2.asana_tasks.push(ct(x));
         const r2 = await go(REQ(), T2, f2);
         check('cache: ' + what + ' stops nothing and is not adopted: a new task is made', [r2.req.status, r2.req.task_gid, f2.posts().length], ['done', 'g-new', 1]);

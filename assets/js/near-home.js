@@ -65,11 +65,18 @@
 
   var NTH = ['FIRST', 'SECOND', 'THIRD', 'FOURTH', 'FIFTH', 'SIXTH', 'SEVENTH', 'EIGHTH', 'NINTH', 'TENTH'];
   function plain(s) {
-    s = String(s == null ? '' : s);
+    s = String(s == null ? '' : s).replace(/\u00bd/g, ' 1/2');
     if (s.normalize) s = s.normalize('NFKD');
     s = s.replace(/[\u0300-\u036f\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFE0E\uFE0F\uFEFF]/g, '').toUpperCase().replace(/['\u2018\u2019\u02BC`\u00B4]/g, '')
       .replace(/\bPENT\s*-?\s*HOUSE\b/g, 'PH').replace(/\bTOWN\s*-?\s*HOUSE\b/g, 'TH').replace(/\bN\.\s?J\b\.?/g, 'NJ').replace(/\bN\.\s?Y\b\.?/g, 'NY')
-      .replace(/\bA\s*-?\s*1\s*-?\s*A\b/g, 'AONEA').replace(COUNT, counted);   // the road A1A is a name, not a unit
+      .replace(/\bA\s*-?\s*1\s*-?\s*A\b/g, 'AONEA')   // the road A1A is a name, not a unit
+      .replace(/\b(TWENTY|THIRTY|FORTY|FIFTY|SIXTY|SEVENTY|EIGHTY|NINETY)(FIRST|SECOND|THIRD|FOURTH|FIFTH|SIXTH|SEVENTH|EIGHTH|NINTH)\b/g, '$1 $2').replace(COUNT, counted)
+      .replace(/\b(\d+)(?:\s*[-\s]\s*1\s*\/\s*2|\.5|\s+HALF)(?![A-Z0-9])/g, '$1')   // "12 1/2" is asked about as 12
+      .replace(/\b[A-Z](?:\.\s?|\s)(?:[A-Z](?:\.\s?|\s))*[A-Z]\b\.?/g, function (w) { return w.replace(/[.\s]+/g, '') + ' '; })   // "C.P.W.", "W E A"
+      .replace(/\bB[\s-]?WAY\b/g, 'BROADWAY').replace(/\bPK\b/g, 'PARK').replace(/\bATL\b/g, 'ATLANTIC').replace(/\bUS\s*-?\s*(\d+)\b/g, 'ROUTE $1')
+      .replace(/\b(\d+)(NE|NW|SE|SW|[EWNS])(\d{1,3})(?:ST|ND|RD|TH)?\b/g, '$1 $2$3').replace(/\b(NE|NW|SE|SW)(\d{1,3})\b/g, '$1 $2').replace(/\b(APT|APARTMENT|UNIT|SUITE|STE|WEA|CPW|PAS|RSB|[A-Z]{3,}A)(\d+[A-Z]?)\b/g, '$1 $2')   // "118E65", "APT3G", "WEA3G"
+      .replace(/\b(?:BLDG|BUILDING|TOWER)\s*([A-Z])[\s,]*(?:UNIT|APT|#|NO\.?|-)*\s*(\d+)\b/g, 'UNIT $1$2').replace(/\b(?:WHOLE|ENTIRE)\s+HOUSE\b/g, 'TH')
+      .replace(/\b(?:GARDENS?|GDN|GROUND|GRND)\b(?=[\s,]*(?:$|[()\/&+-]|FL|APT|UNIT|LEVEL|DUPLEX))/g, 'GARDEN').replace(/\bPARLOU?R\b/g, 'PARLOR').replace(/\bMAIS\b/g, 'MAISONETTE');
     // "Third Floor G", "3rd Fl G" and "3 Floor G" are 3G
     return s.replace(/\b(FIRST|SECOND|THIRD|FOURTH|FIFTH|SIXTH|SEVENTH|EIGHTH|NINTH|TENTH)(?=\s+FL)/g, function (w) { return String(NTH.indexOf(w) + 1); }).replace(/\b(\d{1,2})(?:ST|ND|RD|TH)?\s*(?:FLOOR|FLR|FL)\.?[\s,-]*([A-Z])\b/g, '$1$2');
   }
@@ -89,7 +96,13 @@
     var w = split(plain(s)), out = {}, put = function (x) { out[part(x)] = 1; };
     w.forEach(function (x, i) {
       var next = w[i + 1] || '', prev = w[i - 1] || '', ord = /^(\d+)(?:ST|ND|RD|TH)$/.exec(x), g;
-      if (has(HOUSE, prev) && /^\d{1,3}$/.test(x)) { out['HOUSE' + +x] = 1; return; }
+      if (has(HOUSE, prev) && /^\d{1,3}$/.test(x)) { out['HOUSE' + +x] = 1; out[+x] = 1; return; }
+      if (/^H\d$/.test(x)) out['HOUSE' + x.charAt(1)] = 1;
+      if ((g = /^PH-?(\d{1,2})([A-Z]?)$/.exec(x))) { out['PH' + g[1]] = 1; if (g[2]) put(g[1] + g[2]); }   // "PH19A" is said "19A" and "PH19" too
+      if ((g = /^TH(\d{1,2})$/.exec(x))) out[+g[1]] = 1;
+      if (x === 'GARDEN' && !loose) out['1'] = 1;
+      if (x === 'PARLOR' && !loose) out['2'] = 1;
+      if ((g = /^(\d{1,2})([A-Z])([A-Z])$/.exec(x)) && g[3].charCodeAt(0) === g[2].charCodeAt(0) + 1) { put(g[1] + g[2]); put(g[1] + g[3]); }   // "18GH"
       if (ord) { if (!loose || /^(?:FL|FLOOR)$/.test(next)) put(ord[1]); return; }
       if (/^(?:P|T)HS?$/.test(x) && !/^[A-Z0-9]{1,3}$/.test(next)) { out[x.slice(0, 2)] = 1; return; }
       if (/^\d{1,2}FL$/.test(x)) { put(x.slice(0, -2)); return; }
@@ -122,38 +135,48 @@
   /* → [{ numbers: [[lo, hi]], words, road (its number), run (the words as one), units }] */
   function reads(x) {
     var text = x.text !== undefined ? x.text : x.address, own = x.text === undefined ? unitParts(x.unit) : {}, s = plain(text), out = [], re = /(^|[^A-Z0-9])(\d+)(?=[A-Z]?(?![A-Z0-9])|(?!ST\b|ND\b|RD\b|TH\b)[A-Z]{3,})([A-Z](?![A-Z0-9]))?/g, m, past = 0;
+    if ((m = /\b(?:BLDG|BUILDING|TOWER)\s*([A-Z])\s*$/.exec(s))) Object.keys(own).forEach(function (k) { if (/^\d+$/.test(k)) own[m[1] + k] = own[k + m[1]] = 1; });   // "Tower B", its unit typed apart
     while ((m = re.exec(s))) {
       var at = m.index + m[1].length, rest = s.slice(at + m[2].length + (m[3] || '').length), numbers = [[+m[2], +m[2]]], j;
       if (at < past) continue;
       // "12-14 Oak St", "12, 14 Oak St", "12 + 14 Oak St", "12 and 14 Oak St"
       while ((j = /^\s*(-|[\u2010-\u2015]|TO\b|,|\+|&|\/|AND\b)\s*(\d+)[A-Z]?(?=\s+[A-Z0-9]*[A-Z])/.exec(rest))) {
         var c = /^(?:-|[\u2010-\u2015]|TO)$/.test(j[1]) ? covers(m[2], j[2]) : null;
-        numbers.push(c || [+j[2], +j[2]]); rest = rest.slice(j[0].length); past = s.length - rest.length;
+        numbers.push(c || [+j[2], +j[2]]); if (j[1] === '-') numbers.push([+(m[2] + j[2]), +(m[2] + j[2])]); rest = rest.slice(j[0].length); past = s.length - rest.length;
       }
       var r = street(rest); if (!r) continue;
       r.numbers = numbers; Object.keys(own).forEach(function (k) { r.units[k] = 1; });
       out.push(r);
     }
+    // a name with its number last, or with none: "Maple Ave 12", "WEA 565 3G", "WEA 3G"
+    if (x.text !== undefined && !/^[^A-Z0-9]*\d/.test(s)) {
+      var any = /(^|[^A-Z0-9#])(\d{1,5})(?![A-Z0-9])/g, hit = false;
+      while ((m = any.exec(s))) { var b = street(s.slice(0, m.index)); if (!b) continue; hit = true; b.numbers = [[+m[2], +m[2]]]; b.units = Object.assign(b.units, unitParts(s.slice(m.index + m[0].length))); out.push(b); }
+      if (!hit && !out.length && (b = street(s))) { b.numbers = null; out.push(b); }
+    }
     return out;
   }
   function street(rest) {
     // spelled out and shorthand alike, by the one list of them ("E71", "WEA", "Fifty-Seventh", "Rt. 35")
-    var w = split(A().full('1 ' + rest.replace(/[\u2010-\u2015\/&+:;|()\[\]_-]+/g, ' ')).toUpperCase()).slice(1), words = [], road = '', nums = {}, units = unitParts(rest, true), lone = '';
+    var w = split(A().full('1 ' + rest.replace(/[\u2010-\u2015\/&+:;|()\[\]_-]+/g, ' ')).toUpperCase()).slice(1), words = [], road = '', nums = {}, g, way = /\b(?:ROUTE|RTE?|HIGHWAY|HWY|HIWAY)\s*#?\s*\d|\bAONEA\b/.test(rest), units = unitParts(rest, true), lone = '';
     w.forEach(function (x, i) {
       var prev = w[i - 1] || '', next = w[i + 1] || '';
       if (has(MARK, prev) && /^[A-Z]?\d*[A-Z]?$/.test(x)) return;
       if (/^\d{2,}$/.test(x)) nums[+x] = 1;
       if (/^\d+$/.test(x)) { if (!road && (!words.length || prev === 'ROUTE')) { road = String(+x); if (next === '' || has(TYPES, next) || /\D/.test(next)) return; } return; }
+      if (!road && !words.length && (g = /^(\d{1,3})[A-Z]{1,2}$/.exec(x)) && has(TYPES, next)) { road = String(+g[1]); return; }   // "5h Ct", "2ns Ave"
       if (/\d/.test(x)) return;
+      if (!road && !words.length && x.length >= 4 && has(TYPES, next)) { var nth = NTH.findIndex(function (n) { return n.charAt(0) === x.charAt(0) && apart(n, x, 1) <= 1; }); if (nth !== -1) { road = String(nth + 1); return; } }   // "Fith Ct"
       if (x.length === 1) { if (prev === 'AVENUE' && !words.length && !road) lone = x; return; }
       if (has(TYPES, x) || has(PLAIN, x) || has(MARK, x)) return;
       if (WORD_UNIT.test(x) && words.length + (road ? 1 : 0)) return;
       words.push(x);
+      if ((g = /^([A-Z]{3,})(?:RD|ROAD|AVE|LN|LANE|DR|CT|COURT|BLVD|STREET|AVENUE|DRIVE)$/.exec(x))) words.push(g[1]);   // "BayRd"
     });
     if (lone) words.push('AVENUE' + lone);
     if (!words.length && !road) return null;
     if (road) ['', 'E', 'W', 'N', 'S'].forEach(function (d) { delete units[road + d]; });   // "E57" is the street, never unit 57E
-    return { words: words, road: road, nums: nums, units: units, all: w.filter(function (x) { return !/\d/.test(x) && x.length > 1; }), run: words.join('') };
+    return { way: way, typed: w.some(function (x) { return has(TYPES, x); }), words: words, road: road, nums: nums, units: units, all: w.filter(function (x) { return !/\d/.test(x) && x.length > 1; }), run: words.join('') };
   }
 
   /* ---------- near ---------- */
@@ -172,15 +195,20 @@
     }
     return q[b.length];
   }
+  /* "Ocn" for Ocean, "Mtn" for Mountain: the same first and last letter, and every letter between in order ("Rvrsd", with no vowel in it, may leave its end off) */
+  function short(a, b) { var k = 0; if (a.length >= b.length || a.charAt(0) !== b.charAt(0) || (a.slice(-1) !== b.slice(-1) && !/^[^AEIOUY]{4,}$/.test(a))) return false; for (var i = 0; i < b.length && k < a.length; i++) if (b.charAt(i) === a.charAt(k)) k++; return k === a.length; }
   function alike(a, b) {
     if (a === b) return true;
     var n = Math.min(a.length, b.length);
     if (n >= 4 && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) return true;   // "Spring" and "Springs", "Lex" is listed
-    return n >= 3 && apart(a, b, n >= 7 ? 2 : 1) <= (n >= 7 ? 2 : n >= 4 ? 1 : 0);
+    if (n >= 6 && a.slice(0, 6) === b.slice(0, 6)) return true;   // "Bradley" and "Bradleigh"
+    if (n >= 3 && (short(a, b) || short(b, a))) return true;
+    return n >= 2 && Math.max(a.length, b.length) >= 3 && apart(a, b, n >= 7 ? 2 : 1) <= (n >= 7 ? 2 : 1);
   }
   function first(all) { return all.map(function (w) { return w.charAt(0); }).join(''); }
   function streetNear(x, y) {
     if (x.road && y.road && x.road === y.road) return true;
+    if (x.way !== y.way && !(x.way ? y : x).road) return true;   // a shore road goes by its name and its number: Route 36 is Ocean Ave, A1A is Ocean Blvd
     if (Object.keys(x.nums).some(function (n) { return has(y.nums, n); })) return true;   // "Hiway 35" and "Route 35", whatever the road is called
     if (!x.words.length || !y.words.length) return false;
     if (x.words.some(function (a) { return y.words.some(function (b) { return alike(a, b); }); })) return true;
@@ -197,9 +225,11 @@
     var a = [].concat.apply([], list(typed).map(reads)), b = [].concat.apply([], list(held).map(reads));
     var units = {}; b.forEach(function (y) { Object.keys(y.units).forEach(function (k) { units[k] = 1; }); });
     return a.some(function (x) { return b.some(function (y) {
+      if (!y.numbers) return streetNear(x, y) && meet(x.units, units);   // a name with no house number at all ("WEA 3G")
       if (!x.numbers.some(function (n) { return y.numbers.some(function (k) { return n[0] <= k[1] && k[0] <= n[1]; }); })) return false;
       var same = meet(x.units, units);
-      return streetNear(x, y) ? same || none(x.units) || none(units) : same;
+      // the same unit at the same number of two streets written out in full is two homes ("100 Park Ave 5A" and "100 Barclay St 5A"); a street in short may be any
+      return streetNear(x, y) ? same || none(x.units) || none(units) : same && !(x.typed && y.typed) && !(x.road && y.road);
     }); });
   }
   function among(typed, rows) {
@@ -227,7 +257,7 @@
        typed  { address, unit, town }
        d      { props, pitches, devs, lines, tasks }: rows as the database gives them, each list may be missing
        o      { market, state (its name, as a task says it), dev (a development is being started, not a home), own (that development's id, when it is
-                there already), readings (GVC_FOLDER_REQUEST's), streetsOf (GVC_DEV_START's), sameTown (GVC_PLACES's) }
+                there already), covers (a task by the home's exact name that the caller's own check takes or stops at; without one: it says whose it is and sale or rent), readings (GVC_FOLDER_REQUEST's), streetsOf (GVC_DEV_START's), sameTown (GVC_PLACES's) }
      Left out: our own purchases, a buyer's or a tenant's deal (its name can be a client's), a task that is a listing here (the listing is asked
      about) or that was told to be ignored, a pipeline line that has a development, the building a unit is typed in, and a finished development at the address of a home */
   var OURS = /^(?:list side|list \(direct\)|direct|both sides|landlord)$/i;
@@ -245,8 +275,9 @@
     rows = rows.concat((d.lines || []).filter(function (l) { return l.state === o.market && !l.gone_at && !l.dev_project_id; }).map(line));
     rows = rows.concat((d.tasks || []).filter(function (t) {
       var f = t.fields || {}, side = t.side !== undefined ? t.side : f['Deal Side'], state = t.state !== undefined ? t.state : f['\uD83D\uDCCD State'];
+      if (t.completed_at || t.completed || /graveyard|complete|post-closing/i.test(String(t.section || '').replace(/incomplete/i, ''))) return false;   // that one is over: a home that comes back gets a task of its own
       return !t.property_id && !t.pitch_id && !t.ignored && !/^\s*\[duplicate\]/i.test(t.name) && (!side || OURS.test(String(side).trim())) && (!state || !o.state || state === o.state) &&
-        (o.dev || !num.test(t.name) || !exact(typed, { address: t.name }, o.readings));   // a name that starts with something else is missed by the exact check, so it is asked about here
+        (o.dev || !num.test(t.name) || !exact(typed, { address: t.name }, o.readings) || !(o.covers ? o.covers(t) : side && (t.rent !== undefined ? t.rent : f['Sale/Rent'])));   // one that doesn't start with its number, or says too little, is missed by the exact check
     }).map(task));
     return among([typed], rows);
   }

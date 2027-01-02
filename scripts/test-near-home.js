@@ -1,5 +1,5 @@
 /* May it be one we have already? (assets/js/near-home.js.) Each way of typing an address that got past the exact checks, as the audits of 2027-01-01 and 2027-01-02 found them,
-   and what must never be asked about. Nothing is read or written. node scripts/test-near-home.js */
+   the ones the reviewer of 2027-01-02 tried, and what must never be asked about. Nothing is read or written. node scripts/test-near-home.js */
 'use strict';
 const N = require('../assets/js/near-home.js'), FR = require('../assets/js/folder-request.js'), DS = require('../assets/js/dev-start.js'), GP = require('../assets/js/places.js'), MK = require('../assets/js/markets.js');
 let pass = 0; const bad = [];
@@ -29,7 +29,29 @@ const HAVE = [
   ['FL', ['200 E Boca Raton Rd', 'B', 'Boca Raton'], ['200 E Boca Raton Rd B', '200 East Boca Raton Road B']],
   ['FL', ['102 SE 5th Ave', '8', 'Delray Beach'], [{ address: '102 Southeast Fifth Avenue', unit: '8' }, '102 S.E. 5th Ave #8', { address: '102 SE5th Ave', unit: '8' }, { address: '102 SE 5 Av', unit: '08' }, { address: '102 SE 5th Ave', unit: 'Unit No. 8' }]],
   ['FL', ['3000 S Ocean Blvd', '503', 'Highland Beach'], ['3000 S Ocean Blvd Apt 503', { address: '3000 S Ocean', unit: '503' }, { address: '3000 S Ocean Blvd', unit: '5-03' }]],
-  ['FL', ['900 A1A', '2', 'Delray Beach'], ['900 N A1A', '900 Route A1A', '900 State Road A1A', '900 A-1-A', '900 Highway A1A'].map(address => ({ address, unit: '2' }))]
+  ['FL', ['900 A1A', '2', 'Delray Beach'], ['900 N A1A', '900 Route A1A', '900 State Road A1A', '900 A-1-A', '900 Highway A1A'].map(address => ({ address, unit: '2' }))],
+  // a fresh reviewer's own, 2027-01-02
+  ['NYC', ['15 Central Park West', 'PH19A'], ['15 C.P.W. PH19A', { address: '15 C P W', unit: 'PH19A' }, '15 Central Pk W 19A', '15 CPW 19A', '15 CPW PH19']],
+  ['NYC', ['300 CPW', '4C'], ['300 C.P. West 4C']],
+  ['NYC', ['2211 Broadway', '5K'], ['2211 B-way 5K', '22-11 Broadway 5K']],
+  ['NYC', ['118 East 65th Street', null], ['118E65', '118 East Sixtyfifth Street']],
+  ['NYC', ['12 1/2 West 9th Street', null], ['12.5 West 9th St', '12 half West 9th', '12 W 9th', '12A West 9th']],
+  ['NYC', ['250 East 87th Street', '18G/18H'], ['250 E87 18GH']],
+  ['NYC', ['141 East 3rd Street', 'GARDEN'], [{ address: '141 E 3rd', unit: '1' }, { address: '141 E 3rd', unit: 'Ground' }]],
+  ['NYC', ['27 West 70th Street', 'PARLOR'], [{ address: '27 W70', unit: '2' }, { address: '27 W70', unit: '2nd floor' }]],
+  ['NYC', ['220 Riverside Boulevard', '14F'], [{ address: '220 Rvrsd Blvd', unit: '14F' }]],
+  ['NYC', ['1125 Park Avenue', '7B'], ['1125 Pk Ave 7B']],
+  ['FL', ['345 NE 5th Avenue', '2', 'Delray Beach'], [{ address: '345 NE5', unit: '2' }, { address: '345 NE 5th Ave', unit: 'TH2' }]],
+  ['FL', ['250 NE 5th Court', null, 'Delray Beach'], ['250 NE Fith Ct', '250 NE 5h Ct']],
+  ['FL', ['1180 N Federal Hwy', '1204', 'Boca Raton'], [{ address: '1180 US1', unit: '1204' }]],
+  ['FL', ['4001 N Ocean Blvd', 'B604', 'Gulf Stream'], ['4001 N Ocean Blvd Bldg B Unit 604', '4001 N Ocean Blvd Tower B #604', { address: '4001 N Ocean Blvd Tower B', unit: '604' }]],
+  ['FL', ['777 E Atlantic Avenue', 'Y2', 'Delray Beach'], [{ address: '777 E Atl Ave', unit: 'Y2' }]],
+  ['NJ', ['62 Rumson Road', 'House 2', 'Rumson'], ['62 Rumson Rd H2', '62 Rumson Rd #2', { address: '62 Rumson Rd', unit: '2' }]],
+  ['NJ', ['45 Bay Road', null, 'Rumson'], ['45 Bya Rd', '45 By Rd', '45 Bey Rd', '45 BayRd']],
+  ['NJ', ['8 Elm Street', null, 'Red Bank'], ['8 Emm St', '8 Elmm St', '8 Wlm St', '8 Em St', '8 Helm St', '8 El St']],
+  ['NJ', ['203 Bradley Ave', null, 'Brielle'], ['203 Bradleigh Ave', '203\u00bd Bradley Ave']],
+  ['NJ', ['310 Route 36', null, 'Sea Bright'], ['310 Ocean Ave']],
+  ['NJ', ['27 Ocean Ave', null, 'Monmouth Beach'], ['27 Route 36', '27 Ocn Ave']]
 ];
 HAVE.forEach(([m, h, ways]) => ways.forEach(w => check(h[0] + ' ' + (h[1] || '') + ' typed ' + JSON.stringify(w), listing(m, P(m, h[0], h[1], h[2]), w) !== 'missed', true)));
 
@@ -37,6 +59,12 @@ HAVE.forEach(([m, h, ways]) => ways.forEach(w => check(h[0] + ' ' + (h[1] || '')
 const task = (market, name, w, more) => N.exact(home(w), { address: name }, FR.readings) && /^\d/.test(name) ? 'known' : N.found(home(w), { tasks: [Object.assign(T(name), more)] }, o(market)).length ? 'asks' : 'missed';
 const WEA = { address: '565 WEA', unit: '3G' };
 ['🏠 565 WEA - 3G', 'Smith - 565 WEA 3G', '565 West End Avenue, Apartment 3G, New York, NY', '565 WEA-3G'].forEach(n => check('the task "' + n + '"', task('NYC', n, WEA) !== 'missed', true));
+['WEA 565 3G', '565 WEA3G', 'Smith - WEA 3G', 'WEA 3G', '565 W.E.A. 3G'].forEach(n => check('the task "' + n + '"', task('NYC', n, WEA), 'asks'));
+['Maple Ave 12', 'Maple 12'].forEach(n => check('the task "' + n + '"', task('NJ', n, '12 Maple Ave'), 'asks'));
+check('the task "NE 7th Ave 640 #4"', task('FL', 'NE 7th Ave 640 #4', { address: '640 NE 7th Ave', unit: '4' }), 'asks');
+{ const at = (fields, more, opts) => N.found(WEA, { tasks: [Object.assign(T('565 WEA - 3G'), { section: 'Active', fields }, more)] }, o('NYC', opts)).length, full = { 'Deal Side': 'List Side', 'Sale/Rent': 'For Sale' };
+  check('a task by the home\'s exact name: left to the exact check only when it says whose it is and sale or rent', [at({}), at({ 'Deal Side': 'List Side' }), at(full), at(full, {}, { covers: () => false }), at({}, {}, { covers: () => true })], [1, 1, 0, 1, 0]);
+  check('one that is over is never asked about: a home that comes back gets a task of its own', [{ section: '🪦 Graveyard' }, { section: '🟢 Complete' }, { section: '🟣 Post-Closing' }, { completed_at: '2026-01-01' }].map(x => at({}, x)), [0, 0, 0, 0]); }
 check('the task "401 East 89th St - 18E/19E"', task('NYC', '401 East 89th St - 18E/19E', { address: '401 E89', unit: '18-19E' }), 'asks');
 check('the task "18 Clay Ct Red Bank"', task('NJ', '18 Clay Ct Red Bank', { address: '18 Clay Ct', town: 'Red Bank' }), 'asks');
 check('the task "1200 New Jersey Route 35"', task('NJ', '1200 New Jersey Route 35', { address: '1200 Route 35', town: 'Wall Township' }) !== 'missed', true);
@@ -50,10 +78,10 @@ check('its own page isn\'t asked about', asDev('12 Sample St', null, { own: 'd1'
 check('a pipeline line, and one that has a development already', [asDev('12 Sample St', { lines: [{ asana_gid: '5', name: '12 Sampel Street', state: 'NJ' }] }), asDev('12 Sample St', { lines: [{ asana_gid: '5', name: '12 Sampel Street', state: 'NJ', dev_project_id: 'd' }] })], [1, 0]);
 
 /* ---------- units beside each other in a building's folder ---------- */
-[['3G Smith', '3G', true], ['3G - Smith', '3G', true], ['3G (rental 2025)', '3G', true], ['18 19E', '18E/19E', true], ['10FL', '10', true], ['PH', 'PHA', true], ['3G', '3H', false], ['13G', '3G', false], ['PHA', 'PHB', false], ['12B Smith', '2B', false]].forEach(([a, b, w]) => check('the folder "' + a + '" for ' + b, N.unitNear(a, b), w));
+[['18G-18H', '18GH', true], ['Garden', 'GDN', true], ['Parlor', 'Parlour Floor', true], ['Townhouse', 'Whole House', true], ['2', 'House 2', true], ['B604', 'Bldg B 604', true], ['Maisonette', 'Mais', true], ['4', '4R', false], ['3G Smith', '3G', true], ['3G - Smith', '3G', true], ['3G (rental 2025)', '3G', true], ['18 19E', '18E/19E', true], ['10FL', '10', true], ['PH', 'PHA', true], ['3G', '3H', false], ['13G', '3G', false], ['PHA', 'PHB', false], ['12B Smith', '2B', false]].forEach(([a, b, w]) => check('the folder "' + a + '" for ' + b, N.unitNear(a, b), w));
 
 /* ---------- quiet ---------- */
-[['NYC', ['565 West End Avenue', '3G'], { address: '565 WEA', unit: '4G' }], ['NYC', ['1150 Fifth Avenue', '12B'], { address: '1150 5th Ave', unit: '3A' }], ['NYC', ['200 E57', '4A'], { address: '200 E58', unit: '9C' }], ['NJ', ['12 Oak St', null, 'Rumson'], { address: '12 Elm St', town: 'Rumson' }], ['NJ', ['12 Oak St', null, 'Rumson'], { address: '14 Oak St', town: 'Rumson' }],
+[['NYC', ['565 West End Avenue', '3G'], { address: '565 WEA', unit: '4G' }], ['NYC', ['1150 Fifth Avenue', '12B'], { address: '1150 5th Ave', unit: '3A' }], ['NYC', ['200 E57', '4A'], { address: '200 E58', unit: '9C' }], ['NYC', ['100 Park Avenue', '5A'], { address: '100 Barclay Street', unit: '5A' }], ['NYC', ['55 Wall Street', '2B'], { address: '55 Water Street', unit: '2B' }], ['NYC', ['30 E85', '11C'], { address: '30 E95', unit: '11C' }], ['NJ', ['12 Oak St', null, 'Rumson'], { address: '12 Elm St', town: 'Rumson' }], ['NJ', ['12 Oak St', null, 'Rumson'], { address: '14 Oak St', town: 'Rumson' }],
   ['FL', ['200 E Boca Raton Rd', 'B', 'Boca Raton'], { address: '200 E Boca Raton Rd', unit: 'C' }], ['NJ', ['304 Union Ln', 'House 1', 'Brielle'], { address: '304 Union Ln', unit: 'House 2' }]].forEach(([m, h, w]) => check('not asked: ' + h.join(' ') + ' and ' + JSON.stringify(w), listing(m, P(m, h[0], h[1], h[2]), w), 'missed'));
 check('our own purchase and another state\'s listing are left out', [Object.assign(P('NJ', '18 Clay Court'), { side: 'buy' }), P('FL', '18 Clay Court')].map(p => listing('NJ', p, '18 Clay Ct Red Bank')), ['missed', 'missed']);
 

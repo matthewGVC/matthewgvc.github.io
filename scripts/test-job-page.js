@@ -5687,12 +5687,13 @@ function part(n) {
     await x.ctx.close();
   }
   // ...only that piece's warning waits, and a new file with the old one's name is no sign of a wait
-  for (const [why, sheets, result, want] of [
+  for (const [why, sheets, result, want, fresh] of [
     ['another piece\'s two files are still warned about', ['Showsheet - 100 Example St 4A - 2026-12-01.pdf', 'old sheet.pdf'], { moved: ['old brochure.pdf'] }, 1],
     ['the old file was numbered in Archive', ['Showsheet - 100 Example St 4A - 2026-12-01.pdf', 'old sheet.pdf'], { moved: ['old sheet (2).pdf'] }, 0],
-    ['the new one has the old one\'s name, and a third is there', ['same.pdf', 'third.pdf'], { moved: ['same.pdf'], main: { id: 'x', name: 'same.pdf', path: '' } }, 1]]) {
+    ['the new one has the old one\'s name, and a third is there', ['same.pdf', 'third.pdf'], { moved: ['same.pdf'] }, 1, 'same.pdf']]) {
     x = await go(); q = x.page; const other = /brochure/.test(result.moved[0]);
     await q.evaluate(s => { window.__sheets = s; window.__brochures = ['Brochure - 100 Example St 4A - 2026-12-01.pdf', 'old brochure.pdf']; }, sheets);
+    if (fresh) x.T.documents = (x.T.documents || []).filter(d => d.tool !== 'showsheet').concat([{ id: 'dd2', property_id: 'p1', tool: 'showsheet', state: {}, built_from: null, output: { via: 'added', by: 'Avery Sample', name: fresh, path: 'Showsheet/' + fresh, files: [{ id: 'NEWONE' + 'x'.repeat(20), name: fresh }] } }]);   // as the app saves it
     x.T.file_marks = [{ id: 'mk-x', property_id: 'p1', tool: other ? 'brochure' : 'showsheet', folder_id: id('FOLDER'), status: 'done', asked_name: 'Avery Sample', asked_at: new Date().toISOString(), done_at: new Date().toISOString(), result: Object.assign({ left: [], unnamed: [], gone: 0, newcomers: 0 }, result) }];
     await q.evaluate(f => { GVC_JP.drive.forget({ row: { drive_folder: f } }); return GVC_JP.reload(); }, x.T.properties[0].drive_folder); await settle(q);
     const said = await q.$$eval('#folderBody [data-note="twoCurrent"]', e => e.map(n => n.textContent));

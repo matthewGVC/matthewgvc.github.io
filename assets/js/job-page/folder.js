@@ -200,9 +200,9 @@
     var m = (ctx.marks || [])[0], at = m && m.status === 'done' ? Date.parse(m.done_at) : NaN, went = (m && m.result && m.result.moved) || [];
     if (isNaN(at) || Date.now() - at > 2 * 60e3 || !x.health.pieces) return null;
     went = went.concat(went.map(function (n) { return String(n).replace(/ \(\d+\)(?=\.[^.]*$|$)/, ''); }));
-    var piece = String(m.tool).replace(/-.*/, ''), now = m.result.main && m.result.main.name, here = (x.health.pieces[piece] || []).filter(function (f) { return !f.archived && went.indexOf(f.name) >= 0; });
+    var piece = String(m.tool).replace(/-.*/, ''), doc = (ctx.docs || []).filter(function (d) { return d.tool === m.tool && d.output && d.output.via === 'added'; })[0], now = ((doc && doc.output.files) || []).map(function (f) { return f && f.name; }), here = (x.health.pieces[piece] || []).filter(function (f) { return !f.archived && went.indexOf(f.name) >= 0; });
     // the new one can have the very name of the one it replaced: on its own it is no sign of a wait
-    return here.length > (here.some(function (f) { return f.name === now; }) ? 1 : 0) ? { id: m.id, says: ' current ' + piece + ' files ' } : null;
+    return here.length > here.filter(function (f, i) { return now.indexOf(f.name) >= 0 && here.map(function (h) { return h.name; }).indexOf(f.name) === i; }).length ? { id: m.id, says: ' current ' + piece + ' files ' } : null;
   }
   var lookedAgain = {};   // a sort's id → the folder was read once more after it
   function liveBody(x, ctx) {

@@ -18,7 +18,7 @@ notes are never kept: `helper/asana/allow.js` keeps six fields by their Asana gi
 is `LINKS` in `assets/js/dev-pipeline.js`, keyed by the task's gid (not its name), or, for a home whose own Asana task moved there, that listing's development, by the same gid; any other gid stays
 unlinked, never matched by guess. A buyer's or a tenant's task (Deal Side) is never kept, unless Errors was told it is ours; a line that becomes one later loses its words here and is marked gone, and no change is sent to it. If the answers on Errors can't be read, the day's read stops rather than empty a line that is ours.
 A day that has gone is late, never "next": on a paused, finished or archived development it is neither, and there only a step still ahead is next (`devJob` in `assets/js/workspace-data.js`, `ahead` in `assets/js/job-page/build.js`).
-Nor is a step late once its Asana project was deleted (check M47): its dates are old, and the page says so. `GVC_DEVMS.canBeLate` (`assets/js/dev-milestones.js`) is the one answer; every screen and email asks it before it calls a step late. TJ's page is told by `site_board()` (`gone`, 0101).
+Nor is a step late once its Asana project was deleted (check M47): its dates are old, and the page says so. `GVC_DEVMS.canBeLate` (`assets/js/dev-milestones.js`) is the one answer; every screen and email asks it before it calls a step late. TJ's page is told by `site_board()` (`gone`, 0102).
 A building with no number of units typed says how many are for sale, never of how many (`unitsNow` in the same file).
 A building whose every listing here is a rental says "49 homes, 2 for rent" (`rentWord` there; `rental` in `helper/dev-overview.js` `unitsOf`), never how many are left: the homes with no listing may be rented, and we don't know.
 
@@ -42,6 +42,10 @@ Finished. Another state's listed home shows to an ops manager on the Overview on
 the one place a listed home's development still shows. On a two-home lot the pages link to each other (`lotHomes`). The completion date is the workspace's
 own, else the certificate of occupancy Asana has open, marked "From Asana". `node scripts/run-tests.js test-homes-once.js` walks one made-up book as each person.
 The office screens draw the same line (0080): `tv_board` sends a house development's homes (one still being built, or sold, by its name only), `assets/js/tv-reel.js` puts each that is a listing of its own in its stage, and the development leaves the screens' list while every one of its homes is a listing and one of them shows. A building's units are never on the screens. A new line in `HOMES` goes in `tv_board` too (a test compares them).
+
+**A house lost and listed again** (`helper/asana/house-again.js`, run at each Asana read): a development opens the listing in `house_listing_id`. When that one is off the market, archived or gone from Asana, and one open listing of ours is the same
+house (street, house number, sale or rental, town; a pitch isn't a listing yet) and already the development's, the development moves to it and the log says so. It never moves a link a person chose, or one whose maker isn't in the change log, and never picks between two: the new
+listing's page and Errors ask instead (M29, "Is it the same home?"), and so they do when two listings of the house are open at once. A sold or rented house keeps its listing. `node scripts/run-tests.js test-house-again.js` checks it.
 
 ## A building's units on the Overview
 A unit of a building (Casa Avenida, Le Rêve, Opus; never a house development's home) is a row of its own in the Overview's list, with the building's name on it. `buildJobs` marks it `unitOf` and, from the recorded last-seen day

@@ -288,7 +288,7 @@ re-offers nothing.
 
 ### The team's figures, and street names
 What the team has sold and its years together print from one place, `assets/js/team-figures.js`; change them there, never in a tool. `assets/js/street-name.js` writes a New York street out in full on a
-piece ("999 E57" to "999 East 57th Street") and finds one however it is typed. A development's steps for buying the land and setting up its company are left off an agent's pages (`steps`, `seesStep` and `devRows` in `assets/js/who-sees.js`; Matt, 2026-12-22: "Not for agents"), and the database keeps them from an agent too (0100: `.claude/rules/roles-and-asana-moves.md`).
+piece ("999 E57" to "999 East 57th Street") and finds one however it is typed. A development's steps for buying the land and setting up its company are left off an agent's pages (`steps`, `seesStep` and `devRows` in `assets/js/who-sees.js`; Matt, 2026-12-22: "Not for agents"), and the database keeps them from an agent too (0101: `.claude/rules/roles-and-asana-moves.md`). Our own purchase of that land (a listing with side `buy`) isn't an agent's either, and there the database refuses it too (0100, `seesDeal`).
 
 ### Plain words and the three markets
 The team aren't developers, so the workspace never shows "DE", "helper" or a bare check code.

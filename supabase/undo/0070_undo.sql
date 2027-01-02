@@ -1,5 +1,5 @@
 -- ============================================================
--- Run 0100_undo.sql first if 0100 is on: one of its rules reads the column that goes here.
+-- Run 0101_undo.sql first if 0101 is on: one of its rules reads the column that goes here.
 -- 0070 UNDO: no more ticks. The functions, a development's rows, its column and the rule that one owner is set all go, and an agent's rule for
 --   asana_writes is 0058's again. A listing's folder ticks stay as plain finished rows. Only once the pages and the desktop app are back on the
 --   older code. Owner SQL, in the Supabase SQL editor. Safe to run more than once. Back up first (node helper/backup.js): the rows of developments

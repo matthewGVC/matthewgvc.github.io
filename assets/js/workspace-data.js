@@ -995,8 +995,9 @@
       if (ign[u.gid]) return;
       // could be our own purchase: only somebody who may say so is asked (answer_buy_side, 0091)
       if (u.why === 'ours or a client') {
-        if (o.canAsk) out.push({ fixAt: 'Asana', who: [], item: { job: u.at || 'One of our developments', href: null, id: null, table: null, code: 'Link', key: 'own:' + u.gid,
-          text: 'Asana has a Buy Side task at this address. Is it our own purchase, or a client\'s?', since: since, asanaUrl: url, paste: null, market: u.market || null, own: { gid: String(u.gid), said: o.answers && u.gid in o.answers ? o.answers[u.gid] : null } } });
+        if (o.canAsk) out.push({ fixAt: 'Asana', who: [], item: { job: u.at || (u.done ? 'A finished purchase' : 'A purchase'), href: null, id: null, table: null, code: 'Link', key: 'own:' + u.gid,
+          text: (u.at ? 'Asana has a ' + (u.done ? 'finished ' : '') + 'Buy Side task at this address. Is it' : 'A ' + (u.done ? 'finished ' : '') + 'Buy Side task in Asana, asked about because ' + (u.beside ? 'another task at its address' : 'it') +
+            ' was once in TJ New Dev. Its name can hold a client\'s, so it isn\'t shown here: open it in Asana, then say. Is it') + ' our own purchase, or a client\'s?', since: since, asanaUrl: url, paste: null, market: u.market || null, own: { gid: String(u.gid), done: !!u.done, look: !u.at, said: o.answers && u.gid in o.answers ? o.answers[u.gid] : null } } });
         return;
       }
       out.push({ fixAt: 'Asana', who: [], item: { job: u.name || 'Asana task ' + u.gid, href: null, id: null, table: null, code: 'Link', key: 'link:' + u.gid,

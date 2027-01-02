@@ -146,6 +146,7 @@ const FIELDS = ['ℹ️ Acreage', '📍 Zip', '📍 County', 'Google Maps Link',
 const BATCH = 20;
 const fs = require('fs'), path = require('path');
 const NT = require('./notices.js'), NT_PEOPLE = 'or=(field.neq.step,asked_by.not.is.null)';   // never more than 50 told at once
+const { keepTick } = require('./keep-tick.js');
 const MAP = require('../assets/js/asana-map.js');
 const MOVES = require('../assets/js/stage-moves.js');
 const FR = require('../assets/js/folder-request.js');
@@ -1041,7 +1042,7 @@ async function writeWaiting(o) {
       if (!got || !got.length) continue;
       let patch;
       try {
-        const res = await writeStepRow(w, { db, call: NT.telling(fixCall, tells), at: clock(), clock, sw: now_, countFile: path.join(home || require('./config.js').home(), 'step-write-count.json') });
+        const res = await writeStepRow(w, { db, call: NT.telling(fixCall, tells), at: clock(), clock, sw: now_, log: o.log || console.log, countFile: path.join(home || require('./config.js').home(), 'step-write-count.json') });
         sent(w);
         patch = Object.assign({ status: 'done', done_at: now(), error: null }, w.value.done ? { seen: res.completedAt ? { completedAt: res.completedAt } : null } : {});
         done++;
@@ -1340,7 +1341,8 @@ async function writeFixRow(w, x) {
 /* ---------- a finished step ticked, or its tick taken back (0070) ----------
    A row of field 'step': task_gid is the step's own id, value { done: true | false }. With dev_project_id it is a development's step a person pressed; with
    property_id a listing's "Create New Folder in Teams Files", queued by folder-make.js once that folder is made (or its Undo). One write of `completed`
-   and nothing else: no comment, person or date. A tick is refused on an approval, or with a smaller step still open under it. A tick is taken back only
+   and nothing else: no comment, person or date. A tick is refused on an approval, or with a smaller step still open under it. Our own copy of a
+   development's schedule follows it at once (keep-tick.js). A tick is taken back only
    while Asana still shows the very tick this app made (`seen.completedAt`, and its own account): one made by hand is never undone from here. */
 const STEP_DAILY = 60;             // ticks and undos in a New York day
 const STEP_WINDOW_MS = 5000;       // an unclear answer: a completed_at this near the write is taken as ours
@@ -1382,6 +1384,11 @@ function stepReason(e) {
 /* the one kind of call writeStepRow writes with, for its proof's gate (step-prove.js) */
 const isStepTick = method => method === 'PUT';
 async function writeStepRow(w, x) {
+  const r = await tickStep(w, x);
+  await keepTick(x.db, w, r.completedAt || null, x.log || console.log);
+  return r;
+}
+async function tickStep(w, x) {
   const S = STEP.SAY, want = w.value && w.value.done, gid = String(w.task_gid || '');
   if (w.asked_by && fixTooOld(w, x.at)) throw stop('Waited too long', S.old);
   if (typeof want !== 'boolean' || !/^\d+$/.test(gid) || !w.property_id === !w.dev_project_id) throw stop('The workspace does not know that change', S.wrong);

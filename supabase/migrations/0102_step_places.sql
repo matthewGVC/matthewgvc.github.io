@@ -1,9 +1,9 @@
--- 0101: three small things in two functions, each copied whole from 0100 with the change marked in it
+-- 0102: three small things in two functions, each copied whole from 0101 with the change marked in it
 --   site_board  says which development's Asana project was deleted ('gone'), so TJ's page calls none of its steps late, as every other page does;
 --               and an ops manager with one state and no list of states sees that state's builds, as everywhere else (my_markets, 0058)
 --   ask_dev     a new step waits only for one of the same name going to the same place: another phase can have a step of that name
--- Nothing stored changes. Running it twice is fine; running 0041, 0073, 0082 or 0100 again undoes it, so run this again after them.
--- The page from before works with it. The way back: supabase/undo/0101_undo.sql.
+-- Nothing stored changes. Running it twice is fine; running 0041, 0073, 0082 or 0101 again undoes it, so run this again after them.
+-- The page from before works with it. The way back: supabase/undo/0102_undo.sql.
 
 create or replace function public.site_board() returns jsonb
 language plpgsql stable security definer set search_path = public as $$

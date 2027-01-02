@@ -528,7 +528,7 @@
   var READ_MS = 15000;   // a read that hasn't started to answer by then won't: say so, never loading shapes for ever
   var READS_BY_POST = /^\/rest\/v1\/rpc\/(tv_board|site_board|my_roster_id|lead_door_names|contract_price)$/;   // questions asked as a POST: they change nothing
 
-  /* a development read by an agent or the shared sign-in comes from dev_projects_seen (0100): the same row without the steps for buying the land and
+  /* a development read by an agent or the shared sign-in comes from dev_projects_seen (0101): the same row without the steps for buying the land and
      setting up the company, which the table itself doesn't give them. Everyone else reads the table. Somebody whose place on the team can't be read just
      now gets the cleaned copy too: it is the whole row for the people who may see it. A save always goes to the table. */
   var DEVS = /^\/rest\/v1\/dev_projects(?=\?)/;

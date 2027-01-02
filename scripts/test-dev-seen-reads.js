@@ -1,4 +1,4 @@
-/* node scripts/test-dev-seen-reads.js: whose read of a development goes to the cleaned copy (dev_projects_seen, 0100), and whose to the table itself
+/* node scripts/test-dev-seen-reads.js: whose read of a development goes to the cleaned copy (dev_projects_seen, 0101), and whose to the table itself
    (assets/js/property-library.js, call). No browser and no network: the page around the file is stood in for. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');

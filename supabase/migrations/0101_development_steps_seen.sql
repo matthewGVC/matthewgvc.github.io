@@ -1,4 +1,4 @@
--- 0100: a development's steps for buying the land and setting up its company are kept from agents by the database, not only by the pages
+-- 0101: a development's steps for buying the land and setting up its company are kept from agents by the database, not only by the pages
 -- (Matt, 2026-12-22: "Not for agents"). The same for the shared sign-in, whose pages already hide them. TJ's page no longer lists the company
 -- set-up steps: that one is our call, not Matt's.
 --   dev_projects        an agent ('team') and the shared sign-in ('shared') can't read the table any more. Everyone else reads it as before.
@@ -10,7 +10,7 @@
 -- The words and the sections are assets/js/who-sees.js's (withoutLand): change both together. scripts/test-dev-seen-db.js holds them to each other.
 -- A column added to dev_projects has to be added to the view too: the same test fails until it is.
 -- Run before the page that reads the view, and restart the desktop app with the page (it loads who-sees.js). Running it twice is fine; running an older
--- file with one of these again (0005, 0041, 0058, 0073, 0082, or any with save_job, 0007 to 0051) undoes part of it, so run this again after it. The way back: supabase/undo/0100_undo.sql, once the page from before is back.
+-- file with one of these again (0005, 0041, 0058, 0073, 0082, or any with save_job, 0007 to 0051) undoes part of it, so run this again after it. The way back: supabase/undo/0101_undo.sql, once the page from before is back.
 
 -- ---------- which steps ----------
 -- Speed (timed on live, 2027-01-02): what to hide is worked out once for a development (hidden_steps), and the two rules about words are single expressions
@@ -187,7 +187,7 @@ cross join (select coalesce(public.member_role(), '') in ('team', 'shared') as n
 -- once a row, and only for the two who get the cleaned copy
 cross join lateral (select case when w.narrow then public.hidden_steps(d.schedule -> 'tasks') end as h offset 0) k
 where w.member;
-comment on view public.dev_projects_seen is 'dev_projects as the person asking may read it (0100). Read only.';
+comment on view public.dev_projects_seen is 'dev_projects as the person asking may read it (0101). Read only.';
 -- a new view comes with every right for everybody, and one like this could be written through, past the table's rules
 revoke all on public.dev_projects_seen from public, anon, authenticated;
 grant select on public.dev_projects_seen to authenticated;

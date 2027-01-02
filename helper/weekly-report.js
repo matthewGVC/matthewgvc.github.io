@@ -115,8 +115,10 @@ function build(rows, opts) {
   /* developments: late work (oldest target first) and what is due; the ones with no schedule go on one line */
   const devLines = devs.map(j => {
     const sched = (devRow[j.id] || {}).schedule, items = sched ? B.workItems(sched) : [];
-    const late = items.filter(t => B.statusOf(t, today) === 'late').sort((a, b) => a.dueOn < b.dueOn ? -1 : 1);
-    return { job: j, done: items.filter(t => t.completed).length, total: items.length, late, due: items.filter(t => B.statusOf(t, today) === 'soon') };
+    // a live one where nothing can be late is one whose Asana project was deleted: its dates are old, so none is late or due
+    const gone = !MS.canBeLate(devRow[j.id]), when = k => gone ? [] : items.filter(t => B.statusOf(t, today) === k);
+    const late = when('late').sort((a, b) => a.dueOn < b.dueOn ? -1 : 1);
+    return { job: j, done: items.filter(t => t.completed).length, total: items.length, late, due: when('soon'), gone };
   });
   const scheduled = devLines.filter(d => d.total && !(d.job.homesListed && d.done === d.total))   // built, and every home a listing: it is in the listings
     .sort((a, b) => b.late.length - a.late.length || (a.job.name < b.job.name ? -1 : 1));
@@ -189,7 +191,7 @@ function build(rows, opts) {
     ' &nbsp;' + muted(d.done + ' of ' + d.total + ' done' + (d.job.homesListed ? ', counted in the listings' : '')) + bar(d.done, d.total) +
     '<span style="color:' + C.soft + '">' + [d.late.length ? '<b style="color:' + C.danger + '">' + d.late.length + ' past target</b>, oldest ' +
       keep(d.late.slice(0, 1).map(t => t.name.trim() + ' (' + CH.day(t.dueOn, today) + ')').join(', ')) : null,
-    d.due.length ? d.due.length + ' due in the next two weeks' : null, !d.late.length && !d.due.length ? 'nothing due in the next two weeks' : null].filter(Boolean).join('. ') + '</span>' }))
+    d.due.length ? d.due.length + ' due in the next two weeks' : null, d.gone ? 'its Asana project was deleted, so its dates may be old' : !d.late.length && !d.due.length ? 'nothing due in the next two weeks' : null].filter(Boolean).join('. ') + '</span>' }))
       .concat(unscheduled.length ? [{ body: '<b>No schedule linked yet</b><br>' + unscheduled.map(d => link(d.job)).join(', ') }] : [])) : '';
   // jobs with the very same change (four houses joining developments) share one row
   const sameText = {};

@@ -3,7 +3,7 @@
    Three answers per house and nothing else: what is late, what is due in the next two weeks, what was just ticked off.
    Read-only, one column, no search, no filters. The data is one call, site_board() (migration 0041): for each active
    development in the caller's states, { slug, label, market, town, tasks: [{ name, section, parent, startOn, dueOn,
-   completed, completedAt, milestone }], gone } (gone: its Asana project was deleted, so nothing on it is late), plus read_at (when the schedule was last read).
+   completed, completedAt, milestone }] }, plus read_at (when the schedule was last read).
 
      GVC_SITE.plan(devs, today)       the houses with a schedule, bucketed and in the order drawn, plus the ones with none
      GVC_SITE.sentence(plan, today)   the one sentence under the title

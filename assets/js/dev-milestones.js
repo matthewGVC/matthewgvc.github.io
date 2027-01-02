@@ -163,7 +163,7 @@
 
   function unitsNow(row) {
     var u = (row && row.overview && row.overview.units) || null, f = (row && row.facts) || {}, n = Number(f.units), own = u && u.own;
-    if (!u && (f.homes === 1 || f.homes === 2)) return { total: f.homes, seen: 0, listed: 0, contract: 0, sold: 0, offElliman: f.homes, left: f.homes };   // started from the form since the morning's count
+    if (!u && f.kind === 'sfh' && (f.homes === 1 || f.homes === 2)) return { total: f.homes, seen: 0, listed: 0, contract: 0, sold: 0, offElliman: f.homes, left: f.homes };   // started from the form since the morning's count
     if (!u) return null;
     if (own) {   // new houses Elliman doesn't show, by their own stage
       u = Object.assign({}, u, { listed: (+u.listed || 0) + (+own.listed || 0), contract: (+u.contract || 0) + (+own.contract || 0), sold: (+u.sold || 0) + (+own.sold || 0) });

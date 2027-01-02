@@ -280,6 +280,8 @@ function createMaker(o) {
     if (plan.townMissing) {   // the town's folder under another spelling ("Wall Township" for Wall), else a new one, for a real town only: a typing slip never makes a folder
       if (!plan.rootThere || !plan.rootCount) throw fail('The ' + plan.root + ' folder looks empty, so Drive may still be loading. Nothing was made. Try again in a few minutes.');
       const key = CK.townLetters(plan.town), there = !key ? [] : fs.readdirSync(path.resolve(root, ...m.folders.resale.split('/')), { withFileTypes: true }).filter(e => e.isDirectory() && CK.townLetters(e.name) === key).map(e => e.name);
+      // two towns of one name (Chatham Borough and Chatham Township): which one is never guessed, and neither goes in the other's folder
+      if (key && CK.sharedName(plan.town)) throw fail('New Jersey has more than one town called ' + officialTown(c.market, plan.town) + ', and there\'s no folder named ' + plan.town + '. Nothing was made. Ask Matt to make the town\'s folder, or to say which one to use.');
       if (there.length > 1) throw fail('There is more than one folder for ' + plan.town + ': ' + there.join(' and ') + '. Nothing was made. Ask Matt which one to use.');
       if (!there.length) newTown = officialTown(c.market, plan.town);
       if (!there.length && !newTown) throw fail('There\'s no ' + plan.town + ' folder yet, and it isn\'t on the list of ' + (c.market === 'NJ' ? 'New Jersey' : c.market) + ' towns. Nothing was made. Check the town\'s spelling. If it is right, ask Matt to make the folder.');

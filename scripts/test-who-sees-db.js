@@ -296,7 +296,8 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('shared delete of documents, asana_tasks, sync_runs, asana_people, photos files: refused', [await refused('team', 'delete from public.documents'), await refused('team', 'delete from public.asana_tasks'), await refused('team', 'delete from public.sync_runs'),
     await refused('team', 'delete from public.asana_people'), await refused('team', "delete from storage.objects where bucket_id = 'property-photos'"), await refused('team', "insert into storage.objects (bucket_id, name) values ('property-photos', 'x')")], Array(6).fill(true));
   check('the owner adds and removes a photo file', [await fails('matt', "insert into storage.objects (bucket_id, name) values ('property-photos', 'y')"), await refused('matt', "delete from storage.objects where name = 'y'")], [false, false]);
-  check('shared reads the photo files', await n('team', 'storage.objects') > 0, true);
+  await sup("insert into public.photos (property_id, hash, path) select id, 'ab', 'a/b.jpg' from public.properties where side is distinct from 'buy' limit 1");   // a photo's own listing says who sees its file
+  check('shared reads the photo files', await n('team', 'storage.objects') > 0, true); await sup("delete from public.photos where hash = 'ab'");
   // a shared change row (as the database owner, so the policy is not in the way) queues no Asana write
   const queued = async (field, uid) => {
     await sup(`delete from public.asana_writes`);
@@ -676,7 +677,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
       await Promise.all([['katieu', ap.nyc], ['agentu', ap.live], ['sitem', ap.live], ['sitem2', ap.unit], ['team', ap.live], ['helper', ap.live], ['stranger', ap.live], ['anon', ap.live]].map(([w, o]) => claim(w, 'properties', o))), Array(8).fill('refused'));
     check('an ops manager with no state set claims nothing', await (async () => { await sup('update public.members set markets = null, market = null where user_id = $1', [id.opsnyc]); const r = await claim('opsnyc', 'properties', ap.nyc);
       await sup(`update public.members set markets = array['NYC'] where user_id = $1`, [id.opsnyc]); return r; })(), 'refused');
-    check('everyone on the team still reads the claims; a site lead and a stranger read none', [await n('katieu', 'match_claims') > 0, await n('jamesu', 'match_claims') > 0, await n('sitem', 'match_claims'), await n('stranger', 'match_claims')], [true, true, 0, 0]);
+    check('the office reads the claims; an agent (who has no Errors page), a site lead and a stranger read none', [await n('katieu', 'match_claims') > 0, await n('jamesu', 'match_claims') > 0, await n('sitem', 'match_claims'), await n('stranger', 'match_claims')], [false, true, 0, 0]);
     await drop();
     await sup(`delete from public.sync_state where kind = 'stage-write'`);
     await sup('delete from public.members where user_id = $1', [id.opsnyc]);

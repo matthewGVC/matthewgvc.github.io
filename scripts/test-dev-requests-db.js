@@ -289,8 +289,9 @@ const D = 'gvcrealestateteam.com';
     let err = null;
     {   // the mark of the second button (*_start_warning.sql)
       const mark = files.find(f => /_start_warning\.sql$/.test(f)), un = fs.readFileSync(path.join(UNDO, mark.slice(0, 4) + '_undo.sql'), 'utf8'), has = async () => (await q("select (select count(*)::int from information_schema.columns where table_name = 'dev_requests' and column_name = 'notices_ok') c, (select array_agg(pg_get_function_identity_arguments(oid)) from pg_proc where proname = 'retry_dev_request') f"))[0];
-      const before = await has(); await db.exec(un); await db.exec(un); const gone = await has(); await db.exec(sqlOf(mark)); const back = await has(); await db.exec(un);
-      check('the mark\'s own undo, twice, and the migration again: one function each time', [before, gone, back], [{ c: 1, f: ['p_id uuid, p_notices_ok boolean'] }, { c: 0, f: ['p_id uuid'] }, { c: 1, f: ['p_id uuid, p_notices_ok boolean'] }]);
+      const near = files.find(f => /_different_from\.sql$/.test(f)), nun = fs.readFileSync(path.join(UNDO, near.slice(0, 4) + '_undo.sql'), 'utf8');   // the later one that adds the answers to Try again goes first
+      const with3 = await has(); await db.exec(nun); await db.exec(nun); const before = await has(); await db.exec(un); await db.exec(un); const gone = await has(); await db.exec(sqlOf(mark)); const back = await has(); await db.exec(sqlOf(near)); const again = await has(); await db.exec(nun); await db.exec(un);
+      check('the mark\'s own undo, twice, and the migration again: one function each time', [with3, before, gone, back, again], [{ c: 1, f: ['p_id uuid, p_notices_ok boolean, p_different text[]'] }, { c: 1, f: ['p_id uuid, p_notices_ok boolean'] }, { c: 0, f: ['p_id uuid'] }, { c: 1, f: ['p_id uuid, p_notices_ok boolean'] }, { c: 1, f: ['p_id uuid, p_notices_ok boolean, p_different text[]'] }]);
     }
     await db.exec(fs.readFileSync(path.join(UNDO, '0073_undo.sql'), 'utf8'));   // the later table that leans on may_start_dev goes first
     try { await db.exec(undo); await db.exec(undo); } catch (e) { err = e.message; }

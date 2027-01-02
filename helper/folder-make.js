@@ -58,9 +58,12 @@ const NT = require('./notices.js');
 const CK = require('./backfill/check.js');
 const PS = require('./place-store.js');
 const FF = require('./fresh-folder.js');
+const DS = require('../assets/js/dev-start.js');
 const GP = require('../assets/js/places.js');
 const JOBF = require('../scripts/job-folders.js');
 const ADDR = require('../assets/js/address-aliases.js');
+const NEAR = require('../assets/js/near-home.js');
+const { nearData, nearStop } = require('./near-check.js');
 const { knownHomes } = require('./asana/homes.js');
 
 const EVERY_MS = 15 * 1000;
@@ -94,8 +97,8 @@ const UNFINISHED = 'The fresh folder is made and the listing is on it, but the l
 const RELINKED = 'The listing\'s folder was changed while this was being made, so it was left alone. Try again.';
 // what the one read of a market's listings and pitches takes: enough to tell whose folder is whose
 const HOME_COLS = 'address:core->>address,unit:core->>unit,city:core->>city';
-const PROP_COLS = 'id,label,place_id,side,stage,kind,asana_gid,dev_project_id,drive_folder,folder_state,created_at,' + HOME_COLS;
-const PITCH_COLS = 'id,label,market,drive_folder,folder_state,created_at,' + HOME_COLS;
+const PROP_COLS = 'id,slug,label,market,place_id,side,stage,kind,asana_gid,dev_project_id,drive_folder,folder_state,created_at,' + HOME_COLS;
+const PITCH_COLS = 'id,slug,label,market,drive_folder,folder_state,created_at,' + HOME_COLS;
 
 const fail = FF.fail;
 const lc = s => String(s == null ? '' : s).toLowerCase();
@@ -314,13 +317,6 @@ function createMaker(o) {
         if (odd) throw fail('The building folder is named ' + odd.split('/').pop() + '; rename it first, or make this one by hand.');
         mkdir(path.resolve(root, ...bReal.split('/')));
       }
-      // a building found under another spelling: the search above may not have looked inside it, so a folder there that starts with this unit
-      // ("3G Smith" for 3G) is asked about, never doubled
-      if (plan.respelled && finalPath !== bReal) {
-        const unit = lc(path.posix.basename(finalPath)), inside = fs.readdirSync(path.resolve(root, ...bReal.split('/')), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name);
-        const like = inside.find(n => lc(n) !== unit && lc(n).indexOf(unit) === 0 && !/[a-z0-9]/.test(lc(n).charAt(unit.length)));
-        if (like) throw fail('There is a folder that looks like this home: ' + bReal + '/' + like + '. Nothing was made. If it is this home, ask Matt to rename it to ' + path.posix.basename(finalPath) + ', then try again. If it is another home, ask Matt to make this folder by hand.');
-      }
       if (finalPath !== bReal) mkdir(finalAbs);
     } else {
       if (!plan.parentOk && !plan.rootThere) throw fail('The folder this goes in isn\'t on Drive. Nothing was made.');
@@ -329,6 +325,7 @@ function createMaker(o) {
     }
     return finalPath;
   }
+  const nearOpts = market => ({ market, state: (mkt.get(market) || {}).name, readings: FR.readings, streetsOf: DS.streetsOf, sameTown: GP.sameTown });
   const realPath = (D, p) => FW.resolveCI(D, path.posix.dirname(p), [path.posix.basename(p)]);
   const startersIn = p => onlyStarters(path.resolve(root, ...p.split('/')));
 
@@ -337,6 +334,15 @@ function createMaker(o) {
   /* every listing and pitch of the market, once a request: whose folder is whose */
   async function marketRows(market) {
     return { props: await db.select('properties', { market }, PROP_COLS), pitches: await db.select('pitches', { market }, PITCH_COLS) };
+  }
+  /* a folder that may be this home's, spelled or named a way the rule doesn't know ("3G Smith" for 3G): the person says it is another home's (different_from), or
+     that it is this one's (same_folder: a clean year folder then goes inside it, as in any home's own), and until then nothing is made. → the one to use, or null.
+     c = { market, type, home, rows, req } */
+  async function nearFolder(D, c) {
+    const near = await FW.nearFolders(D, c), use = c.req.same_folder && near.find(f => f.same && lc(f.path) === lc(c.req.same_folder));
+    if (use) return use.path;
+    nearStop(near, c.req);
+    return null;
   }
   /* the home's old folder on the drive when none is linked: the one at the rule's path when it holds more than starter folders, else a
      single similar one that is safely this home. → { base (or null), m, plan, adopted, all }; anything unsure throws */
@@ -370,6 +376,8 @@ function createMaker(o) {
       return { base: h, m, plan };
     }
     if (ex.capped) throw fail('There are several folders with similar names: make this one by hand.');
+    const use = await nearFolder(D, c);
+    if (use) { FF.oneHome(c, use); return { base: use, m, plan }; }
     return { base: null, m, plan, adopted: exact, all: ex.all };
   }
   /* the folder for both doors. c = { row, own (door A), linked, from, market, type, name, town, home, rows, year }
@@ -435,7 +443,7 @@ function createMaker(o) {
       const b = await L.before();
       deals = b.rows;
       const put = await freshPlace(D, { row: null, own: false, linked: b.linked, from: null, market, type: req.type, name, town,
-        home: { address: req.address, unit: req.unit, town: MK.townMatters(market) ? req.town : '' }, rows: b.rows, otherTown: b.otherTown, year: freshYear(req) });
+        home: { address: req.address, unit: req.unit, town: MK.townMatters(market) ? req.town : '' }, rows: b.rows, req, otherTown: b.otherTown, year: freshYear(req) });
       finalPath = put.path; base = put.base; older = put.older;
     } else {
       const { m, plan } = await rulePath(D, { market, type: req.type, name, town });
@@ -453,6 +461,12 @@ function createMaker(o) {
         await stop('There\'s already a folder that looks like this one' + (nyc ? ' on the New York drive' : '') + ': ' + others[0] + '. Nothing was made.');
       }
       if (ex.capped) throw fail('There are several folders with similar names: make this one by hand.');
+      const sp = ADDR.splitName(name), home = { address: sp.street, unit: sp.unit, town: MK.townMatters(market) ? town : '' }, all = await marketRows(market);
+      // only a folder was asked for, at a home typed by hand: it may be a home we have
+      if (!row) nearStop(NEAR.found(home, await nearData(db, market, all), nearOpts(market)), req);
+      // `same` is for a new listing, whose year folder goes inside it: here nothing would be left to make
+      nearStop((await FW.nearFolders(D, { market, type: req.type, home, rows: all.props.filter(r => !row || r.id !== row.id).concat(all.pitches) })).map(f => Object.assign(f, { same: false })), req,
+        row ? 'If it is this home\'s, ask Matt to link it to this page.' : 'If it is this home\'s, use that one.');
       finalPath = makePlain(m, plan, exactReal, ex.all);   // an interrupted request finishes; a case-different empty folder is the same
     }
     starters(req.type, finalPath);
@@ -552,7 +566,7 @@ function createMaker(o) {
       return { path: from, url: linkOf(from), place_id: row.place_id || null, asana: null, notes: [] };
     const city = tidy(((row.asana && row.asana.fields) || {})['📍 City/Hood']);
     const put = await freshPlace(FW.driveLister(root), { row, own: true, linked: from, from, market, type: w.type, name: w.name, town: w.town || null,
-      home: homeOfRow(row, w.town || city), rows: others.concat(all.pitches), year });
+      home: homeOfRow(row, w.town || city), rows: others.concat(all.pitches), req, year });
     starters(w.type, put.path);
     const url = await awaitLink(put.path);
 
@@ -706,6 +720,11 @@ function createMaker(o) {
         }
         watch = true;
       }
+      // near one of ours, and not by the exact rules above: asked about first, unless its own task is made or was adopted
+      if (!task) {
+        nearStop(NEAR.found(home, await nearData(db, mine.market, all, project, read), nearOpts(mine.market)), mine);
+        mine.judged = all.props.map(p => String(p.asana_gid || '')).filter(Boolean);   // their tasks were asked about as listings, or are clearly other homes
+      }
       const theirs = not(mine.task_gid);
       const last = same.filter(theirs).filter(linkedAlready).sort((x, y) => (Date.parse(y.created_at) || 0) - (Date.parse(x.created_at) || 0))[0];
       return { rows: all.props.filter(theirs).concat(all.pitches), linked: last ? last.drive_folder : null, otherTown: other ? other.town : null };
@@ -817,7 +836,7 @@ function createMaker(o) {
       // the folder is made by now: a sentence that says nothing was is put right
       if (mode === 'on' && !pitch && !mine.task_gid && mine.step === 'folder') say = say.replace(/Nothing was made( in Asana)?(?=[.:])/, 'Its folder was made, and nothing in Asana');
       await failed(mine, !ownWords && mode !== 'on' ? 'Something went wrong on Matt\'s computer, so the folder may not be finished. Try again, or ask Matt.' : !ownWords ? (mine.task_gid ? 'Its task is in Asana, but something went wrong on Matt\'s computer before its page was ready. The page should follow by itself within the hour. If it doesn\'t, ask Matt.'
-        : 'Something went wrong on Matt\'s computer, so the ' + (pitch ? 'pitch was not added' : 'listing was not finished') + '. Try again, or ask Matt.') : say, e.existing ? { result: { existing: e.existing } } : null);
+        : 'Something went wrong on Matt\'s computer, so the ' + (pitch ? 'pitch was not added' : 'listing was not finished') + '. Try again, or ask Matt.') : say, e.existing || e.near ? { result: Object.assign({}, e.existing ? { existing: e.existing } : {}, e.near ? { near: e.near } : {}) } : null);
       return { failed: mine.id, message: e.message };
     }
     if (r.pending) return { working: mine.id, path: r.path };

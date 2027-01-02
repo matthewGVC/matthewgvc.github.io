@@ -280,10 +280,10 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     // not this building: another street, a street type that differs, a folder that also names a unit or a second address
     const no = [];
     for (const [typed, there] of [['106 Central Park West', '106 CPS'], ['132 East 65th Street', '132A E65'], ['200 Riverside Drive', '200 RSB']]) {
-      const rs = drive([NYB + '/' + there + '/10E']), x = await run(rs, baseTables(), { market: 'NYC', address: typed, unit: '3G' });
+      const rs = drive([NYB + '/' + there + '/10E']), x = await run(rs, baseTables(), { market: 'NYC', address: typed, unit: '3G', different_from: ['folder:' + NYB + '/' + there] });
       no.push([x.req.status, x.req.result && x.req.result.path]);
     }
-    check('NYC: a building with no folder still gets one under its own name', no, ['106 Central Park West', '132 East 65th Street', '200 Riverside Drive'].map(a => ['done', NYB + '/' + a + '/3G']));
+    check('NYC: a building with no folder still gets one under its own name, once the person has said the near one is another building', no, ['106 Central Park West', '132 East 65th Street', '200 Riverside Drive'].map(a => ['done', NYB + '/' + a + '/3G']));
     const stops = [];
     for (const [typed, there] of [['1050 Park Place', ['1050 Park']], ['404 Park Avenue', ['404 PAS']], ['220 Madison Street', ['220 Madison']], ['59 Fourth Street', ['59 Fourth', '59 Fourth Ave']], ['565 West End Avenue', ['565 WEA (old)']], ['238 East 58th Street', ['238 E58 - 7']], ['30 West 60th Street', ['30 W60 - 345 W58 - Coliseum Park']], ['115 4th Ave', ['115 Fourth', '115 Fourth Avenue']], ['225 East 74th Street', ['225 E74', '225 E74 (1)']]]) {
       const rs = drive(there.map(n => NYB + '/' + n + '/10E')), bs = tree(rs), x = await run(rs, baseTables(), { market: 'NYC', address: typed, unit: '3G' });
@@ -986,17 +986,17 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       // a development's own house, whatever its unit says
       { const dev = { id: 'd1', slug: '304-union-ln', label: '304 Union Ln', market: 'NJ', status: 'active', archived_at: null, house_listing_id: 'h1' }, got = [];
         const T = (d, city) => { const t = tabs(); t.dev_projects.push(Object.assign({}, dev, d)); t.properties.push(listing({ id: 'h1', stage: 'Prep', dev_project_id: 'd1', core: { address: '304 Union Ln', unit: 'House 1', city } })); return t; };
-        const ask = (u, t) => { const f = asanaFake(); return go(NJ({ address: '304 Union Ln', unit: u }), t, f, null, drive([NJR + '/Red Bank'])).then(r => [r.req.status, r.req.message, NONE(f)]); };
+        const ask = (u, t, not) => { const f = asanaFake(); return go(NJ({ address: '304 Union Ln', unit: u, different_from: not || [] }), t, f, null, drive([NJR + '/Red Bank'])).then(r => [r.req.status, r.req.message, NONE(f)]); };
         for (const u of [null, 'House 2', 'Unit 2', 'Lot 2', '2', 'B']) got.push(await ask(u, T({}, 'Red Bank')));
         check('R11: a development\'s house is refused whatever its unit says', got, got.map(() => ['failed', 'Developments and their houses are made by hand.', 0]));
-        check('R11: also when the house\'s town isn\'t known; the same street in another town, and a finished development, are let through', [(await ask(null, T({}, null)))[0], (await ask(null, T({}, 'Wall'))).slice(0, 1), (await ask('9', T({ status: 'finished', archived_at: '2026-01-01T00:00:00Z' }, 'Red Bank')))[0]], ['failed', ['done'], 'done']);
+        check('R11: also when the house\'s town isn\'t known; the same street in another town, once the person has said so, and a finished development, are let through', [(await ask(null, T({}, null)))[0], (await ask(null, T({}, 'Wall'), ['dev:d1', 'listing:h1'])).slice(0, 1), (await ask('9', T({ status: 'finished', archived_at: '2026-01-01T00:00:00Z' }, 'Red Bank')))[0]], ['failed', ['done'], 'done']);
       }
       // a development started from the form (R12): its own facts say its address and town, whatever its name is, before it has a house listing
       { const got = [], dev = (facts, d) => { const t = tabs(); t.dev_projects.push(Object.assign({ id: 'd9', slug: 'the-sample-house', label: 'The Sample House', market: 'NJ', status: 'active', archived_at: null, house_listing_id: null, facts }, d)); return t; };
         const ask = async (t, x) => { const f = asanaFake(), r = await go(NJ(Object.assign({ address: '14 Sample Ave', town: 'Red Bank' }, x)), t, f, null, drive([NJR + '/Red Bank', NJR + '/Wall'])); return [r.req.status, r.req.status === 'failed' ? r.req.message : null, NONE(f)]; };
         const F = { kind: 'sfh', homes: 1, address: '14 Sample Ave', town: 'Red Bank' }, no = ['failed', 'Developments and their houses are made by hand.', 0], yes = ['done', null, 1];
-        got.push(await ask(dev(F)), await ask(dev(Object.assign({}, F, { homes: 2 })), { unit: 'House 2' }), await ask(dev(F), { town: 'Wall' }), await ask(dev(F, { status: 'finished', archived_at: '2026-01-01T00:00:00Z' })));
-        check('R12: a listing at a started development\'s own house is refused; in another town, or once it is finished, it is let through', got, [no, no, yes, yes]);
+        got.push(await ask(dev(F)), await ask(dev(Object.assign({}, F, { homes: 2 })), { unit: 'House 2' }), await ask(dev(F), { town: 'Wall', different_from: ['dev:d9'] }), await ask(dev(F, { status: 'finished', archived_at: '2026-01-01T00:00:00Z' })));
+        check('R12: a listing at a started development\'s own house is refused; in another town, once the person has said it is a different one, or once it is finished, it is let through', got, [no, no, yes, yes]);
       }
       // stopped while asking Asana: the same words with the market on, off, and after a restart
       { const got = [];
@@ -1348,7 +1348,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
           T.asana_tasks.push({ gid: 'ts' + i, name: a + ' - 4A', section: 'Active', fields: {}, modified_at: '2026-12-19T10:00:00Z', property_id: null, ignored: false, kind: 'listing', project_gid: 'PRJ-NYC' });
         });
         const w = MAKER(drive(), T, f); request(T, REQ({ address: addr })); await w.m.runOne();
-        const pick = t => w.db.reads.map((x, i) => [x, w.db.readRows[i]]).filter(([x, rows]) => x[0] === t && x[3] && x[3].where);
+        const pick = t => w.db.reads.map((x, i) => [x, w.db.readRows[i]]).filter(([x, rows]) => x[0] === t && x[3] && /ilike/.test((x[3].where || [])[0] || ''));
         return [pick('properties').map(([x]) => x[3].where[0]), pick('asana_tasks').map(([x]) => x[3].where[0]), pick('properties').map(([, rows]) => rows[1].slice().sort().join()), pick('asana_tasks').map(([, rows]) => rows[1].slice().sort().join())];
       };
       const a1 = await reads('1 Test St'), a2 = await reads('37-10 Test St'), a3 = await reads('12A Test St');

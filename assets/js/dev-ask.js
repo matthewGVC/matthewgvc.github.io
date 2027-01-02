@@ -12,7 +12,7 @@
                                   words, yes(), no() } → { close() }. Nothing is sent by drawing it, by Go back, or by a page loaded again
      GVC_DEV_ASK.forDev(id)       → Promise<[ask] | null>: every ask about one development, newest first; null when they can't be read
      GVC_DEV_ASK.sendProject(dev, day, agreed) → Promise<{ req, joined }>: Make its Asana project; joined when one was already open, and joinedSay(req, day, me) says whose and for which day
-     GVC_DEV_ASK.press(what, id, agreed) → Promise<true | false>: 'retry' · 'check' · 'clear' · 'away' (put it away); false when it had already moved
+     GVC_DEV_ASK.press(what, id, agreed, near) → Promise<true | false>: 'retry' · 'check' · 'clear' · 'away' (put it away); near: req.near_found, what the app stopped at, when the press says it is none of them (0108); false when it had already moved
      GVC_DEV_ASK.open(req)        → true while something is still to happen (waiting, working, or a check asked for)
      GVC_DEV_ASK.card(host, req, o) draws how it is going, and changes only what moved when drawn again, so a screen reader hears it.
                                   o = { may, retry, owner, mine, away, behind, since, preview, slug, busy, err }: may they press at all, is the switch
@@ -87,8 +87,8 @@
       return forDev(d.id).then(function (list) { var q = (list || []).filter(function (x) { return x.status === 'waiting' || x.status === 'working'; })[0]; if (!q) throw plain(null); return { req: q, joined: true }; });
     });
   }
-  function press(what, id, agreed) {
-    return P().call('/rest/v1/rpc/' + { retry: 'retry_dev_request', check: 'check_dev_request', clear: 'clear_dev_request', away: 'put_away_dev_request' }[what], { method: 'POST', body: JSON.stringify(Object.assign({ p_id: id }, what === 'retry' && agreed === true ? { p_notices_ok: true } : {})) }).then(function (r) { return r === true; }, function (e) { throw plain(e); });
+  function press(what, id, agreed, near) {
+    return P().call('/rest/v1/rpc/' + { retry: 'retry_dev_request', check: 'check_dev_request', clear: 'clear_dev_request', away: 'put_away_dev_request' }[what], { method: 'POST', body: JSON.stringify(Object.assign({ p_id: id }, what === 'retry' && agreed === true ? { p_notices_ok: true } : {}, what === 'retry' && (near || []).length ? { p_different: near.map(function (x) { return x.key; }) } : {})) }).then(function (r) { return r === true; }, function (e) { throw plain(e); });
   }
   /* someone had asked first: who, and for which day, since theirs is the one being made and the day just typed isn't used */
   function joinedSay(req, startOn, me) {
@@ -154,13 +154,14 @@
       put(li, '<i aria-hidden="true"></i><span>' + esc(s.name) + '</span> <small>' + esc(s.word) + '</small>');
     });
     while (ol.children.length > (v.steps || []).length) ol.removeChild(ol.lastChild);
-    put(at('next'), v.next.length ? '<ul class="ds-next">' + v.next.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '');
+    // what the app stopped at, each with its way in, where the page can draw it
+    put(at('next'), v.state === 'stopped' && (req.near_found || []).length && global.GVC_NEAR_ASK ? global.GVC_NEAR_ASK.html(req.near_found, {}) : v.next.length ? '<ul class="ds-next">' + v.next.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '');
     var first = true, dis = o.preview || o.busy ? ' disabled' : '';
     var btns = v.buttons.map(function (b) {
       if (b === 'open') return o.slug ? '<a class="b primary" href="../job/?dev=' + esc(encodeURIComponent(o.slug)) + '">' + LABEL.open + '</a>' : '';
       if (!o.may || (b === 'retry' && !o.retry)) return '';
       var cls = first && b !== 'away' ? 'b primary' : 'b'; first = false;
-      return '<button class="' + cls + '" type="button" data-press="' + b + '"' + dis + '>' + LABEL[b] + '</button>';
+      return '<button class="' + cls + '" type="button" data-press="' + b + '"' + dis + '>' + (b === 'retry' && (req.near_found || []).length ? 'It’s a different one: try again' : LABEL[b]) + '</button>';
     }).join('');
     put(at('acts'), btns + (o.preview && /data-press/.test(btns) ? '<span class="ds-pre">Preview only</span>' : ''));
     put(at('err'), esc(o.err || ''));

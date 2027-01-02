@@ -61,7 +61,7 @@ async function open(browser, o) {
     if (table === 'dev_projects' && o.dev) return json(r, 200, [Object.assign({ id: 'd9', slug: '12-sample-st', label: '12 Sample St', market: 'NJ', status: 'active', version: 3, archived_at: null, asana_project_gid: null, house_listing_id: null, facts: { kind: 'sfh', town: 'Madeup' }, overview: {}, milestones: [], match: [] }, o.dev)]);
     if (table === 'dev_projects') return json(r, 200, /select=slug/.test(q) ? [{ slug: '12-sample-st' }] : DEVS);
     if (table === 'dev_pipeline') return json(r, 200, LINES);
-    if (table === 'properties' && o.slowHomes) return setTimeout(() => json(r, 200, HOMES.filter(h => q.indexOf('ilike.' + h.address.slice(0, 2)) !== -1).concat(o.lateHome || [])).catch(() => {}), o.slowHomes);
+    if (table === 'properties' && o.slowHomes && !/stage=not/.test(q)) return setTimeout(() => json(r, 200, HOMES.filter(h => q.indexOf('ilike.' + h.address.slice(0, 2)) !== -1).concat(o.lateHome || [])).catch(() => {}), o.slowHomes);
     if (table === 'properties') return json(r, 200, HOMES.filter(h => q.indexOf('ilike.' + h.address.slice(0, 2)) !== -1));
     if (table === 'dev_requests' && post) {
       const b = JSON.parse(r.request().postData()); t.sent.push(b);
@@ -174,7 +174,10 @@ const FINE = { wide: false, small: [], narrow: [] };
   await p.click('#dsStart [data-v="no"]');
   check('no street number', (await type('Sample St'), await text(p, '#dsWhy')), 'Start the address with its number, like 12 Main St.');
   check('a full stop at the end is fine', (await type('12 Main St.'))[1], false);
-  check('one letter out: it asks, and the button stays', await type('315 Sample Ave'), ['Is it one of these? If it isn’t, carry on. 315 Sampel Ave, Madeup', false]);
+  check('one letter out: it asks, and nothing starts until it is answered', [await type('315 Sample Ave'), await text(p, '#dsWhy')], [['This may be here already. Is it the same one? 315 Sampel Ave Development Open No, it’s a different one', true], 'Say if it’s one we have already first.']);
+  await p.click('#dsOther'); await settle(p);
+  check('a different one: the question goes and it can start', [await text(p, '#dsSay'), await off(p, '#dsGo')], ['', false]);
+  check('another address near it is asked about again', (await type('315 Sampl Ave'))[1], true);
   await shot(t, '04-form-near-match');
   check('a possible return', await type('40 Old Road'), ['This development is already here: 40 Old Rd. Matt can set it to Active on its page. Open its page', true]);
   await shot(t, '05-form-already-here');

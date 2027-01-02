@@ -204,11 +204,11 @@ async function planPlace(D, o, mk) {
 }
 
 /* the unit folders in a New York building's folder that may be this unit, without being named for it alone: "3G Smith" and "3G (rental 2025)" for 3G
-   (near-home.js). Never the exact one. → their paths */
+   (near-home.js). Never the one named exactly so. → their paths */
 async function nearUnits(D, building, unit) {
   if (!building || !tidy(unit)) return [];
   const u = lc(tidy(unit)), starts = n => lc(n).indexOf(u) === 0 && !/[a-z0-9]/.test(lc(n).charAt(u.length));
-  return ((await dirsOf(D, building)) || []).filter(n => ADDR.unitKey(n) !== ADDR.unitKey(unit) && lc(n) !== u && (starts(n) || NEAR.unitNear(n, unit))).map(n => building + '/' + n);
+  return ((await dirsOf(D, building)) || []).filter(n => lc(n) !== u && (starts(n) || NEAR.unitNear(n, unit))).map(n => building + '/' + n);
 }
 /* the folders on the drive that may be this home's and aren't by the exact rule (near-home.js): a unit's in its building, a building spelled a way nobody has
    listed, a house's in any town and under either root. o = { market, type, home: { address, unit, town }, rows: the listings and pitches with a folder }

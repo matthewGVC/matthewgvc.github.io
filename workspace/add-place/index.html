@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="../../assets/css/gvc-brand.css">
 <link rel="stylesheet" href="../../assets/css/workspace.css">
 <link rel="stylesheet" href="../../assets/css/skeleton.css">
+<link rel="stylesheet" href="../../assets/css/near-ask.css">
 <style>
 /* the one card: what the rule wants, the fields that decide it, then Make the folder */
 .ap{max-width:640px}
@@ -111,6 +112,8 @@
 <script src="../../assets/js/naming.js"></script>
 <script src="../../assets/js/place-folder.js"></script>
 <script src="../../assets/js/folder-request.js"></script>
+<script src="../../assets/js/near-home.js"></script>
+<script src="../../assets/js/near-ask.js"></script>
 <script src="../../assets/js/folder-preview.js"></script>
 <script src="../../assets/js/stage-moves.js"></script>
 <script src="../../assets/js/asana-fix.js"></script>
@@ -122,7 +125,7 @@
 <script>
 (function () {
   'use strict';
-  var P = window.GVC_PROPS, WS = window.GVC_WS, MK = window.GVC_MARKETS, FR = window.GVC_FOLDER_REQUEST, FP = window.GVC_FOLDER_PREVIEW, ASK = window.GVC_FOLDER_ASK, ADDR = window.GVC_ADDR;
+  var P = window.GVC_PROPS, WS = window.GVC_WS, MK = window.GVC_MARKETS, FR = window.GVC_FOLDER_REQUEST, FP = window.GVC_FOLDER_PREVIEW, ASK = window.GVC_FOLDER_ASK, NA = window.GVC_NEAR_ASK, ADDR = window.GVC_ADDR;
   var esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   var shell = GVC_SHELL.mount({ noDrive: true });
   // what the person has typed, and the request it made (kept across a redraw)
@@ -172,7 +175,7 @@
   }
   /* what isn't surely a street, or surely a unit, is asked about once (FR.unsure). `agreed` keeps what the person has said yes to; a change to it is asked about
      again. A building or a house we already have is a street. Nothing is asked while the box is still being typed in: leaving it, or a press anywhere, asks */
-  var agreed = { street: '', unit: '', other: {} }, typing = false;
+  var agreed = { street: '', unit: '', other: {}, near: {} }, typing = false;
   function here(a) { a = a.toLowerCase(); return known.buildings.some(function (b) { return b.market === f.market && String(b.label || '').toLowerCase() === a; }) || known.places.some(function (q) { return q.market === f.market && String(q.address || '').toLowerCase() === a; }); }
   function doubt(h) { var d = /^\d/.test(h.address) ? FR.unsure(h.address, h.unit, split === 'no' || agreed.street === h.address || here(h.address)) : ''; return d === 'unit' && agreed.unit === h.unit ? '' : d; }
   function elsewhere(h) { return !!h.state && h.state !== f.market; }   // "Hoboken, NJ" with New York chosen
@@ -307,6 +310,14 @@
         });
     })[0] || null;
   }
+  /* what may be this home already, spelled a way the stops above don't know (near-home.js), less what the person has said it isn't. The same address in another
+     town is asked about above, and the desktop app asks this again, of the folders on Drive too */
+  function nearKey() { var h = home(); return [f.market, h.address, h.unit].join('|').toLowerCase(); }
+  function nearWait() { return !!f.market && /^\d+\s*\S*\s+\S/.test(home().address) && !NA.load(f.market, function () { if (!req) refresh(); }); }
+  function nearHere() {
+    var h = home(); if (req || !f.market || nearWait() || !/^\d/.test(h.address)) return [];
+    return GVC_NEAR.left(NA.found(h, f.market), agreed.near[nearKey()]);
+  }
   function otherKey(r, town) { return r.id + '|' + FR.tidy(town).toLowerCase(); }
   // the stop the page is showing: in the short form of a market where listings are started, only that the property is already here (a pitch may still be given its folder there)
   function stopNow() { var s = canStart() ? stopOf() : null; return s && (starting() || (s.listing && !s.pitch)) ? s : null; }
@@ -330,7 +341,7 @@
   var draft = null;   // what was in the form when it was, put back by that way back
   function noTown() { return townAsked() && !home().town; }
   /* what has to be settled about the unit before anything is made: two different units typed, or a last word that may be one */
-  function unitAsk() { var h = home(); return !h.address ? '' : houseHere() ? 'house' : elsewhere(h) ? 'state' : h.clash ? 'clash' : h.townClash ? 'town' : h.maybe ? 'maybe' : h.extra && (starting() || h.mixed) ? 'extra' : starting() && !FR.readsBack(h) ? 'odd' : h.extra ? '' : doubt(h) ? 'sure-' + doubt(h) : inOtherTown() ? 'sure-other' : ''; }
+  function unitAsk() { var h = home(); return !h.address ? '' : houseHere() ? 'house' : elsewhere(h) ? 'state' : h.clash ? 'clash' : h.townClash ? 'town' : h.maybe ? 'maybe' : h.extra && (starting() || h.mixed) ? 'extra' : starting() && !FR.readsBack(h) ? 'odd' : h.extra ? '' : doubt(h) ? 'sure-' + doubt(h) : inOtherTown() ? 'sure-other' : nearHere().length ? 'sure-near' : nearWait() ? 'sure-wait' : ''; }
   /* a house typed by its number ("(House 2)", or 2 in Unit) at a development of ours: its one Asana task is made and moved on its own page, so a second is
      never started here. → { n, dev, row: its listing, when it has one }, or null. One that was sold, or taken off, may be listed again as any home may */
   function houseHere() {
@@ -363,11 +374,12 @@
       return '<p class="ap-need" id="apSureQ">' + esc(at + (o.stage === 'Pitch' ? ' is already a pitch.' : ' is already here.') + ' Is yours in ' + h.town + ' a different home? If not, correct the town, or open the one that is here.') + '</p><div class="ap-sug-list"><button class="b" type="button" id="apSureYes" aria-describedby="apSureQ">Yes, a different home</button>' +
         '<a class="b ghost" id="apOtherGo" href="' + esc(jobHref(o)) + '">Open the one in ' + esc(o.city) + '</a></div>';
     }
+    if (k === 'sure-near') return NA.html(nearHere(), { no: 'apNearNo' });
     if (k !== 'maybe') return '';
     return '<p class="ap-need" id="apUnitQ">Is ' + esc(h.maybe.unit) + ' the unit?</p><div class="ap-sug-list" role="group" aria-labelledby="apUnitQ"><button class="b" type="button" id="apUnitYes">Yes, unit ' + esc(h.maybe.unit) + '</button><button class="b" type="button" id="apUnitNo">No, it\'s part of the address</button></div>';
   }
   // the button's reason, once the address reads: the town first, then the point person
-  function needWord(w, s) { return pitchOff() ? 'A pitch can\'t be added right now. Try again later, or choose A new listing.' : pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? (unitAsk() === 'house' ? 'Open the house\'s own page instead.' : unitAsk() === 'town' ? 'Settle the town first.' : unitAsk() === 'sure-other' ? 'Say if it\'s a different home first.' : ['extra', 'state', 'sure-street'].indexOf(unitAsk()) !== -1 ? 'Settle the address first.' : 'Settle the unit first.') : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
+  function needWord(w, s) { return pitchOff() ? 'A pitch can\'t be added right now. Try again later, or choose A new listing.' : pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? (unitAsk() === 'house' ? 'Open the house\'s own page instead.' : unitAsk() === 'town' ? 'Settle the town first.' : unitAsk() === 'sure-wait' ? 'Checking what is here already.' : /^sure-(other|near)$/.test(unitAsk()) ? 'Say if it\'s a different home first.' : ['extra', 'state', 'sure-street'].indexOf(unitAsk()) !== -1 ? 'Settle the address first.' : 'Settle the unit first.') : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
 
   /* what was asked for and isn't there yet: each opens to where it stands */
   // one that failed and whose home is here now (its page came late, or it was made another way) is no longer missing
@@ -436,9 +448,11 @@
     if (said) out += '<p class="ap-note" id="apPlace">' + esc(placeOf()) + '</p>';
     notes.forEach(function (n) { out += '<p class="ap-note" data-note>' + esc(n) + '</p>'; });
     if (req.status === 'done' && res.path) out += '<p class="ap-path" style="margin-top:12px">' + esc(res.path) + '</p>';
+    var nearQ = nearAgain();
+    if (nearQ) out += '<div style="margin-top:14px">' + nearQ + '</div>';
     if (freshFor && req.status === 'done') out += '<div class="ap-acts"><a class="b primary" id="apListing" href="' + esc(jobHref(freshFor)) + '">' + GVC_ICON('arrow') + 'Open ' + esc(freshFor.label || 'the listing') + '</a>';
     else out += '<div class="ap-acts">' + folderActs(url);
-    if (!ASK.open(req) && !(freshFor && req.status === 'done')) out += '<button class="b' + (req.status === 'done' && url ? ' ghost' : ' primary') + '" type="button" id="apAgain">' + (req.status === 'failed' ? 'Try again' : 'Add another') + '</button>';
+    if (!ASK.open(req) && !(freshFor && req.status === 'done')) out += '<button class="b' + (req.status === 'done' && url ? ' ghost' : ' primary') + '" type="button" id="apAgain">' + (nearQ ? 'Back to the form' : req.status === 'failed' ? 'Try again' : 'Add another') + '</button>';
     out += '</div><p class="ap-note" id="apCopied" role="status">' + esc(copied) + '</p>';
     return out;
   }
@@ -465,6 +479,8 @@
     if (made && ASK.result(req).olderFolder) tail += '<p class="ap-note" id="apOlder">' + esc(OLDER) + '</p>';
     if (copied) tail += '<p class="ap-note" data-joined>' + esc(copied) + '</p>';
     if (slow && open) tail += '<p class="ap-note" id="apSlow" role="status">' + esc(SLOW) + '</p>';
+    var nearQ = failed ? nearAgain() : '';
+    if (nearQ) tail += '<div style="margin-top:14px">' + nearQ + '</div>';
     tail += '<div class="ap-acts">';
     if (made) tail += '<a class="b primary" id="apListing" href="' + esc(jobHref({ id: req.listing_id })) + '">' + GVC_ICON('arrow') + 'Open the ' + what + '</a>';
     // the desktop app found the listing already here: its name and the way to it, beside why nothing was made
@@ -472,7 +488,7 @@
     if (dup) tail += '<a class="b primary" id="apListing" href="' + esc(jobHref(dup)) + '">' + GVC_ICON('arrow') + 'Open ' + esc(dup.label || 'the listing') + '</a>';
     var unknown = failed && req.step === 'sending';   // the task may have been made: nothing here asks again
     if (peek && (unknown || (open && !slow))) tail += '<button class="b ghost" type="button" id="apAgain">Back to the form</button>';
-    else if ((!open || slow) && !unknown) tail += '<button class="b' + (failed && !dup ? ' primary' : ' ghost') + '" type="button" id="apAgain">' + (failed ? 'Try again' : FR.isPitch(req) ? 'Add another' : 'Start another') + '</button>';
+    else if ((!open || slow) && !unknown) tail += '<button class="b' + (failed && !dup && !nearQ ? ' primary' : ' ghost') + '" type="button" id="apAgain">' + (nearQ ? 'Back to the form' : failed ? 'Try again' : FR.isPitch(req) ? 'Add another' : 'Start another') + '</button>';
     return { bad: failed, status: req.status, tail: tail + '</div>',
       title: '<b>' + (failed ? 'Not finished' : pitch ? (made ? 'Pitch ready' : 'Adding the pitch') : made ? 'Listing ready' : 'Starting the listing') + '</b>: ' + esc(placeSaid()),
       lines: FR.stepsOf(req).map(function (s, i) {
@@ -518,6 +534,7 @@
     if (LEAD !== lead) { LEAD = lead; $('apIntro').innerHTML = lead; }
   }
   function paint() {
+    if (!req && f.market) NA.load(f.market, function () { if (!req) refresh(); });   // with the page, so an answer is rarely waited for
     var box = $('form'), keep = document.activeElement && document.activeElement.id;
     head(); yearAt = 0;   // the button is drawn fresh, so nothing has been answered
     if (!(req && req.start_listing === true && startMove())) box.innerHTML = req ? (req.start_listing === true ? startHtml() : statusHtml()) : formHtml();
@@ -582,6 +599,17 @@
     }, window.__jobPollMs || 3000);
   }
 
+  /* the same ask again, with what the person has now said about what it stopped at */
+  function again(not, use) {
+    var q = req, ask = { market: q.market, type: q.type, address: q.address, unit: q.unit, town: q.town, propertyId: q.property_id, differentFrom: (q.different_from || []).concat(NA.keys(not)) };
+    if (use) ask.sameFolder = use.key.replace(/^folder:/, ''); else if (q.same_folder) ask.sameFolder = q.same_folder;
+    if (q.start_listing === true) { ask.startListing = true; ask.pointPerson = q.point_person; }
+    if (FR.isPitch(q)) { ask.pitch = true; ask.pitchOn = q.pitch_on; }
+    busy = true; paint();
+    ASK.send(ask).then(function (x) { busy = false; if (x.req) req = x.req; slow = false; copied = x.joined ? 'This was already asked for. Here is where it stands.' : ''; paint(); land(); follow(); },
+      function (er) { busy = false; copied = er.message || 'That didn\'t go through. Try again in a minute.'; paint(); land(); });
+  }
+  function nearAgain() { var n = req.status === 'failed' && req.step !== 'sending' ? ASK.result(req).near || [] : []; return n.length ? NA.html(n, { no: 'apNearNo', off: busy || preview, again: FR.isPitch(req) ? 'add it' : req.start_listing === true ? 'start it' : 'make the folder' }) : ''; }
   function wire() {
     var box = $('form');
     box.addEventListener('click', function (e) {
@@ -609,6 +637,19 @@
         f.address = pick.address; split = ''; agreed.street = FR.homeTyped({ address: pick.address }).address; if (pick.town && f.town !== pick.town) { f.town = pick.town; came = { town: pick.town, no: houseNo(pick.address) }; }   // a town already in its box is the person's own
         err = ''; paint();
         var next = $('apUnit'); if (next) next.focus();
+        return;
+      }
+      if (e.target.closest('#apNearNo') && !req) {
+        agreed.near[nearKey()] = (agreed.near[nearKey()] || []).concat(NA.keys(nearHere()));
+        settle(); refresh();
+        var on3 = $('apNearNo') || $('apLead') || $('apUnit'); if (on3) on3.focus();
+        return;
+      }
+      // the desktop app's own stop: another home's, or (a folder) this one's
+      var same = e.target.closest('[data-near-same]');
+      if (req && !busy && !preview && (same || e.target.closest('#apNearNo'))) {
+        var at2 = ASK.result(req).near || [], use = same && at2[+same.dataset.nearSame];
+        again(at2.filter(function (x) { return x !== use; }), use);
         return;
       }
       if (e.target.closest('#apSureYes')) {
@@ -664,7 +705,7 @@
       var w = plan(), on = starting(), pitch = pitching();
       if (!ready(w, stopNow()) || (pitch && !dayGood(go))) return;
       busy = true; err = ''; go.disabled = true;
-      var h = home(), ask = { market: f.market, type: f.type, address: h.address, unit: h.unit, town: h.town };
+      var h = home(), ask = { market: f.market, type: f.type, address: h.address, unit: h.unit, town: h.town, differentFrom: agreed.near[nearKey()] || [] };
       if (on) { ask.startListing = true; ask.pointPerson = f.lead; }
       if (pitch) { ask.pitch = true; ask.pitchOn = f.on; }
       ASK.send(ask).then(function (x) {

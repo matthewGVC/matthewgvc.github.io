@@ -211,7 +211,7 @@
        o      { market, state (its name, as a task says it), dev (a development is being started, not a home), own (that development's id, when it is
                 there already), readings (GVC_FOLDER_REQUEST's), streetsOf (GVC_DEV_START's), sameTown (GVC_PLACES's) }
      Left out: our own purchases, a buyer's or a tenant's deal (its name can be a client's), a task that is a listing here (the listing is asked
-     about) or that was told to be ignored, a pipeline line that has a development, and the building a unit is typed in */
+     about) or that was told to be ignored, a pipeline line that has a development, the building a unit is typed in, and a finished development at the address of a home */
   var OURS = /^(?:list side|list \(direct\)|direct|both sides|landlord)$/i;
   function found(typed, d, o) {
     var here = function (x) { return !x.market || x.market === o.market; }, num = /^\s*\d/;
@@ -220,6 +220,8 @@
     var rows = (d.props || []).filter(function (p) { return here(p) && p.side !== 'buy' && !known(p) && !(o.own && p.dev_project_id === o.own); }).map(listing);
     rows = rows.concat((d.pitches || []).filter(function (p) { return here(p) && !known(p); }).map(function (p) { return Object.assign(listing(p), { key: key('pitch', p.id), sort: 'pitch' }); }));
     rows = rows.concat((d.devs || []).filter(function (v) { return here(v) && v.id !== o.own; }).map(function (v) { return dev(v, o.streetsOf(v)); }).filter(function (r) {
+      // a finished development's home may be listed again as any other is
+      if (!o.dev && (r.row.archived_at || (r.row.status && r.row.status !== 'active')) && r.names.some(function (n) { return A().sameStreet(n.text, typed.address); })) return false;
       return o.dev || !typed.unit || (r.row.facts || {}).kind !== 'multi' || !r.names.some(function (n) { return A().sameStreet(n.text, typed.address); });
     }));
     rows = rows.concat((d.lines || []).filter(function (l) { return l.state === o.market && !l.gone_at && !l.dev_project_id; }).map(line));
@@ -233,8 +235,8 @@
   /* what one of them is, for a person: its name, and what it is */
   var WHAT = { listing: 'a listing', pitch: 'a pitch', dev: 'a development', line: 'a line in the pipeline', task: 'a task in Asana', folder: 'a folder in Drive', project: 'a project in Asana' };
   function word(r) { return String(r.label || '').replace(/\s+/g, ' ').trim() + ', ' + (WHAT[r.sort] || 'here already'); }
-  /* the desktop app's stop, for a page that can't ask: it names what was found. kept: the same, short enough to keep on the request */
-  function say(list) { return 'This may be here already: ' + list.slice(0, 3).map(word).join('; ') + (list.length > 3 ? '; and ' + (list.length - 3) + ' more' : '') + '. Nothing was made. Say whether yours is a different one, then start it again.'; }
+  /* the desktop app's stop, for a page that can't ask: it names what was found. more: what to do, when it isn't the usual; made: what was. kept: the same, short enough to keep on the request */
+  function say(list, more, made) { return 'This may be here already: ' + list.slice(0, 3).map(word).join('; ') + (list.length > 3 ? '; and ' + (list.length - 3) + ' more' : '') + '. ' + (made || 'Nothing was made.') + ' ' + (more || 'If yours is a different one, say so on the page and start it again.'); }
   function kept(list) { return list.slice(0, MOST).map(function (r) { var k = { key: r.key, sort: r.sort, label: String(r.label || '').slice(0, 200) }; if (r.slug) k.slug = r.slug; if (r.same) k.same = true; return k; }); }
 
   /* ---------- the answers ---------- */

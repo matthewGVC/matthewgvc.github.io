@@ -1,0 +1,12 @@
+/* NEAR ASK: "this may be here already", under the address on Add a property and Start a development (assets/js/near-ask.js). A quiet panel: a question, not an error */
+.near-ask{display:grid;gap:12px;justify-items:start;width:100%;box-sizing:border-box;padding:16px;border-radius:14px;background:var(--gvc-surface-2);color:var(--gvc-text)}
+.near-ask p{margin:0;font-size:14px;line-height:1.45;color:var(--gvc-text)}
+.near-ask .near-t{font-size:15px;font-weight:700}
+.near-ask ul{list-style:none;margin:0;padding:0;width:100%;display:block}
+.near-ask li{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;padding:8px 0;border-top:1px solid var(--gvc-line);min-height:44px}
+.near-ask li span{min-width:0;display:grid;gap:2px}
+.near-ask li b{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.near-ask li small{font-size:13px;color:var(--gvc-text-2)}
+.near-ask li a{display:inline-flex;align-items:center;min-height:44px;white-space:nowrap;font-size:14px;color:var(--gvc-link)}
+.near-ask .b{min-height:44px;height:auto;padding-top:8px;padding-bottom:8px;white-space:normal;text-align:left}
+@media (max-width:480px){.near-ask li:has(.b){flex-direction:column;align-items:flex-start}}

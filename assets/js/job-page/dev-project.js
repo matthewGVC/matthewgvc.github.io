@@ -73,7 +73,7 @@
     function press(what, agreed) {
       if (busy || preview) return;
       busy = true; err = ''; note = ''; ask();
-      A.press(what, req.id, agreed).then(function () { return A.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; }, function (e) { busy = false; err = e.message; })
+      A.press(what, req.id, agreed, req.near_found).then(function () { return A.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; }, function (e) { busy = false; err = e.message; })
         .then(function () { if (gone()) return; var ok = free(); ask(); land(ok); follow(); });
     }
     function follow() {

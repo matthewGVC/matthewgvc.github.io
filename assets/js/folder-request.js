@@ -6,7 +6,7 @@
      Who may ask is GVC_SEES.can(who, 'folders') (who-sees.js: owner, admins and ops, an ops manager in their own markets; never
      an agent or marketing; the database's may_ask_folder_for() says the same). Nothing here tests a role.
      GVC_FOLDER_REQUEST.tidy(s)            → the text trimmed, runs of spaces made one
-     GVC_FOLDER_REQUEST.rowOf({ market, type, address, unit, town, propertyId, startListing, pointPerson, pitch, pitchOn, fresh })
+     GVC_FOLDER_REQUEST.rowOf({ market, type, address, unit, town, propertyId, startListing, pointPerson, pitch, pitchOn, fresh, differentFrom, sameFolder })
                                            → the folder_requests row to insert, every text tidied the same way
                                              everywhere (the database's one-open-ask-per-place index compares the
                                              strings, so the scan, the Errors line and the page must agree).
@@ -62,6 +62,8 @@
   function rowOf(o) {
     o = o || {};
     var row = { market: o.market, type: o.type === 'rental' ? 'rental' : 'resale', address: tidy(o.address), unit: tidy(o.unit) || null, town: tidy(o.town) || null };
+    if ((o.differentFrom || []).length) row.different_from = o.differentFrom;   // what the person said this home isn't (near-home.js, 0108)
+    if (o.sameFolder) row.same_folder = String(o.sameFolder);                    // and the folder they said is this home's
     if (o.propertyId) { row.property_id = o.propertyId; if (o.fresh === true) row.fresh_folder = true; }
     else if (o.startListing === true && tidy(o.pointPerson)) { row.start_listing = true; row.point_person = tidy(o.pointPerson); if (o.pitch === true) { row.pitch = true; if (o.pitchOn) row.pitch_on = String(o.pitchOn); } }
     return row;

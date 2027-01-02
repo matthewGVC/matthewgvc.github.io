@@ -707,7 +707,7 @@ function part(n) {
     }
     t = await open(browser, { props: [LISTED()], member: NYC }); p = t.page;
     await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A');
-    check('fresh: with Start a listing off the page is the folder-only one, with no such button', [await p.$('#apFresh'), await p.$('#apInside'), t.reads.filter(x => /^properties/.test(x)).length], [null, null, 0]);
+    check('fresh: with Start a listing off the page is the folder-only one, with no such button', [await p.$('#apFresh'), await p.$('#apInside'), t.reads.filter(x => /^properties/.test(x) && !/stage=not\.is\.null/.test(x)).length], [null, null, 0]);
     await t.ctx.close();
 
     /* door B: an earlier listing at the address */

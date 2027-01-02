@@ -1466,6 +1466,8 @@ async function proofStatus(call, fill) {
 }
 /* ---------- a new listing's Asana task (R6 part 2: the header says the rules) ---------- */
 const LINK = require('./asana/link.js');
+const NEAR = require('../assets/js/near-home.js');
+const { nearStop } = require('./near-check.js');
 const NY = require('./fub/counts.js');
 const { CREATE_FIELDS } = require('./asana/allow.js');
 
@@ -1706,7 +1708,15 @@ async function openHere(call, req, read, until) {
         task.exact = LINK.sameHome(task, coreOf(req), FR.tidy(req.town));
         return task;
       }).filter(t => LINK.townsAgree(t, FR.tidy(req.town)) && (t.exact || FF.sameHome(FF.homeOf({ label: t.name, market: req.market }), home)) && LINK.saleRentOf(t) !== other && (MAP.isGvcListing(t) || !FR.tidy(t.fields['Deal Side'])));
-      if (!near.length) continue;
+      if (!near.length) {
+        // a name that isn't this home's by the rule and may be all the same ("🏠 565 WEA - 3G", "Smith - 565 WEA 3G"): the person says (near-home.js)
+        const known = (req.judged || []).map(String), maybe = list.filter(t => t && t.gid && !t.completed && !LINK.isDuplicate(t.name) && known.indexOf(String(t.gid)) === -1).map(t => {
+          const side = findField(t.custom_fields, 'Deal Side');
+          return { gid: String(t.gid), name: t.name, fields: { 'Deal Side': (side && side.display_value) || '' } };
+        });
+        nearStop(NEAR.found({ address: home.address, unit: home.unit }, { tasks: maybe }, { market: req.market, readings: FR.readings }), req);
+        continue;
+      }
       // one with no Deal Side has no page here, so it is never called a pitch or a listing
       if (!mine && near.some(t => MAP.isGvcListing(t))) throw stop(name === PITCH_SECTION ? START_SAY.pitch : START_SAY.taken);
       const sure = near.find(t => t.exact && MAP.isGvcListing(t) && LINK.saleRentOf(t));

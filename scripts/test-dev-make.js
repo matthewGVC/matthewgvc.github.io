@@ -62,6 +62,7 @@ function fakeDb(D, o) {
         const s = /^(\w+)=in\.\((.+)\)$/.exec(w), l = /^(.+)=ilike\.(% )?(\d+ ?)%$/.exec(w), g = /^(\w+)=gt\.(.+)$/.exec(w);
         if (l) rows = rows.filter(r => String((l[1] === 'label' ? r.label : (r.core || {}).address) || '')[l[2] ? 'includes' : 'startsWith']((l[2] ? ' ' : '') + l[3]));
         else if (s) rows = rows.filter(r => s[2].split(',').indexOf(String(r[s[1]])) !== -1);
+        else if (/^\w+=is\.null$/.test(w)) rows = rows.filter(r => r[w.split('=')[0]] == null);
         else if (g) rows = rows.filter(r => r[g[1]] && Date.parse(r[g[1]]) > Date.parse(g[2]));
         else throw new Error('a filter the test does not know: ' + w);
       });
@@ -312,7 +313,8 @@ const only = (a, b) => a.sent.length - a.refused;
     let race = 0;
     check('taken in the same moment: the next is tried', await slug([], {}, { beforeInsert(t, r) { if (t === 'dev_projects' && race++ === 0) throw Object.assign(new Error('409'), { status: 409 }); } }), '12-sample-st-red-bank');
     check('five taken in a row: a stop', await slug([], {}, { beforeInsert(t) { if (t === 'dev_projects') throw Object.assign(new Error('409'), { status: 409 }); } }), F.SAY.slug);
-    check('the same street in two towns: a page of its own, its link with its town', await slug([dev({ slug: '12-sample-st', label: '12 Sample St', facts: { town: 'Brick' } })]), '12-sample-st-red-bank');
+    check('the same street in two towns: a page of its own, its link with its town', await slug([dev({ id: 'dBrick', slug: '12-sample-st', label: '12 Sample St', facts: { town: 'Brick' } })], { different_from: ['dev:dBrick'] }), '12-sample-st-red-bank');
+    check('and until the person says it is a different one, it stops and names it', /^This may be here already: 12 Sample St, a development\. Nothing was made\./.test(await slug([dev({ slug: '12-sample-st', label: '12 Sample St', facts: { town: 'Brick' } })])), true);
   }
   {
     const h = home(), w = world({ D: { properties: [h, home({ stage: 'Sold', core: { address: '12 Sample St', city: 'Red Bank' } })], dev_requests: [ask()] } }), r = await w.run();
@@ -323,7 +325,8 @@ const only = (a, b) => a.sent.length - a.refused;
   {
     const stopOf = async (D, more, drv, sw) => { const w = world({ D: Object.assign({}, D, { dev_requests: [ask(more)] }), drive: drv, sw }); const r = await w.run(); return [r.status, r.step, r.message, w.D.dev_projects.filter(d => d.id === r.id).length, w.a.sent.length]; };
     check('an exact one here stops it', await stopOf({ dev_projects: [dev({ label: '12 Sample Street' })] }), ['failed', 'check', 'This development is already here: 12 Sample Street.', 0, 0]);
-    check('a near one doesn\'t: the page asked', (await stopOf({ dev_projects: [dev({ label: '12 Sampel St', facts: { town: 'Red Bank' } })] }))[0], 'done');
+    const typo = () => ({ dev_projects: [dev({ id: 'dTypo', label: '12 Sampel St', facts: { town: 'Red Bank' } })] });
+    check('so does a near one, by name, until the person has said it is a different one', [(await stopOf(typo())).slice(0, 3), (await stopOf(typo(), { different_from: ['dev:dTypo'] }))[0]], [['failed', 'check', 'This may be here already: 12 Sampel St, a development. Nothing was made. If yours is a different one, say so on the page and start it again.'], 'done']);
     check('on the market stops it', await stopOf({ properties: [home({ stage: 'Live' })] }), ['failed', 'check', 'This address is already a listing, on the market or under contract. Ask Matt.', 0, 0]);
     check('a pipeline line at the address that nobody was asked about', (await stopOf({ dev_pipeline: [line()] }))[2], 'The pipeline already has a line for this address: 12 Sample St. Start it again from the form and pick that line.');
     check('unless the person said it is a new one', (await stopOf({ dev_pipeline: [line()] }, { confirmed_new: true }))[0], 'done');
@@ -473,7 +476,7 @@ const only = (a, b) => a.sent.length - a.refused;
   {
     const stopped = async (a, o, more) => { const w = await go(a, more, o); return [w.r.status, w.r.step, w.r.message, w.a.sent.length, w.n()]; };
     check('the other town\'s project, linked to its own development, is not in the way', await (async () => {
-      const w = world({ D: { dev_projects: [dev({ label: '12 Sample St', facts: { town: 'Brick' }, asana_project_gid: '1' })], dev_requests: [ask({ start_on: '2027-03-01', confirmed_new: true })] }, a: asana({ projects: [{ gid: '1', name: '12 Sample St' }] }) });
+      const w = world({ D: { dev_projects: [dev({ id: 'dBrick', label: '12 Sample St', facts: { town: 'Brick' }, asana_project_gid: '1' })], dev_requests: [ask({ start_on: '2027-03-01', confirmed_new: true, different_from: ['dev:dBrick'] })] }, a: asana({ projects: [{ gid: '1', name: '12 Sample St' }] }) });
       const r = await w.run(); return [r.status, w.a.sent.length]; })(), ['done', 1]);
     check('a project for the address is there', await stopped(asana({ projects: [{ gid: '1', name: '🏗️ 12 Sample Street - Red Bank' }] })), ['failed', 'ready', F.SAY.projectThere('12 Sample Street - Red Bank'), 0, 0]);
     check('the template wants a due date', await stopped(asana({ template: { requested_dates: [{ gid: '1' }, { gid: '2' }] } })), ['failed', 'check', F.SAY.otherDate, 0, 0]);

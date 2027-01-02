@@ -38,6 +38,9 @@ const path = require('path');
 const JS = path.join(__dirname, '..', 'assets', 'js');
 const F = require(path.join(JS, 'dev-start.js'));
 const A = require(path.join(JS, 'address-aliases.js'));
+const NEAR = require(path.join(JS, 'near-home.js'));
+const GP = require(path.join(JS, 'places.js'));
+const FR = require(path.join(JS, 'folder-request.js'));
 const MK = require(path.join(JS, 'markets.js'));
 const RULES = require(path.join(JS, 'drive-rules.js'));
 const DA = require(path.join(JS, 'dev-addresses.js'));
@@ -46,6 +49,7 @@ const W = require(path.join(JS, 'workspace-data.js'));
 const { slugOf } = require(path.join(JS, 'property-library.js'));
 const { linked, under, slashes } = require('./fresh-folder.js');
 const NT = require('./notices.js');
+const { nearData, nearStop } = require('./near-check.js');
 const { stillMay } = require('./asana-write.js');
 const JOBF = require('../scripts/job-folders.js');
 
@@ -239,16 +243,26 @@ function createDevMaker(o) {
     if (!own && req.dev_project_id) throw stop(F.SAY.deleted);
     if (own && own.archived_at) throw stop(F.SAY.notLive);
     const devs = await db.select('dev_projects', {}, 'id,slug,label,market,status,archived_at,facts,drive_folder');
-    const here = F.compare(formOf(req), devs.filter(d => d.id !== req.id)).stop;   // a near match never stops the app: the page asked
+    const here = F.compare(formOf(req), devs.filter(d => d.id !== req.id)).stop;   // a near match: nearHere, below
     if (here) throw stop(here.say);
     if (!own) await pipelineLines(req);   // once its development is there, a line that has moved on is left where it is (development)
     const at = await listingsAt(req), h = F.houses(formOf(req), at, req.id);
     if (h.stop) throw stop(h.stop);
     await otherAsk(req);
+    if (!own) await nearHere(req, devs, h.house);   // its page is there already: it was asked before that was made
     const seen = { own, devs, house: h.house || null };
     seen.homes = seen.house || (own && at.find(p => p.id === own.house_listing_id)) || null;   // whose own folder counts, whatever its stage by now
     if (!own || !linked(own)) whereFolder(req, seen);   // a folder in the way stops it now, before anything is made
     return seen;
+  }
+  /* may it be something we have already, spelled a way the checks above don't know? Asked until the person has said each is a different one (near-home.js) */
+  async function nearHere(req, devs, house) {
+    const all = { props: await db.select('properties', { market: req.market }, 'id,slug,label,market,stage,side,dev_project_id,address:core->>address,unit:core->>unit,city:core->>city'), pitches: await db.select('pitches', { market: req.market }, 'id,slug,label,market,address:core->>address,unit:core->>unit,city:core->>city') };
+    const d = await nearData(db, req.market, all), picked = (req.pipeline || []).map(l => String(l.gid));
+    d.props = d.props.filter(p => p.stage && !(house && p.id === house.id) && p.id !== req.listing_id);
+    d.devs = devs;
+    d.lines = picked.length || req.confirmed_new ? [] : d.lines;   // the form's own question about the pipeline was answered
+    nearStop(NEAR.found({ address: req.address, town: req.town }, d, { market: req.market, state: (MK.get(req.market) || {}).name, dev: true, own: req.id, readings: FR.readings, streetsOf: F.streetsOf, sameTown: GP.sameTown }), req);
   }
   async function checkProject(req) {
     const dev = await devRow(req.dev_project_id);
@@ -352,6 +366,11 @@ function createDevMaker(o) {
       return inIt ? e.name + '/' + inIt.name : null;
     }, null);
     if (like) throw stop(F.SAY.folderLike(base + '/' + like));
+    // spelled a way the rule doesn't know; one that is another development's was asked about as that development
+    const theirs = p => devs.some(d => d.id !== req.id && d.drive_folder && (under(slashes(d.drive_folder), p) || under(p, slashes(d.drive_folder)))), near = [];
+    const look = (n, p) => { if (p !== base + '/' + exact && !theirs(p) && NEAR.near({ address: req.address }, { text: unnumbered(n) })) near.push(NEAR.folder(p, n)); };
+    top.forEach(e => { look(e.name, base + '/' + e.name); if (e.isDirectory() && e.name !== exact) fs.readdirSync(abs(base + '/' + e.name), { withFileTypes: true }).forEach(x => { if (!x.isFile()) look(x.name, base + '/' + e.name + '/' + x.name); }); });
+    nearStop(near, req, 'If it is this development\'s, ask Matt to rename it to ' + name + ', then press Try again. If it is another one\'s, say so here.', seen.own ? 'No folder was made.' : '');
     realWay(at);
     if (exact && (!onlyShape(abs(at), shape) || devs.some(d => d.id !== req.id && lc(d.drive_folder || '') === lc(at)))) throw stop(F.SAY.folderFull(at));
     return { at, adopt: false };
@@ -433,9 +452,10 @@ function createDevMaker(o) {
     catch (e) { throw stop(/more than \d+ pages/.test(e.message) ? F.SAY.manyProjects : F.SAY.asanaAway); }
     const same = list.filter(p => namesPlace(p.name, null, dev.label) || streets.some(s => namesPlace(p.name, s)));
     // one that is another development's already (the same street in another town) is not this one's
-    const taken = same.length ? (await db.select('dev_projects', {}, 'id,asana_project_gid')).filter(d => d.id !== dev.id && d.asana_project_gid).map(d => String(d.asana_project_gid)) : [];
+    const taken = list.length ? (await db.select('dev_projects', {}, 'id,asana_project_gid')).filter(d => d.id !== dev.id && d.asana_project_gid).map(d => String(d.asana_project_gid)) : [];
     const there = same.find(p => taken.indexOf(String(p.gid)) === -1);
     if (there) throw stop(F.SAY.projectThere(F.bare(there.name)));
+    nearStop(list.filter(p => taken.indexOf(String(p.gid)) === -1 && streets.some(s => NEAR.near({ address: s }, { text: p.name }))).map(p => ({ key: NEAR.key('project', p.gid), sort: 'project', label: F.bare(p.name) })), req, 'If it is this development\'s, ask Matt to link it. If it is another one\'s, say so here.', 'No project was made.');
 
     // the last look at the switch, then the count, then 'sending': from here a stop says a project may exist
     await asker(req);
@@ -584,7 +604,7 @@ function createDevMaker(o) {
       if (req.status === 'failed') return later(req);   // a check that stopped: asked for still, so it is tried again
       const sent = req.step === 'sending' || req.step === 'making';
       if (req.step === 'making') return later(req);     // still 'working': the next look follows the same job
-      try { await failed(req, sent ? F.SAY.maybe : e.say || F.SAY.wrong); trouble.delete(req.id); }
+      try { await failed(req, sent ? F.SAY.maybe : e.say || F.SAY.wrong, e.near ? { near_found: e.near } : null); trouble.delete(req.id); }
       catch (x) { if (x.moved) return; log('start a development, ask ' + req.id + ' could not be marked: ' + x.message); await later(req); }
     }
   }

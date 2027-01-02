@@ -307,6 +307,7 @@
     return '<div class="fmk-form"><div class="fmk-form" id="fmkSure" tabindex="-1">' + home + f.confirm.map(function (x) { return '<p class="fmk-state">' + esc(x) + '</p>'; }).join('') + '</div><div class="fbtn"><button class="b primary" type="button" id="fmkYes"' + stop + '>Make the fresh folder</button>' +
       '<button class="b" type="button" id="fmkNo"' + off + '>Cancel</button>' + pre(ctx) + '</div></div>';
   }
+  function nearOf(req) { return (req && req.status === 'failed' && global.GVC_FOLDER_ASK.result(req).near) || []; }
   function makeHtml(ctx) {
     var esc = ctx.esc, r = ctx.row, ask = global.GVC_FOLDER_ASK, req = mk.req, out = '';
     var live = ask.open(req), offer = live ? null : freshOffer(ctx), sure = mk.sure && offer && offer.confirm;
@@ -315,6 +316,8 @@
       var said = ask.freshState(req, !!earlierUrl(ctx)) || [ask.stateWord(req)];
       out += '<p class="fmk-state' + (req.status === 'failed' ? ' bad' : '') + '" data-fstate="' + esc(req.status) + '" role="status" tabindex="-1"><b>' + esc(said[0]) + '</b>' + (said[1] ? ' ' + esc(said[1]) : '') + '</p>';
       ask.notes(req).forEach(function (n) { out += '<p class="fmk-note" data-fnote>' + esc(n) + '</p>'; });
+      // the desktop app stopped at a folder that may be another home's (near-home.js): the person who knows says so, and it is asked for again
+      if (nearOf(req).length && ctx.canFolder) out += '<div><button class="b" type="button" id="fmkOther"' + (mk.busy || away() || preview(ctx) ? ' disabled' : '') + '>It\'s a different home, make the folder</button>' + pre(ctx) + '</div>';
     }
     if (canMake(ctx) && !live && !(offer && offer.confirm) && !(req && req.status === 'done' && recent(req))) {
       var w = wanted(ctx);
@@ -385,6 +388,12 @@
       if (e.target.closest('#fmkYes') && !mk.busy) {
         var q = ctx.row, qc = q.core || {};
         send({ market: q.market, type: q.kind === 'rental' ? 'rental' : 'resale', address: qc.address || q.label, unit: qc.unit, town: dealTown(q), propertyId: q.id, fresh: true });
+        return;
+      }
+      if (e.target.closest('#fmkOther') && !mk.busy) {
+        var was = mk.req;
+        send({ market: was.market, type: was.type, address: was.address, unit: was.unit, town: was.town, propertyId: was.property_id, fresh: was.fresh_folder === true,
+          differentFrom: (was.different_from || []).concat(nearOf(was).map(function (x) { return x.key; })) });
         return;
       }
       var t = e.target.closest('[data-ftype]');

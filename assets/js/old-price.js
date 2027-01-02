@@ -62,12 +62,6 @@
       if (c.no_rebuild) { if (last) last.to = to; return; }   // "Only a typo" puts the row before it right, and is no change of its own
       run.push({ at: c.at, was: was === null && i === 0 ? first : was, to: to });
     });
-    // emptied and typed again is one change, from the price before it was emptied
-    run = run.reduce(function (out, c) {
-      var last = out[out.length - 1];
-      if (last && last.to === null && c.was === null) { out.pop(); c = { at: c.at, was: last.was, to: c.to }; }
-      out.push(c); return out;
-    }, []);
     run = run.filter(function (c) { return c.was !== c.to; });
     var i = run.length - 1;
     if (now === null || i < 0 || run[i].to !== now || run[i].was === null) return null;

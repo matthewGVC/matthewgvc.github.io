@@ -292,13 +292,15 @@ async function build(rows, who, o) {
   // news of a home not already asked about above, as one phrase: "5 Wren St moved to Rented"
   const asked = {}; groups.forEach(g => g.rows.forEach(r => { asked[r.name] = 1; }));
   const fresh = since.filter(x => !asked[x.name])
+  const bases = {}; all.forEach(j => [j].concat(j.homes || []).forEach(h => { if (h.baseName) bases[h.name] = h.baseName; }));
+  const tell = (x, from) => SUBJECT.news(x.name, x.says, from, bases[x.name]);
   const says = SUBJECT.counts({ making, blocked, ending: ending.length, ended: size('exclusive') - ending.length, closing: size('closing'), shown, steps: size('steps'), ahead })
-    .concat(fresh.length === 1 ? SUBJECT.news(fresh[0].name, fresh[0].says)[0] : fresh.length ? SUBJECT.updates(since.length) : size('open') ? SUBJECT.open(size('open')) : []).slice(0, 2);
+    .concat(fresh.length === 1 ? tell(fresh[0])[0] : fresh.length ? SUBJECT.updates(since.length) : size('open') ? SUBJECT.open(size('open')) : []).slice(0, 2);
   if (!says.length) says.push(SUBJECT.jobs(live.length));
-  const subject = SUBJECT.line(says), told1 = x => says.indexOf(SUBJECT.news(x.name, x.says)[0]) !== -1;
+  const subject = SUBJECT.line(says, fresh.length === 1 ? SUBJECT.place(fresh[0].name, bases[fresh[0].name]) : ''), told1 = x => says.indexOf(tell(x)[0]) !== -1;
   /* the inbox line: the first of each kind of ask, so it adds to the subject's counts */
-  const lead = ((sections[0] || {}).groups || []).map(g => SUBJECT.ask(g.key, g.rows[0], g.rows.length + (g.over || 0))).filter(t => subject.indexOf(t) === -1)
-    .concat(fresh.map(x => SUBJECT.news(x.name, x.says, told1(x) ? 1 : 0).join('. ')).filter(Boolean));   // the subject's own sentence isn't said twice
+  const lead = ((sections[0] || {}).groups || []).map(g => SUBJECT.ask(g.key, g.rows[0], g.rows.length + (g.over || 0), bases[g.rows[0].name])).filter(t => subject.indexOf(t) === -1)
+    .concat(fresh.map(x => tell(x, told1(x) ? 1 : 0).join('. ')).filter(Boolean));   // the subject's own sentence isn't said twice
   if (!lead.length && !groups.length && !marketing) lead.push('Nothing needs you this week');
   const needs = groups.reduce((n, g) => n + g.rows.length + g.over, 0), hm = making || blocked;
   const title = marketing ? (!hm ? 'Your week, ' + first : first + ', ' + (making ? count(making, 'home is', 'homes are') + ' ready to make' : count(blocked, 'home is', 'homes are') + ' waiting'))

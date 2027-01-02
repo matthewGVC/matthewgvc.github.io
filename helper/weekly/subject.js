@@ -1,21 +1,21 @@
 /* ============================================================
    THE SUBJECT AND THE INBOX LINE OF THE TEAM'S SUNDAY EMAIL, as short sentences (stage 13). Pure.
 
-     news(name, says, from?) → ['5 Wren St moved to Active', 'Its price also changed']: a home's news for the last 7 days (its lines from since.js
+     news(name, says, from?, base?) → ['5 Wren St moved to Active', 'Its price also changed']: a home's news for the last 7 days (its lines from since.js
                           and changed.js, a list, which stand under the home's name in the email) as sentences. The first names the home and is the
                           subject's. from 1 leaves that one out, and the next names the home instead: what the inbox line adds to the subject.
                           Words no rule here knows are still said, after a colon
      counts(c)          → the subject's other parts, in the order they matter: ['2 homes are ready to make', ...]; c holds only numbers
-     line(says)         → 'Your week: 1 date is coming up, the price for 5 Wren St changed'
-     ask(key, row, n)   → the inbox line's words for the first row of a group in "Needs you"
+     line(says, name)   → 'Your week: 1 date is coming up, the price for 5 Wren St changed'
+     ask(key, row, n, base?) → the inbox line's words for the first row of a group in "Needs you"
    ============================================================ */
 'use strict';
 const SHOW = require('../../assets/js/showings.js');
 
 const low = t => /^(Just|Asana|Asana's|Elliman|Drive|Point Person|Property Type)\b/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
-/* "12 Sample Ct, Rumson", a street name two towns share, is "12 Sample Ct in Rumson" in a sentence */
-const place = n => String(n).replace(/, (?!(?:unit|apt|ph|lot|house|suite)\b)([A-Za-z][^,\d]*)$/i, ' in $1');
+/* "12 Sample Ct, Rumson", a street name two towns share, is "12 Sample Ct in Rumson" in a sentence. base: the name without its town (changed.js ownNames), so a unit after a comma is never read as a town */
+const place = (n, base) => base && n.indexOf(base + ', ') === 0 ? base + ' in ' + n.slice(base.length + 2) : String(n);
 /* "showsheet, brochure and Map" → "a new showsheet, brochure and map"; signage takes no "a", so it goes last */
 function pieces(t) {
   const l = t.split(/, | and /).map(x => /^(Seller Package|Map|Signage)$/.test(x) ? x.toLowerCase() : x).sort((a, b) => (a === 'signage') - (b === 'signage'));
@@ -54,12 +54,12 @@ const FORMS = [
 
 const of = name => ({ it: name, the: x => 'The ' + x + ' for ' + name, at: ' at ' + name });
 const LATER = { it: 'It', the: x => 'Its ' + x, at: '' };
-function one(text, w, name) {
+function one(text, w, name, base) {
   for (const [is, say] of FORMS) { const m = is.exec(text); if (m) return say(w, m); }
   // one home of a development: "House 2: Expected to list Apr 1". A house on its own can have its development's name, or begin with it
   const h = /^(.+?): (.+)$/.exec(text);
   if (!h || !FORMS.slice(0, -1).some(f => f[0].test(h[2]))) return null;
-  return one(h[2], of(h[1].indexOf(name) === 0 ? h[1] : h[1] + w.at), name);
+  return one(h[2], of(h[1] === (base || name) ? name : h[1].indexOf(base || name) === 0 ? h[1] : h[1] + w.at), name, base);
 }
 /* since.js says several things in one line, "Moved to In contract, price and agents also changed, 2 new pieces ready": each is a part of its own */
 function parts(text) {
@@ -69,12 +69,12 @@ function parts(text) {
   if ((m = /^(Moved to .+?), (.+) ticked off$/.exec(t))) { out.unshift({ form: 'Ticked off ' + m[2] }); t = m[1]; }
   return [{ form: t }].concat(out);
 }
-function news(name0, says, from) {
-  const name = place(name0);
+function news(name0, says, from, base) {
+  const name = place(name0, base);
   return [].concat.apply([], says.filter(Boolean).map(parts)).slice(from || 0).map((p, i) => {
     const w = i ? LATER : of(name);
     if (p.also) return (/^(a date|\d)/.test(p.also) ? cap(p.also) + w.at : w.the(p.also.replace(/\bthe completion date\b/, 'completion date'))) + ' also changed';
-    return one(p.form, w, name) || (i ? cap(p.form) : name + ': ' + low(p.form));
+    return one(p.form, w, name, base) || (i ? cap(p.form) : name + ': ' + low(p.form));
   });
 }
 
@@ -96,9 +96,10 @@ const ASK = {
   fix: x => x.name + ' has details to fix: ' + low(x.text), ready: x => x.name + ' is ready to make',
   sure: x => x.name + ' may be off the market: ' + low(x.why), wait: x => x.name + ' is waiting: ' + low(x.why)
 };
-const ask = (key, row, n) => ASK[key](Object.assign({}, row, { name: place(row.name) }), n);
+const ask = (key, row, n, base) => ASK[key](Object.assign({}, row, { name: place(row.name, base) }), n);
 
-/* the whole subject: two or so sentences in one line, so "The price for ..." and "A new piece ..." start small */
-const line = says => 'Your week: ' + says.map(t => t.replace(/^(The|A) /, x => x.toLowerCase())).join(', ');
+/* the whole subject: two or so sentences in one line, so "The price for ..." and "A new piece ..." start small; a home called
+   "The Arc" keeps its capital (name: the home the last of them is about) */
+const line = (says, name) => 'Your week: ' + says.map(t => name && t.indexOf(name) === 0 ? t : t.replace(/^(The|A) /, x => x.toLowerCase())).join(', ');
 
-module.exports = { line, news, counts, updates, open, jobs, ask, ASK, low };
+module.exports = { line, place, news, counts, updates, open, jobs, ask, ASK, low };

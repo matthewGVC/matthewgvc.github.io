@@ -187,7 +187,8 @@ const FAKE_DRIVE = `(function () {
       if (cfg.broken) t = { broken: true };
       if (cfg.noDoc) t.children = t.children.filter(function (c) { return !/docx$/.test(c.name); });
       if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
-      if (window.__papers) t.papers = window.__papers;   // part 41
+      if (window.__papers) t.papers = window.__papers;   // part 43
+      if (window.__noPaper) t.children = t.children.filter(function (c) { return !c.skipped; });
       if (!cfg.treeHold) return Promise.resolve(t);
       return new Promise(function (res) {
         var held = window.__treeHeld = window.__treeHeld || [];
@@ -6243,12 +6244,12 @@ function part(n) {
     const w = await t.page.evaluate(async G => {
       const listed = [], file = name => ({ kind: 'file', name, getFile: async () => ({ size: 1, lastModified: 0 }) });
       const dir = (name, id, kids, joined) => ({ kind: 'directory', name, url: G + id, joined: !!joined, values: () => { listed.push(name); return (async function* () { yield* kids; })(); } });
-      const tree = await GVC_DRIVE._treeOf(dir('4A', 'job', [dir('Offers - Jane Client', 'off', [file('Jane.pdf')]), dir('Docs', 'docs', [], true), dir('Signed Jane Client', 'sig', []),
+      const tree = await GVC_DRIVE._treeOf(dir('4A', 'job', [dir('Offers - Jane Client', 'off', [file('Jane.pdf')]), dir('Docs', 'docs', [], true), dir('Signed Jane Client', 'sig', []), dir('Deals 2025 Jane', 'a-later', []), dir('Deals', 'z-first', []),
         dir('2026 Sale', 'sale', [dir('Contract Jane Client', 'con', [file('x.pdf')]), dir('Photos', 'ph', [])]), dir('2026 listing', 'other', [dir('Docs', 'notmine', [])]), dir('Marketing', 'm', [dir('Docs', 'deep', [])])]), { depth: 4 });
       return { papers: tree.papers, listed, name: /Jane/.test(JSON.stringify(tree)), again: JSON.stringify(GVC_DRIVE_RULES.jobTree(tree).papers) === JSON.stringify(tree.papers) };
     }, G);
     check('paperwork: each folder by kind; two read as one go to the folder they are in; a deal folder\'s too; another listing\'s never', w.papers,
-      [{ kind: 'Docs', url: G + 'job', in: '' }, { kind: 'Offers', url: G + 'off', in: '' }, { kind: 'Other', url: G + 'sig', in: '' }, { kind: 'Contracts', url: G + 'con', in: '2026 Sale' }]);
+      [{ kind: 'Deals', url: G + 'z-first', in: '' }, { kind: 'Deals', url: G + 'a-later', in: '' }, { kind: 'Docs', url: G + 'job', in: '' }, { kind: 'Offers', url: G + 'off', in: '' }, { kind: 'Other', url: G + 'sig', in: '' }, { kind: 'Contracts', url: G + 'con', in: '2026 Sale' }]);
     check('paperwork: none of them opened, no name kept', [w.listed.filter(n => /Jane|Docs|2026 listing/.test(n)), w.name, w.again], [[], false, true]);
     await t.ctx.close();
     const PAPERS = [{ kind: 'Docs', url: G + 'a', in: '' }, { kind: 'Docs', url: G + 'b', in: '' }, { kind: 'Offers', url: G + 'c', in: '2026 Sale' }];
@@ -6256,7 +6257,8 @@ function part(n) {
       const x = await open(browser, Object.assign({ path: LISTING, drive: { web: true }, members: who ? [who] : undefined, init: `window.__papers = ${JSON.stringify(PAPERS)}` }, o || {}));
       if (await x.page.$('#folderCard')) await x.page.waitForSelector('#folderBody .tree', { state: 'attached' });
       const r = await x.page.evaluate(() => ({ links: [...document.querySelectorAll('[data-papers] a')].map(a => a.textContent + ' ' + a.href.split('?')[0] + ' ' + a.target), grey: /Paperwork[^.]*, open it in Drive/.test((document.getElementById('folderBody') || {}).textContent || ''),
-        wide: document.documentElement.scrollWidth, low: [...document.querySelectorAll('[data-papers] a')].filter(a => a.getClientRects().length && a.getBoundingClientRect().height < 40).length }));
+        wide: document.documentElement.scrollWidth, low: [...document.querySelectorAll('[data-papers] a')].filter(a => a.getClientRects().length && (a.getBoundingClientRect().height < 40 || a.getBoundingClientRect().width < 40)).length,
+        broken: [...document.querySelectorAll('[data-papers] > .x')].filter(a => a.getClientRects().length && (a.scrollWidth > a.clientWidth + 1 || a.getBoundingClientRect().height > 30)).length }));
       r.errors = x.errors.length; r.writes = x.writes.length; if (process.env.SHOTS) await x.page.screenshot({ path: process.env.SHOTS + '/papers-' + (who ? who.role : 'owner') + (o && o.phone ? '-phone' : '') + '.png', fullPage: true });
       await x.ctx.close(); return r;
     };
@@ -6267,9 +6269,17 @@ function part(n) {
     for (const who of [OPS('NJ'), { name: 'Jonathan Conlon', initials: 'JC', role: 'admin' }, { name: 'Sydney Manno', initials: 'SM', role: 'marketing' }]) { const x = await see(who, who.market === 'NJ' ? { rows: unit } : {}); no.push([x.links.length, x.grey]); }
     check('paperwork: another market\'s ops, an admin and marketing keep the grey line', no, [[0, true], [0, true], [0, true]]);
     check('paperwork: an agent gets no link', (await see({ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] })).links, []);
+    const pi = await see(null, { path: '/workspace/job/?pitch=90-pitch-st-11b' });
+    check('paperwork: a pitch keeps the grey line, even for Matt', [pi.links.length, pi.grey], [0, true]);
     check('paperwork: a development\'s own page has no link, even for Matt', (await see(null, { path: '/workspace/job/?dev=619-example-ave' })).links, []);
     const ph = await see(OPS('NYC'), { phone: true });
-    check('paperwork: phone', [ph.links.length, ph.wide, ph.low], [3, 375, 0]);
+    check('paperwork: phone: nothing runs off the side, every link is a thumb wide and high, and the word Paperwork stays on one line', [ph.links.length, ph.wide, ph.low, ph.broken], [3, 375, 0, 0]);
+    const many = await see(OPS('NYC'), { phone: true, init: `window.__papers = ${JSON.stringify(PAPERS.concat(['d', 'e', 'f'].map(k => ({ kind: 'Commissions', url: G + k, in: '2025 Rental' }))))}` });
+    check('paperwork: phone, six folders', [many.links.length, many.wide, many.low, many.broken], [6, 375, 0, 0]);
+    const none = await see(OPS('NYC'), { init: 'window.__noPaper = 1' });
+    check('paperwork: no such folder, no line', [none.links, none.grey], [[], false]);
+    const as = await see(null, { init: `window.__papers = ${JSON.stringify(PAPERS)}; sessionStorage.setItem('gvc.viewas', 'marketing')` });
+    check('paperwork: Matt viewing as marketing sees what marketing sees', [as.links.length, as.grey], [0, true]);
   }
 
 

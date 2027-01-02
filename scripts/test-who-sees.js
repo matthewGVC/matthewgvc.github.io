@@ -436,6 +436,7 @@ check('isMine: a different agent is not on it', P.marli.isMine(nycPitchSuggested
 // opening the paperwork folders (Matt, 2026-12-31): Matt, and the ops manager of that market, nobody else
 ['matt', 'ayuen', 'james', 'karl', 'jonathan', 'sydney', 'katie', 'shared', 'tj', 'helper', 'nullRole', 'unknown'].forEach(k => check('paperwork: ' + k, ['NYC', 'NJ', 'FL', null].filter(m => P[k].mayOpenPaperwork({ id: 'x', market: m })),
   { matt: ['NYC', 'NJ', 'FL'], ayuen: ['NYC'], james: ['NJ', 'FL'], karl: ['FL'] }[k] || []));
+check('paperwork: an ops manager with no market of their own gets none', ['NYC', 'NJ', 'FL'].filter(m => of({ name: 'x', role: 'ops' }, { roster }).mayOpenPaperwork({ id: 'x', market: m })), []);
 
 if (failures.length) {
   console.error('FAIL ' + failures.length + ' of ' + (pass + failures.length));
